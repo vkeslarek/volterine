@@ -117,6 +117,11 @@ fn an_undriven_and_a_doubly_driven_net_are_faults_while_drawing() {
 }
 
 #[test]
+fn an_empty_sheet_still_says_it_has_no_ground() {
+    assert_eq!(Said::of(&Drawing::new()), ["The design has no ground"]);
+}
+
+#[test]
 fn one_name_on_two_types_is_said_on_both_labels() {
     let drawing = Said::inverted()
         .net("x", &["U1.y"])

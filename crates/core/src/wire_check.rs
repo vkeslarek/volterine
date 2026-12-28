@@ -42,12 +42,14 @@ impl<'drawing> WireCheck<'drawing> {
         )
     }
 
-    /// Whether a sheet with these terminals needs a ground.
+    /// Whether a sheet with these terminals needs a ground: one with none says so too, having nothing that could say
+    /// otherwise.
     pub(crate) fn needs_ground(&self) -> bool {
-        self.terminals.iter().any(|terminal| {
-            let found = self.catalog.wire_types.of(&terminal.wire_type);
-            found.is_some_and(|each| each.needs_ground)
-        })
+        self.terminals.is_empty()
+            || self.terminals.iter().any(|terminal| {
+                let found = self.catalog.wire_types.of(&terminal.wire_type);
+                found.is_some_and(|each| each.needs_ground)
+            })
     }
 
     /// Whether `name` is the label of a supply.
