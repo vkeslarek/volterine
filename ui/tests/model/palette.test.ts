@@ -10,7 +10,7 @@ import { Bench } from "./support";
 
 /** A catalog of made-up parts in groups of two types, one fold and one heading of its own. */
 class Shop {
-  private static part(id: string, group: string, more: Partial<Part> = {}): Part {
+  public static part(id: string, group: string, more: Partial<Part> = {}): Part {
     return { ...Bench.part("two"), id, group, title: id, letter: "Z", models: [id], ...more };
   }
 
@@ -141,6 +141,30 @@ describe("the palette", () => {
     expect((performance.now() - start) / 4).toBeLessThan(16);
   });
 
+  it("puts a whole word before a piece of one, and reads words and hyphens as a person writes them", () => {
+    const catalog = Shop.catalog([
+      Shop.part("Island", "Passive"),
+      Shop.part("Gate of and", "Passive"),
+      Shop.part("Op-amp", "Passive"),
+      Shop.part("Sand", "Passive"),
+      Shop.part("Source", "Passive", { names: ["voltage source"] }),
+    ]);
+    expect(found("and", catalog)).toEqual(["Gate of and", "Island", "Sand"]);
+    expect(found("op amp", catalog)).toEqual(["Op-amp"]);
+    expect(found("source voltage", catalog)).toEqual(["Source"]);
+    expect(found("flip flop", catalog)).toEqual(["Flip-flop"]);
+  });
+
+  it("finds the tools that have their own buttons", () => {
+    const tools = (search: string) => PaletteView.tools(Shop.catalog(), search).map((each) => each.title);
+    expect(tools("ground")).toEqual(["Ground"]);
+    expect(tools("gnd")).toEqual(["Ground"]);
+    expect(tools("label")).toEqual(["Label"]);
+    expect(tools("prob")).toEqual(["Probe"]);
+    expect(tools("resistor")).toEqual([]);
+    expect(tools("g")).toEqual([]);
+  });
+
   it("marks another part by the arrows, takes by Enter and leaves by Escape", () => {
     expect(PaletteView.key("ArrowDown", 0, 3)).toEqual({ kind: "mark", marked: 1 });
     expect(PaletteView.key("ArrowDown", 2, 3)).toEqual({ kind: "mark", marked: 2 });
@@ -169,5 +193,46 @@ describe("what a person keeps at hand (TW-34)", () => {
     for (const text of [null, "", "{}", "[1]", '{"starred": [1], "recent": []}']) {
       expect(Shelves.read(text)).toEqual(Shelves.empty());
     }
+  });
+});
+
+/** The catalog as written, in the order of its groups, without the modules of Piperine. */
+class Written {
+  public static catalog(): Catalog {
+    const files = import.meta.glob<{ parts: Part[] }>("../../../catalog/palette/*.json", {
+      eager: true,
+      import: "default",
+    });
+    const groups = import.meta.glob<{ file: string; title: string }[]>("../../../catalog/groups.json", {
+      eager: true,
+      import: "default",
+    });
+    const listed = Object.values(groups).flat();
+    const parts = listed.flatMap((group) =>
+      (files[`../../../catalog/palette/${group.file}.json`]?.parts ?? []).map((part) => ({
+        ...part,
+        group: group.title,
+      })),
+    );
+    return new Catalog({ ...Bench.catalog().data, groups: listed.map((group) => group.title), parts });
+  }
+}
+
+describe("the names a person types", () => {
+  it.each([
+    ["voltage source", "DC voltage"],
+    ["current source", "DC current"],
+    ["voltage", "DC voltage"],
+    ["flip flop", "D flip-flop"],
+    ["op amp", "Op-amp (ideal)"],
+    ["n-channel", "NMOS"],
+    ["p-channel", "PMOS"],
+    ["and gate", "AND"],
+    ["and", "AND"],
+    ["logic gate", "Buffer"],
+    ["transmission line", "Lossless line"],
+  ])("finds for %s first %s", (search, title) => {
+    const [first] = PaletteView.search(Written.catalog(), search).flatMap((group) => group.found);
+    expect(first?.part.title).toBe(title);
   });
 });

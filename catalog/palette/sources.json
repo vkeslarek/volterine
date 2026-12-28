@@ -41,7 +41,7 @@
   "parts": [
     {
       "id": "voltage-dc",
-      "names": ["supply", "source"],
+      "names": ["supply", "source", "voltage source"],
       "title": "DC voltage",
       "letter": "V",
       "symbol": "voltage-dc",
@@ -55,7 +55,7 @@
     },
     {
       "id": "battery",
-      "names": ["cell"],
+      "names": ["cell", "voltage source"],
       "title": "Battery",
       "letter": "V",
       "symbol": "battery",
@@ -70,7 +70,7 @@
     },
     {
       "id": "voltage-ac",
-      "names": ["source"],
+      "names": ["source", "voltage source"],
       "title": "AC small signal",
       "letter": "V",
       "symbol": "voltage-ac",
@@ -84,6 +84,7 @@
     },
     {
       "id": "voltage-pulse",
+      "names": ["voltage source"],
       "title": "Pulse voltage",
       "letter": "V",
       "symbol": "voltage-pulse",
@@ -98,6 +99,7 @@
     },
     {
       "id": "voltage-sine",
+      "names": ["voltage source"],
       "title": "Sine voltage",
       "letter": "V",
       "symbol": "voltage-sine",
@@ -111,7 +113,7 @@
     },
     {
       "id": "current-dc",
-      "names": ["source"],
+      "names": ["source", "current source"],
       "title": "DC current",
       "letter": "I",
       "symbol": "current-dc",
@@ -125,6 +127,7 @@
     },
     {
       "id": "current-pulse",
+      "names": ["current source"],
       "title": "Pulse current",
       "letter": "I",
       "symbol": "current-pulse",
@@ -139,6 +142,7 @@
     },
     {
       "id": "current-sine",
+      "names": ["current source"],
       "title": "Sine current",
       "letter": "I",
       "symbol": "current-sine",

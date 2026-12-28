@@ -3,7 +3,7 @@ import type { Sheet } from "../model/Sheet";
 import { Offers } from "../model/Offered";
 import { PlacedPart } from "./Parts";
 
-/** The converter at a wire's end before it is placed: the part with its two wires, and the key that takes it. */
+/** The converter at a wire's end before it is placed: the part with its two wires. */
 export function OfferGhost(props: { sheet: Sheet; offer: Offered }) {
   const { sheet, offer } = props;
   const converted = Offers.current(offer);
@@ -30,9 +30,6 @@ export function OfferGhost(props: { sheet: Sheet; offer: Offered }) {
       <g className="ghost">
         <PlacedPart catalog={sheet.catalog} component={component} state="" />
       </g>
-      <text className="offer-say" x={(box[0] + box[2]) / 2} y={box[1] - 2}>
-        {`${sheet.catalog.part(component.part)?.title ?? ""} · Enter`}
-      </text>
     </g>
   );
 }

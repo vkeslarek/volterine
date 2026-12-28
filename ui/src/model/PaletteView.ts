@@ -6,11 +6,14 @@
 import type { Catalog, Part } from "./Catalog";
 import type { Point } from "./Geometry";
 import type { Reachable } from "./Reachable";
-import type { Tool } from "./Tool";
+import { TOOLS, type Tool } from "./Tool";
 import type { WireType } from "./WireTypes";
 
 /** How many parts a wire in hand may leave and still have every group open. */
 const FEW = 24;
+
+/** What a part whose words are found apart ranks behind every part found by the phrase. */
+const SCATTERED = 10;
 
 /** A group of the palette with the parts shown in it. */
 export interface Group {
@@ -54,10 +57,26 @@ interface Words {
   readonly other: readonly string[];
   /** The titles of its params, with their names in the simulator. */
   readonly params: readonly { readonly title: string; readonly name: string; readonly short: string }[];
+  /** All of those in one text, a line each, to pass over a part none of whose params holds what is searched. */
+  readonly all: string;
 }
 
 /** What a key in the search asks: another part marked, the marked one taken, or the search left. */
 export type SearchKey = { readonly kind: "mark"; readonly marked: number } | { readonly kind: "take" | "leave" };
+
+/** A tool a search finds: it has its own button outside the palette. */
+export interface Named {
+  readonly title: string;
+  readonly tool: Tool;
+  /** The symbol of the catalog it is drawn by; none for a tool without one. */
+  readonly symbol: string | undefined;
+}
+
+/** What a search found, those the wire in hand cannot join set apart. */
+export interface Apart {
+  readonly joining: readonly Hits[];
+  readonly others: readonly Hits[];
+}
 
 /** Searching the palette and laying it out. */
 export class PaletteView {
@@ -116,7 +135,7 @@ export class PaletteView {
 
   /** The parts that answer `search`, best first. A single letter is the letter of SPICE. */
   public static search(catalog: Catalog, search: string): Hits[] {
-    const wanted = search.trim().toLowerCase();
+    const wanted = PaletteView.plain(search);
     if (wanted === "") {
       return [];
     }
@@ -130,36 +149,115 @@ export class PaletteView {
     return names.map((name) => ({ name, found: ranked.filter(({ part }) => part.group === name) }));
   }
 
-  /** How well `part` answers `wanted`, the lower the better, and what of it did; nothing when it does not. */
+  /** `hits` with the parts the wire in hand cannot join apart from those it can. */
+  public static apart(hits: readonly Hits[], wire: Reachable | undefined): Apart {
+    const only = (joined: boolean): Hits[] =>
+      hits.flatMap(({ name, found }) => {
+        const kept = found.filter(({ part }) => PaletteView.joins(wire, part) === joined);
+        return kept.length === 0 ? [] : [{ name, found: kept }];
+      });
+    return { joining: only(true), others: only(false) };
+  }
+
+  /** The tools `search` names: each by the start of one of its words, three letters at least. */
+  public static tools(catalog: Catalog, search: string): Named[] {
+    const wanted = PaletteView.plain(search);
+    const listed: (Named & { readonly words: readonly string[] })[] = [
+      { title: "Ground", tool: TOOLS.ground, symbol: "ground", words: ["ground", "gnd"] },
+      { title: "Label", tool: TOOLS.label, symbol: undefined, words: ["label", "net name"] },
+      { title: "Probe", tool: TOOLS.probe, symbol: undefined, words: ["probe"] },
+      ...catalog.data.supplies.map((supply) => ({
+        title: supply.title,
+        tool: { kind: "supply" as const, supply },
+        symbol: supply.symbol,
+        words: [PaletteView.plain(supply.title)],
+      })),
+    ];
+    return listed
+      .filter(({ words }) => words.some((word) => word === wanted || (wanted.length > 2 && word.startsWith(wanted))))
+      .map(({ title, tool, symbol }) => ({ title, tool, symbol }));
+  }
+
+  /** `text` in lower case, hyphens and other marks between words read as one space. */
+  private static plain(text: string): string {
+    return text
+      .toLowerCase()
+      .replace(/[-_,()/\s]+/g, " ")
+      .trim();
+  }
+
+  /**
+   * How well `part` answers `wanted`, the lower the better, and what of it did; nothing when it does not. The phrase as a
+   * whole comes first; failing that, each of its words for itself.
+   */
   private static hit(
     catalog: Catalog,
     part: Part,
     wanted: string,
   ): { rank: number; why: string | undefined } | undefined {
+    const whole = PaletteView.phrase(catalog, part, wanted);
+    const pieces = wanted.split(" ");
+    if (whole !== undefined || pieces.length === 1) {
+      return whole;
+    }
+    const each = pieces.map((piece) => PaletteView.phrase(catalog, part, piece));
+    const hits = each.flatMap((hit) => hit ?? []);
+    if (hits.length < pieces.length) {
+      return undefined;
+    }
+    return { rank: SCATTERED + Math.max(...hits.map((hit) => hit.rank)), why: undefined };
+  }
+
+  /** How well `part` answers `wanted` read as one piece: a whole word before the start of one, that before a piece. */
+  private static phrase(
+    catalog: Catalog,
+    part: Part,
+    wanted: string,
+  ): { rank: number; why: string | undefined } | undefined {
     const words = PaletteView.words(catalog, part);
-    const letter = part.letter.toLowerCase() === wanted;
+    const found = (rank: number, why?: string) => ({ rank, why });
     if (wanted.length === 1) {
-      return letter ? { rank: 0, why: undefined } : undefined;
+      return part.letter.toLowerCase() === wanted ? found(0) : undefined;
     }
-    if (words.title.startsWith(wanted)) {
-      return { rank: 0, why: undefined };
+    const whole = (text: string): boolean => ` ${text} `.includes(` ${wanted} `);
+    const begins = (text: string): boolean => ` ${text}`.includes(` ${wanted}`);
+    const holds = (text: string): boolean => text.includes(wanted);
+    if (words.title === wanted) {
+      return found(-1);
     }
-    if (words.title.includes(wanted)) {
-      return { rank: 1, why: undefined };
+    if (whole(words.title)) {
+      return found(0);
     }
-    const named = words.names.find((each) => each.includes(wanted));
+    const named = words.names.find(whole);
     if (named !== undefined) {
-      return { rank: named.startsWith(wanted) ? 2 : 3, why: named };
+      return found(1, named);
     }
-    if (words.other.some((each) => each.includes(wanted))) {
-      return { rank: 4, why: undefined };
+    const inside = words.all.includes(wanted);
+    const exact = inside ? words.params.find((each) => each.name === wanted) : undefined;
+    if (exact !== undefined) {
+      return found(2, exact.short);
+    }
+    if (begins(words.title)) {
+      return found(3);
+    }
+    const begun = words.names.find(begins);
+    if (begun !== undefined) {
+      return found(4, begun);
+    }
+    if (holds(words.title)) {
+      return found(5);
+    }
+    const held = words.names.find(holds);
+    if (held !== undefined) {
+      return found(6, held);
+    }
+    if (words.other.some(holds)) {
+      return found(7);
     }
     // Two letters are a name of the simulator in full, not a piece of every title.
-    const param = words.params.find(
-      (each) =>
-        each.name === wanted || (wanted.length > 2 && (each.title.includes(wanted) || each.name.includes(wanted))),
-    );
-    return param === undefined ? undefined : { rank: param.name === wanted ? 5 : 6, why: param.short };
+    const param =
+      inside && wanted.length > 2 ? words.params.find((each) => holds(each.title) || holds(each.name)) : undefined;
+    return param === undefined ? undefined : found(8, param.short);
   }
 
   /** The words of a part: those of the params of every model it can have among them. */
@@ -168,14 +266,15 @@ export class PaletteView {
     if (found === undefined) {
       const params = new Map<string, Words["params"][number]>();
       for (const param of part.models.flatMap((model) => catalog.module(model)?.params ?? [])) {
-        const title = param.title.toLowerCase();
+        const title = PaletteView.plain(param.title);
         params.set(`${title} ${param.name}`, { title, name: param.name.toLowerCase(), short: param.name });
       }
       found = {
-        title: part.title.toLowerCase(),
-        names: (part.names ?? []).map((each) => each.toLowerCase()),
-        other: [part.group, part.id, ...part.models].map((each) => each.toLowerCase()),
+        title: PaletteView.plain(part.title),
+        names: (part.names ?? []).map((each) => PaletteView.plain(each)),
+        other: [part.group, part.id, ...part.models].map((each) => PaletteView.plain(each)),
         params: [...params.values()],
+        all: [...params.values()].map((each) => `${each.title}\n${each.name}`).join("\n"),
       };
       PaletteView.read.set(part, found);
     }

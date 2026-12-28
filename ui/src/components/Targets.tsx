@@ -4,7 +4,8 @@ import { useView } from "../hooks/useStudio";
 import { Lighting } from "../model/Lighting";
 import type { Sheet } from "../model/Sheet";
 
-/** While a wire is in hand: what it joins is lit, what takes a converter wears its mark, the rest is dim. */
+/** While a wire is in hand: what it joins is lit, what takes a converter or would be
+ * flagged wears its mark, the rest is dim. */
 export function Targets(props: { sheet: Sheet }) {
   // With a converter offered, the choice is made: nothing else is lit.
   const from = useView((state) =>
@@ -23,9 +24,9 @@ export function Targets(props: { sheet: Sheet }) {
       {lit.terminals.map(({ id, at, kind }) => (
         <g key={id} className={`target ${kind}`} data-terminal={id}>
           <circle cx={at[0]} cy={at[1]} r={kind === "never" ? 0.55 : 0.6} />
-          {kind === "converts" ? (
+          {kind === "converts" || kind === "flagged" ? (
             <text x={at[0]} y={at[1] - 0.75}>
-              ⇄
+              {kind === "converts" ? "⇄" : "!"}
             </text>
           ) : null}
         </g>

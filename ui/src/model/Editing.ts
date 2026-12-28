@@ -51,7 +51,19 @@ export class Editing {
     const selection = keys === undefined ? tab.selection : new Set(keys);
     const history = sameStep ? tab.history : tab.history.changed(tab.design);
     this.store.update({ design, history, selection });
+    this.settle();
     return true;
+  }
+
+  /**
+   * A wire in hand after a change of the drawing: the converter offered for the drawing of before goes, and what comes
+   * next is a step of its own.
+   */
+  private settle(): void {
+    const { tool } = this.store.get();
+    if (tool.kind === "wire" && (tool.offer !== undefined || tool.laid === true)) {
+      this.store.set({ tool: { ...tool, offer: undefined, laid: false } });
+    }
   }
 
   /** Takes the result of an edit of the sheet, when there is one. */

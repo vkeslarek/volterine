@@ -87,7 +87,9 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     const before = await Sight.drawn();
     await bench.click(15, -2);
     await bench.page.locator("svg.canvas .offer").waitFor();
-    expect(await Sight.hint()).toBe("Enter: place Logic output (0 V, 5 V, 50 Ω) · Esc: back");
+    expect(await Sight.hint()).toBe("Logic output (0 V, 5 V, 50 Ω)");
+    const bar = bench.page.getByRole("toolbar", { name: "Converter offered" });
+    expect(await bar.getByRole("button").count()).toBe(2);
     await Sight.picture(`${theme}-offer`);
     expect(await Sight.drawn()).toEqual(before);
     await bench.page.keyboard.press("Enter");
@@ -108,6 +110,71 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     expect(await Sight.hint()).toContain("Click to end or turn");
     await bench.page.keyboard.press("Escape");
     await bench.page.keyboard.press("Escape");
+  });
+
+  it("places and closes the offer by its buttons", async () => {
+    const before = await Sight.drawn();
+    const bar = bench.page.getByRole("toolbar", { name: "Converter offered" });
+    await bench.click(3, 2);
+    await bench.click(15, -2);
+    await bar.getByRole("button", { name: "Close" }).click();
+    expect(await bench.page.locator("svg.canvas .offer").count()).toBe(0);
+    await bench.click(15, -2);
+    await bar.getByRole("button", { name: "Place", exact: true }).click();
+    await bar.waitFor({ state: "detached" });
+    expect((await Sight.drawn()).parts.length).toBe(before.parts.length + 1);
+    await bench.page.keyboard.press("Control+z");
+    await bench.page.keyboard.press("Escape");
+  });
+
+  it("drops the wire in hand by the x of the filtered palette", async () => {
+    await bench.click(3, 2);
+    await bench.page.locator(".palette .joins").getByRole("button", { name: "Drop the wire" }).click();
+    expect(await bench.page.locator(".palette .joins").count()).toBe(0);
+    await bench.page.keyboard.press("Escape");
+  });
+
+  it("sets apart what a search finds that the wire cannot join, and takes the wire back for it", async () => {
+    const before = await Sight.drawn();
+    await bench.click(3, 2);
+    await bench.click(8, 8);
+    await bench.search.fill("resis");
+    const apart = bench.page.getByRole("group", { name: "Not for this wire" });
+    await apart.getByRole("button", { name: "Resistor", exact: true }).waitFor();
+    await Sight.picture(`${theme}-apart`);
+    await apart.getByRole("button", { name: "Resistor", exact: true }).click();
+    expect(await bench.search.inputValue()).toBe("");
+    expect(await bench.page.locator(".status .notice").innerText()).toContain("the wire was taken back");
+    expect(await Sight.drawn()).toEqual(before);
+    await bench.page.locator(".status .notice").click();
+    await bench.page.keyboard.press("Escape");
+  });
+
+  it("keeps the marked part of a long search in sight", async () => {
+    await bench.search.fill("voltage");
+    for (let step = 0; step < 25; step += 1) {
+      await bench.page.keyboard.press("ArrowDown");
+    }
+    const marked = await bench.page.locator(".palette .entry.marked").boundingBox();
+    const list = await bench.page.locator(".palette-scroll").boundingBox();
+    if (marked === null || list === null) {
+      throw new Error("nothing is marked");
+    }
+    expect(marked.y).toBeGreaterThanOrEqual(list.y);
+    expect(marked.y + marked.height).toBeLessThanOrEqual(list.y + list.height);
+    await bench.search.fill("");
+    await bench.search.blur();
+  });
+
+  it("lays one part when it is taken by a key and put down by a click", async () => {
+    const before = await Sight.drawn();
+    await bench.part("Capacitor").focus();
+    await bench.page.keyboard.press("Enter");
+    await bench.click(24, 8);
+    expect((await Sight.drawn()).parts.length).toBe(before.parts.length + 1);
+    expect(await bench.page.locator(".status .notice").count()).toBe(0);
+    await bench.page.keyboard.press("Escape");
+    await bench.page.keyboard.press("Control+z");
   });
 
   it("puts a part taken from the palette on the wire's end", async () => {
@@ -152,8 +219,9 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     await palette.getByRole("button", { name: "Bipolar" }).click();
     expect(await palette.locator("button.group[aria-expanded='true']").count()).toBe(2);
     await Sight.picture(`${theme}-groups`);
+    expect(await bench.part("NPN transistor").count()).toBe(1);
     await palette.getByRole("button", { name: "Logic", exact: true }).click();
-    expect(await bench.part("NPN").count()).toBe(0);
+    expect(await bench.part("NPN transistor").count()).toBe(0);
     expect(await bench.part("Inverter (NOT)").count()).toBe(1);
   });
 });

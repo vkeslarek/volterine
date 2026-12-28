@@ -1590,8 +1590,59 @@ rect.mark.terminal {
   stroke-width: max(0.1px, calc(1px / var(--scale, 16)));
 }
 
-.offer-say {
-  fill: var(--accent);
-  font: 600 1px var(--font-ui);
-  text-anchor: middle;
+.offer-bar {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1) var(--s1) var(--s1) var(--s2);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.offer-bar.below {
+  transform: translate(-50%, 0);
+}
+
+.offer-bar button {
+  display: flex;
+  padding: var(--s1);
+}
+
+.target.flagged circle {
+  stroke: var(--error);
+}
+
+.target.flagged text {
+  fill: var(--error);
+}
+
+.target-wire.flagged {
+  stroke: var(--error);
+}
+
+.joins button {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.apart > p {
+  margin: var(--s4) var(--s1) 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.apart section {
+  opacity: 0.55;
 }

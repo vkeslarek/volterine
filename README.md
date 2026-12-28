@@ -158,7 +158,7 @@ voltage, and a logic input does the reverse.
   and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
 - **Mix logic and analog on one sheet.** A wire is electrical or digital and takes its type from the terminal it starts
   at; each has its own line and terminal shape, so it is read without colour. End a wire of one on the other and the
-  converter between them is offered where the wire ends: `Enter` places it, `Esc` goes back. While a wire is in hand the
+  converter between them is offered where the wire ends, with buttons to place it or go back. While a wire is in hand the
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);

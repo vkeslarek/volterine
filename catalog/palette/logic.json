@@ -34,7 +34,7 @@
     },
     {
       "id": "buffer", "loop_param": "looped",
-      "names": ["gate"],
+      "names": ["gate", "logic gate"],
       "title": "Buffer",
       "letter": "U",
       "symbol": "gate-buffer",
@@ -45,7 +45,7 @@
     },
     {
       "id": "inverter", "loop_param": "looped",
-      "names": ["not gate"],
+      "names": ["not gate", "logic gate"],
       "title": "Inverter (NOT)",
       "letter": "U",
       "symbol": "gate-inverter",
@@ -56,7 +56,7 @@
     },
     {
       "id": "and", "loop_param": "looped",
-      "names": ["gate"],
+      "names": ["gate", "and gate", "logic gate"],
       "title": "AND",
       "letter": "U",
       "symbol": "gate-and",
@@ -68,7 +68,7 @@
     },
     {
       "id": "or", "loop_param": "looped",
-      "names": ["gate"],
+      "names": ["gate", "or gate", "logic gate"],
       "title": "OR",
       "letter": "U",
       "symbol": "gate-or",

@@ -9,6 +9,7 @@ import { Keys } from "./Keys";
 import { Moving } from "./Moving";
 import { Offers } from "./Offered";
 import { Reach } from "./Reach";
+import { Reachable } from "./Reachable";
 import { Shelves } from "./Shelf";
 import type { Results } from "./Results";
 import type { Sheet } from "./Sheet";
@@ -20,6 +21,9 @@ import type { Viewport } from "./Viewport";
 
 /** Milliseconds within which a second press on an element is a double one. */
 const DOUBLE = 400;
+
+/** Said when a wire is given up with a piece of it in the drawing. */
+const LEFT = "The wire stays in the drawing, open at its end.";
 
 /** A button press. */
 export interface Press {
@@ -222,6 +226,7 @@ export class Pointing {
   /** Escape: the menu is closed, else the drag or route dropped, else the tool, else the selection. */
   public cancel(): void {
     const { tool, menu, gesture } = this.store.get();
+    const left = menu === undefined && gesture === undefined && !(tool.kind === "wire" && tool.offer !== undefined);
     if (menu !== undefined) {
       this.store.set({ menu: undefined });
     } else if (gesture !== undefined) {
@@ -235,6 +240,48 @@ export class Pointing {
     } else {
       this.editing.select([]);
     }
+    if (left && this.leaves(tool)) {
+      this.store.set({ notice: LEFT });
+    }
+  }
+
+  /**
+   * Takes `tool` in hand, from the palette or a button. A wire in hand that the new tool does not carry is not left
+   * loose in silence: for a part that cannot join it the piece laid goes back, for another tool it stays and that is
+   * said. `dragging` is for a press of the pointer that may carry the part to the sheet.
+   */
+  public hold(tool: Tool, dragging = false): void {
+    const held = this.store.get().tool;
+    const sheet = this.store.sheet();
+    const from = held.kind === "wire" ? held.from : undefined;
+    let notice: string | undefined;
+    if (sheet !== undefined && from !== undefined && tool.kind === "place" && tool.tie === undefined) {
+      notice = this.withdraw(sheet, held, from, tool.part);
+    } else if (!(tool.kind === "place" && tool.tie !== undefined) && this.leaves(held)) {
+      notice = LEFT;
+    }
+    this.store.set({ tool, dragging, ...(notice === undefined ? {} : { notice }) });
+  }
+
+  /** Takes back the wire that `part` cannot join, and what to say of it. */
+  private withdraw(sheet: Sheet, held: Tool, from: Point, part: string): string | undefined {
+    const type = Reachable.sideAt(sheet, from)?.type;
+    const title = sheet.catalog.part(part)?.title;
+    if (type === undefined || title === undefined) {
+      return this.leaves(held) ? LEFT : undefined;
+    }
+    if (held.kind === "wire" && held.laid === true) {
+      this.editing.undo();
+    }
+    return `${title} does not join a ${type.title.toLowerCase()} wire: the wire was taken back.`;
+  }
+
+  /** Whether giving up `tool` leaves a piece of wire behind. */
+  private leaves(tool: Tool): boolean {
+    if (tool.kind === "place") {
+      return tool.tie?.laid === true;
+    }
+    return tool.kind === "wire" && tool.from !== undefined && tool.laid === true;
   }
 
   /** Places the converter in view with its two wires, as one step with the wire that led to it. */

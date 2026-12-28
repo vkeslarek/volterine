@@ -56,3 +56,6 @@ the filter and the headings read `types.json` and the catalog, so those parts ta
 | T22 | The palette filtered to what joins the wire in hand; a part chosen is placed on the wire's end | TW-35 | vitest `offering`, `palette`; browser `palette` |
 | T23 | Use in headless Chrome, light and dark; README and `docs/keys.md` | all | pictures read |
 | T24 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+| T25 | Repair of verification 1: a search with a wire in hand sets apart what it cannot join, and no click leaves a loose piece in silence; the marked hit stays in sight, a key lays one part, a missing file is named, an offer goes with its drawing | TW-35, TW-07, TW-13 | vitest `offering`; browser `palette`; core `catalog_files` |
+| T26 | Search names a person uses, whole words first, the tools with their own buttons; a second output marked as the checks judge it | TW-33, TW-06 | vitest `palette`, `offering` |
+| T27 | Buttons in place of key names: place, next and close beside the offer, the x of the filtered palette, one thing in the wiring hint | TW-07, TW-35 | browser `palette` |

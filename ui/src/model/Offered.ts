@@ -7,9 +7,17 @@ import type { Design } from "./Design";
 import type { Point, Segment } from "./Geometry";
 import { Reachable } from "./Reachable";
 import type { Sheet } from "./Sheet";
+import type { Viewport } from "./Viewport";
 
 /** How many of a part's params say what it is. */
 const SAID = 3;
+
+/** Grid units the buttons stand over the ghost, past its name, and under it, past its value. */
+const CLEAR = 1.6;
+const UNDER = 1.8;
+
+/** Pixels the buttons need above the ghost. */
+const ROOM = 44;
 
 /** The ghost at a wire's end. */
 export interface Offered {
@@ -19,6 +27,14 @@ export interface Offered {
   readonly choices: readonly Converted[];
   /** The one in view. */
   readonly chosen: number;
+}
+
+/** The buttons of an offer: where they stand, what they are of, and whether another converter fits. */
+export interface Bar {
+  readonly at: Point;
+  readonly below: boolean;
+  readonly title: string;
+  readonly more: boolean;
 }
 
 /** Making and reading offers. */
@@ -41,6 +57,23 @@ export class Offers {
   public static laid(sheet: Sheet, converted: Converted): Segment[] {
     const present = new Set(sheet.design.wires.map((wire) => wire.join()));
     return converted.design.wires.filter((wire) => !present.has(wire.join()));
+  }
+
+  /**
+   * Where the buttons of the offer go on the screen: over the ghost, or under it near the top of the sheet; nothing
+   * without a converter in view or for an offer made for another drawing.
+   */
+  public static bar(sheet: Sheet, offer: Offered, viewport: Viewport): Bar | undefined {
+    const converted = Offers.current(offer);
+    if (converted === undefined || offer.over !== sheet.design) {
+      return undefined;
+    }
+    const [left, top, right, bottom] = sheet.catalog.bounds(converted.component);
+    const [x, above] = viewport.screen([(left + right) / 2, top - CLEAR]);
+    const below = above < ROOM;
+    const y = below ? viewport.screen([left, bottom + UNDER])[1] : above;
+    const title = sheet.catalog.part(converted.component.part)?.title ?? "";
+    return { at: [x, y], below, title, more: offer.choices.length > 1 };
   }
 
   /** The converter in view. */

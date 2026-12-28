@@ -5,6 +5,7 @@
   "parts": [
     {
       "id": "nmos-power",
+      "names": ["n channel"],
       "title": "N power MOSFET",
       "letter": "M",
       "symbol": "nmos-power",
@@ -16,6 +17,7 @@
     },
     {
       "id": "pmos-power",
+      "names": ["p channel"],
       "title": "P power MOSFET",
       "letter": "M",
       "symbol": "pmos-power",

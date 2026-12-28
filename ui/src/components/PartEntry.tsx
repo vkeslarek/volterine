@@ -1,4 +1,5 @@
 import { Star } from "lucide-react";
+import { useInSight } from "../hooks/useInSight";
 import type { SymbolShape } from "../model/Catalog";
 import { SymbolGlyph } from "./SymbolGlyph";
 
@@ -15,7 +16,8 @@ export function PartEntry(props: {
   help?: string | undefined;
   shape: SymbolShape | undefined;
   active: boolean;
-  take: () => void;
+  /** Takes it in hand; `pressed` for a press of the pointer. */
+  take: (pressed: boolean) => void;
   star?: Starring | undefined;
   /** What of it a search found, when the title does not show it. */
   why?: string | undefined;
@@ -23,20 +25,23 @@ export function PartEntry(props: {
   marked?: boolean;
 }) {
   const { title, star } = props;
+  const seen = useInSight(props.marked === true);
   const tooltip = props.help === undefined ? title : `${title}. ${props.help}`;
   return (
-    <div className={props.marked === true ? "entry marked" : "entry"}>
+    <div ref={seen} className={props.marked === true ? "entry marked" : "entry"}>
       <button
         type="button"
         className="part"
         aria-label={title}
         aria-pressed={props.active}
         title={tooltip}
-        onPointerDown={props.take}
+        onPointerDown={() => {
+          props.take(true);
+        }}
         onClick={(event) => {
           // A click of the pointer has taken it on the press; this one comes from a key.
           if (event.detail === 0) {
-            props.take();
+            props.take(false);
           }
         }}
       >

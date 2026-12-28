@@ -14,6 +14,8 @@ export function PaletteEntry(props: {
   wire?: Reachable | undefined;
   why?: string | undefined;
   marked?: boolean;
+  /** What the list it is in does once it is taken. */
+  taken?: () => void;
 }) {
   const studio = useStudio();
   const { catalog, part, wire } = props;
@@ -28,8 +30,10 @@ export function PaletteEntry(props: {
       marked={props.marked ?? false}
       shape={shape}
       active={active}
-      take={() => {
-        studio.store.set({ tool: PaletteView.taken(studio.store.get().tool, part, wire), dragging: true });
+      take={(pressed) => {
+        // Only a press of the pointer can carry the part to the sheet: a key lays it at the next click and no sooner.
+        studio.pointing.hold(PaletteView.taken(studio.store.get().tool, part, wire), pressed);
+        props.taken?.();
       }}
       star={{
         starred,

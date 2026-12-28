@@ -27,6 +27,8 @@ impl Made {
             .with("palette/two.json", &format!(r#"{{"parts": [{}]}}"#, Made::part("b")))
             .with("symbols/one.json", &Made::symbol("round"))
             .with("titles/one.json", &Made::title(r#""A""#))
+            .with("symbols/two.json", "{}")
+            .with("titles/two.json", "[]")
     }
 
     /// A part with id `id`.
@@ -99,6 +101,12 @@ fn a_fault_of_a_file_names_the_file() {
     Made::sound()
         .without("palette/two.json")
         .refused("palette/two.json", "is missing");
+    Made::sound()
+        .without("symbols/two.json")
+        .refused("symbols/two.json", "is missing");
+    Made::sound()
+        .without("titles/two.json")
+        .refused("titles/two.json", "is missing");
     Made::sound()
         .with("palette/three.json", r#"{"parts": []}"#)
         .refused("palette/three.json", "lists no group");

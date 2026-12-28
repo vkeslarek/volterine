@@ -218,7 +218,7 @@ impl CatalogFiles {
         let mut files: BTreeMap<String, String> = BTreeMap::new();
         for group in self.groups()? {
             let path = format!("symbols/{}.json", group.file);
-            let found: IndexMap<String, Symbol> = self.optional(&path)?.unwrap_or_default();
+            let found: IndexMap<String, Symbol> = self.required(&path)?;
             for (name, symbol) in found {
                 if let Some(first) = files.insert(name.clone(), path.clone()) {
                     let message = format!("`catalog/{path}`: the symbol `{name}` is in `catalog/{first}` already");
@@ -239,7 +239,7 @@ impl CatalogFiles {
         let mut titles = ParamTitles { groups: Vec::new() };
         let mut files: BTreeMap<(String, String), String> = BTreeMap::new();
         for path in paths {
-            let found: Vec<TitleGroup> = self.optional(&path)?.unwrap_or_default();
+            let found: Vec<TitleGroup> = self.required(&path)?;
             for group in &found {
                 CatalogFiles::alone(&path, group, &mut files)?;
             }

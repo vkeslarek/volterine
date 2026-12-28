@@ -117,25 +117,25 @@ export class Keyboard {
       [
         "w",
         () => {
-          store.set({ tool: TOOLS.wire });
+          pointing.hold(TOOLS.wire);
         },
       ],
       [
         "g",
         () => {
-          store.set({ tool: TOOLS.ground });
+          pointing.hold(TOOLS.ground);
         },
       ],
       [
         "l",
         () => {
-          store.set({ tool: TOOLS.label });
+          pointing.hold(TOOLS.label);
         },
       ],
       [
         "p",
         () => {
-          store.set({ tool: TOOLS.probe });
+          pointing.hold(TOOLS.probe);
         },
       ],
       [

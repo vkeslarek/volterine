@@ -27,7 +27,9 @@ export function Palette() {
     return found.side === undefined ? undefined : found;
   }, [catalog, design, from]);
   const hits = useMemo(() => (catalog === undefined ? [] : PaletteView.search(catalog, search)), [catalog, search]);
-  const found = hits.flatMap((group) => group.found);
+  const tools = useMemo(() => (catalog === undefined ? [] : PaletteView.tools(catalog, search)), [catalog, search]);
+  const apart = PaletteView.apart(hits, wire);
+  const found = [...apart.joining, ...apart.others].flatMap((group) => group.found);
   const clear = () => {
     setSearch("");
     setMarked(0);
@@ -38,14 +40,15 @@ export function Palette() {
         <Search size={14} />
         <input
           type="search"
-          placeholder="Search parts  ( / )"
+          placeholder="Search parts"
+          title="Search parts ( / )"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
             setMarked(0);
           }}
           onKeyDown={(event) => {
-            const asked = PaletteView.key(event.key, marked, found.length);
+            const asked = PaletteView.key(event.key, marked, tools.length + found.length);
             if (asked === undefined) {
               return;
             }
@@ -54,9 +57,14 @@ export function Palette() {
               setMarked(asked.marked);
               return;
             }
-            const taken = asked.kind === "take" ? found[marked] : undefined;
-            if (taken !== undefined) {
-              studio.store.set({ tool: PaletteView.taken(studio.store.get().tool, taken.part, wire) });
+            if (asked.kind === "take") {
+              const tool = tools[marked];
+              const part = found[marked - tools.length]?.part;
+              if (tool !== undefined) {
+                studio.pointing.hold(tool.tool);
+              } else if (part !== undefined) {
+                studio.pointing.hold(PaletteView.taken(studio.store.get().tool, part, wire));
+              }
             }
             event.currentTarget.blur();
             clear();
@@ -72,7 +80,15 @@ export function Palette() {
             {search === "" ? <Shelved catalog={catalog} wire={wire} /> : null}
             <div className="browse">
               {search === "" ? null : (
-                <SearchHits catalog={catalog} hits={hits} wire={wire} marked={found[marked]?.part.id} />
+                <SearchHits
+                  catalog={catalog}
+                  tools={tools}
+                  apart={apart}
+                  wire={wire}
+                  tool={marked < tools.length ? marked : undefined}
+                  marked={found[marked - tools.length]?.part.id}
+                  taken={clear}
+                />
               )}
               {/* Kept while a search hides it, so that the group a person opened stays open. */}
               <div hidden={search !== ""}>

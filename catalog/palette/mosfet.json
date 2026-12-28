@@ -27,7 +27,7 @@
   "parts": [
     {
       "id": "nmos",
-      "names": ["transistor", "fet"],
+      "names": ["transistor", "fet", "n channel"],
       "title": "NMOS",
       "letter": "M",
       "symbol": "nmos",
@@ -59,6 +59,7 @@
     },
     {
       "id": "nmos4",
+      "names": ["n channel"],
       "title": "NMOS, bulk pin",
       "letter": "M",
       "symbol": "nmos4",
@@ -89,6 +90,7 @@
     },
     {
       "id": "nmos-depletion",
+      "names": ["n channel"],
       "title": "NMOS depletion",
       "letter": "M",
       "symbol": "nmos-depletion",
@@ -101,6 +103,7 @@
     },
     {
       "id": "nmos4-depletion",
+      "names": ["n channel"],
       "title": "NMOS depletion, bulk pin",
       "letter": "M",
       "symbol": "nmos4-depletion",
@@ -112,7 +115,7 @@
     },
     {
       "id": "pmos",
-      "names": ["transistor", "fet"],
+      "names": ["transistor", "fet", "p channel"],
       "title": "PMOS",
       "letter": "M",
       "symbol": "pmos",
@@ -144,6 +147,7 @@
     },
     {
       "id": "pmos4",
+      "names": ["p channel"],
       "title": "PMOS, bulk pin",
       "letter": "M",
       "symbol": "pmos4",
@@ -174,6 +178,7 @@
     },
     {
       "id": "pmos-depletion",
+      "names": ["p channel"],
       "title": "PMOS depletion",
       "letter": "M",
       "symbol": "pmos-depletion",
@@ -186,6 +191,7 @@
     },
     {
       "id": "pmos4-depletion",
+      "names": ["p channel"],
       "title": "PMOS depletion, bulk pin",
       "letter": "M",
       "symbol": "pmos4-depletion",

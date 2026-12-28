@@ -103,7 +103,7 @@ export class Readout {
       case "place":
         return tool.tie === undefined
           ? "Click to place · R turn · X Y flip · Esc stop"
-          : "Click to place it on the wire · R turn · X Y flip · Esc stop";
+          : "Click to place it on the wire";
       case "paste":
         return "Click to paste · Esc drop";
       case "wire":
@@ -119,15 +119,12 @@ export class Readout {
     }
   }
 
-  /** The hint of the wire tool, which names the converter in view. */
+  /** The hint of the wire tool: one thing to do, or the converter in view with its values. */
   private static wireHint(state: State, tool: Extract<Tool, { kind: "wire" }>): string {
     if (tool.offer !== undefined && state.catalog !== undefined) {
-      const other = tool.offer.choices.length > 1 ? " · Tab: other converter" : "";
-      return `Enter: place ${Offers.said(state.catalog, tool.offer)}${other} · Esc: back`;
+      return Offers.said(state.catalog, tool.offer);
     }
-    return tool.from === undefined
-      ? "Click where the wire starts · Esc stop"
-      : "Click to end or turn · Space other leg · a part from the palette · Esc drop";
+    return tool.from === undefined ? "Click where the wire starts" : "Click to end or turn";
   }
 
   /** The hint of a drag of parts, marks or a wire. */

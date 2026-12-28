@@ -10,6 +10,7 @@
   "parts": [
     {
       "id": "njfet",
+      "names": ["n channel"],
       "title": "N JFET",
       "letter": "J",
       "symbol": "njfet",
@@ -21,6 +22,7 @@
     },
     {
       "id": "pjfet",
+      "names": ["p channel"],
       "title": "P JFET",
       "letter": "J",
       "symbol": "pjfet",
@@ -32,6 +34,7 @@
     },
     {
       "id": "nmesfet",
+      "names": ["n channel"],
       "title": "N MESFET",
       "letter": "Z",
       "symbol": "nmesfet",
@@ -42,6 +45,7 @@
     },
     {
       "id": "pmesfet",
+      "names": ["p channel"],
       "title": "P MESFET",
       "letter": "Z",
       "symbol": "pmesfet",

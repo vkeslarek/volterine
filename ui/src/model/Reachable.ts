@@ -14,6 +14,8 @@ import type { WireType } from "./WireTypes";
 export type Verdict =
   | { readonly kind: "joins" }
   | { readonly kind: "converts"; readonly choices: readonly string[] }
+  /** Joined by a click and then flagged by the checks, as two outputs on one wire are. */
+  | { readonly kind: "flagged" }
   | { readonly kind: "never" };
 
 /** One side of a join: its type, and whether its value is given there. */
@@ -103,7 +105,7 @@ export class Reachable {
     const together = wireTypes.ofNet([wire.type.id, other.type.id]);
     if (together?.joins.includes(wire.type.id) === true && together.joins.includes(other.type.id)) {
       const twice = together.drivers === "one" && wire.driven && other.driven;
-      return twice ? { kind: "never" } : { kind: "joins" };
+      return twice ? { kind: "flagged" } : { kind: "joins" };
     }
     const own = wire.type.converters[other.type.id];
     const converters = own ?? other.type.converters[wire.type.id];

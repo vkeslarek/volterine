@@ -7,6 +7,9 @@ import { Catalog, type CatalogData, type ModuleSpec, type Part, type PortSpec } 
 import { Connectivity } from "../../src/model/Connectivity";
 import { DesignReader } from "../../src/model/Design";
 import { Geometry, type Point } from "../../src/model/Geometry";
+import { Keys } from "../../src/model/Keys";
+import { PaletteView } from "../../src/model/PaletteView";
+import { TOOLS } from "../../src/model/Tool";
 import { Lighting } from "../../src/model/Lighting";
 import { Offers } from "../../src/model/Offered";
 import { Reachable } from "../../src/model/Reachable";
@@ -208,10 +211,11 @@ describe("what a wire in hand may end on", () => {
   const sheet = Made.laid(["source", 0, 0], ["wire", 30, 0], ["sink", 30, 10], ["source", 30, 20], ["alien", 30, 30]);
   const verdict = (from: string, to: string) => new Reachable(sheet, Made.at(sheet, from)).at(Made.at(sheet, to));
 
-  it("joins its own type, takes a converter across types, and never doubles an output (TW-06)", () => {
+  it("joins its own type, takes a converter across types, and marks a second output as the checks do (TW-06)", () => {
     expect(verdict("H1.q", "K1.d")).toEqual({ kind: "joins" });
     expect(verdict("R1.p", "R1.n")).toEqual({ kind: "joins" });
-    expect(verdict("H1.q", "H2.q")).toEqual({ kind: "never" });
+    // Two outputs are joined and then flagged by the checks: nothing says it cannot be done.
+    expect(verdict("H1.q", "H2.q")).toEqual({ kind: "flagged" });
     expect(verdict("H1.q", "A1.x")).toEqual({ kind: "never" });
   });
 
@@ -229,7 +233,7 @@ describe("what a wire in hand may end on", () => {
       "R1.p": "converts",
       "R1.n": "converts",
       "K1.d": "joins",
-      "H2.q": "never",
+      "H2.q": "flagged",
       "A1.x": "never",
     });
   });
@@ -358,5 +362,82 @@ describe("a part taken while a wire is in hand", () => {
     const after = new Sheet(edited?.design ?? sheet.design, sheet.catalog);
     expect(Made.nets(after)).toEqual(["H1.q K1.d"]);
     expect(Geometry.same(from, [3, 0])).toBe(true);
+  });
+});
+
+describe("a part the wire in hand cannot join", () => {
+  /** A wire from the source with one corner laid, and the tool of `part`. */
+  const corner = (): Hand => {
+    const hand = new Hand(Made.laid(["source", 0, 0]));
+    hand.press(Made.at(hand.sheet, "H1.q"));
+    hand.press([12, 6]);
+    expect(hand.sheet.design.wires.length).toBeGreaterThan(0);
+    return hand;
+  };
+  const take = (hand: Hand, part: string): void => {
+    const { catalog } = hand.sheet;
+    const found = catalog.part(part);
+    if (found === undefined) {
+      throw new Error(`no ${part}`);
+    }
+    const wire = new Reachable(hand.sheet, Made.at(hand.sheet, "H1.q"));
+    hand.studio.pointing.hold(PaletteView.taken(hand.studio.store.get().tool, found, wire));
+  };
+
+  it("takes the piece laid back out of the drawing and says so", () => {
+    const hand = corner();
+    take(hand, "wire");
+    expect(hand.sheet.design.wires).toEqual([]);
+    expect(hand.studio.store.get().notice).toBe("wire does not join a made wire: the wire was taken back.");
+    expect(hand.studio.store.get().tool.kind).toBe("place");
+  });
+
+  it("keeps the piece for a part that joins it", () => {
+    const hand = corner();
+    take(hand, "sink");
+    expect(hand.sheet.design.wires.length).toBeGreaterThan(0);
+    expect(hand.studio.store.get().notice).toBeUndefined();
+  });
+
+  it("says that the wire stays when another tool is taken or the wire is dropped", () => {
+    const stays = "The wire stays in the drawing, open at its end.";
+    const tooled = corner();
+    tooled.studio.pointing.hold(TOOLS.ground);
+    expect(tooled.studio.store.get().notice).toBe(stays);
+    const dropped = corner();
+    dropped.studio.pointing.cancel();
+    expect(dropped.studio.store.get().notice).toBe(stays);
+    const keyed = corner();
+    keyed.key("g");
+    expect(keyed.studio.store.get().notice).toBe(stays);
+    const held = corner();
+    take(held, "sink");
+    held.studio.pointing.cancel();
+    expect(held.studio.store.get().notice).toBe(stays);
+  });
+
+  it("is told from the others by a search made with the wire in hand", () => {
+    const sheet = Made.laid(["source", 0, 0]);
+    const wire = new Reachable(sheet, Made.at(sheet, "H1.q"));
+    const apart = PaletteView.apart(PaletteView.search(sheet.catalog, "in"), wire);
+    const ids = (hits: typeof apart.joining) => hits.flatMap((group) => group.found.map((each) => each.part.id));
+    const all = PaletteView.apart(PaletteView.search(sheet.catalog, "in"), undefined);
+    expect(all.others).toEqual([]);
+    expect([...ids(apart.joining), ...ids(apart.others)].sort()).toEqual(ids(all.joining).sort());
+    expect(ids(apart.joining)).not.toContain("wire");
+    expect(ids(apart.others)).not.toContain("sink");
+  });
+});
+
+describe("an offer and the drawing it was made for", () => {
+  it("is taken away by a change of the drawing, and Enter does not then drop the wire", () => {
+    const hand = new Hand(Made.laid(["source", 0, 0], ["wire", 24, 0], ["sink", 30, 20]));
+    hand.press(Made.at(hand.sheet, "H1.q"));
+    hand.press(Made.at(hand.sheet, "R1.p"));
+    hand.studio.editing.select(hand.sheet.design.components.slice(2).map((each) => Keys.component(each)));
+    hand.key("Delete");
+    const { tool } = hand.studio.store.get();
+    expect(tool.kind === "wire" && tool.offer === undefined && tool.laid !== true).toBe(true);
+    expect(hand.key("Enter")).toBe(false);
   });
 });

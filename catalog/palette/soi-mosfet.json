@@ -8,6 +8,7 @@
   "parts": [
     {
       "id": "nmos-soi",
+      "names": ["n channel"],
       "title": "N SOI MOSFET",
       "letter": "M",
       "symbol": "nmos-soi",
@@ -19,6 +20,7 @@
     },
     {
       "id": "pmos-soi",
+      "names": ["p channel"],
       "title": "P SOI MOSFET",
       "letter": "M",
       "symbol": "pmos-soi",
