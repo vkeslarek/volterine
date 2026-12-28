@@ -9,7 +9,10 @@ use piperine_api::{
     CancelToken, Failure, HostValue, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
     Settings, Shown, Table, TableCell,
 };
-use piperine_language::pom::{Declaration, Design, Direction, Reflect, ReflectedModule, ReflectedParam, ReflectedPort};
+use piperine_language::pom::{
+    Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedModule,
+    ReflectedParam, ReflectedPort, StructData,
+};
 
 use crate::library::Library;
 use crate::refusal::Refusal;
@@ -126,6 +129,8 @@ pub struct Reflection {
     pub modules: Vec<ModuleSpec>,
     /// The enums of the files read.
     pub enums: Vec<EnumSpec>,
+    /// The names of the constants and of the bare values every source sees, such as `PI`.
+    pub values: Vec<String>,
 }
 
 /// A fault Piperine found.
@@ -404,7 +409,29 @@ impl Piperine {
             .filter(|module| module.is_pub() && module.name().is_some_and(|name| names.contains(name)))
             .map(|module| Piperine::module(module, &enums))
             .collect::<Vec<_>>();
-        Ok(Reflection { modules, enums })
+        let values = Piperine::values(library.root());
+        Ok(Reflection { modules, enums, values })
+    }
+
+    /// The names of `library` that stand for a value wherever they are written: the constants of its files and the
+    /// structs with no field.
+    fn values(library: Namespace<'_>) -> Vec<String> {
+        let files = library.submodules().into_iter();
+        files
+            .flat_map(|file| file.items())
+            .filter(|declaration| {
+                let bare = matches!(
+                    declaration.kind(),
+                    DeclarationKind::Struct(StructData {
+                        form: DeclaredFieldsForm::Unit,
+                        abi: None,
+                        ..
+                    })
+                );
+                declaration.is_pub() && (declaration.as_const().is_some() || bare)
+            })
+            .filter_map(|declaration| declaration.name().map(str::to_string))
+            .collect()
     }
 
     /// Reflects the carried modules `wanted`, each as `(file of the library, name)`.
@@ -439,7 +466,11 @@ impl Piperine {
                 })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
-        Ok(Reflection { modules, enums })
+        Ok(Reflection {
+            modules,
+            enums,
+            values: Vec::new(),
+        })
     }
 
     /// The enums among `declarations`, each with its namespace as Piperine qualifies it.

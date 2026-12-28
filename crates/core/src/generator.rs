@@ -349,6 +349,18 @@ impl<'catalog> Generator<'catalog> {
                 });
             }
         }
+        let parts = components.iter().map(|(name, at)| (*name, *at, true));
+        let nets = design
+            .labels
+            .iter()
+            .map(|label| (label.name.as_str(), Some(label.at), false));
+        issues.extend(parts.chain(nets).filter_map(|(name, at, is_part)| {
+            let message = self.catalog.kept_names.refusal(name, is_part)?;
+            Some(Issue {
+                at,
+                ..Issue::element(name, message)
+            })
+        }));
         issues.extend(Generator::duplicates(&components, "parts"));
         issues.extend(Generator::duplicates(&probes, "probes"));
         for net in netlist.nets.iter().filter(|net| design.component(&net.name).is_some()) {

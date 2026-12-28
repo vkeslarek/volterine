@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::design::{Component, Params};
+use crate::kept_names::KeptNames;
 use crate::param_title::{ParamTitle, ParamTitles};
 use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
 use crate::refusal::Refusal;
@@ -215,6 +216,8 @@ pub struct Catalog {
     pub enums: BTreeMap<String, EnumSpec>,
     /// The types a wire can have.
     pub wire_types: WireTypes,
+    /// The names that no part, or no net, may take.
+    pub kept_names: KeptNames,
 }
 
 impl Catalog {
@@ -234,7 +237,11 @@ impl Catalog {
             .iter()
             .map(|(name, namespace)| (namespace.clone(), name.clone()))
             .collect();
-        let Reflection { mut modules, mut enums } = Piperine::reflect(&wanted)?;
+        let Reflection {
+            mut modules,
+            mut enums,
+            values,
+        } = Piperine::reflect(&wanted)?;
         let carried: Vec<(String, String)> = palette
             .carried
             .iter()
@@ -279,6 +286,7 @@ impl Catalog {
             symbols,
             modules,
             enums,
+            kept_names: KeptNames::of(values, &wire_types),
             wire_types,
         };
         catalog.typed()?;

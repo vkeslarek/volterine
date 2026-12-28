@@ -97,6 +97,7 @@ class Logic {
       supplies: [],
       modelStarts: {},
       wireTypes: new WireTypes("plain", [Logic.type("plain", 2, "any", "Pin"), Logic.type("made", 0, "one", "Level")]),
+      keptNames: { everywhere: [], parts: [] },
     };
     return new Catalog(data);
   }

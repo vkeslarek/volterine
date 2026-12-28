@@ -301,6 +301,24 @@ describe("a name", () => {
   });
 });
 
+describe("a name the simulator keeps", () => {
+  it("is refused with the reason, for a part and for a net", () => {
+    const sheet = new Sheet(Circuit.make(), Bench.catalog());
+    const [first] = sheet.design.components;
+    const [wire] = sheet.design.wires;
+    if (first === undefined || wire === undefined) {
+      throw new Error("the circuit has a part and a wire");
+    }
+    const kept = (name: string) => ({
+      fault: `${name} is a name the simulator keeps for itself: choose another, such as ${name}1.`,
+    });
+    expect(Fields.renamedComponent(sheet, first, "PI")).toEqual(kept("PI"));
+    expect(Fields.renamedComponent(sheet, first, "v")).toEqual(kept("v"));
+    expect(Fields.namedNet(sheet, wire, "v")).toEqual(kept("v"));
+    expect(Fields.namedNet(sheet, wire, "PI")).not.toHaveProperty("fault");
+  });
+});
+
 describe("runs", () => {
   it("are one at a time: a second, or the closing of the tab, ends the first", async () => {
     const desk = new Desk(Circuit.make());

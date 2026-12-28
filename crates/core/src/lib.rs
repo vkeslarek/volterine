@@ -12,6 +12,7 @@ mod diagnosis;
 pub mod generator;
 mod identities;
 pub mod issue;
+pub mod kept_names;
 pub mod library;
 mod loop_start;
 mod loops;

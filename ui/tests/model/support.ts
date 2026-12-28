@@ -80,6 +80,7 @@ export class Bench {
       supplies: [],
       modelStarts: {},
       wireTypes: new WireTypes("electrical", [Bench.electrical()]),
+      keptNames: { everywhere: ["v"], parts: ["PI"] },
     };
     return new Catalog(data);
   }
