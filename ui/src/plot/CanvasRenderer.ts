@@ -5,6 +5,7 @@
 
 import type { AxisScale } from "./AxisScale";
 import type { Box, PanePicture, Picture, Renderer, SidePicture } from "./Picture";
+import { Polyline, type Dot } from "./Polyline";
 import { Raster } from "./Raster";
 import type { Samples } from "./Trace";
 
@@ -181,23 +182,21 @@ export class CanvasRenderer implements Renderer {
   /** One sparse curve; a value that is no number breaks the line, and a lone row is a dot. */
   private line(context: CanvasRenderingContext2D, pane: PanePicture, trace: Samples, y: AxisScale): void {
     const { box, x } = pane;
-    let drawing = false;
-    context.beginPath();
-    trace.y.forEach((value, place) => {
+    const points = Array.from(trace.y, (value, place): Dot => {
       const across = box.left + x.share(trace.x[place] ?? Number.NaN) * box.width;
-      const down = box.top + (1 - y.share(value)) * box.height;
-      if (!Number.isFinite(across) || !Number.isFinite(down)) {
-        drawing = false;
-        return;
-      }
-      if (drawing) {
-        context.lineTo(across, down);
-      } else {
-        context.moveTo(across, down);
-        context.lineTo(across + 0.01, down);
-        drawing = true;
-      }
+      return [across, box.top + (1 - y.share(value)) * box.height];
     });
+    context.beginPath();
+    for (const [first, ...rest] of Polyline.runs(points, box)) {
+      if (first === undefined) {
+        continue;
+      }
+      context.moveTo(...first);
+      context.lineTo(first[0] + 0.01, first[1]);
+      for (const point of rest) {
+        context.lineTo(...point);
+      }
+    }
     context.stroke();
   }
 }
