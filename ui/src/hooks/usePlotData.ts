@@ -6,6 +6,7 @@ import type { PlotState } from "../model/Plot";
 import { Peaks, type Spread, type UnitSpread } from "../model/Peaks";
 import { PlotLayout, type Frame } from "../model/PlotLayout";
 import { PlotViews } from "../model/PlotViews";
+import { Results } from "../model/Results";
 import type { ResultSummary } from "../model/ResultAnswers";
 import type { Range } from "../plot/AxisScale";
 import type { Trace } from "../plot/Trace";
@@ -49,7 +50,8 @@ export function useLimits(
     spreads.size > 0 &&
     PlotLayout.columns(frames).every((column) => spreads.has(column));
   useEffect(() => {
-    if (measured) {
+    // Only the plot of this run: another may have come into view since it was drawn.
+    if (measured && Results.shown(studio.store.tab())?.run === summary.run) {
       const spans = PlotViews.spans(summary.run, frames);
       studio.results.change((plot) => PlotViews.settled(plot, data, spans, offers));
     }
