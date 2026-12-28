@@ -12,6 +12,7 @@ use volterine_core::piperine::RunOrder;
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
+use volterine_core::results::reader::{ColumnQuery, ResultReader};
 use volterine_core::results::store::{ResultStore, Span};
 
 use crate::support::{Bench, Drawing};
@@ -40,12 +41,9 @@ impl Written {
         Written { folder, scale, values }
     }
 
-    /// The manifest of these rows.
-    fn manifest(&self) -> Manifest {
-        let mut manifest = Manifest::new("transient", RunOrder::default(), String::new());
-        manifest.state = ResultState::Done;
-        manifest.rows = self.scale.len();
-        manifest.signals = vec![SignalEntry {
+    /// The one signal of a result of these tests.
+    fn signals() -> Vec<SignalEntry> {
+        vec![SignalEntry {
             name: "out".to_string(),
             unit: "V".to_string(),
             kind: SignalKind::Net,
@@ -54,7 +52,15 @@ impl Written {
             probe: None,
             phase: None,
             unwrapped: None,
-        }];
+        }]
+    }
+
+    /// The manifest of these rows.
+    fn manifest(&self) -> Manifest {
+        let mut manifest = Manifest::new("transient", RunOrder::default(), String::new());
+        manifest.state = ResultState::Done;
+        manifest.rows = self.scale.len();
+        manifest.signals = Written::signals();
         manifest
     }
 
@@ -627,4 +633,280 @@ fn a_spread_of_a_slope_leaves_half_a_percent_out_at_each_end_and_of_no_number_is
     let nothing = Written::of(10, |place| place as f64, |_| f64::NAN);
     let spread = nothing.store().spread(&[0], false).expect("a spread");
     assert!(spread.iter().all(|value| value.is_nan()), "{spread:?}");
+}
+
+/// A curve given as its rows, as a result on disk.
+struct Rows;
+
+impl Rows {
+    /// The result of `rows`, each a place of the scale and a sample.
+    fn written(rows: &[(f64, f64)]) -> Written {
+        Written::of(rows.len(), |place| rows[place].0, |place| rows[place].1)
+    }
+
+    /// The spread of `rows`: `least, greatest, lower, upper`.
+    fn spread(rows: &[(f64, f64)]) -> Vec<f64> {
+        Rows::written(rows).store().spread(&[0], false).expect("a spread")
+    }
+}
+
+#[test]
+fn a_spread_of_short_pulses_over_zero_rests_at_zero_itself() {
+    // Twenty pulses of 0 to 5 V, 200 ns in every 50 us, with edges of 1 ns.
+    let rows: Vec<(f64, f64)> = (0..20)
+        .flat_map(|period| {
+            let start = f64::from(period) * 50e-6;
+            let pulse = [
+                (0.0, 0.0),
+                (1e-6, 0.0),
+                (1.001e-6, 5.0),
+                (1.201e-6, 5.0),
+                (1.202e-6, 0.0),
+                (25e-6, 0.0),
+            ];
+            pulse.map(|(at, value)| (start + at, value))
+        })
+        .collect();
+    let spread = Rows::spread(&rows);
+    assert_eq!(spread, [0.0, 5.0, 0.0, 0.0]);
+}
+
+#[test]
+fn a_spread_of_a_decay_that_reaches_the_smallest_numbers_rests_at_zero() {
+    // 5 V for a microsecond of ten milliseconds, then a decay through numbers that differ by less than 1e-315.
+    let rows = [
+        (0.0, 5.0),
+        (1e-6, 5.0),
+        (1.1e-6, -3.416e-9),
+        (2e-6, 1.0e-315),
+        (3e-6, 1.000_000_1e-315),
+        (4e-6, 5e-324),
+        (5e-6, 0.0),
+        (5e-3, 0.0),
+        (1e-2, 0.0),
+    ];
+    let spread = Rows::spread(&rows);
+    assert_eq!(&spread[..2], [-3.416e-9, 5.0]);
+    assert!(spread[2].abs() < 1e-8 && spread[3].abs() < 1e-8, "{spread:?}");
+}
+
+#[test]
+fn what_is_read_of_a_result_has_no_endless_and_no_denormal_number() {
+    let rows = [
+        (0.0, f64::INFINITY),
+        (1.0, 1e-320),
+        (2.0, 2.0),
+        (3.0, f64::NEG_INFINITY),
+    ];
+    let written = Rows::written(&rows);
+    let mut store = written.store();
+    let span = Span {
+        from: 0.0,
+        to: 3.0,
+        pixels: 8,
+        logarithmic: false,
+    };
+    let window = store.window(&[0], span).expect("a window");
+    assert!(
+        window[6..]
+            .iter()
+            .all(|value| !value.is_infinite() && !value.is_subnormal()),
+        "{window:?}"
+    );
+    assert_eq!(store.spread(&[0], false).expect("a spread")[..2], [0.0, 2.0]);
+    assert_eq!(store.extent(0).expect("an extent"), Some([0.0, 2.0]));
+}
+
+/// The kinds of signal the random test makes.
+struct Signal;
+
+impl Signal {
+    /// A curve of the kind `kind`, made of the noise of `seed`.
+    fn made(kind: usize, seed: usize) -> Vec<(f64, f64)> {
+        let noise = |place: usize| Noise::at(seed * 7919 + place);
+        let size = 10f64.powi((noise(1) * 12.0) as i32 - 6);
+        let count = if kind == 7 { 1 } else { 2 + (noise(2) * 4000.0) as usize };
+        let duty = noise(3) * noise(3);
+        let period = 3 + (noise(4) * 200.0) as usize;
+        let rest = if noise(5) < 0.5 { 0.0 } else { (noise(6) - 0.5) * size };
+        let value = |place: usize| {
+            let share = place as f64 / count as f64;
+            let wave = noise(100 + place);
+            match kind {
+                // A train of pulses of any duty.
+                0 => {
+                    rest + if (place % period) as f64 >= duty * period as f64 {
+                        0.0
+                    } else {
+                        size
+                    }
+                }
+                // An exponential down to the smallest numbers.
+                1 => rest * 0.0 + size * (-share * 2000.0 * noise(7)).exp(),
+                2 => rest,
+                3 => rest + share * size,
+                4 => rest + (wave - 0.5) * size,
+                // Bursts over a rest.
+                5 => {
+                    rest + if (place / period).is_multiple_of(17) {
+                        (wave - 0.5) * size * 100.0
+                    } else {
+                        0.0
+                    }
+                }
+                // Denormals beside a peak.
+                6 => {
+                    if place == count / 2 {
+                        size
+                    } else {
+                        wave * 1e-318
+                    }
+                }
+                // Gaps: numbers that are none.
+                8 => {
+                    if wave < 0.2 {
+                        f64::NAN
+                    } else {
+                        rest + wave * size
+                    }
+                }
+                _ => rest + wave * size,
+            }
+        };
+        let step = 1e-6 * noise(8) + 1e-9;
+        let downwards = noise(9) < 0.3;
+        (0..count)
+            .map(|place| {
+                let at = (place as f64 + 0.9 * noise(20_000 + place)) * step;
+                (if downwards { 1.0 - at } else { at }, value(place))
+            })
+            .collect()
+    }
+
+    /// The level `rows` stays at longest, when it does for more than a hundredth of the scale.
+    fn rest_of(rows: &[(f64, f64)]) -> Option<f64> {
+        let mut held: std::collections::HashMap<u64, f64> = std::collections::HashMap::new();
+        let mut whole = 0.0;
+        for pair in rows.windows(2) {
+            let length = (pair[1].0 - pair[0].0).abs();
+            if pair[0].1.is_finite() && pair[1].1.is_finite() {
+                whole += length;
+                if pair[0].1 == pair[1].1 {
+                    *held.entry(pair[0].1.to_bits()).or_default() += length;
+                }
+            }
+        }
+        let longest = held.into_iter().max_by(|one, other| one.1.total_cmp(&other.1))?;
+        (longest.1 > whole * 0.01).then(|| f64::from_bits(longest.0))
+    }
+
+    /// The share of the scale that `rows` spends from `low` to `high`, as straight lines.
+    fn within(rows: &[(f64, f64)], low: f64, high: f64) -> f64 {
+        let mut inside = 0.0;
+        let mut whole = 0.0;
+        for pair in rows.windows(2) {
+            let length = (pair[1].0 - pair[0].0).abs();
+            let (least, greatest) = (pair[0].1.min(pair[1].1), pair[0].1.max(pair[1].1));
+            if pair[0].1.is_finite() && pair[1].1.is_finite() {
+                whole += length;
+                if greatest > least {
+                    inside += length * ((greatest.min(high) - least.max(low)) / (greatest - least)).max(0.0);
+                } else if least >= low && least <= high {
+                    inside += length;
+                }
+            }
+        }
+        if whole > 0.0 { inside / whole } else { 1.0 }
+    }
+}
+
+#[test]
+fn the_bounds_of_any_signal_are_inside_it_hold_where_it_rests_and_hold_most_of_it() {
+    for trial in 0..900 {
+        let kind = trial % 9;
+        let rows = Signal::made(kind, trial);
+        let spread = Rows::spread(&rows);
+        let told = format!("trial {trial} of kind {kind}: {spread:?}");
+        let numbers: Vec<f64> = rows
+            .iter()
+            .map(|row| row.1)
+            .filter(|value| value.is_finite())
+            .map(|value| if value.is_subnormal() { 0.0 } else { value })
+            .collect();
+        if numbers.is_empty() {
+            assert!(spread.iter().all(|value| value.is_nan()), "{told}");
+            continue;
+        }
+        assert!(
+            spread.iter().all(|value| value.is_finite() && !value.is_subnormal()),
+            "{told}"
+        );
+        let [least, greatest, lower, upper] = [spread[0], spread[1], spread[2], spread[3]];
+        assert!(least <= lower && lower <= upper && upper <= greatest, "{told}");
+        let slack = (greatest - least) * 1e-8;
+        if let Some(rest) = Signal::rest_of(&rows) {
+            let rest = if rest.is_subnormal() { 0.0 } else { rest };
+            assert!(lower <= rest + slack && upper >= rest - slack, "rest {rest}: {told}");
+        }
+        let held = Signal::within(&rows, lower - slack, upper + slack);
+        assert!(held > 0.98, "only {held} inside: {told}");
+    }
+}
+
+#[test]
+fn a_column_is_measured_in_pieces_and_a_newer_request_ends_an_older_one() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let analysis = Analysis::Transient.simulator_name();
+    let results = ResultFolder::of(folder.path(), analysis);
+    std::fs::create_dir_all(&results).expect("the folder");
+    let rows = 3_000_000;
+    let mut writer = ColumnWriter::new(&results, &[ColumnSource::Value(0)]).expect("a writer");
+    for place in 0..rows {
+        writer.row(place as f64, &[Noise::at(place)]).expect("a row");
+    }
+    writer.flush().expect("written");
+    let mut manifest = Manifest::new(analysis, RunOrder::default(), String::new());
+    manifest.state = ResultState::Done;
+    manifest.rows = rows;
+    manifest.run = "one".to_string();
+    manifest.signals = Written::signals();
+    manifest.write(&results).expect("a manifest");
+    let reader = ResultReader::default();
+    let query = |logarithmic| ColumnQuery {
+        directory: folder.path().to_path_buf(),
+        analysis: analysis.to_string(),
+        run: "one".to_string(),
+        columns: vec![0],
+        from: 1.0,
+        to: 0.0,
+        pixels: 0,
+        logarithmic,
+        first: 0,
+        count: 0,
+    };
+    // Opens the store, so that what follows is the measure alone.
+    reader.values(&query(false)).expect("a value");
+    let older_done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let older = scope.spawn(|| {
+            let answer = reader.spread(&query(false)).expect("an answer");
+            older_done.store(true, std::sync::atomic::Ordering::SeqCst);
+            answer
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        let asked = Instant::now();
+        reader.values(&query(false)).expect("a value while measuring");
+        assert!(
+            !older_done.load(std::sync::atomic::Ordering::SeqCst),
+            "a value waited {:?} for the measure",
+            asked.elapsed()
+        );
+        let newer = reader.spread(&query(true)).expect("the newer answer");
+        assert_eq!(newer.len(), 4);
+        assert_eq!(
+            older.join().expect("no panic"),
+            Vec::<f64>::new(),
+            "the older request went on"
+        );
+    });
 }

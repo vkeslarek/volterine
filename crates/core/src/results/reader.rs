@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +12,7 @@ use crate::design::{Analysis, Design};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
-use crate::results::store::{ResultStore, Span};
+use crate::results::store::{Measuring, ResultStore, Span};
 use crate::run_plan::RunPlan;
 
 /// The analyses that may have a result, in the order they are shown.
@@ -83,6 +84,8 @@ pub struct ColumnQuery {
 pub struct ResultReader {
     /// Those opened, by their folder.
     stores: Mutex<HashMap<PathBuf, ResultStore>>,
+    /// How many times the spread of each project's analysis was asked: a newer request ends an older one.
+    spreads_asked: Mutex<HashMap<(PathBuf, String), Arc<AtomicU64>>>,
 }
 
 impl ResultReader {
@@ -210,9 +213,34 @@ impl ResultReader {
         self.with(query, |store| store.window(&query.columns, span))
     }
 
-    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it.
+    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it; nothing when a newer request for the same
+    /// analysis came. The rows are read while the stores are free for others.
     pub fn spread(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
-        self.with(query, |store| store.spread(&query.columns, query.logarithmic))
+        let asked = {
+            let mut all = self.spreads_asked.lock().unwrap_or_else(PoisonError::into_inner);
+            let key = (query.directory.clone(), query.analysis.clone());
+            Arc::clone(all.entry(key).or_default())
+        };
+        let turn = asked.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut answer = Vec::with_capacity(query.columns.len() * 4);
+        for column in &query.columns {
+            let measuring = self.with(query, |store| store.measuring(*column, query.logarithmic))?;
+            let spread = match measuring {
+                Measuring::Known(spread) => spread,
+                Measuring::Due(measure) => {
+                    let Some(spread) = measure.run(|| asked.load(Ordering::SeqCst) == turn)? else {
+                        return Ok(Vec::new());
+                    };
+                    self.with(query, |store| {
+                        store.keep(&measure, spread);
+                        Ok(())
+                    })?;
+                    spread
+                }
+            };
+            answer.extend(spread);
+        }
+        Ok(answer)
     }
 
     /// The rows of a table, as [`ResultStore::table`] gives them.

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
-use crate::results::pyramid::{BLOCK, Extent};
+use crate::results::pyramid::{BLOCK, Extent, Sample};
 use crate::results::spread::{PASSES, SpreadSearch};
 
 /// The most columns of pixels a window may ask for.
@@ -71,6 +71,12 @@ impl Numbers {
         let (chunks, _) = bytes.as_chunks::<8>();
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
     }
+
+    /// The samples from `first` up to `end`, each as [`Sample::plain`] has it.
+    fn samples(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        let numbers = self.read(first, end)?;
+        Ok(numbers.into_iter().map(Sample::plain).collect())
+    }
 }
 
 /// One column with its pyramid.
@@ -107,7 +113,7 @@ impl Series {
         // A block read while the result was growing may end before what is asked of it now.
         let holds = |(place, samples): &(usize, Vec<f64>)| *place == block && samples.len() >= end - block * BLOCK;
         if !self.cached.as_ref().is_some_and(holds) {
-            let samples = self.values.read(block * BLOCK, ((block + 1) * BLOCK).min(rows))?;
+            let samples = self.values.samples(block * BLOCK, ((block + 1) * BLOCK).min(rows))?;
             self.cached = Some((block, samples));
         }
         if let Some((_, samples)) = &self.cached {
@@ -165,6 +171,72 @@ impl Span {
         } else {
             self.from + (self.to - self.from) * share
         }
+    }
+}
+
+/// What a spread is, or what will measure it.
+pub(crate) enum Measuring {
+    /// Already measured: `least, greatest, lower, upper`.
+    Known([f64; 4]),
+    /// To be measured.
+    Due(Measure),
+}
+
+/// The measure of one column: it reads every row from files it opened itself, so that nothing waits for it.
+pub(crate) struct Measure {
+    /// The scale.
+    scale: Numbers,
+    /// The samples.
+    values: Numbers,
+    /// The rows measured.
+    rows: usize,
+    /// Which column.
+    column: usize,
+    /// Its least and greatest value.
+    extent: [f64; 2],
+    /// Whether the logarithm of the scale is measured.
+    logarithmic: bool,
+}
+
+impl Measure {
+    /// The spread, `least, greatest, lower, upper`; none when `wanted` said no, which is asked between the pieces.
+    pub(crate) fn run(&self, wanted: impl Fn() -> bool) -> Result<Option<[f64; 4]>, Refusal> {
+        let [least, greatest] = self.extent;
+        // A constant, or a lone row, has nothing to leave out.
+        if greatest <= least || self.rows < 2 {
+            return Ok(Some([least, greatest, least, greatest]));
+        }
+        let mut search = SpreadSearch::over(least, greatest, self.logarithmic);
+        for pass in 0..PASSES {
+            if pass > 0 {
+                search.narrow();
+            }
+            if !self.pieces(&wanted, |at, values| search.take(at, values))? {
+                return Ok(None);
+            }
+        }
+        search.narrow();
+        let mut bounds = search.finish();
+        if !self.pieces(&wanted, |at, values| bounds.take(at, values))? {
+            return Ok(None);
+        }
+        let [lower, upper] = bounds.found(self.extent);
+        Ok(Some([least, greatest, lower, upper]))
+    }
+
+    /// Hands the rows to `take` a piece at a time; answers whether all of them were.
+    fn pieces(&self, wanted: &impl Fn() -> bool, mut take: impl FnMut(&[f64], &[f64])) -> Result<bool, Refusal> {
+        let mut first = 0;
+        while first + 1 < self.rows {
+            if !wanted() {
+                return Ok(false);
+            }
+            let end = (first + CHUNK + 1).min(self.rows);
+            let at = self.scale.read(first, end)?;
+            take(&at, &self.values.samples(first, end)?);
+            first = end - 1;
+        }
+        Ok(true)
     }
 }
 
@@ -318,7 +390,7 @@ impl ResultStore {
         let after = self.count_to(at, false)?.clamp(1, self.rows);
         let next = after.min(self.rows - 1);
         let ends = self.scale.read(after - 1, next + 1)?;
-        let values = self.series[column].values.read(after - 1, next + 1)?;
+        let values = self.series[column].values.samples(after - 1, next + 1)?;
         let (Some(&low), Some(&high)) = (ends.first(), ends.last()) else {
             return Ok(f64::NAN);
         };
@@ -392,7 +464,7 @@ impl ResultStore {
         let mut answer = vec![0.0, f64::from(u32::try_from(count).unwrap_or(u32::MAX))];
         answer.extend(self.scale.read(first, first + count)?);
         for column in columns {
-            answer.extend(self.series[*column].values.read(first, first + count)?);
+            answer.extend(self.series[*column].values.samples(first, first + count)?);
         }
         Ok(answer)
     }
@@ -429,7 +501,7 @@ impl ResultStore {
         let whole = inside[1] - inside[0] <= span.pixels * READ_WHOLE;
         for column in columns {
             let samples = if whole {
-                Some(self.series[*column].values.read(inside[0], inside[1])?)
+                Some(self.series[*column].values.samples(inside[0], inside[1])?)
             } else {
                 None
             };
@@ -469,55 +541,49 @@ impl ResultStore {
     }
 
     /// Where each of `columns` spends the scale: `least, greatest, lower, upper` for each, `NaN` when it has no number.
-    /// Only a small share of the scale is spent under `lower` and over `upper`; with `logarithmic` the scale is measured
-    /// in its logarithm.
+    /// Only a small share of the scale is spent under `lower` and over `upper`, which are values of the curve; with
+    /// `logarithmic` the scale is measured in its logarithm.
     pub fn spread(&mut self, columns: &[usize], logarithmic: bool) -> Result<Vec<f64>, Refusal> {
         self.check(columns)?;
         let mut answer = Vec::with_capacity(columns.len() * 4);
         for column in columns {
-            let rows = self.rows;
-            let known = self.spreads.get(&(*column, logarithmic));
-            let spread = match known.filter(|(of, _)| *of == rows) {
-                Some((_, spread)) => *spread,
-                None => self.spread_of(*column, logarithmic)?,
+            let spread = match self.measuring(*column, logarithmic)? {
+                Measuring::Known(spread) => spread,
+                Measuring::Due(measure) => {
+                    let spread = measure.run(|| true)?.unwrap_or([f64::NAN; 4]);
+                    self.keep(&measure, spread);
+                    spread
+                }
             };
-            self.spreads.insert((*column, logarithmic), (rows, spread));
             answer.extend(spread);
         }
         Ok(answer)
     }
 
-    /// The spread of one column, read from its rows.
-    fn spread_of(&mut self, column: usize, logarithmic: bool) -> Result<[f64; 4], Refusal> {
-        let Some([least, greatest]) = self.extent(column)? else {
-            return Ok([f64::NAN; 4]);
+    /// The spread of `column` when it is known, else what measures it from files of its own, without this store.
+    pub(crate) fn measuring(&mut self, column: usize, logarithmic: bool) -> Result<Measuring, Refusal> {
+        self.check(&[column])?;
+        let known = self.spreads.get(&(column, logarithmic));
+        if let Some((_, spread)) = known.filter(|(of, _)| *of == self.rows) {
+            return Ok(Measuring::Known(*spread));
+        }
+        let Some(extent) = self.extent(column)? else {
+            return Ok(Measuring::Known([f64::NAN; 4]));
         };
-        let [lower, upper] = self.bounds(column, [least, greatest], logarithmic)?;
-        Ok([least, greatest, lower, upper])
+        Ok(Measuring::Due(Measure {
+            scale: Numbers::open(ResultFolder::scale(&self.folder))?,
+            values: Numbers::open(ResultFolder::column(&self.folder, column))?,
+            rows: self.rows,
+            column,
+            extent,
+            logarithmic,
+        }))
     }
 
-    /// The bounds within which `column`, whose values are within `extent`, spends nearly all of the scale.
-    fn bounds(&self, column: usize, extent: [f64; 2], logarithmic: bool) -> Result<[f64; 2], Refusal> {
-        let [least, greatest] = extent;
-        // A constant, or a lone row, has nothing to leave out.
-        if greatest <= least || self.rows < 2 {
-            return Ok(extent);
-        }
-        let mut search = SpreadSearch::over(least, greatest, logarithmic);
-        for pass in 0..PASSES {
-            if pass > 0 {
-                search.narrow();
-            }
-            let mut first = 0;
-            while first + 1 < self.rows {
-                let end = (first + CHUNK + 1).min(self.rows);
-                let at = self.scale.read(first, end)?;
-                search.take(&at, &self.series[column].values.read(first, end)?);
-                first = end - 1;
-            }
-        }
-        search.narrow();
-        Ok(search.bounds())
+    /// Keeps what `measure` found.
+    pub(crate) fn keep(&mut self, measure: &Measure, spread: [f64; 4]) {
+        let key = (measure.column, measure.logarithmic);
+        self.spreads.insert(key, (measure.rows, spread));
     }
 
     /// The rows from `first`, `count` of them: `n, x..., y of the first column..., y of the next...`.
