@@ -26,14 +26,21 @@ export class Caption {
       .replace(/,$/, "");
   }
 
-  /** A phrase with its values put in; nothing when one of them is not set. */
+  /**
+   * A phrase with its values put in; nothing when one of them is not set, or when one written `{name?:unit}` is not set
+   * or is nought.
+   */
   private static phrase(phrase: string, params: Params, signal: string): string[] {
-    const holes = /\{(\w+):([^}]*)\}/g;
-    if ([...phrase.matchAll(holes)].some(([, name = ""]) => params[name] === undefined)) {
+    const holes = /\{(\w+)(\??):([^}]*)\}/g;
+    const left = [...phrase.matchAll(holes)].some(([, name = "", needed]) => {
+      const text = params[name];
+      return text === undefined || (needed === "?" && Number(VALUE.exec(text)?.[1]) === 0);
+    });
+    if (left) {
       return [];
     }
     return [
-      phrase.replace(holes, (_, name: string, unit: string) => {
+      phrase.replace(holes, (_, name: string, __: string, unit: string) => {
         return Caption.value(params[name] ?? "", unit === "*" ? signal : unit);
       }),
     ];

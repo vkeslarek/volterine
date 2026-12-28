@@ -3,6 +3,7 @@
 import { Connectivity } from "./Connectivity";
 import type { Component, Design } from "./Design";
 import { Operating, type OperatingResult } from "./Operating";
+import { Geometry, type Box } from "./Geometry";
 import { Placement, type Spot } from "./Placement";
 import { Quantity } from "./Quantity";
 import type { Sheet } from "./Sheet";
@@ -48,6 +49,12 @@ export class SheetValues {
       SheetValues.laid.set(sheet.design, found);
     }
     return found.written;
+  }
+
+  /** The box of `drawn` with what of `written` lies outside it. */
+  public static around(drawn: Box, written: Written): Box {
+    const boxes = written.values.flatMap(({ at, text }) => (at === undefined ? [] : [Placement.written(at, text)]));
+    return Geometry.union([drawn, ...boxes]) ?? drawn;
   }
 
   /** The arrow of a current `value` that enters the first terminal of `component`. */

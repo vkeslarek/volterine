@@ -17,7 +17,7 @@ export function DeviceValues(props: { sheet: Sheet; component: Component }) {
   }
   const operating = new Operating(props.sheet, Results.operatingOf(tab.results));
   const rows = DeviceRows.main(props.sheet, props.component, operating, readout);
-  if (rows.length === 0 && (readout === undefined || readout.all.length === 0)) {
+  if (rows.length === 0 && (readout === undefined || (readout.state === "ready" && readout.all.length === 0))) {
     return null;
   }
   return (
@@ -32,7 +32,11 @@ export function DeviceValues(props: { sheet: Sheet; component: Component }) {
           </div>
         ))}
       </dl>
-      {readout === undefined || readout.all.length === 0 ? null : <AllValues values={readout.all} />}
+      {readout === undefined || readout.terminals.length === 0 ? null : (
+        <p className="hint">A current is positive into its terminal.</p>
+      )}
+      {readout?.fault === undefined ? null : <p className="hint">The model's values were not read: {readout.fault}</p>}
+      {readout === undefined ? null : <AllValues readout={readout} />}
     </section>
   );
 }

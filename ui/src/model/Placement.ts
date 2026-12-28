@@ -18,7 +18,9 @@ const APART = 0.45;
 /** How many of a net's wires and terminals are tried. */
 const TRIES = 12;
 /** Where along a wire a voltage is tried, as shares of its length. */
-const SHARES = [0.5, 0.25, 0.75, 0.1, 0.9] as const;
+const SHARES = [0.5, 0.25, 0.75, 0.1, 0.9, 0.35, 0.65, 0, 1] as const;
+/** How much farther from its wire or terminal a voltage goes when nothing nearer is free. */
+const FARTHER = [0, 1.1] as const;
 
 /** Where the text of a value begins, on its baseline. */
 export interface Spot {
@@ -48,17 +50,19 @@ export class Placement {
   /** A place for the voltage of `net`, written as `text`. */
   public voltage(net: string, text: string): Spot | undefined {
     const wide = text.length * SMALL;
-    const along = [...(this.wires.get(net) ?? [])]
+    const wires = [...(this.wires.get(net) ?? [])]
       .sort((left, right) => Placement.weight(right) - Placement.weight(left))
-      .slice(0, TRIES)
-      .flatMap((wire) => Placement.beside(wire, wide));
-    const around = (this.pins.get(net) ?? []).slice(0, TRIES).flatMap(([x, y]) => [
-      { x: x + 0.3, y: y - 0.4 },
-      { x: x - 0.3 - wide, y: y - 0.4 },
-      { x: x + 0.3, y: y + 1 },
-      { x: x - 0.3 - wide, y: y + 1 },
+      .slice(0, TRIES);
+    const spots = FARTHER.flatMap((farther) => [
+      ...wires.flatMap((wire) => Placement.beside(wire, wide, farther)),
+      ...(this.pins.get(net) ?? []).slice(0, TRIES).flatMap(([x, y]) => [
+        { x: x + 0.3 + farther, y: y - 0.4 - farther },
+        { x: x - 0.3 - farther - wide, y: y - 0.4 - farther },
+        { x: x + 0.3 + farther, y: y + 1 + farther },
+        { x: x - 0.3 - farther - wide, y: y + 1 + farther },
+      ]),
     ]);
-    return this.take([...along, ...around], wide, net);
+    return this.take(spots, wide, net);
   }
 
   /** A place for the current of `component`, written as `text`. */
@@ -85,6 +89,11 @@ export class Placement {
       { x: centre, y: top - 0.35 },
     ];
     return this.take(right - left >= bottom - top ? lying : standing, wide);
+  }
+
+  /** What a value written as `text` at `spot` covers. */
+  public static written({ x, y }: Spot, text: string): Box {
+    return [x, y - 0.66, x + text.length * SMALL, y + 0.18];
   }
 
   /** The first of `spots` that is free, which it covers. */
@@ -126,7 +135,7 @@ export class Placement {
       this.cover.add(catalog.bounds(component));
       const { name, value } = PartText.of(component, catalog);
       for (const line of [name, value]) {
-        this.cover.add(Placement.written(line));
+        this.cover.add(Placement.lettered(line));
       }
     }
   }
@@ -163,7 +172,7 @@ export class Placement {
   }
 
   /** What a line of text covers. */
-  private static written({ x, y, middle, text }: Line): Box {
+  private static lettered({ x, y, middle, text }: Line): Box {
     const wide = text.length * LETTER;
     const left = middle ? x - wide / 2 : x;
     return [left, y - 0.75, left + wide, y + 0.2];
@@ -176,18 +185,18 @@ export class Placement {
   }
 
   /** The places over and under a level wire, or right and left of an upright one. */
-  private static beside([x1, y1, x2, y2]: Segment, wide: number): Spot[] {
+  private static beside([x1, y1, x2, y2]: Segment, wide: number, farther: number): Spot[] {
     return SHARES.flatMap((share) => {
       const x = x1 + (x2 - x1) * share;
       const y = y1 + (y2 - y1) * share;
       return y1 === y2
         ? [
-            { x: x - wide / 2, y: y - 0.4 },
-            { x: x - wide / 2, y: y + 0.95 },
+            { x: x - wide / 2, y: y - 0.4 - farther },
+            { x: x - wide / 2, y: y + 0.95 + farther },
           ]
         : [
-            { x: x + 0.35, y: y + 0.25 },
-            { x: x - 0.35 - wide, y: y + 0.25 },
+            { x: x + 0.35 + farther, y: y + 0.25 },
+            { x: x - 0.35 - farther - wide, y: y + 0.25 },
           ];
     });
   }

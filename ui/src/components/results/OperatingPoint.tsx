@@ -5,6 +5,7 @@ import { useSubjects } from "../../hooks/useSubjects";
 import { ReadingsOrder, type Order } from "../../model/ReadingsOrder";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { States } from "../../model/State";
+import { SourcesLine } from "../SourcesLine";
 
 /** The values of an operating point as a table that sorts. */
 export function OperatingPoint(props: { summary: ResultSummary }) {
@@ -27,6 +28,7 @@ export function OperatingPoint(props: { summary: ResultSummary }) {
   );
   return (
     <div className="op-view">
+      <SourcesLine />
       <table className="readings">
         <thead>
           <tr>

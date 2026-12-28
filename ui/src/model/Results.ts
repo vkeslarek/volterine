@@ -427,7 +427,7 @@ export class Results {
   public async device(part: string): Promise<DeviceReadout | undefined> {
     const directory = this.store.get().active;
     const summary = this.store.tab()?.results.list.find((each) => each.analysis === "op");
-    if (summary === undefined) {
+    if (summary?.state !== "done" || summary.superseded || summary.gone !== undefined) {
       return undefined;
     }
     const ask = async () =>

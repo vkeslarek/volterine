@@ -16,8 +16,8 @@ export interface DeviceRow {
 /** Lines of a part's values. */
 export class DeviceRows {
   /**
-   * The lines shown first: the current and voltage of a part of two terminals, what the model's entry names, and the
-   * region. A value that is not known has no line.
+   * The lines shown first: the current and voltage of a part of two terminals, or of another those into and between its
+   * terminals, then what the model's entry names and the region. The model's lines are there before their values are.
    */
   public static main(
     sheet: Sheet,
@@ -34,13 +34,21 @@ export class DeviceRows {
     if (across !== undefined) {
       rows.push({ title: "Voltage across", text: SheetValues.volts(across) });
     }
-    for (const { title, value, unit } of readout?.main ?? []) {
-      rows.push({ title, text: Quantity.written(value, unit) });
+    if (readout === undefined) {
+      return rows;
     }
-    if (readout?.region !== undefined) {
-      rows.push({ title: "Region", text: readout.region });
+    for (const { title, value, unit } of [...readout.terminals, ...readout.main]) {
+      rows.push({ title, text: value === undefined ? DeviceRows.absent(readout) : Quantity.written(value, unit) });
+    }
+    if (readout.region !== undefined) {
+      rows.push({ title: "Region", text: readout.region.say ?? DeviceRows.absent(readout) });
     }
     return rows;
+  }
+
+  /** What stands for a value that is not there: on its way, or none. */
+  private static absent(readout: DeviceReadout): string {
+    return readout.state === "fetching" ? "…" : "—";
   }
 
   /** The values whose name or meaning holds `search`. */

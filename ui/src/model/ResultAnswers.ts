@@ -84,16 +84,31 @@ export interface ModelValue {
   readonly about: string;
 }
 
+/** Where the values of a part's model are: they are read once someone looks. */
+export const MODEL_STATES = ["fetching", "ready", "failed"] as const;
+
+/** One line of the panel: what it is and its number, absent until it is read or when there is none. */
+export interface DeviceLine {
+  readonly name: string;
+  readonly title: string;
+  readonly unit: string;
+  readonly value: number | undefined;
+}
+
 /** What is shown of one part at an operating point. */
 export interface DeviceReadout {
-  readonly main: readonly {
-    readonly name: string;
-    readonly title: string;
-    readonly unit: string;
-    readonly value: number;
-  }[];
-  readonly region: string | undefined;
+  /** The currents into the terminals of a part of more than two and the voltages between them, from the circuit. */
+  readonly terminals: readonly DeviceLine[];
+  /** The values of the model shown first. */
+  readonly main: readonly DeviceLine[];
+  /** The region, for a model that has a rule. */
+  readonly region: { readonly say: string | undefined } | undefined;
   readonly all: readonly ModelValue[];
+  /** The voltages the model reports inside its series resistances. */
+  readonly inside: readonly ModelValue[];
+  readonly state: (typeof MODEL_STATES)[number];
+  /** Why the model's values could not be read. */
+  readonly fault: string | undefined;
 }
 
 /** Readers of the answers about results. */
@@ -114,20 +129,33 @@ export class ResultAnswers {
 
   /** What is shown of one part; nothing when the operating point has no such part. */
   public static device(json: Json): DeviceReadout | undefined {
-    return json.optional((device) => ({
-      main: device.field("main").list((each) => ({
-        name: each.field("name").text(),
-        title: each.field("title").text(),
-        unit: each.field("unit").text(),
-        value: each.field("value").number(),
-      })),
-      region: device.field("region").optional((region) => region.text()),
-      all: device.field("all").list((each) => ({
-        name: each.field("name").text(),
-        value: each.field("value").optional((value) => value.number()),
-        about: each.field("about").optional((about) => about.text()) ?? "",
-      })),
-    }));
+    return json.optional((device) => {
+      const lines = (name: string): DeviceLine[] =>
+        device.field(name).list((each) => ({
+          name: each.field("name").text(),
+          title: each.field("title").text(),
+          unit: each.field("unit").text(),
+          value: each.field("value").optional((value) => value.number()),
+        }));
+      const values = (name: string): ModelValue[] =>
+        device.field(name).list((each) => ({
+          name: each.field("name").text(),
+          value: each.field("value").optional((value) => value.number()),
+          about: each.field("about").optional((about) => about.text()) ?? "",
+        }));
+      const state = device.field("values");
+      return {
+        terminals: lines("terminals"),
+        main: lines("main"),
+        region: device.field("region").optional((region) => ({
+          say: region.field("say").optional((say) => say.text()),
+        })),
+        all: values("all"),
+        inside: values("inside"),
+        state: state.field("state").choice(MODEL_STATES),
+        fault: state.field("fault").optional((fault) => fault.text()),
+      };
+    });
   }
 
   /** The values of the columns asked for at one place; a value that is no number is `NaN`. */

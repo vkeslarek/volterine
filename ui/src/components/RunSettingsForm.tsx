@@ -1,5 +1,6 @@
 import { useStudio } from "../hooks/useStudio";
 import { RecordField } from "./RecordField";
+import { SourcesLine } from "./SourcesLine";
 import { ANALYSES, type Analysis, type RunSettings } from "../model/Design";
 import { TextField } from "./TextField";
 
@@ -112,7 +113,7 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
           }}
         />
       </div>
-      {settings.analysis === "op" ? null : <RecordField settings={settings} />}
+      {settings.analysis === "op" ? <SourcesLine /> : <RecordField settings={settings} />}
     </div>
   );
 }

@@ -12,6 +12,9 @@ import type { Reading, ResultSummary } from "../../src/model/ResultAnswers";
 import { Plot } from "../../src/model/Plot";
 import type { Sheet } from "../../src/model/Sheet";
 import { SheetValues, type SheetValue } from "../../src/model/SheetValues";
+import { SourcesAtStart } from "../../src/model/SourcesAtStart";
+import { Caption } from "../../src/model/Caption";
+import { Catalog } from "../../src/model/Catalog";
 import { Subjects } from "../../src/model/Subjects";
 import { Bench as ModelBench } from "./support";
 
@@ -277,5 +280,52 @@ describe("turned and flipped parts", () => {
     const { values } = SheetValues.of(sheet, Ladder.result(design), "all");
     expect(values.filter((value) => value.measures === "current" && value.at !== undefined)).toHaveLength(8);
     expect(Covering.faults(sheet, values)).toEqual([]);
+  });
+});
+
+/** A drawing with one source, waveform or not, and its operating point. */
+class Sourced {
+  public static said(wave: boolean, volts: number) {
+    const drawn = Ladder.of(1);
+    const components = drawn.components.map((each) => {
+      const source = { ...each, part: "source" };
+      const sine = { ...source, waveform: { model: "sine", params: {} } };
+      return each.name === "V1" ? (wave ? sine : source) : each;
+    });
+    const design = { ...drawn, components };
+    const { summary, data } = Ladder.result(design);
+    const readings = summary?.readings.map((each) => ({ ...each, value: volts })) ?? [];
+    const solved = { summary: summary === undefined ? undefined : { ...summary, readings }, data };
+    const sheet = ModelBench.sheet(design);
+    return SourcesAtStart.of(sheet, new Operating(sheet, solved));
+  }
+}
+
+describe("the sources at t = 0", () => {
+  it("says what a source with a waveform gives, and nothing when none has one", () => {
+    expect(Sourced.said(false, 2)).toBeUndefined();
+    expect(Sourced.said(true, 2)).toEqual({
+      line: "Sources are taken at t = 0: V1 2 V",
+      whole: "V1 2 V",
+      atRest: undefined,
+    });
+  });
+
+  it("says that the circuit is at rest when every source gives nothing", () => {
+    expect(Sourced.said(true, 0)?.atRest).toBe("V1");
+  });
+
+  it("writes the offset of a sine only when it has one", () => {
+    const captions = { sine: ["{vo?:*} +", "{va:*}", "{freq:Hz}"] };
+    const part = { ...ModelBench.part("source"), waveform: "sine" };
+    const catalog = ModelBench.catalog();
+    const read = new Catalog({ ...catalog.data, parts: [part], waveforms: { models: [], starts: {}, captions } });
+    const under = (vo: string) => {
+      const [component] = Ladder.of(1).components;
+      const waveform = { model: "sine", params: { vo, va: "1", freq: "1k" } };
+      return component === undefined ? "" : Caption.of({ ...component, part: "source", waveform }, read);
+    };
+    expect(under("2.5")).toBe("2.5 V + 1 V 1 kHz");
+    expect(under("0")).toBe("1 V 1 kHz");
   });
 });

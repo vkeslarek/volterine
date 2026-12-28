@@ -188,7 +188,8 @@ describe("the operating point on the sheet", () => {
     const panel = bench.page.locator(".device");
     await bench.click(10, 3);
     await expect.poll(() => panel.innerText()).toMatch(/Current\s+↓ 2 mA/);
-    expect(await panel.innerText()).toMatch(/Voltage across\s+6 V[\s\S]*Power\s+12 mW/);
+    // The model's values are read once the part is looked at.
+    await expect.poll(() => panel.innerText()).toMatch(/Voltage across\s+6 V[\s\S]*Power\s+12 mW/);
     expect(await Sheets.greyed()).toBe(0);
     await bench.enter(bench.field("Resistance (Ω)"), "8k");
     await expect.poll(() => Sheets.greyed()).toBe(1);
@@ -237,6 +238,24 @@ describe("the operating point on the sheet", () => {
     await expect.poll(() => bench.page.getByRole("tooltip").count()).toBe(0);
   });
 
+  it("says that sources are taken at t = 0, and why a circuit is at rest", async () => {
+    const divider = Sheets.divider("0");
+    const sine = { model: "sine", params: { vo: "0", va: "5", freq: "1k" } };
+    await Sheets.made("resting", {
+      ...divider,
+      components: new Json(divider).field("components").list((each) => {
+        const part = each.object();
+        return part["name"] === "V1" ? { ...part, part: "voltage-sine", waveform: sine } : part;
+      }),
+    });
+    await bench.run("Operating point");
+    const said = bench.page.locator(".op-view .sources-line");
+    await expect.poll(() => said.innerText()).toContain("Sources are taken at t = 0: V1 0 V");
+    expect(await said.innerText()).toContain("the whole circuit is at rest; give V1 an offset");
+    await said.getByRole("button", { name: "V1" }).click();
+    await expect.poll(() => bench.field("Name").inputValue()).toBe("V1");
+  });
+
   it("never mixes the values of two open projects", async () => {
     await Sheets.made("ten", Sheets.divider("10"));
     await Sheets.show("V");
@@ -254,8 +273,9 @@ describe("the operating point on the sheet", () => {
     await Sheets.solved();
     await bench.click(10, 7);
     const panel = bench.page.locator(".device");
-    await expect.poll(() => panel.innerText()).toMatch(/Collector current\s+[\d.]+ [µm]A/);
-    expect(await panel.innerText()).toMatch(/Region\s+saturation|Region\s+active/);
+    await expect.poll(() => panel.innerText()).toMatch(/IC\s+[\d.]+ [µm]A/);
+    expect(await panel.innerText()).toMatch(/VCE\s+[\d.]+ [m]?V/);
+    await expect.poll(() => panel.innerText()).toMatch(/Region\s+(saturation|active)/);
     await panel.getByRole("button", { name: /All values \(\d+\)/ }).click();
     await panel.getByLabel("Search values").fill("polarity_sign");
     await expect.poll(() => panel.locator(".more dd").allInnerTexts()).toEqual(["1"]);

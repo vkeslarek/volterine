@@ -16,7 +16,13 @@ export function useValues(sheet: Sheet): Written {
   return useMemo(() => SheetValues.of(sheet, Results.operatingOf(results), shown), [sheet, results, shown]);
 }
 
-/** What the operating point says of the part of identity `part`, asked again when the run or the project changes. */
+/** How often the values of a model are asked for while they are read, in milliseconds. */
+const AGAIN = 250;
+
+/**
+ * What the operating point says of the part of identity `part`, asked again when the run or the project changes, and
+ * until the values of its model are there.
+ */
 export function useDevice(part: string): DeviceReadout | undefined {
   const studio = useStudio();
   const directory = useView((state) => state.active);
@@ -25,16 +31,24 @@ export function useDevice(part: string): DeviceReadout | undefined {
   const key = JSON.stringify([directory, run, part]);
   useEffect(() => {
     let current = true;
-    if (run !== undefined) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
       void studio.projects.attempt(async () => {
         const readout = await studio.results.device(part);
         if (current) {
           setHeld({ key, readout });
+          if (readout?.state === "fetching") {
+            timer = setTimeout(ask, AGAIN);
+          }
         }
       });
+    };
+    if (run !== undefined) {
+      ask();
     }
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [studio, key, run, part]);
   return run !== undefined && held?.key === key ? held.readout : undefined;
