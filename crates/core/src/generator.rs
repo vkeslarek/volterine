@@ -384,7 +384,8 @@ impl<'catalog> Generator<'catalog> {
         starts && characters.all(|rest| rest.is_ascii_alphanumeric() || rest == '_') && !KEYWORDS.contains(&name)
     }
 
-    /// The meters of a design: one for each terminal of a part that has not exactly two, or that ties one.
+    /// The meters of a design: one for each terminal that carries a current, of a part that has not one current of its
+    /// own.
     fn meters(&self, design: &Design, netlist: &Netlist) -> BTreeMap<String, TerminalMeter> {
         let mut taken: BTreeSet<String> = netlist.nets.iter().map(|net| net.name.clone()).collect();
         taken.extend(design.components.iter().map(|component| component.name.clone()));
@@ -397,11 +398,11 @@ impl<'catalog> Generator<'catalog> {
         };
         let mut meters = BTreeMap::new();
         for component in &design.components {
-            let part = self.catalog.part(&component.part);
-            if part.is_none_or(Part::has_two_terminals) {
+            if netlist.has_one_current(component, self.catalog) {
                 continue;
             }
-            for terminal in Netlist::terminals(component, self.catalog) {
+            let terminals = Netlist::terminals(component, self.catalog).into_iter();
+            for terminal in terminals.filter(|terminal| netlist.carries_current(&terminal.id, self.catalog)) {
                 let stem = format!("{}_{}", terminal.component, terminal.port);
                 let meter = TerminalMeter {
                     instance: free(format!("{stem}_meter")),

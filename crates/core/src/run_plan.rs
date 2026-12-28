@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::analysis::request::AnalysisRequest;
-use crate::catalog::{Catalog, Part};
+use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
@@ -13,6 +13,7 @@ use crate::quantity::Quantity;
 use crate::results::device_plan::{DevicePlan, PlannedDevice, PlannedTerminal};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
+use crate::time_step::RUN_PARTS;
 use crate::time_step::TimeStep;
 
 /// The settings of one analysis read as numbers, with the faults met.
@@ -249,8 +250,8 @@ impl RunPlan {
         };
         let mut devices = Vec::with_capacity(design.components.len());
         for component in &design.components {
-            let two = catalog.part(&component.part).is_some_and(Part::has_two_terminals);
-            let current = two.then(|| asked(format!("i({})", component.name)));
+            let one = netlist.has_one_current(component, catalog);
+            let current = one.then(|| asked(format!("i({})", component.name)));
             let mut terminals = Vec::new();
             for terminal in Netlist::terminals(component, catalog) {
                 let Some(meter) = meters.get(terminal.id.as_str()) else {
@@ -389,7 +390,7 @@ impl RunPlan {
         let mut notes = Vec::new();
         if analysis == Analysis::Transient && RunPlan::is_coarse(design) {
             notes.push(
-                "The largest step is more than a 50th of the run: fast changes are missed between the points."
+                "The largest step is more than a 100th of the run: fast changes are missed between the points."
                     .to_string(),
             );
         }
@@ -400,12 +401,12 @@ impl RunPlan {
         notes
     }
 
-    /// Whether the largest step written leaves a transient fewer than 50 points.
+    /// Whether the largest step written is larger than the simulator's own, which leaves fewer points than an empty field.
     fn is_coarse(design: &Design) -> bool {
         let value = |text: &str| Quantity::read(text).map(|quantity| quantity.value());
         let transient = &design.run.transient;
         let steps = value(&transient.max_step).zip(value(&transient.stop));
-        steps.is_some_and(|(step, stop)| step > stop / 50.0)
+        steps.is_some_and(|(step, stop)| step > stop / RUN_PARTS)
     }
 
     /// The line that says which probes have no curve, their wires being held at the operating point.

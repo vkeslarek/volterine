@@ -9,6 +9,7 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design};
 use volterine_core::generator::Generator;
 use volterine_core::model_readings::ModelReadings;
+use volterine_core::netlist::Netlist;
 use volterine_core::results::ResultFolder;
 
 use crate::proof::Solved;
@@ -28,6 +29,15 @@ struct Operating {
 }
 
 impl Operating {
+    /// Whether a current flows into every terminal of a part.
+    fn all_carry_current(part: &str, model: &str) -> bool {
+        let catalog = Bench::catalog();
+        let design = Drawing::new().part_of("X", part, model, [0, 0]).design;
+        let netlist = Netlist::of(&design, catalog);
+        let mut terminals = netlist.terminal_nets.keys();
+        terminals.all(|terminal| netlist.carries_current(terminal, catalog))
+    }
+
     /// Runs the operating point of `design`.
     fn of(design: &Design) -> Operating {
         let application = Bench::application();
@@ -396,7 +406,8 @@ fn every_name_the_entries_read_is_one_the_model_reports() {
     let mut first = Vec::new();
     for part in &catalog.palette.parts {
         for model in &part.models {
-            if !models.insert(model.clone()) {
+            // A part with a logic terminal has no operating-point entry, and its wires join no electrical one.
+            if !Operating::all_carry_current(&part.id, model) || !models.insert(model.clone()) {
                 continue;
             }
             let name = format!("X{}", models.len());

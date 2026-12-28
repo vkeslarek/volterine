@@ -8,8 +8,11 @@ use crate::design::{Component, Design, Params};
 use crate::netlist::NaturalOrder;
 use crate::quantity::Quantity;
 
-/// Steps to the shortest time, and to the whole run.
+/// Steps to the shortest time.
 const PARTS: f64 = 50.0;
+
+/// Steps to the whole run when the simulator is given no step: its own largest is the stop over 100.
+pub const RUN_PARTS: f64 = 100.0;
 
 /// The most points a run is asked for without the person choosing the step.
 pub const MOST_POINTS: f64 = 5e6;
@@ -69,7 +72,7 @@ impl Fastest {
 /// The largest step a run in time gets.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TimeStep {
-    /// The step to give the simulator; none where its own, a fiftieth of the run, is as fine.
+    /// The step to give the simulator; none where its own, a hundredth of the run, is as fine.
     pub step: Option<f64>,
     /// What the field shows while it is empty.
     pub shown: String,
@@ -82,7 +85,7 @@ pub struct TimeStep {
 impl TimeStep {
     /// The step of a run of `span` seconds over `design`.
     pub fn of(design: &Design, catalog: &Catalog, span: f64) -> TimeStep {
-        let whole = span / PARTS;
+        let whole = span / RUN_PARTS;
         let Some(fastest) = Fastest::of(design, catalog) else {
             return TimeStep::plain(
                 whole,
@@ -112,10 +115,10 @@ impl TimeStep {
         }
     }
 
-    /// The simulator's own step, a fiftieth of the run.
+    /// The simulator's own step, a hundredth of the run.
     fn plain(whole: f64, hint: &str) -> TimeStep {
         let shown = if whole > 0.0 {
-            format!("{}, a fiftieth of the run", Quantity::said(whole, "s"))
+            format!("{}, a hundredth of the run", Quantity::said(whole, "s"))
         } else {
             String::new()
         };

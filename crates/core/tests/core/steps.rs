@@ -151,11 +151,11 @@ fn a_very_short_pulse_is_not_stepped_over() {
 }
 
 #[test]
-fn a_circuit_with_no_waveform_keeps_the_fiftieth_of_the_run() {
+fn a_circuit_with_no_waveform_keeps_the_simulators_own_step() {
     let timed = Timed::of(Timed::loaded("voltage-dc"), "R1.n", "10m");
     let found = timed.step(10e-3);
     assert_eq!(found.step, None);
-    assert_eq!(found.shown, "200 µs, a fiftieth of the run");
+    assert_eq!(found.shown, "100 µs, a hundredth of the run");
     assert!(found.hint.contains("oscillator"), "{}", found.hint);
     // A sine slower than the run changes nothing either.
     let slow = Timed::of(Timed::loaded("voltage-sine"), "R1.n", "10m").waveform(&[("freq", "10")]);

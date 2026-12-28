@@ -339,12 +339,12 @@ fn every_gate_with_a_delay_is_told_of_a_loop_or_keeps_its_memory() {
 }
 
 #[test]
-fn a_largest_step_above_a_fiftieth_of_the_run_is_told() {
+fn a_largest_step_above_a_hundredth_of_the_run_is_told() {
     let drawing = Drawing::new()
         .part("K", "clock", [0, 0])
         .net("a", &["K.q"])
         .voltage("Q", "K.q");
-    for (step, told) in [("10", true), ("101u", true), ("100u", false), ("", false)] {
+    for (step, told) in [("10", true), ("51u", true), ("50u", false), ("", false)] {
         let mut design = drawing.design.clone();
         design.run.analysis = Analysis::Transient;
         design.run.transient.stop = "5m".to_string();
@@ -356,7 +356,7 @@ fn a_largest_step_above_a_fiftieth_of_the_run_is_told() {
         let notes = result["summary"]["notes"].as_array().expect("notes");
         let said = notes.iter().any(|note| {
             note.as_str()
-                .is_some_and(|text| text.starts_with("The largest step is more than a 50th"))
+                .is_some_and(|text| text.starts_with("The largest step is more than a 100th"))
         });
         assert_eq!(said, told, "{step}: {notes:?}");
     }
