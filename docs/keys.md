@@ -37,7 +37,21 @@ at their lower edge.
 | `Shift`+`F4`                                        | close the results area, and open it                             |
 | `A`, `B`, over the plot                             | put cursor A or B under the pointer, on the nearest curve       |
 | `M`, over the plot                                  | put a marker there; its name is typed in the column of readings |
-| wheel, over the plot                                | zoom                                                            |
+| wheel, over the plot                                | zoom along time or frequency, about the pointer                 |
+| `Shift` and wheel, over the plot                    | zoom the values                                                 |
+| wheel, over the numbers of an axis                  | zoom that axis alone                                            |
+| drag along the numbers of an axis                   | stretch it: up or right magnifies, about where it was taken     |
+| `-`, `+` and the double arrow by an axis            | less, more, and all of that axis; they show under the pointer   |
 | drag a box, over the plot                           | zoom into the box                                               |
+| `Ctrl` or middle button and drag, on plot or axis   | pan                                                             |
+| drag the window of the bar under the plot           | move along the whole run                                        |
+| drag an end of that window                          | magnify or show more                                            |
+| double click on that bar                            | the whole run                                                   |
+| double click on the numbers of an axis              | type its range, also beyond the data, and linear or logarithmic |
+| `Fit`, `Fit height`, above the plot                 | all of the curves; the values to what shows of the scale now    |
+| `Show without them`, in the line about peaks        | leave short peaks off the axis; they are marked at its edges    |
 | `F`, over the plot                                  | fit the curves again                                            |
 | click, `Shift`+click, then `Ctrl`+`C`, in the table | select rows and copy them, tab-separated                        |
+
+The wheel, a drag and the buttons stop at the data: zooming out ends with a little room around it, a pan keeps some of it
+in sight, and zooming in ends where numbers no longer tell points apart. A typed range may go beyond.
