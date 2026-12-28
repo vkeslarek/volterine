@@ -66,7 +66,7 @@ export class Operating {
     }
     const gone = summary.gone ?? data?.gone;
     if (gone !== undefined) {
-      return gone;
+      return `No values: ${gone}. Run the operating point again.`;
     }
     if (summary.state !== "done") {
       return "The operating point has no values yet.";

@@ -33,32 +33,31 @@ export class Placement {
   /** What is drawn. */
   private readonly cover = new Cover();
 
+  /** The wires and the places of the terminals of each net, read once. */
+  private readonly wires = new Map<string, Segment[]>();
+  private readonly pins = new Map<string, Point[]>();
+
   /** The places of `sheet`. */
   public constructor(sheet: Sheet) {
     this.sheet = sheet;
     this.coverParts();
     this.coverWiring();
+    this.group();
   }
 
   /** A place for the voltage of `net`, written as `text`. */
   public voltage(net: string, text: string): Spot | undefined {
-    const nets = Connectivity.of(this.sheet);
     const wide = text.length * SMALL;
-    const along = nets
-      .wiresOf(net)
+    const along = [...(this.wires.get(net) ?? [])]
       .sort((left, right) => Placement.weight(right) - Placement.weight(left))
       .slice(0, TRIES)
       .flatMap((wire) => Placement.beside(wire, wide));
-    const around = nets
-      .terminalsOf(net)
-      .slice(0, TRIES)
-      .flatMap((id) => this.at(id))
-      .flatMap(([x, y]) => [
-        { x: x + 0.3, y: y - 0.4 },
-        { x: x - 0.3 - wide, y: y - 0.4 },
-        { x: x + 0.3, y: y + 1 },
-        { x: x - 0.3 - wide, y: y + 1 },
-      ]);
+    const around = (this.pins.get(net) ?? []).slice(0, TRIES).flatMap(([x, y]) => [
+      { x: x + 0.3, y: y - 0.4 },
+      { x: x - 0.3 - wide, y: y - 0.4 },
+      { x: x + 0.3, y: y + 1 },
+      { x: x - 0.3 - wide, y: y + 1 },
+    ]);
     return this.take([...along, ...around], wide, net);
   }
 
@@ -99,9 +98,25 @@ export class Placement {
     return found;
   }
 
-  /** Where the terminal `id` is. */
-  private at(id: string): Point[] {
-    return this.sheet.terminals().flatMap((terminal) => (terminal.id === id ? [terminal.at] : []));
+  /** Groups the wires and terminals by their nets. */
+  private group(): void {
+    const nets = Connectivity.of(this.sheet);
+    for (const wire of this.sheet.design.wires) {
+      Placement.put(this.wires, nets.netOfWire(wire), wire);
+    }
+    for (const terminal of this.sheet.terminals()) {
+      Placement.put(this.pins, nets.netOfTerminal(terminal.id) ?? "", terminal.at);
+    }
+  }
+
+  /** Adds `item` to the list of `key`. */
+  private static put<Item>(lists: Map<string, Item[]>, key: string, item: Item): void {
+    const list = lists.get(key);
+    if (list === undefined) {
+      lists.set(key, [item]);
+    } else {
+      list.push(item);
+    }
   }
 
   /** Covers the symbols with their names and values. */

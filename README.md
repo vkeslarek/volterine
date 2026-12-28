@@ -59,6 +59,10 @@ its models and can take a minute with the large transistor models; later runs co
 - **Results:** under the sheet, or over the whole window. A probe's curve shows at once; `Ctrl`+click on a net looks without
   a probe. Zoom, pan, two cursors, markers, Bode, and a table of every row. A result stays after the drawing changes,
   marked, and is there when the project is opened again (`target/results/`, kept out of git).
+- **Operating point on the sheet:** `Values` in the top bar writes the voltage of each net, and the current of each part of
+  two terminals with its direction, where they cover nothing; what has no room shows under the pointer. Properties lists
+  the currents, voltages, gm, output conductance and region of a selected part, and every value its model reports. The
+  values are greyed when the circuit changes after the run.
 - **Projects:** several open in tabs.
 
 | Key | | Key | |

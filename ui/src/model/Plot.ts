@@ -53,6 +53,25 @@ export class Plot {
     };
   }
 
+  /** `plot` with each curve of a probe that left the drawing on the probe that has its name, if one has: once each. */
+  public static followed(plot: PlotState, subjects: Subjects): PlotState {
+    const curves: Curve[] = [];
+    for (const curve of plot.curves) {
+      const next = { ...subjects.followed(curve), colour: curve.colour };
+      if (!curves.some((each) => Curves.same(each, next))) {
+        curves.push(next);
+      }
+    }
+    const moved = <Kept extends Cursor>(cursor: Kept): Kept => ({ ...cursor, curve: subjects.followed(cursor.curve) });
+    return {
+      ...plot,
+      curves,
+      a: plot.a && moved(plot.a),
+      b: plot.b && moved(plot.b),
+      markers: plot.markers.map(moved),
+    };
+  }
+
   /** `plot` with the curve `name`, unless it has it. */
   public static added(plot: PlotState, name: CurveName): PlotState {
     if (plot.curves.some((curve) => Curves.same(curve, name))) {

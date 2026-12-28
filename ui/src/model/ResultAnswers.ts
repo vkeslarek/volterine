@@ -125,7 +125,7 @@ export class ResultAnswers {
       all: device.field("all").list((each) => ({
         name: each.field("name").text(),
         value: each.field("value").optional((value) => value.number()),
-        about: each.field("about").text(),
+        about: each.field("about").optional((about) => about.text()) ?? "",
       })),
     }));
   }

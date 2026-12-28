@@ -447,9 +447,14 @@ export class Results {
       return;
     }
     const plots = { ...tab.results.plots };
+    const subjects = new Subjects(this.store.sheet(directory));
     for (const summary of list) {
-      if (plots[summary.analysis] === undefined && summary.signals.length > 0) {
-        plots[summary.analysis] = Plot.of(Curves.first(summary.signals));
+      const held = plots[summary.analysis];
+      const known = tab.results.list.find((each) => each.analysis === summary.analysis)?.run;
+      if (held === undefined && summary.signals.length > 0) {
+        plots[summary.analysis] = Plot.followed(Plot.of(Curves.first(summary.signals)), subjects);
+      } else if (held !== undefined && known !== summary.run) {
+        plots[summary.analysis] = Plot.followed(held, subjects);
       }
     }
     // A look at the results never changes what is in view: it only chooses when nothing has been.

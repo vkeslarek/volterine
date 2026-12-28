@@ -31,9 +31,9 @@ export class Store {
   }
 
   /** The sheet in view; nothing before the catalog and a project are there. */
-  public sheet(): Sheet | undefined {
-    const { catalog } = this.get();
-    const tab = this.tab();
+  public sheet(directory = this.get().active): Sheet | undefined {
+    const { catalog, tabs } = this.get();
+    const tab = tabs.find((each) => each.directory === directory);
     return catalog === undefined || tab === undefined ? undefined : new Sheet(tab.design, catalog);
   }
 

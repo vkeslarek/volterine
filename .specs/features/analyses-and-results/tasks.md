@@ -76,6 +76,9 @@ Departures of delivery 2 from the design:
 - A transistor's currents and voltages are written with their physical signs (the model reports the voltages of a P
   device as those of its N twin); "All values" shows what the model reports, unchanged.
 - The values of the devices are in `operating.json` beside the result, read once for each run, not in `result.json`.
+- A rename changes the circuit that is written, so the values stay on their nets and parts but are greyed, as the results
+  area marks its result.
+- A value without a free place is told on hover only; it is not moved onto a leader line.
 
 ## Later deliveries
 

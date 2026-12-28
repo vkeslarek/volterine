@@ -62,6 +62,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
       {part.hasWaveform && (!part.constant || component.waveform !== undefined) ? (
         <WaveformFields sheet={sheet} component={component} />
       ) : null}
+      <DeviceValues sheet={sheet} component={component} />
       <section>
         <h3>Parameters</h3>
         {list.common.map((param) => (
@@ -77,7 +78,6 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
         ))}
         <MoreParams key={component.model} list={list} values={component.params} commit={commit} />
       </section>
-      <DeviceValues sheet={sheet} component={component} />
     </>
   );
 }

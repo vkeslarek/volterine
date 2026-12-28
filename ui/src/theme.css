@@ -535,24 +535,24 @@ button.part[aria-pressed="true"] {
 }
 
 /* The operating point on the sheet: small text in the colour of the probe that reads the same quantity. */
-.readings {
+.sheet-values {
   pointer-events: none;
 }
 
-.readings text {
+.sheet-values text {
   font: 500 0.85px var(--font-mono);
   text-rendering: geometricPrecision;
 }
 
-.reading.voltage {
+.sheet-value.voltage {
   fill: var(--ana);
 }
 
-.reading.current {
+.sheet-value.current {
   fill: var(--dig);
 }
 
-.readings.stale text,
+.sheet-values.stale text,
 .value-tip.stale span,
 .device.stale dd {
   fill: var(--muted);

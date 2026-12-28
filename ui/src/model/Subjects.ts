@@ -44,6 +44,19 @@ export class Subjects {
     return { subject: { kind: "probe", id: probe.id }, called: probe.name };
   }
 
+  /**
+   * The choice of a probe that is not on the drawing, as that of the probe that now has its name. A file that gave two
+   * probes one identity has them told apart anew at its reading, and their name is then all that links a curve to them.
+   */
+  public followed(curve: CurveName): CurveName {
+    const { subject, called } = curve;
+    if (subject.kind !== "probe" || this.probeOf(subject.id) !== undefined) {
+      return curve;
+    }
+    const probe = this.sheet?.design.probes.find((each) => each.name === called);
+    return probe === undefined ? curve : Subjects.probe(probe);
+  }
+
   /** The choice of the net `net` of the drawing; none for ground, which is always nought. */
   public net(net: string): CurveName | undefined {
     if (this.sheet === undefined || Connectivity.of(this.sheet).isGround(net)) {

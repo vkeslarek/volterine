@@ -287,6 +287,26 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-034
+- **Decision**: What an operating point says of the parts is in `operating.json` beside the result, by the identities of
+  the parts; a voltage is matched to a net of the drawing by the identities of its terminals, and a net that was joined or
+  cut has none.
+- **Reason**: A value shown on another net or part than it was worked out for misleads; a name says nothing of that.
+- **Trade-off**: A net drawn again as it was, of parts laid anew, shows nothing until the next run.
+- **Scope**: `results/operating.rs`, `ui/src/model/Operating.ts`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-035
+- **Decision**: The main values of each model, their titles and the rule of its region are data in `catalog/readings.json`;
+  a test holds every name it reads to the list Piperine gives. Transistor currents and voltages are written with their
+  physical signs; "All values" shows what the model reports.
+- **Reason**: No model is named in code; a model reports the voltages of a P device as those of its N twin.
+- **Trade-off**: The signs and names of each family had to be checked against runs, and a new model needs an entry.
+- **Scope**: `catalog/readings.json`, `model_readings.rs`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
@@ -303,4 +323,5 @@ The user's first.
 - **Feature**: `.specs/features/analyses-and-results`, approved by the user on 2026-12-28 with the five recommendations of its design, section 11
 - **Delivery 1**: implemented on `feature/results-area`; awaits an independent verification and the person's native measure
   (`tasks.md`, "The native measure")
+- **Delivery 2**: implemented on `feature/operating-point`; awaits an independent verification
 - **Next step**: the deliveries of its design, section 10, in order; each on its own branch, verified by someone who did not write it, then merged

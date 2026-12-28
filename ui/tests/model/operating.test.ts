@@ -9,8 +9,10 @@ import type { Box, Point, Segment } from "../../src/model/Geometry";
 import { Operating, type OperatingResult } from "../../src/model/Operating";
 import { PartText, type Line } from "../../src/model/PartText";
 import type { Reading, ResultSummary } from "../../src/model/ResultAnswers";
+import { Plot } from "../../src/model/Plot";
 import type { Sheet } from "../../src/model/Sheet";
 import { SheetValues, type SheetValue } from "../../src/model/SheetValues";
+import { Subjects } from "../../src/model/Subjects";
 import { Bench as ModelBench } from "./support";
 
 /** Drawings and results of them. */
@@ -230,5 +232,50 @@ describe("a value never covers anything", () => {
     const each = (performance.now() - started) / 10;
     console.log(`201 parts laid out in ${each.toFixed(1)} ms`);
     expect(each).toBeLessThan(100);
+  });
+});
+
+describe("a curve follows its probe when a reading of the file gave the probes new identities", () => {
+  const probe = (id: string, name: string) => ({ id, name, measures: "voltage", at: [0, 0] }) as const;
+  const design = { ...Ladder.of(1), probes: [probe("same~a", "a"), probe("same~b", "b")] };
+  const subjects = new Subjects(ModelBench.sheet(design));
+  const curve = (id: string, called: string) => ({ subject: { kind: "probe", id }, called }) as const;
+
+  it("by name, once, with its cursors, and leaves what has no probe of its name", () => {
+    const plot = Plot.of([
+      { ...curve("old-a", "a"), colour: 0 },
+      { ...curve("same~a", "a"), colour: 1 },
+      { ...curve("old-gone", "gone"), colour: 2 },
+      { ...curve("same~b", "b"), colour: 3 },
+    ]);
+    const next = Plot.followed({ ...plot, a: { at: 1, curve: curve("old-a", "a") } }, subjects);
+    expect(next.curves.map(({ subject, colour }) => [subject, colour])).toEqual([
+      [{ kind: "probe", id: "same~a" }, 0],
+      [{ kind: "probe", id: "old-gone" }, 2],
+      [{ kind: "probe", id: "same~b" }, 3],
+    ]);
+    expect(next.a?.curve.subject).toEqual({ kind: "probe", id: "same~a" });
+    expect(subjects.has(curve("old-gone", "gone"))).toBe(false);
+  });
+});
+
+describe("turned and flipped parts", () => {
+  const turned = (name: string, at: Point, turn: number, mirror: boolean): Component => ({
+    ...Ladder.part(name, at, turn),
+    mirror,
+  });
+
+  it("have the arrow from where the current enters them and their values clear of everything", () => {
+    const components = [0, 1, 2, 3].flatMap((turn) => [
+      turned(`R${String(turn)}`, [turn * 10, 0], turn, false),
+      turned(`M${String(turn)}`, [turn * 10, 12], turn, true),
+    ]);
+    const design = { ...DesignReader.empty(), components };
+    const sheet = ModelBench.sheet(design);
+    const arrows = components.map((each) => SheetValues.arrow(sheet, each, 1));
+    expect(arrows).toEqual(["→", "←", "↓", "↑", "←", "→", "↑", "↓"]);
+    const { values } = SheetValues.of(sheet, Ladder.result(design), "all");
+    expect(values.filter((value) => value.measures === "current" && value.at !== undefined)).toHaveLength(8);
+    expect(Covering.faults(sheet, values)).toEqual([]);
   });
 });
