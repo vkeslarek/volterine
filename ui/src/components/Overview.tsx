@@ -48,10 +48,6 @@ export function Overview() {
           ))}
         </section>
       )}
-      <p className="hint">
-        W wire · G ground · L label · P probe · R rotate · M mirror · F fit · Del delete. Wheel zooms; middle button or
-        Ctrl drag pans.
-      </p>
     </>
   );
 }

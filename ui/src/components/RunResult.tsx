@@ -1,5 +1,5 @@
 import { useStudio } from "../hooks/useStudio";
-import type { JobStatus } from "../model/Answers";
+import { Answers, type JobStatus } from "../model/Answers";
 import { Plotting } from "../model/Plotting";
 import { PlotView } from "./PlotView";
 import { Readings } from "./Readings";
@@ -31,8 +31,7 @@ export function RunResult(props: { status: JobStatus; checked: boolean }) {
             }
           }}
         >
-          {issue.element === undefined ? "" : `${issue.element}: `}
-          {issue.message}
+          {Answers.line(issue)}
         </button>
       ))}
       {result?.notes.map((note) => (

@@ -57,6 +57,8 @@ export interface State {
   /** Whether the pointer is within reach of a terminal or a wire end. */
   readonly onConnector: boolean;
   readonly gesture: Gesture | undefined;
+  /** Where the menu of the right button is open, in pixels of the sheet. */
+  readonly menu: Point | undefined;
   readonly clipboard: Fragment | undefined;
   readonly dialog: Dialog;
   readonly run: Run | undefined;
@@ -81,6 +83,7 @@ export class States {
       pointer: undefined,
       onConnector: false,
       gesture: undefined,
+      menu: undefined,
       clipboard: undefined,
       dialog: { kind: "none" },
       run: undefined,

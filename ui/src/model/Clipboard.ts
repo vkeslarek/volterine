@@ -1,5 +1,6 @@
 /** A copied part of a sheet, and pasting it with new names. */
 
+import { Joins } from "./Connectivity";
 import type { Component, Design } from "./Design";
 import { Geometry, type Point, type Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
@@ -27,7 +28,7 @@ export class Fragment {
     const copied: Design = {
       ...design,
       components,
-      wires: design.wires.filter((wire) => selection.has(Keys.wire(wire))),
+      wires: Fragment.wires(sheet, selection, names),
       grounds: design.grounds.filter((ground) => selection.has(Keys.ground(ground))),
       labels: design.labels.filter((label) => selection.has(Keys.label(label))),
       probes: design.probes.filter((probe) =>
@@ -39,6 +40,27 @@ export class Fragment {
       return undefined;
     }
     return new Fragment(copied, Geometry.snap((box[0] + box[2]) / 2, (box[1] + box[3]) / 2));
+  }
+
+  /** The wires to copy: those selected, and those that join copied parts to one another and to no other. */
+  private static wires(sheet: Sheet, selection: Selection, names: ReadonlySet<string>): Segment[] {
+    const { wires } = sheet.design;
+    const groups = new Joins();
+    for (const wire of wires) {
+      const [start, end] = Geometry.ends(wire);
+      groups.join(Geometry.key(start), Geometry.key(end));
+    }
+    const pins = sheet.terminals().map((terminal) => ({
+      group: groups.root(Geometry.key(terminal.at)),
+      copied: names.has(Sheet.owner(terminal.id)),
+    }));
+    const inside = (group: string): boolean => {
+      const held = pins.filter((pin) => pin.group === group);
+      return held.length > 1 && held.every((pin) => pin.copied);
+    };
+    return wires.filter(
+      (wire) => selection.has(Keys.wire(wire)) || inside(groups.root(Geometry.key([wire[0], wire[1]]))),
+    );
   }
 
   /** The fragment as it lies when its anchor is at `at`. */

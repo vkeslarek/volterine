@@ -1,10 +1,15 @@
 /** A design with its catalog: what lies where, and the edits that add to it. Every edit returns a new design. */
 
 import { type Catalog, type Part, type Terminal } from "./Catalog";
+import { Connectivity } from "./Connectivity";
 import type { Component, Design, Label, Probe } from "./Design";
 import { Geometry, type Box, type Orientation, type Point, type Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { Names } from "./Names";
+import { Obstacles } from "./Obstacles";
+import { Path } from "./Path";
+import { Pruning } from "./Pruning";
+import { Router } from "./Router";
 import { WireSet } from "./Wires";
 
 /** A design after an edit, with what to select. */
@@ -65,19 +70,73 @@ export class Sheet {
    */
   public place(part: Part, at: Point, orientation: Orientation): Edited {
     const component = this.newComponent(part, at, orientation);
-    const design = this.normal({ ...this.design, components: [...this.design.components, component] });
-    const ends = this.catalog.terminals(component).map((terminal) => terminal.at);
-    const [first, second] = ends;
-    const bridged = ends.length === 2 && first !== undefined && second !== undefined;
-    const covered = bridged && this.design.wires.some((wire) => Sheet.covers(wire, first, second));
-    const between = bridged ? Geometry.segment(first, second) : undefined;
-    const wires = covered ? design.wires.filter((wire) => wire.join() !== between?.join()) : design.wires;
-    return { design: { ...design, wires }, keys: [Keys.component(component)] };
+    const design = { ...this.design, components: [...this.design.components, component] };
+    const inserted = this.inSeries(design, [component], this.design.wires);
+    return { design: this.normal(inserted), keys: [Keys.component(component)] };
   }
 
-  /** Whether both points lie on `wire`. */
-  private static covers(wire: Segment, first: Point, second: Point): boolean {
-    return Geometry.liesOn(wire, first) && Geometry.liesOn(wire, second);
+  /**
+   * `design` in normal form without the dead ends an edit made: loose ends other than those `allowed`, which are the ones
+   * the drawing had, where the edit took them.
+   */
+  public trimmed(design: Design, allowed: readonly Point[]): Design {
+    const normal = this.normal(design);
+    const pins = new Sheet(normal, this.catalog).terminals().map((terminal) => terminal.at);
+    const marks = [...normal.grounds, ...normal.labels.map((label) => label.at)];
+    const probes = normal.probes.flatMap((probe) => (probe.at === undefined ? [] : [probe.at]));
+    const held = new Set([...pins, ...marks, ...probes].map((at) => Geometry.key(at)));
+    const holds = (at: Point): boolean => held.has(Geometry.key(at));
+    const kept = new Set(allowed.map((at) => Geometry.key(at)));
+    const made = Pruning.looseEnds(normal.wires, holds).filter((at) => !kept.has(Geometry.key(at)));
+    return made.length === 0 ? normal : this.normal({ ...normal, wires: Pruning.stubs(normal.wires, made, holds) });
+  }
+
+  /** The loose ends of the drawing. */
+  public looseEnds(): Point[] {
+    const pins = this.terminals().map((terminal) => terminal.at);
+    const held = new Set([...pins, ...this.marks()].map((at) => Geometry.key(at)));
+    return Pruning.looseEnds(this.design.wires, (at) => held.has(Geometry.key(at)));
+  }
+
+  /** `design` without the wire that `wires` ran between the two terminals of each of `components`. */
+  public inSeries(design: Design, components: readonly Component[], wires: readonly Segment[]): Design {
+    let inserted = design;
+    for (const component of components) {
+      const ends = this.catalog.terminals(component).map((terminal) => terminal.at);
+      const [first, second] = ends;
+      if (ends.length !== 2 || first === undefined || second === undefined) {
+        continue;
+      }
+      if (!wires.some((wire) => Geometry.liesOn(wire, first) && Geometry.liesOn(wire, second))) {
+        continue;
+      }
+      const between = Geometry.segment(first, second).join();
+      const split = this.normal(inserted);
+      inserted = { ...split, wires: split.wires.filter((wire) => wire.join() !== between) };
+    }
+    return inserted;
+  }
+
+  /** The path of a new wire from `from` to `to`, around the parts and off other nets; `upright` leg first. */
+  public route(from: Point, to: Point, upright: boolean): Segment[] {
+    const nets = new Connectivity(this);
+    const joined = new Set([nets.netAt(from), nets.netAt(to)]);
+    const own = nets.netAt(from);
+    const named = (net: string): string => (joined.has(net) ? own : net);
+    const obstacles = new Obstacles();
+    for (const component of this.design.components) {
+      obstacles.body(this.catalog.bounds(component));
+    }
+    for (const at of [...this.terminals().map((terminal) => terminal.at), ...this.marks()]) {
+      obstacles.pin(at, named(nets.netAt(at)));
+    }
+    for (const wire of this.design.wires) {
+      obstacles.wire(wire, named(nets.netOfWire(wire)));
+    }
+    const points = new Router(obstacles, own).route(from, to, upright);
+    // A click that no clean path reaches is obeyed with the plain corner, so that what it joins is seen.
+    const plain: Point[] = [from, upright ? [from[0], to[1]] : [to[0], from[1]], to];
+    return Path.segments(points ?? plain);
   }
 
   /** Adds wires. */
@@ -133,21 +192,43 @@ export class Sheet {
     return probe.at ?? this.terminals().find((terminal) => terminal.id === probe.terminal)?.at;
   }
 
-  /** The design without the elements of `selection`; probes of removed terminals go with them. */
+  /**
+   * The design without the elements of `selection`. A removed wire cuts the connection there, and the ends that hang from
+   * what was removed go with it, up to the next pin, mark or junction.
+   */
   public removed(selection: Selection): Design {
-    const components = this.design.components.filter((component) => !selection.has(Keys.component(component)));
+    const gone = this.design.components.filter((component) => selection.has(Keys.component(component)));
+    const components = this.design.components.filter((component) => !gone.includes(component));
     const names = new Set(components.map((component) => component.name));
+    const grounds = this.design.grounds.filter((ground) => !selection.has(Keys.ground(ground)));
+    const labels = this.design.labels.filter((label) => !selection.has(Keys.label(label)));
     const probes = this.design.probes.filter(
       (probe) =>
         !selection.has(Keys.probe(probe)) && (probe.terminal === undefined || names.has(Sheet.owner(probe.terminal))),
     );
+    const cut = this.design.wires.filter((wire) => selection.has(Keys.wire(wire)));
+    const loose = [
+      ...gone.flatMap((component) => this.catalog.terminals(component).map((terminal) => terminal.at)),
+      ...cut.flatMap((wire) => Geometry.ends(wire)),
+    ];
+    const rest = new Sheet({ ...this.design, components }, this.catalog).terminals().map((terminal) => terminal.at);
+    const held = new Set([...rest, ...grounds, ...labels.map((label) => label.at)].map((at) => Geometry.key(at)));
+    const remaining = this.design.wires.filter((wire) => !cut.includes(wire));
+    const wires = Pruning.stubs(remaining, loose, (at) => held.has(Geometry.key(at)));
+    const taken = this.design.wires.filter((wire) => !wires.includes(wire));
+    // A label or probe in the middle of a wire that went has nothing left to name.
+    const stranded = (at: Point): boolean =>
+      taken.some((wire) => Geometry.liesOn(wire, at)) &&
+      !wires.some((wire) => Geometry.liesOn(wire, at)) &&
+      !rest.some((terminal) => Geometry.same(terminal, at)) &&
+      !loose.some((point) => Geometry.same(point, at));
     return this.normal({
       ...this.design,
       components,
-      probes,
-      wires: this.design.wires.filter((wire) => !selection.has(Keys.wire(wire))),
-      grounds: this.design.grounds.filter((ground) => !selection.has(Keys.ground(ground))),
-      labels: this.design.labels.filter((label) => !selection.has(Keys.label(label))),
+      wires,
+      grounds,
+      labels: labels.filter((label) => !stranded(label.at)),
+      probes: probes.filter((probe) => probe.at === undefined || !stranded(probe.at)),
     });
   }
 
@@ -180,11 +261,19 @@ export class Sheet {
     ]);
   }
 
-  /** The terminal or wire end within half a grid step of a point of the plane. */
+  /**
+   * Where a click starts a wire, within half a grid step: a terminal, a ground or label, a junction or a loose end. A
+   * corner is none of them: it belongs to the wire.
+   */
   public connectorAt(point: Point): Point | undefined {
+    const ends = this.design.wires.flatMap((wire) => Geometry.ends(wire));
+    const meeting = new Map<string, number>();
+    for (const end of ends) {
+      meeting.set(Geometry.key(end), (meeting.get(Geometry.key(end)) ?? 0) + 1);
+    }
     const candidates = [
       ...this.terminals().map((terminal) => terminal.at),
-      ...this.design.wires.flatMap((wire) => Geometry.ends(wire)),
+      ...ends.filter((end) => meeting.get(Geometry.key(end)) !== 2),
       ...this.marks(),
     ];
     return candidates.find((candidate) => Math.hypot(candidate[0] - point[0], candidate[1] - point[1]) <= 0.5);
@@ -193,6 +282,13 @@ export class Sheet {
   /** The points of the grounds and labels. */
   private marks(): Point[] {
     return [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
+  }
+
+  /** The places of the terminals that nothing touches, which the sheet marks by itself. */
+  public openTerminals(): ReadonlySet<string> {
+    const terminals = this.terminals().map((terminal) => terminal.at);
+    const open = WireSet.open(this.design.wires, terminals, this.design.grounds);
+    return new Set(open.map((at) => Geometry.key(at)));
   }
 
   /** Whether a wire that reaches `at` ends there: a terminal, a wire, a ground or a label is at the point. */

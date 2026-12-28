@@ -1,6 +1,7 @@
 /** Reading events of the page into the numbers the model works with. */
 
 import type { Point } from "./Geometry";
+import type { Gesture } from "./Gesture";
 import type { Stroke } from "./Keyboard";
 import type { Press } from "./Pointing";
 
@@ -45,6 +46,17 @@ export class Screen {
   /** Whether a key does the same wherever it is typed: saving and running. */
   public static isGlobal(event: KeyboardEvent): boolean {
     return event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s");
+  }
+
+  /** The look of the pointer over the sheet, as the name of a class. */
+  public static cursor(tool: string, gesture: Gesture | undefined, onConnector: boolean): string {
+    if (gesture?.kind === "pan") {
+      return "pan";
+    }
+    if (gesture?.kind === "slide") {
+      return gesture.blocked ? "refused" : "slide";
+    }
+    return onConnector && tool !== "place" ? "connect" : tool;
   }
 
   /** The zoom factor of one turn of the wheel. */

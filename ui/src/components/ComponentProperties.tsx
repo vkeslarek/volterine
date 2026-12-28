@@ -1,5 +1,3 @@
-import { FlipHorizontal2, RotateCw, Trash2 } from "lucide-react";
-
 import { useStudio } from "../hooks/useStudio";
 import type { Component } from "../model/Design";
 import { Fields } from "../model/Fields";
@@ -59,36 +57,6 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
             }}
           />
         ))}
-      <div className="row">
-        <button
-          type="button"
-          title="Rotate (R)"
-          onClick={() => {
-            studio.editing.rotate();
-          }}
-        >
-          <RotateCw size={14} /> Rotate
-        </button>
-        <button
-          type="button"
-          title="Mirror (M)"
-          onClick={() => {
-            studio.editing.mirror();
-          }}
-        >
-          <FlipHorizontal2 size={14} /> Mirror
-        </button>
-        <button
-          type="button"
-          title="Delete"
-          aria-label="Delete"
-          onClick={() => {
-            studio.editing.remove();
-          }}
-        >
-          <Trash2 size={14} />
-        </button>
-      </div>
       {part.hasWaveform ? <WaveformFields sheet={sheet} component={component} /> : null}
       <section>
         <h3>Parameters</h3>

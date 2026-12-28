@@ -3,6 +3,7 @@ import { memo } from "react";
 import type { Label, Probe } from "../model/Design";
 import type { Point } from "../model/Geometry";
 import { Keys, type Selection } from "../model/Keys";
+import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
 import { NetLabel } from "./NetLabel";
 
@@ -29,7 +30,7 @@ export const Marks = memo(function Marks(props: { sheet: Sheet; selection: Selec
               {probe.measures === "voltage" ? "V" : "A"}
             </text>
             <text x={at[0] + 1.9} y={at[1] - 1}>
-              {probe.name}
+              {Readout.isOnGround(sheet, probe) ? `${probe.name}: 0 V` : probe.name}
             </text>
           </g>
         );

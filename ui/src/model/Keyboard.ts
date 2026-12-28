@@ -30,9 +30,33 @@ export class Keyboard {
         },
       ],
       [
+        "shift+r",
+        () => {
+          editing.rotateBack();
+        },
+      ],
+      [
+        "x",
+        () => {
+          editing.flipDown();
+        },
+      ],
+      [
+        "y",
+        () => {
+          editing.flipAcross();
+        },
+      ],
+      [
         "m",
         () => {
-          editing.mirror();
+          editing.flipAcross();
+        },
+      ],
+      [
+        "control+d",
+        () => {
+          editing.duplicate();
         },
       ],
       [
@@ -138,7 +162,8 @@ export class Keyboard {
 
   /** Carries out a stroke; answers whether the editor took it. */
   public press(stroke: Stroke): boolean {
-    const modifiers = `${stroke.control ? "control+" : ""}${stroke.shift && stroke.control ? "shift+" : ""}`;
+    const shifted = stroke.shift && (stroke.control || stroke.key.toLowerCase() === "r");
+    const modifiers = `${stroke.control ? "control+" : ""}${shifted ? "shift+" : ""}`;
     const name = `${modifiers}${stroke.key.toLowerCase()}`;
     const action = this.actions.get(name);
     if (this.store.get().dialog.kind === "none") {

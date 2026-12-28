@@ -137,6 +137,12 @@ export class Answers {
     };
   }
 
+  /** A fault as a line: with the element it is on, when its message does not say it. */
+  public static line(issue: Issue): string {
+    const { element, message } = issue;
+    return element === undefined || message.includes(element) ? message : `${element}: ${message}`;
+  }
+
   /** One fault. */
   private static issue(json: Json): Issue {
     return {

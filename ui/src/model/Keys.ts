@@ -13,6 +13,16 @@ export class Keys {
     return `component:${component.name}`;
   }
 
+  /** The wire a key names, when it names one. */
+  public static wireOf(key: string): Segment | undefined {
+    const [kind, numbers = ""] = key.split(":");
+    const [x1, y1, x2, y2] = numbers.split(",").map(Number);
+    if (kind !== "wire" || x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) {
+      return undefined;
+    }
+    return [x1, y1, x2, y2];
+  }
+
   /** Of a wire. */
   public static wire(wire: Segment): string {
     return `wire:${wire.join(",")}`;

@@ -1,14 +1,17 @@
 import { Catalog, type CatalogData, type Part, type SymbolShape } from "../../src/model/Catalog";
-import { DesignReader, type Design } from "../../src/model/Design";
+import { Connectivity } from "../../src/model/Connectivity";
+import { DesignReader, type Component, type Design } from "../../src/model/Design";
+import { Geometry, type Box, type Segment } from "../../src/model/Geometry";
+import type { Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
 
 /** A small catalog of two-terminal parts and one three-terminal part, enough for the geometry of the model. */
 export class Bench {
-  private static shape(pins: [number, number][]): SymbolShape {
-    return { pins, bounds: [-3, -1, 3, 1], draw: [] };
+  private static shape(pins: [number, number][], bounds: Box = [-3, -1, 3, 1]): SymbolShape {
+    return { pins, bounds, draw: [] };
   }
 
-  private static part(id: string, letter: string, ports: string[], common: string[]): Part {
+  private static entry(id: string, letter: string, ports: string[], common: string[]): Part {
     return {
       id,
       group: "Test",
@@ -29,17 +32,20 @@ export class Bench {
   public static catalog(): Catalog {
     const data: CatalogData = {
       groups: ["Test"],
-      parts: [Bench.part("two", "R", ["p", "n"], ["r"]), Bench.part("three", "M", ["d", "g", "s"], [])],
+      parts: [Bench.entry("two", "R", ["p", "n"], ["r"]), Bench.entry("three", "M", ["d", "g", "s"], [])],
       symbols: {
         two: Bench.shape([
           [-3, 0],
           [3, 0],
         ]),
-        three: Bench.shape([
-          [2, -3],
-          [-2, 0],
-          [2, 3],
-        ]),
+        three: Bench.shape(
+          [
+            [2, -3],
+            [-2, 0],
+            [2, 3],
+          ],
+          [-2, -3, 2, 3],
+        ),
       },
       modules: {},
       waveforms: { models: [], starts: {} },
@@ -49,7 +55,86 @@ export class Bench {
     return new Catalog(data);
   }
 
+  public static part(id: string): Part {
+    const found = Bench.catalog().part(id);
+    if (found === undefined) {
+      throw new Error(`the bench has no part ${id}`);
+    }
+    return found;
+  }
+
   public static sheet(design: Design = DesignReader.empty()): Sheet {
     return new Sheet(design, Bench.catalog());
+  }
+}
+
+/** Numbers that look random and repeat with their seed. */
+export class Dice {
+  private state: number;
+
+  public constructor(seed: number) {
+    this.state = seed;
+  }
+
+  public below(limit: number): number {
+    this.state = (this.state * 48271) % 2147483647;
+    return Math.floor((this.state / 2147483647) * limit);
+  }
+}
+
+/** What a test reads off a drawing. */
+export class Drawing {
+  /** The terminals of each net, in one order. */
+  public static nets(sheet: Sheet): string[] {
+    const nets = new Map<string, string[]>();
+    for (const [id, net] of new Connectivity(sheet).terminalNets()) {
+      nets.set(net, [...(nets.get(net) ?? []), id]);
+    }
+    return [...nets.values()].map((ids) => ids.sort().join(" ")).sort();
+  }
+
+  /** The nets as they would be with those of two terminals joined. */
+  public static joined(sheet: Sheet, one: string, other: string): string[] {
+    const nets = Drawing.nets(sheet).map((net) => net.split(" "));
+    const merged = nets.filter((net) => net.includes(one) || net.includes(other)).flat();
+    const rest = nets.filter((net) => !net.includes(one) && !net.includes(other));
+    return [...rest, merged].map((ids) => ids.sort().join(" ")).sort();
+  }
+
+  public static isSquare(design: Design): boolean {
+    return design.wires.every((wire) => (wire[0] === wire[2] || wire[1] === wire[3]) && wire.every(Number.isInteger));
+  }
+
+  /** The wires that run through the inside of a part. */
+  public static underBodies(sheet: Sheet): Segment[] {
+    const boxes = sheet.design.components.map((component) => sheet.catalog.bounds(component));
+    return sheet.design.wires.filter(([x1, y1, x2, y2]) =>
+      boxes.some(([left, top, right, bottom]) =>
+        y1 === y2
+          ? y1 > top && y1 < bottom && Math.min(x2, right) - Math.max(x1, left) > 0
+          : x1 > left && x1 < right && Math.min(y2, bottom) - Math.max(y1, top) > 0,
+      ),
+    );
+  }
+
+  /** Whether a part moved by `transform` comes to rest on nothing: no other part near, no wire or pin under a pin. */
+  public static lands(sheet: Sheet, component: Component, transform: Transform): boolean {
+    const moved = { ...component, at: transform.point(component.at), ...transform.orientation(component) };
+    const [left, top, right, bottom] = sheet.catalog.bounds(moved);
+    const others = sheet.design.components.filter((other) => other !== component);
+    const near = others.some((other) => {
+      const box = sheet.catalog.bounds(other);
+      return left - 2 < box[2] && right + 2 > box[0] && top - 2 < box[3] && bottom + 2 > box[1];
+    });
+    const rest = new Sheet({ ...sheet.design, components: others }, sheet.catalog);
+    const pins = rest.terminals().map((terminal) => terminal.at);
+    const touches = sheet.catalog
+      .terminals(moved)
+      .some(
+        (terminal) =>
+          pins.some((pin) => Geometry.same(pin, terminal.at)) ||
+          sheet.design.wires.some((wire) => Geometry.liesOn(wire, terminal.at)),
+      );
+    return !near && !touches;
   }
 }

@@ -1,5 +1,6 @@
 /** The normal form of wires and the joints they make. */
 
+import { SegmentIndex } from "./Connectivity";
 import { Geometry, type Point, type Segment } from "./Geometry";
 
 /** Half the width of the hop of a wire over another, in grid steps. */
@@ -34,6 +35,19 @@ export class WireSet {
       count.set(key, { point, meet: (count.get(key)?.meet ?? 0) + 1 });
     }
     return [...count.values()].filter((entry) => entry.meet >= 3).map((entry) => entry.point);
+  }
+
+  /** The terminals that nothing touches: no wire, no ground and no other terminal. */
+  public static open(wires: readonly Segment[], terminals: readonly Point[], grounds: readonly Point[]): Point[] {
+    const index = new SegmentIndex(wires);
+    const grounded = new Set(grounds.map((ground) => Geometry.key(ground)));
+    const count = new Map<string, number>();
+    for (const at of terminals) {
+      count.set(Geometry.key(at), (count.get(Geometry.key(at)) ?? 0) + 1);
+    }
+    return terminals.filter(
+      (at) => count.get(Geometry.key(at)) === 1 && !grounded.has(Geometry.key(at)) && index.through(at).length === 0,
+    );
   }
 
   /** The points where a level wire and an upright one cross without being joined: inside both. */
@@ -117,22 +131,5 @@ export class WireSet {
   /** An order of wires that does not depend on how they were drawn. */
   private static compare(left: Segment, right: Segment): number {
     return left[0] - right[0] || left[1] - right[1] || left[2] - right[2] || left[3] - right[3];
-  }
-}
-
-/** The two legs of a wire being drawn. */
-export class WireRoute {
-  /**
-   * The wires from `from` to `to`: one leg along x and one along y, x first unless `swapped`; a straight route has one.
-   */
-  public static legs(from: Point, to: Point, swapped: boolean): Segment[] {
-    const corner: Point = swapped ? [from[0], to[1]] : [to[0], from[1]];
-    const legs: [Point, Point][] = [
-      [from, corner],
-      [corner, to],
-    ];
-    return legs
-      .filter(([start, end]) => !Geometry.same(start, end))
-      .map(([start, end]) => Geometry.segment(start, end));
   }
 }

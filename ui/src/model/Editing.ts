@@ -3,10 +3,11 @@
 import { Fragment } from "./Clipboard";
 import type { Design } from "./Design";
 import { Fields } from "./Fields";
-import type { Point } from "./Geometry";
+import type { Orientation, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { Moving, Transforms, type Transform } from "./Moving";
 import type { History } from "./History";
+import { Sliding } from "./Sliding";
 import { Sheet, type Edited } from "./Sheet";
 import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
@@ -85,12 +86,22 @@ export class Editing {
     }
   }
 
-  /** Moves the selection by a change of place. */
+  /** Moves the selection by a change of place; says so when the wires cannot follow. */
   public transform(make: (sheet: Sheet, selection: Selection) => Transform): void {
     const sheet = this.store.sheet();
     const selection = this.store.tab()?.selection;
     if (sheet !== undefined && selection !== undefined && selection.size > 0) {
-      this.apply(new Moving(sheet, selection, make(sheet, selection)).apply());
+      this.follow(new Moving(sheet, selection, make(sheet, selection)).apply());
+    }
+  }
+
+  /** Takes a move when it kept the nets, else says why nothing moved. */
+  private follow(edited: Edited | undefined): void {
+    if (edited === undefined) {
+      this.store.set({ notice: "Not moved: the wires could not follow without joining or parting a net." });
+    } else {
+      this.store.set({ notice: undefined });
+      this.apply(edited);
     }
   }
 
@@ -99,24 +110,77 @@ export class Editing {
     this.transform(() => Transforms.shift(by));
   }
 
-  /** A quarter turn clockwise: of the part in hand, else of the selection. */
-  public rotate(): void {
-    const { tool } = this.store.get();
-    if (tool.kind === "place") {
-      this.store.set({ tool: { ...tool, turn: (tool.turn + 1) % 4 } });
-      return;
+  /** Slides a piece of wire sideways. */
+  public slide(wire: Segment, by: Point): void {
+    const sheet = this.store.sheet();
+    if (sheet !== undefined) {
+      this.follow(new Sliding(sheet, wire, by).apply());
     }
-    this.transform((sheet, selection) => Transforms.turn(Transforms.pivot(sheet, selection)));
   }
 
-  /** Mirrors left to right: the part in hand, else the selection. */
-  public mirror(): void {
+  /** A quarter turn clockwise: of the part in hand, else of the selection. */
+  public rotate(): void {
+    this.orient(
+      (of) => ({ turn: (of.turn + 1) % 4, mirror: of.mirror }),
+      (pivot) => Transforms.turn(pivot, 1),
+    );
+  }
+
+  /** A quarter turn anticlockwise. */
+  public rotateBack(): void {
+    this.orient(
+      (of) => ({ turn: (of.turn + 3) % 4, mirror: of.mirror }),
+      (pivot) => Transforms.turn(pivot, 3),
+    );
+  }
+
+  /** Flips left to right: the part in hand, else the selection. */
+  public flipAcross(): void {
+    this.orient(
+      (of) => ({ turn: (4 - of.turn) % 4, mirror: !of.mirror }),
+      (pivot) => Transforms.flipAcross(pivot),
+    );
+  }
+
+  /** Flips top to bottom: the part in hand, else the selection. */
+  public flipDown(): void {
+    this.orient(
+      (of) => ({ turn: (6 - of.turn) % 4, mirror: !of.mirror }),
+      (pivot) => Transforms.flipDown(pivot),
+    );
+  }
+
+  /** Changes how the part in hand lies, else moves the selection about its middle. */
+  private orient(held: (of: Orientation) => Orientation, chosen: (pivot: Point) => Transform): void {
     const { tool } = this.store.get();
     if (tool.kind === "place") {
-      this.store.set({ tool: { ...tool, turn: (4 - tool.turn) % 4, mirror: !tool.mirror } });
+      this.store.set({ tool: { ...tool, ...held(tool) } });
       return;
     }
-    this.transform((sheet, selection) => Transforms.mirror(Transforms.pivot(sheet, selection)));
+    this.transform((sheet, selection) => chosen(Transforms.pivot(sheet, selection)));
+  }
+
+  /** Takes a copy of the selection in hand, leaving the clipboard as it is. */
+  public duplicate(): void {
+    const sheet = this.store.sheet();
+    const selection = this.store.tab()?.selection;
+    if (sheet === undefined || selection === undefined || this.store.get().tool.kind !== "select") {
+      return;
+    }
+    const fragment = Fragment.copy(sheet, selection);
+    if (fragment !== undefined) {
+      this.store.set({ tool: { kind: "paste", fragment }, gesture: undefined });
+    }
+  }
+
+  /** Drops the part in hand, else removes the selection. */
+  public discard(): void {
+    const { tool } = this.store.get();
+    if (tool.kind === "select") {
+      this.remove();
+    } else {
+      this.store.set({ tool: TOOLS.select, dragging: false });
+    }
   }
 
   /** Keeps a copy of the selection. */

@@ -2,10 +2,11 @@
 
 import type { Catalog } from "./Catalog";
 import type { Design } from "./Design";
-import type { Point } from "./Geometry";
+import { Gestures, type Gesture } from "./Gesture";
 import type { Selection } from "./Keys";
 import { Moving, Transforms } from "./Moving";
-import { Sheet } from "./Sheet";
+import { Sheet, type Edited } from "./Sheet";
+import { Sliding } from "./Sliding";
 
 /** A sheet and what is selected on it. */
 export class SheetPreview {
@@ -20,13 +21,23 @@ export class SheetPreview {
     this.selection = selection;
   }
 
-  /** `design` with `selection` moved by `by`, when a drag is under way. */
-  public static of(design: Design, selection: Selection, catalog: Catalog, by: Point | undefined): SheetPreview {
+  /** `design` as the drag under way would leave it; as it is when the drag cannot be made. */
+  public static of(design: Design, selection: Selection, catalog: Catalog, gesture: Gesture | undefined): SheetPreview {
     const drawn = new Sheet(design, catalog);
-    if (by === undefined || (by[0] === 0 && by[1] === 0)) {
-      return new SheetPreview(drawn, selection);
+    const moved = gesture === undefined ? undefined : SheetPreview.dragged(drawn, selection, gesture);
+    return moved === undefined
+      ? new SheetPreview(drawn, selection)
+      : new SheetPreview(new Sheet(moved.design, catalog), new Set(moved.keys));
+  }
+
+  /** What the drag does to the drawing; nothing for one that does nothing to it. */
+  private static dragged(drawn: Sheet, selection: Selection, gesture: Gesture): Edited | undefined {
+    if (!Gestures.moved(gesture)) {
+      return undefined;
     }
-    const moved = new Moving(drawn, selection, Transforms.shift(by)).apply();
-    return new SheetPreview(new Sheet(moved.design, catalog), new Set(moved.keys));
+    if (gesture.kind === "move") {
+      return new Moving(drawn, selection, Transforms.shift(gesture.by)).apply();
+    }
+    return gesture.kind === "slide" ? new Sliding(drawn, gesture.wire, gesture.by).apply() : undefined;
   }
 }

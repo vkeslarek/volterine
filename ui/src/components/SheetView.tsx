@@ -2,11 +2,14 @@ import { useMemo } from "react";
 
 import { useStudio, useView } from "../hooks/useStudio";
 import { useSheetSurface } from "../hooks/useSheetSurface";
+import { Gestures } from "../model/Gesture";
 import { Keys } from "../model/Keys";
 import { Screen } from "../model/Screen";
 import { SheetPreview } from "../model/SheetPreview";
 import { States } from "../model/State";
+import { ContextMenu } from "./ContextMenu";
 import { Grid } from "./Grid";
+import { HintLine } from "./HintLine";
 import { Marks } from "./Marks";
 import { Overlay } from "./Overlay";
 import { PlacedPart } from "./Parts";
@@ -20,17 +23,18 @@ export function SheetView() {
   const tab = useView((state) => States.active(state));
   const tool = useView((state) => state.tool.kind);
   const gesture = useView((state) => state.gesture);
+  // Panning and boxing change nothing of the drawing: only a drag of parts or wires is previewed.
+  const drag = useView((state) => Gestures.drag(state.gesture));
   const onConnector = useView((state) => state.onConnector);
   const surface = useSheetSurface();
-  const by = gesture?.kind === "move" ? gesture.by : undefined;
   const design = tab?.design;
   const chosen = tab?.selection;
   const view = useMemo(
     () =>
       catalog === undefined || design === undefined || chosen === undefined
         ? undefined
-        : SheetPreview.of(design, chosen, catalog, by),
-    [catalog, design, chosen, by],
+        : SheetPreview.of(design, chosen, catalog, drag),
+    [catalog, design, chosen, drag],
   );
   if (view === undefined || tab === undefined || catalog === undefined) {
     return (
@@ -41,7 +45,7 @@ export function SheetView() {
   }
   const { sheet, selection } = view;
   const { viewport } = tab;
-  const cursor = gesture?.kind === "pan" ? "pan" : onConnector && tool !== "place" ? "connect" : tool;
+  const cursor = Screen.cursor(tool, gesture, onConnector);
   return (
     <div className="sheet" ref={surface}>
       <svg
@@ -86,6 +90,8 @@ export function SheetView() {
           <Overlay sheet={sheet} />
         </g>
       </svg>
+      <ContextMenu />
+      <HintLine />
     </div>
   );
 }

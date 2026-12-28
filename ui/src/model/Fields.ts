@@ -1,7 +1,8 @@
 /** The edits the Properties panel makes: names, params, waveform, model and what a probe reads. */
 
+import { Connectivity } from "./Connectivity";
 import type { Component, Design, Label, Params, Probe } from "./Design";
-import { Geometry } from "./Geometry";
+import { Geometry, type Point, type Segment } from "./Geometry";
 import { Keys } from "./Keys";
 import { Names } from "./Names";
 import { Sheet, type Edited } from "./Sheet";
@@ -56,6 +57,30 @@ export class Fields {
     const renamed = { ...label, name };
     const labels = sheet.design.labels.map((other) => (other === label ? renamed : other));
     return { design: { ...sheet.design, labels }, keys: [Keys.label(renamed)] };
+  }
+
+  /** Names the net of `wire`: its labels take the name, or it gets one; an empty name takes its labels away. */
+  public static namedNet(sheet: Sheet, wire: Segment, name: string): Edited | undefined {
+    if (name !== "" && !Names.isLegal(name)) {
+      return undefined;
+    }
+    const nets = new Connectivity(sheet);
+    const net = nets.netOfWire(wire);
+    const { design } = sheet;
+    const named = design.labels.filter((label) => nets.netAt(label.at) === net);
+    let labels: readonly Label[];
+    if (name === "") {
+      labels = design.labels.filter((label) => !named.includes(label));
+    } else if (named.length > 0) {
+      labels = design.labels.map((label) => (named.includes(label) ? { ...label, name } : label));
+    } else {
+      const middle = Geometry.snap((wire[0] + wire[2]) / 2, (wire[1] + wire[3]) / 2);
+      labels = [...design.labels, { name, at: middle }];
+    }
+    const normal = sheet.normal({ ...design, labels });
+    const start: Point = [wire[0], wire[1]];
+    const kept = normal.wires.find((each) => Geometry.liesOn(each, start) && Geometry.liesOn(wire, [each[0], each[1]]));
+    return { design: normal, keys: kept === undefined ? [] : [Keys.wire(kept)] };
   }
 
   /** A current probe read as the voltage at its terminal, or the other way round. */

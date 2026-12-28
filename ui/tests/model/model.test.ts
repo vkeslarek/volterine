@@ -14,7 +14,7 @@ import { Sheet } from "../../src/model/Sheet";
 import { Studio } from "../../src/model/Studio";
 import { States } from "../../src/model/State";
 import { Viewport } from "../../src/model/Viewport";
-import { WireRoute, WireSet } from "../../src/model/Wires";
+import { WireSet } from "../../src/model/Wires";
 import { Bench } from "./support";
 
 const STILL = { turn: 0, mirror: false };
@@ -71,13 +71,13 @@ describe("the model", () => {
     const placed = Bench.sheet().place(two, [0, 0], STILL).design;
     const wired = Bench.sheet(placed).wired([[3, 0, 9, 0]]);
     const moved = new Moving(Bench.sheet(wired), new Set(["component:R1"]), Transforms.shift([0, 4])).apply();
-    expect(moved.design.components[0]?.at).toEqual([0, 4]);
-    expect(moved.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
-    const ends = moved.design.wires.flatMap((wire) => Geometry.ends(wire).map((end) => Geometry.key(end)));
+    expect(moved?.design.components[0]?.at).toEqual([0, 4]);
+    expect(moved?.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
+    const ends = moved?.design.wires.flatMap((wire) => Geometry.ends(wire).map((end) => Geometry.key(end)));
     expect(ends).toContain("3,4");
     expect(ends).toContain("9,0");
     const turned = new Moving(Bench.sheet(wired), new Set(["component:R1"]), Transforms.turn([0, 0])).apply();
-    expect(turned.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
+    expect(turned?.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
   });
 
   it("a two-terminal part laid on a wire takes the place of the piece between its terminals", () => {
@@ -136,11 +136,11 @@ describe("the model", () => {
   });
 
   it("a route turns at a click and ends on a wire", () => {
-    expect(WireRoute.legs([0, 0], [4, 3], false)).toEqual([
+    expect(Bench.sheet().route([0, 0], [4, 3], false)).toEqual([
       [0, 0, 4, 0],
       [4, 0, 4, 3],
     ]);
-    expect(WireRoute.legs([0, 0], [4, 3], true)).toEqual([
+    expect(Bench.sheet().route([0, 0], [4, 3], true)).toEqual([
       [0, 0, 0, 3],
       [0, 3, 4, 3],
     ]);
