@@ -295,6 +295,14 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active; how it is done (`.specs/features/typed-wires-and-library/`) is **approved by the user, 2026-12-28, with the five recommendations**
 
+### AD-037
+- **Decision**: A part that `std::spice` lacks is a module of `catalog/library/`, one file to a module, named as the file; a project gets the files its design uses and no other, and loses those it stops using (only files that start with Volterine's header). What a part may leave open and which param numbers it are data of the palette.
+- **Reason**: AR-38 asks for the files used only, and a file for each module gives that with no list to keep.
+- **Trade-off**: The design's three files (`magnetic`, `logic`, `port`) are not what is written; a carried file cannot yet use another.
+- **Scope**: `catalog/library/`, `library.rs`, `project_folder.rs`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
