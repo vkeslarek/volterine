@@ -165,20 +165,32 @@ The rule of every part of the library, those to come included:
 2. **A part that keeps a value holds its first value until it takes an edge after the start**: in a transient, an edge at
    a time above 0; in a DC sweep, an edge after the first point. It learns this from the module `Started` of
    `logic.msl`, which every such part places. What acts on a level (a reset at once) acts at any time.
-3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a delay is written
-   `after timed(delay)`.
+3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a gate's delay is
+   written `after timed(delay, looped)`, and a memory part's `after kept(delay)`.
 4. **A gate with a delay starts settled.** At time 0 it gives the output its inputs call for, and its delay counts from
    then on, as ngspice begins a digital part: so its start makes no edge. **Only on a closed loop of parts with no
-   memory** does it hold its starting level until the delay has passed, for nothing there is settled, and that is what
-   starts a ring, a latch or a relaxation oscillator. A module cannot know whether it is on such a loop, so the drawing
-   says it: `loops.rs` follows each output to the inputs on its net, and from a logic output through the analog circuit
-   (nets joined by parts, the ground and the supplies aside) to the logic inputs that read it; a part the palette marks
-   `memory` (a flip-flop) ends a way. A part with a delay names in the palette the param it is told by (`loop_param`),
-   and waits `timed(delay, looped)`. Every part of the library to come that has a delay does one of the two.
+   memory that does not settle by itself** does it hold its starting level until the delay has passed, for that is what
+   starts a ring or a relaxation oscillator. A latch has a resting state: it starts in it, and what it clocks counts
+   nothing.
+   - A module cannot know whether it is on a loop, so the drawing says it: `loops.rs` follows each output to the inputs
+     on its net, and from a logic output through the analog circuit to the logic inputs that read it. The ground, the
+     supplies and what a part that holds a voltage (`holds_voltage`, the ideal voltage sources) holds against them join
+     nothing. A part the palette marks `memory` ends a way. A part with a delay names in the palette the param it is
+     told by (`loop_param`), and waits `timed(delay, looped)`; the source tells every gate on a loop.
+   - Whether a loop settles is asked of the operating point a transient starts with. It is run first with every such
+     flag set false (a run param, so nothing is compiled again); if it starts, no gate is held and nothing is added.
+     If it ends in `E0501` or `E0506` before a row is written, the loops it names are held, those first that no other
+     named one feeds, and it is run again (`loop_start.rs`). A fault that names no loop has them held one by one; any
+     other fault is the run's own. The result has a note that names the gates held.
+   - The project's source, run by `piperine` alone, holds every gate on a loop.
 5. **A logic input sees a level at the steps of the solver**: a signal that goes over and back within one step is not
    seen. The transient's largest step is there for that.
-6. **A loop with no delay has no answer**, and a loop with one has no resting state: the run fails, and the fault names
-   the parts and says so.
+6. **A part that keeps a value has a delay of its own**, from an edge or a reset to its outputs: 1 ns as it is placed,
+   and a typed 0 acts as 1 ps (`kept(delay)` of `logic.msl`). So what takes an edge reads what its data was before that
+   instant, however many gates with no delay stand in either clock. In a DC sweep, where no delay acts, it does not
+   hold. Every memory part to come declares `delay` with the default 1 ns in its module and its palette entry.
+7. **A loop with no delay has no answer**, and a ring has no resting state for an operating point to find: such a run
+   fails, and the fault names the parts and says so.
 
 ## 5. Results
 
