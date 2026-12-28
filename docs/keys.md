@@ -1,0 +1,43 @@
+# Keys and gestures
+
+Each line here was tried in the program. The sheet and the plot also print the gestures that fit the moment in a line
+at their lower edge.
+
+## On the sheet
+
+| Key or gesture                                 | What it does                                                                                   |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `W`                                            | wire: click a terminal or a wire to start, click to turn a corner, end on a terminal or a wire |
+| `Space`, while wiring                          | swaps the two legs of the corner                                                               |
+| double click, while wiring                     | ends the wire on a free point                                                                  |
+| `G`                                            | ground                                                                                         |
+| `L`                                            | label: click a wire, type the name of the net, `Enter`                                         |
+| `P`                                            | probe: on a wire a voltage, on a terminal a current; type its name, `Enter`                    |
+| `R` / `Shift`+`R`                              | turn right, turn left, the part in hand or the selection                                       |
+| `X` / `Y`                                      | flip top to bottom, flip left to right                                                         |
+| double click on a part                         | the keys go to its value                                                                       |
+| right button on a part                         | a menu with turn, flip, duplicate, delete and copy                                             |
+| `Ctrl`+`D`, `Del`                              | duplicate, delete                                                                              |
+| `Ctrl`+`C`, `Ctrl`+`X`, `Ctrl`+`V`, `Ctrl`+`A` | copy, cut, paste, select all                                                                   |
+| `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z`                | undo, redo                                                                                     |
+| `Ctrl`+`S`                                     | save: writes `design.json` and the MSL                                                         |
+| wheel                                          | zoom at the pointer                                                                            |
+| middle button and drag                         | pan                                                                                            |
+| `F`                                            | fit the drawing in the sheet                                                                   |
+| `Esc`                                          | leave the tool in hand                                                                         |
+
+## Runs and results
+
+| Key or gesture                                      | What it does                                                    |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| `F5`                                                | the run dialog                                                  |
+| `Ctrl`+`Enter`                                      | run again with the last settings, without the dialog            |
+| `Ctrl`+click on a net                               | add its curve to the plot, or take it away                      |
+| `F4`, then `Esc`                                    | the results over the whole window, and back                     |
+| `Shift`+`F4`                                        | close the results area, and open it                             |
+| `A`, `B`, over the plot                             | put cursor A or B under the pointer, on the nearest curve       |
+| `M`, over the plot                                  | put a marker there; its name is typed in the column of readings |
+| wheel, over the plot                                | zoom                                                            |
+| drag a box, over the plot                           | zoom into the box                                               |
+| `F`, over the plot                                  | fit the curves again                                            |
+| click, `Shift`+click, then `Ctrl`+`C`, in the table | select rows and copy them, tab-separated                        |
