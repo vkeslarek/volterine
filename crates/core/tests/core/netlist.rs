@@ -1,7 +1,10 @@
 //! The nets of a drawing and the faults of its connections.
 
+use std::collections::BTreeMap;
+
 use crate::support::{Bench, Drawing};
-use volterine_core::design::Label;
+use serde::Deserialize;
+use volterine_core::design::{Design, Label, Measures, Probe};
 use volterine_core::netlist::Netlist;
 
 /// The names of the nets of `drawing` with the terminals of each.
@@ -68,6 +71,119 @@ fn a_crossing_joins_only_where_an_end_lies() {
         ["n1: R1.p", "n2: R1.n R2.p R2.n"],
         "R1.p is off the wire; the other three terminals lie on it"
     );
+}
+
+/// A drawing with two wires that only cross at (5,0): the level one between R1 and R2, the upright between R3 and R4.
+struct Crossed;
+
+impl Crossed {
+    /// The drawing, with a voltage probe at each of `probes`.
+    fn probed(probes: &[(&str, [i32; 2])]) -> Drawing {
+        let mut drawing = Drawing::new()
+            .part("R1", "resistor", [0, 0])
+            .part("R2", "resistor", [10, 0])
+            .part("R3", "resistor", [8, -3])
+            .part("R4", "resistor", [8, 3])
+            .wire([3, 0, 7, 0])
+            .wire([5, -3, 5, 3]);
+        for (name, at) in probes {
+            drawing.design.probes.push(Probe {
+                id: String::new(),
+                name: (*name).to_string(),
+                measures: Measures::Voltage,
+                terminal: None,
+                at: Some(*at),
+            });
+        }
+        drawing
+    }
+}
+
+#[test]
+fn a_probe_on_a_crossing_joins_nothing_and_reads_the_upright_wire() {
+    let drawing = Crossed::probed(&[("cross", [5, 0]), ("level", [4, 0]), ("upright", [5, 1])]);
+    assert_eq!(
+        Nets::of(&drawing),
+        Nets::of(&Crossed::probed(&[])),
+        "a probe only looks"
+    );
+    let netlist = Netlist::of(&drawing.design, Bench::catalog());
+    let read = |name: &str| netlist.probe_nets.get(name).map(String::as_str);
+    assert_eq!(read("upright"), Some("n4"));
+    assert_eq!(read("cross"), Some("n4"));
+    assert_eq!(read("level"), Some("n2"));
+}
+
+#[test]
+fn a_probe_on_a_crossing_reads_nothing_where_the_upright_wire_has_no_terminal() {
+    let mut drawing = Crossed::probed(&[("cross", [5, 0])]);
+    drawing.design.components.truncate(2);
+    assert!(
+        Nets::faults(&drawing).contains(&"Probe `cross` reads nothing".to_string()),
+        "{:?}",
+        Nets::faults(&drawing)
+    );
+}
+
+/// The nets of one case as both halves tell them.
+#[derive(Debug, PartialEq, Deserialize)]
+struct Told {
+    /// The ids of the terminals of the net.
+    terminals: Vec<String>,
+    /// The places of its wires.
+    wires: Vec<usize>,
+    /// `gnd`, its label, or nothing.
+    name: String,
+}
+
+/// One drawing of `designs/nets.json` with what the front end reads in it.
+#[derive(Deserialize)]
+struct Case {
+    /// The drawing.
+    design: Design,
+    /// Its nets.
+    nets: Vec<Told>,
+    /// The terminals of the net each probe reads.
+    probes: BTreeMap<String, Option<Vec<String>>>,
+}
+
+impl Case {
+    /// The nets and probes of the core, told as the front end tells them.
+    fn core(&self) -> (Vec<Told>, BTreeMap<String, Option<Vec<String>>>) {
+        let netlist = Netlist::of(&self.design, Bench::catalog());
+        let sorted = |terminals: &[String]| {
+            let mut terminals = terminals.to_vec();
+            terminals.sort();
+            terminals
+        };
+        let mut nets: Vec<Told> = netlist
+            .nets
+            .iter()
+            .map(|net| Told {
+                terminals: sorted(&net.terminals),
+                wires: net.wires.clone(),
+                name: if net.made { String::new() } else { net.name.clone() },
+            })
+            .collect();
+        nets.sort_by(|left, right| left.terminals.cmp(&right.terminals));
+        let probes = self.design.probes.iter().map(|probe| {
+            let name = netlist.probe_nets.get(&probe.name);
+            let net = name.and_then(|name| netlist.nets.iter().find(|net| &net.name == name));
+            (probe.name.clone(), net.map(|net| sorted(&net.terminals)))
+        });
+        (nets, probes.collect())
+    }
+}
+
+#[test]
+fn the_nets_of_random_drawings_are_those_the_front_end_reads() {
+    let cases: Vec<Case> = serde_json::from_str(&Bench::fixture("nets.json")).expect("the cases are read");
+    assert!(cases.len() >= 100);
+    for (place, mut case) in cases.into_iter().enumerate() {
+        case.nets.sort_by(|left, right| left.terminals.cmp(&right.terminals));
+        let (nets, probes) = case.core();
+        assert_eq!((nets, probes), (case.nets, case.probes), "case {place}");
+    }
 }
 
 #[test]
