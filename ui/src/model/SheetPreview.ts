@@ -5,7 +5,7 @@ import type { Design } from "./Design";
 import { Fields } from "./Fields";
 import { Gestures, type Gesture } from "./Gesture";
 import type { Selection } from "./Keys";
-import { Moving, Transforms } from "./Moving";
+import { Moving } from "./Moving";
 import { Sheet, type Edited } from "./Sheet";
 import { Sliding } from "./Sliding";
 
@@ -40,7 +40,7 @@ export class SheetPreview {
       return undefined;
     }
     if (gesture.kind === "move") {
-      return new Moving(drawn, selection, Transforms.shift(gesture.by)).apply();
+      return Moving.shifting(drawn, selection, gesture.by);
     }
     return gesture.kind === "slide" ? new Sliding(drawn, gesture.wire, gesture.by).apply() : undefined;
   }

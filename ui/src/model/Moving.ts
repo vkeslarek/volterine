@@ -5,7 +5,7 @@
  */
 
 import type { Component, Design, Label, Probe } from "./Design";
-import { Connectivity, Joins } from "./Connectivity";
+import { Connectivity, Joins, SegmentIndex } from "./Connectivity";
 import { Contacts } from "./Contacts";
 import { Geometry, type Orientation, type Point, type Segment } from "./Geometry";
 import { Intrusions, type Inlet } from "./Intrusions";
@@ -133,8 +133,17 @@ interface Attempt {
 /** What a bend weighs against a step of wire. */
 const BEND = 3;
 
+/** The last shift worked out for a drawing. */
+interface Shifted {
+  readonly selection: Selection;
+  readonly by: string;
+  readonly edited: Edited | undefined;
+}
+
 /** What a move changes. */
 export class Moving {
+  /** The last shift of each drawing: a step of a drag is asked about and then drawn. */
+  private static readonly last = new WeakMap<Design, Shifted>();
   /** The sheet before. */
   private readonly sheet: Sheet;
   /** What moves. */
@@ -151,10 +160,21 @@ export class Moving {
     this.sheet = sheet;
     this.selection = selection;
     this.transform = transform;
-    this.nets = new Connectivity(sheet);
+    this.nets = Connectivity.of(sheet);
     const staying = sheet.design.components.filter((component) => !this.isChosen(component));
     const pins = staying.flatMap((component) => sheet.catalog.terminals(component).map((terminal) => terminal.at));
     this.stayers = new Set([...pins, ...sheet.stayingMarks(selection)].map((at) => Geometry.key(at)));
+  }
+
+  /** A shift of `selection` by `by`, worked out once for the steps of a drag that ask twice. */
+  public static shifting(sheet: Sheet, selection: Selection, by: Point): Edited | undefined {
+    const found = Moving.last.get(sheet.design);
+    if (found?.selection === selection && found.by === Geometry.key(by)) {
+      return found.edited;
+    }
+    const edited = new Moving(sheet, selection, Transforms.shift(by)).apply();
+    Moving.last.set(sheet.design, { selection, by: Geometry.key(by), edited });
+    return edited;
   }
 
   /**
@@ -240,7 +260,7 @@ export class Moving {
     const design = this.sheet.design;
     const components = design.components.map((component) => this.component(component));
     const anchors = this.anchors(components);
-    const pieces = WireSet.normal(design.wires, this.sheet.cuts());
+    const pieces = this.sheet.pieces();
     const carried = this.carried(pieces, anchors);
     const staying = pieces.filter((piece) => !carried.has(piece));
     const moved = [...carried].map((piece) => this.shifted(piece));
@@ -251,14 +271,16 @@ export class Moving {
     }
     const wires = [...rewired.wires, ...moved, ...drawn];
     const after = this.sheet.trimmed({ ...design, components, wires, ...this.marked() });
-    const still = rewired.still.filter((piece) =>
-      after.wires.some((wire) => Geometry.liesOn(wire, [piece[0], piece[1]])),
-    );
+    const lain = new SegmentIndex(after.wires);
+    const still = rewired.still.filter((piece) => lain.through([piece[0], piece[1]]).length > 0);
     if (!this.contacts(anchors, still).areAll(this.pairs(after, still))) {
       return undefined;
     }
     const inserted = this.sheet.inSeries(after, this.laidInSeries(components), still);
-    const edited = { design: Sheet.distinct(this.sheet.normal(inserted)), keys: this.keys(inserted) };
+    const edited = {
+      design: Sheet.distinct(inserted === after ? after : this.sheet.normal(inserted)),
+      keys: this.keys(inserted),
+    };
     const old = new Set(staying);
     const kept = new Set(rewired.wires);
     const added = [...rewired.wires.filter((wire) => !old.has(wire)), ...drawn];
@@ -536,7 +558,7 @@ export class Moving {
 
   /** The net before and after of every terminal, every mark and every piece that did not change. */
   private pairs(after: Design, still: readonly Segment[]): [string, string][] {
-    const later = new Connectivity(new Sheet(after, this.sheet.catalog));
+    const later = Connectivity.of(new Sheet(after, this.sheet.catalog));
     const marks = new Sheet(after, this.sheet.catalog).markPoints();
     return [
       ...this.sheet.terminals().map((terminal): [string, string] => {

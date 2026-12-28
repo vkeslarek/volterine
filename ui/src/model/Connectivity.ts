@@ -5,35 +5,79 @@ import type { Sheet } from "./Sheet";
 
 /** The segments of a drawing by the line they run on, to find at once those through a point. */
 export class SegmentIndex {
-  /** Segments by `l<y>` for level ones and `u<x>` for upright ones. */
-  private readonly lines = new Map<string, number[]>();
+  /** The upright segments by their `x`, the others by their `y`. */
+  private readonly uprights = new Map<number, number[]>();
+  private readonly levels = new Map<number, number[]>();
   /** The segments. */
   private readonly segments: readonly Segment[];
+  /** The length of the longest one. */
+  private longest: number;
 
   /** An index of `segments`. */
   public constructor(segments: readonly Segment[]) {
     this.segments = segments;
+    this.longest = 0;
     segments.forEach((segment, place) => {
-      const key = segment[0] === segment[2] ? `u${String(segment[0])}` : `l${String(segment[1])}`;
-      const line = this.lines.get(key);
+      const upright = segment[0] === segment[2];
+      const lines = upright ? this.uprights : this.levels;
+      const at = upright ? segment[0] : segment[1];
+      this.longest = Math.max(this.longest, Math.abs(segment[2] - segment[0]) + Math.abs(segment[3] - segment[1]));
+      const line = lines.get(at);
       if (line === undefined) {
-        this.lines.set(key, [place]);
+        lines.set(at, [place]);
       } else {
         line.push(place);
       }
     });
+    for (const [lines, axis] of [
+      [this.uprights, 1],
+      [this.levels, 0],
+    ] as const) {
+      for (const line of lines.values()) {
+        line.sort((left, right) => this.start(left, axis) - this.start(right, axis));
+      }
+    }
+  }
+
+  /** Where the segment at `place` begins along an axis. */
+  private start(place: number, axis: 0 | 1): number {
+    const segment = this.segments[place];
+    return segment === undefined ? 0 : Math.min(segment[axis], segment[axis === 0 ? 2 : 3]);
   }
 
   /** The places of the segments that `point` lies on, ends included. */
   public through(point: Point): number[] {
-    const candidates = [
-      ...(this.lines.get(`u${String(point[0])}`) ?? []),
-      ...(this.lines.get(`l${String(point[1])}`) ?? []),
-    ];
-    return candidates.filter((place) => {
+    const found: number[] = [];
+    this.collect(this.uprights.get(point[0]), point, 1, found);
+    this.collect(this.levels.get(point[1]), point, 0, found);
+    return found;
+  }
+
+  /** Adds to `found` the places of one line, sorted by where they begin, whose segments hold `point`. */
+  private collect(line: readonly number[] | undefined, point: Point, axis: 0 | 1, found: number[]): void {
+    if (line === undefined) {
+      return;
+    }
+    // Only a segment that begins within the longest length before the point can reach it.
+    let [low, high] = [0, line.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.start(line[middle] ?? 0, axis) < point[axis] - this.longest) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    for (let next = low; next < line.length; next += 1) {
+      const place = line[next] ?? 0;
+      if (this.start(place, axis) > point[axis]) {
+        return;
+      }
       const segment = this.segments[place];
-      return segment !== undefined && Geometry.liesOn(segment, point);
-    });
+      if (segment !== undefined && Geometry.liesOn(segment, point)) {
+        found.push(place);
+      }
+    }
   }
 }
 
@@ -78,6 +122,19 @@ export class Connectivity {
   private readonly terminals: ReadonlyMap<string, string>;
   /** The nets that hold a ground. */
   private readonly grounded: ReadonlySet<string>;
+
+  /** The nets of each drawing already read, by its wires' design. */
+  private static readonly read = new WeakMap<Sheet["design"], Connectivity>();
+
+  /** The nets of `sheet`, read once for each drawing. */
+  public static of(sheet: Sheet): Connectivity {
+    let found = Connectivity.read.get(sheet.design);
+    if (found === undefined) {
+      found = new Connectivity(sheet);
+      Connectivity.read.set(sheet.design, found);
+    }
+    return found;
+  }
 
   /** The nets of `sheet`: a wire joins every point on it, labels of one name are one net, and so are all grounds. */
   public constructor(sheet: Sheet) {

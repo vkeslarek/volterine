@@ -6,7 +6,7 @@ import { Fields } from "./Fields";
 import { Geometry, type Point, type Segment } from "./Geometry";
 import { Gestures, type Drag, type Grip } from "./Gesture";
 import { Keys } from "./Keys";
-import { Moving, Transforms } from "./Moving";
+import { Moving } from "./Moving";
 import { Reach } from "./Reach";
 import type { Sheet } from "./Sheet";
 import { Sliding } from "./Sliding";
@@ -304,7 +304,7 @@ export class Pointing {
     if (chosen === undefined) {
       return false;
     }
-    const nets = new Connectivity(sheet);
+    const nets = Connectivity.of(sheet);
     return nets.netOfWire(chosen) === nets.netOfWire(wire);
   }
 
@@ -331,7 +331,7 @@ export class Pointing {
       return new Sliding(sheet, gesture.wire, by).apply() !== undefined;
     }
     const selection = this.store.tab()?.selection ?? new Set<string>();
-    return new Moving(sheet, selection, Transforms.shift(by)).apply() !== undefined;
+    return Moving.shifting(sheet, selection, by) !== undefined;
   }
 
   /** Lays the part in hand, unless the same one lies there. */

@@ -86,10 +86,16 @@ export class Geometry {
   /** Whether `point` lies on `segment`, ends included. */
   public static liesOn(segment: Segment, point: Point): boolean {
     const [x1, y1, x2, y2] = segment;
-    const cross = (x2 - x1) * (point[1] - y1) - (y2 - y1) * (point[0] - x1);
-    const within = (value: number, one: number, other: number): boolean =>
-      value >= Math.min(one, other) && value <= Math.max(one, other);
-    return cross === 0 && within(point[0], x1, x2) && within(point[1], y1, y2);
+    return (
+      (x2 - x1) * (point[1] - y1) === (y2 - y1) * (point[0] - x1) &&
+      Geometry.within(point[0], x1, x2) &&
+      Geometry.within(point[1], y1, y2)
+    );
+  }
+
+  /** Whether `value` is between `one` and `other`, both included. */
+  private static within(value: number, one: number, other: number): boolean {
+    return one < other ? value >= one && value <= other : value >= other && value <= one;
   }
 
   /** Whether a level or upright `segment` runs through the inside of `box`, not merely along its edge. */

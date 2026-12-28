@@ -34,7 +34,7 @@ export class Readout {
 
   /** Every wire with how it is drawn. */
   public static wires(sheet: Sheet, selection: Selection): WireMark[] {
-    const nets = new Connectivity(sheet);
+    const nets = Connectivity.of(sheet);
     const chosen = new Set(
       [...selection].flatMap((key) => {
         const wire = Keys.wireOf(key);
@@ -55,7 +55,7 @@ export class Readout {
 
   /** The net of `wire`: its name is that of its labels, and none without one. */
   public static net(sheet: Sheet, wire: Segment): NetFacts {
-    const nets = new Connectivity(sheet);
+    const nets = Connectivity.of(sheet);
     const net = nets.netOfWire(wire);
     const terminals = nets.terminalsOf(net);
     const label = sheet.design.labels.find((each) => nets.netAt(each.at) === net);

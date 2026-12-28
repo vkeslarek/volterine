@@ -106,6 +106,8 @@ export interface CatalogData {
 export class Catalog {
   /** What it holds. */
   public readonly data: CatalogData;
+  /** The terminals of each component already asked for. */
+  private readonly placed = new WeakMap<Component, readonly Terminal[]>();
   /** Parts by id. */
   private readonly byId: ReadonlyMap<string, Part>;
 
@@ -137,7 +139,17 @@ export class Catalog {
   }
 
   /** The terminals of a component, in the order of its symbol's pins. */
-  public terminals(component: Component): Terminal[] {
+  public terminals(component: Component): readonly Terminal[] {
+    let found = this.placed.get(component);
+    if (found === undefined) {
+      found = this.pinned(component);
+      this.placed.set(component, found);
+    }
+    return found;
+  }
+
+  /** The terminals of `component`, worked out. */
+  private pinned(component: Component): readonly Terminal[] {
     const part = this.part(component.part);
     const pins = this.symbolOf(component)?.pins ?? [];
     return pins.map((pin, place) => {
