@@ -197,7 +197,8 @@ export class Runner {
         return undefined;
       }
       this.store.set({ run: { ...run, status } });
-      if (run.analysis !== undefined) {
+      // A run refused before it began has no analysis, and still marks the operating point as followed by a failure.
+      if (run.analysis !== undefined || status.state === "failed") {
         await this.results.refresh(directory);
       }
     } while (status.state === "running");

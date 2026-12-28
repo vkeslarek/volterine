@@ -283,9 +283,6 @@ fn a_missing_file_is_said_in_words() {
     std::fs::remove_file(ResultFolder::operating(&folder)).expect("the operating point's parts");
     let arguments = json!({ "directory": hung.directory, "run": hung.run });
     let refused = hung.application.call("operating_point", arguments);
-    let said = refused.expect_err("refused").message;
-    assert!(
-        said.contains("the file is not there") && !said.contains("os error"),
-        "{said}"
-    );
+    let said = refused.expect_err("nothing to read").message;
+    assert!(said.ends_with("operating.json`: the file is not there"), "{said}");
 }
