@@ -1,16 +1,14 @@
-import { useStudio, useView } from "../hooks/useStudio";
+import { useStudio } from "../hooks/useStudio";
 import { Fields } from "../model/Fields";
 import type { Segment } from "../model/Geometry";
 import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
-import { States } from "../model/State";
 import { TextField } from "./TextField";
 
 /** The net of the wire that was clicked: its name and what it joins. */
 export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
   const studio = useStudio();
-  const analyzed = useView((state) => States.active(state)?.nets);
-  const facts = Readout.net(props.sheet, props.wire, analyzed ?? []);
+  const facts = Readout.net(props.sheet, props.wire);
   return (
     <>
       <p className="kind">{facts.ground ? "Ground net" : "Net"}</p>
@@ -21,7 +19,7 @@ export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
           <TextField
             label="Net name"
             value={facts.labelled ? facts.name : ""}
-            placeholder={facts.name}
+            placeholder="unnamed"
             commit={(name) => studio.editing.fields((sheet) => Fields.namedNet(sheet, props.wire, name.trim()))}
           />
           <p className="hint">Wires and labels with one name are one net.</p>

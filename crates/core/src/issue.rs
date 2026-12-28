@@ -11,6 +11,15 @@ pub struct Issue {
     pub element: Option<String>,
     /// The grid point of the fault, when it has one.
     pub at: Option<[i32; 2]>,
+    /// The components a fault of the simulator names, to be marked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
+    /// The places in the design of the wires it names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<usize>,
+    /// What the simulator itself said, when the message puts it in other words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 impl Issue {
@@ -20,15 +29,17 @@ impl Issue {
             message: message.into(),
             element: None,
             at: None,
+            parts: Vec::new(),
+            wires: Vec::new(),
+            detail: None,
         }
     }
 
     /// A fault of the element named `element`.
     pub fn element(element: &str, message: impl Into<String>) -> Issue {
         Issue {
-            message: message.into(),
             element: Some(element.to_string()),
-            at: None,
+            ..Issue::sheet(message)
         }
     }
 

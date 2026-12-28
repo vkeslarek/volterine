@@ -51,6 +51,7 @@ export class Runner {
     await this.cancel();
     const asked = { directory, job: undefined, status: undefined };
     this.store.set({ run: asked, notice: undefined });
+    this.store.update({ found: undefined }, directory);
     const went = await this.projects.attempt(async () => {
       if (!(await this.projects.save(directory))) {
         this.store.set({ run: undefined });
@@ -91,5 +92,9 @@ export class Runner {
       status = Answers.status(await this.backend.call("poll_job", { job }));
       this.store.set({ run: { directory, job, status } });
     } while (status.state === "running");
+    const design = this.store.get().tabs.find((tab) => tab.directory === directory)?.design;
+    if (status.state === "failed" && design !== undefined) {
+      this.store.update({ found: { design, issues: status.issues } }, directory);
+    }
   }
 }

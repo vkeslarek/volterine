@@ -105,15 +105,15 @@ export class Projects {
     }
   }
 
-  /** Asks for the faults and nets of the drawing in view. */
+  /** Asks for the faults of the drawing in view. */
   public async analyze(): Promise<void> {
     const tab = this.store.tab();
     if (tab === undefined) {
       return;
     }
     await this.attempt(async () => {
-      const answer = Answers.analyzed(await this.backend.call("analyze", { design: tab.design }));
-      this.store.update(answer, tab.directory);
+      const answer = await this.backend.call("analyze", { design: tab.design });
+      this.store.update({ issues: Answers.issues(answer) }, tab.directory);
     });
   }
 

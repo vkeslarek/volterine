@@ -179,6 +179,12 @@ impl Drawing {
         self
     }
 
+    /// Puts a ground at a point.
+    pub fn ground(mut self, at: [i32; 2]) -> Drawing {
+        self.design.grounds.push(at);
+        self
+    }
+
     /// Probes the voltage of the point of a terminal.
     pub fn voltage(mut self, name: &str, id: &str) -> Drawing {
         let at = self.terminal(id).at;

@@ -8,6 +8,7 @@ pub mod application;
 pub mod catalog;
 pub mod design;
 pub mod design_file;
+mod diagnosis;
 pub mod generator;
 pub mod issue;
 pub mod netlist;

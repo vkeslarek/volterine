@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
 use crate::issue::Issue;
-use crate::netlist::{GROUND, NaturalOrder, Netlist};
+use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
 
@@ -642,14 +642,12 @@ impl<'catalog> Generator<'catalog> {
 
     /// What the run prints for the nets.
     fn net_signals(netlist: &Netlist) -> Vec<PrintSignal> {
-        let mut names: Vec<&str> = netlist.nets.iter().map(|net| net.name.as_str()).collect();
-        names.retain(|name| *name != GROUND);
-        names.sort_by_key(|name| NaturalOrder::key(name));
-        names
-            .into_iter()
-            .map(|name| PrintSignal {
-                signal: name.to_string(),
-                label: name.to_string(),
+        let mut nets: Vec<&Net> = netlist.nets.iter().filter(|net| net.name != GROUND).collect();
+        nets.sort_by_key(|net| NaturalOrder::key(&net.name));
+        nets.into_iter()
+            .map(|net| PrintSignal {
+                signal: net.name.clone(),
+                label: net.called(),
                 unit: "V",
             })
             .collect()

@@ -9,24 +9,17 @@ export interface Issue {
   readonly message: string;
   readonly element: string | undefined;
   readonly at: Point | undefined;
+  /** The components a failed run names, and the places of its wires in the drawing that ran. */
+  readonly parts: readonly string[];
+  readonly wires: readonly number[];
+  /** What the simulator itself said, when the message puts it in other words. */
+  readonly detail: string | undefined;
 }
 
 /** A project on disk with its design. */
 export interface Project {
   readonly directory: string;
   readonly design: Design;
-}
-
-/** One net of a drawing. */
-export interface Net {
-  readonly name: string;
-  readonly terminals: readonly string[];
-}
-
-/** The faults and nets of a drawing. */
-export interface Analyzed {
-  readonly issues: readonly Issue[];
-  readonly nets: readonly Net[];
 }
 
 /** The scale of a sweep. */
@@ -92,17 +85,6 @@ export class Answers {
     return json.field("issues").list((each) => Answers.issue(each));
   }
 
-  /** The faults and nets. */
-  public static analyzed(json: Json): Analyzed {
-    return {
-      issues: Answers.issues(json),
-      nets: json.field("nets").list((net) => ({
-        name: net.field("name").text(),
-        terminals: net.field("terminals").list((terminal) => terminal.text()),
-      })),
-    };
-  }
-
   /** The number of a job. */
   public static job(json: Json): number {
     return json.field("job").number();
@@ -149,6 +131,9 @@ export class Answers {
       message: json.field("message").text(),
       element: json.field("element").optional((element) => element.text()),
       at: json.field("at").optional((at) => DesignReader.point(at)),
+      parts: json.field("parts").optional((parts) => parts.list((part) => part.text())) ?? [],
+      wires: json.field("wires").optional((wires) => wires.list((wire) => wire.number())) ?? [],
+      detail: json.field("detail").optional((detail) => detail.text()),
     };
   }
 

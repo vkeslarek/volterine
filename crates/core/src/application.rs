@@ -10,10 +10,11 @@ use serde_json::{Value, json};
 
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
+use crate::diagnosis::Diagnosis;
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
 use crate::netlist::{NaturalOrder, Netlist};
-use crate::piperine::{RunOrder, SimulationFault};
+use crate::piperine::RunOrder;
 use crate::project_folder::ProjectFolder;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
@@ -324,11 +325,14 @@ impl Application {
         }
         let status = self.simulation.status(number);
         let status = status.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
-        let issues: Vec<Issue> = status
-            .faults
-            .iter()
-            .map(|fault| Application::place(fault, &context))
-            .collect();
+        let issues: Vec<Issue> = match &context.design {
+            Some(design) if !status.faults.is_empty() => {
+                let netlist = Netlist::of(design, self.catalog()?);
+                let diagnosis = Diagnosis::new(design, &netlist, &context.source.line_elements);
+                status.faults.iter().map(|fault| diagnosis.issue(fault)).collect()
+            }
+            _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),
+        };
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
             "result": Application::report(&status, &context), "issues": issues,
@@ -347,49 +351,6 @@ impl Application {
                 .push("The result has more than 100 000 points: only some are shown.".to_string());
         }
         Some(report)
-    }
-
-    /// A fault of Piperine on the element that wrote its line or bears the name it says.
-    fn place(fault: &SimulationFault, context: &JobContext) -> Issue {
-        let by_line = fault
-            .line
-            .and_then(|line| context.source.line_elements.get(line.checked_sub(1)?)?.clone());
-        let element = by_line.or_else(|| Application::named(&fault.message, context));
-        let at = element
-            .as_ref()
-            .zip(context.design.as_ref())
-            .and_then(|(name, design)| design.component(name))
-            .map(|component| component.at);
-        Issue {
-            message: fault.message.clone(),
-            element,
-            at,
-        }
-    }
-
-    /// The first component a message of the solver names, as `Top.R1` or as a net of `Top`.
-    fn named(message: &str, context: &JobContext) -> Option<String> {
-        let design = context.design.as_ref()?;
-        let names = message.split("Top.").skip(1).map(|rest| {
-            rest.split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
-                .next()
-                .unwrap_or_default()
-        });
-        for name in names {
-            if design.component(name).is_some() {
-                return Some(name.to_string());
-            }
-            let on_net = context
-                .source
-                .line_elements
-                .iter()
-                .flatten()
-                .find(|element| *element == name);
-            if let Some(element) = on_net {
-                return Some(element.clone());
-            }
-        }
-        None
     }
 
     /// The folders in `directory`, the home folder when none is given, for choosing one in a browser.

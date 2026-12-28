@@ -1,5 +1,6 @@
 /** The edits of the drawing in view, each one a step of its history. */
 
+import { Geometry } from "./Geometry";
 import { Fragment } from "./Clipboard";
 import type { Design, Probe } from "./Design";
 import { Fields, type Naming } from "./Fields";
@@ -255,6 +256,26 @@ export class Editing {
     } else if (label !== undefined) {
       this.select([Keys.label(label)]);
     }
+  }
+
+  /** Selects the parts called `names` and brings them to the middle of the view; other names are revealed alone. */
+  public show(names: readonly string[]): void {
+    const tab = this.store.tab();
+    const sheet = this.store.sheet();
+    const found = tab?.design.components.filter((component) => names.includes(component.name)) ?? [];
+    const box =
+      sheet === undefined ? undefined : Geometry.union(found.map((component) => sheet.catalog.bounds(component)));
+    const [first] = names;
+    if (tab === undefined || box === undefined) {
+      if (first !== undefined) {
+        this.reveal(first);
+      }
+      return;
+    }
+    this.select(found.map((component) => Keys.component(component)));
+    const [width, height] = this.store.get().area;
+    const middle = tab.viewport.screen([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]);
+    this.store.update({ viewport: tab.viewport.panned([width / 2 - middle[0], height / 2 - middle[1]]) });
   }
 
   /** Renames or changes a field through an edit of the sheet; answers why it was refused, when it was. */

@@ -3,6 +3,7 @@ import { Geometry } from "../model/Geometry";
 import { Gestures } from "../model/Gesture";
 import type { Sheet } from "../model/Sheet";
 import { Aim } from "./Aim";
+import { Flagged } from "./Flagged";
 import { Ghost } from "./Ghost";
 
 /** What is not yet part of the drawing: what a probe can take, the route being drawn, the selection box and what is in hand. */
@@ -16,6 +17,7 @@ export function Overlay(props: { sheet: Sheet }) {
   const box = gesture?.kind === "box" ? Gestures.box(gesture) : undefined;
   return (
     <g className="overlay">
+      <Flagged sheet={props.sheet} />
       <Aim sheet={props.sheet} />
       {legs.map((leg) => (
         <line key={leg.join()} className="wire drawing" x1={leg[0]} y1={leg[1]} x2={leg[2]} y2={leg[3]} />
