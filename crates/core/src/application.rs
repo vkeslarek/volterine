@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::catalog::Catalog;
-use crate::design::Design;
+use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
@@ -17,6 +17,7 @@ use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::column_writer::ColumnWriter;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::run_plan::RunPlan;
@@ -52,6 +53,8 @@ struct Arguments {
     design: Option<Design>,
     /// A job.
     job: Option<u64>,
+    /// The analysis to run, when it is not the one the settings of the design are on.
+    analysis: Option<Analysis>,
 }
 
 impl Arguments {
@@ -157,8 +160,11 @@ impl Application {
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
-            "start_check" => self.start(&Arguments::folder(arguments.directory, "directory")?, false),
-            "start_run" => self.start(&Arguments::folder(arguments.directory, "directory")?, true),
+            "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
+            "start_run" => self.start_run(
+                &Arguments::folder(arguments.directory, "directory")?,
+                arguments.analysis,
+            ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
             "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
             "results" => self.list_results(arguments),
@@ -267,18 +273,27 @@ impl Application {
         self.simulation.cancel(number);
         if let Some((directory, analysis)) = context.and_then(|context| context.run).filter(|_| running) {
             let folder = ResultFolder::of(&directory, &analysis);
-            if let Some(mut manifest) = Manifest::read(&folder)?
+            if let Some(manifest) = Manifest::read(&folder)?
                 && manifest.state == ResultState::Running
             {
-                manifest.state = ResultState::Stopped;
-                manifest.write(&folder)?;
+                ColumnWriter::settle(&folder, manifest)?;
             }
         }
         Ok(json!({}))
     }
 
-    /// Starts a check, or the run `design.run` asks for, of the saved design.
-    fn start(&self, directory: &Path, run: bool) -> Result<Value, Refusal> {
+    /// Starts a check of the saved design.
+    fn start_check(&self, directory: &Path) -> Result<Value, Refusal> {
+        self.start(directory, None)
+    }
+
+    /// Starts a run of `analysis` of the saved design, or of the one `design.run` is on.
+    fn start_run(&self, directory: &Path, analysis: Option<Analysis>) -> Result<Value, Refusal> {
+        self.start(directory, Some(analysis))
+    }
+
+    /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
+    fn start(&self, directory: &Path, run: Option<Option<Analysis>>) -> Result<Value, Refusal> {
         let folder = ProjectFolder::at(directory);
         let catalog = self.catalog()?;
         let design = folder.read()?;
@@ -288,8 +303,9 @@ impl Application {
             ..JobContext::default()
         };
         let mut plan = None;
-        if run && context.refused.is_empty() {
-            match RunPlan::of(&design, design.run.analysis, &source, catalog) {
+        if let Some(asked) = run.filter(|_| context.refused.is_empty()) {
+            let analysis = asked.unwrap_or(design.run.analysis);
+            match RunPlan::of(&design, analysis, &source, catalog) {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));

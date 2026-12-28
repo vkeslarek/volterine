@@ -3,10 +3,12 @@
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent};
 
 /// The longest a row waits in a buffer before a reader can see it.
@@ -105,6 +107,50 @@ impl ColumnWriter {
             rows: 0,
             flushed: Instant::now(),
         })
+    }
+
+    /// Ends the result in `folder` whose run was stopped from outside, its writer gone: every file is cut to the rows
+    /// all of them hold, and `manifest` is written stopped with that many.
+    pub fn settle(folder: &Path, mut manifest: Manifest) -> Result<(), Refusal> {
+        let columns = 0..manifest.columns();
+        let values: Vec<PathBuf> = columns.clone().map(|each| ResultFolder::column(folder, each)).collect();
+        let pyramids: Vec<PathBuf> = columns.map(|each| ResultFolder::pyramid(folder, each)).collect();
+        let mut rows = ColumnWriter::numbers(&ResultFolder::scale(folder))?
+            .min(ColumnWriter::numbers(&ResultFolder::index(folder))?.saturating_mul(BLOCK));
+        for path in &values {
+            rows = rows.min(ColumnWriter::numbers(path)?);
+        }
+        for path in &pyramids {
+            let blocks = ColumnWriter::numbers(path)? / 2;
+            rows = rows.min(blocks.saturating_mul(BLOCK).saturating_add(BLOCK - 1));
+        }
+        ColumnWriter::cut(&ResultFolder::scale(folder), rows)?;
+        ColumnWriter::cut(&ResultFolder::index(folder), rows.div_ceil(BLOCK))?;
+        for path in &values {
+            ColumnWriter::cut(path, rows)?;
+        }
+        for path in &pyramids {
+            ColumnWriter::cut(path, rows / BLOCK * 2)?;
+        }
+        manifest.rows = rows;
+        manifest.state = ResultState::Stopped;
+        manifest.write(folder)
+    }
+
+    /// The whole numbers the file at `path` holds.
+    fn numbers(path: &Path) -> Result<usize, Refusal> {
+        let length = std::fs::metadata(path)
+            .map_err(|error| Refusal::file(path, &error))?
+            .len();
+        Ok(usize::try_from(length / 8).unwrap_or(usize::MAX))
+    }
+
+    /// Cuts the file at `path` to `numbers` numbers.
+    fn cut(path: &Path, numbers: usize) -> Result<(), Refusal> {
+        let length = u64::try_from(numbers).unwrap_or(u64::MAX).saturating_mul(8);
+        let file = std::fs::OpenOptions::new().write(true).open(path);
+        file.and_then(|file| file.set_len(length))
+            .map_err(|error| Refusal::file(path, &error))
     }
 
     /// Writes the row at `at` of the scale.

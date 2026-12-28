@@ -24,7 +24,7 @@ const STEP: f64 = 1e-9;
 /// Rows between two peaks of one row.
 const BETWEEN_PEAKS: usize = 1_000_003;
 
-/// The circuit of the sample: a source and a resistor. Its curves are made up.
+/// The circuit of the sample: a source and a resistor, with a probe for each curve. The curves are made up.
 const DESIGN: &str = include_str!("../sample/design.json");
 
 /// Making the sample.
@@ -69,7 +69,9 @@ impl SampleResult {
             name: format!("out{number}"),
             unit: "V".to_string(),
             kind: SignalKind::Voltage,
-            terminals: vec![format!("X{number}.p")],
+            // Each is what a probe of the sample's drawing reads, so that the window finds it on the drawing.
+            terminals: vec!["R1.p".to_string()],
+            probe: Some(format!("out{number}")),
             print: place,
         }
     }

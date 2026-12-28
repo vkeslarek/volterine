@@ -50,8 +50,11 @@ pub struct SignalEntry {
     pub unit: String,
     /// What it is of.
     pub kind: SignalKind,
-    /// The terminals of the net it was on, or the one a current was read at.
+    /// The terminals of the net it was on, or the one a current was read at, each as `identity of the part.port`.
     pub terminals: Vec<String>,
+    /// The identity of the probe that reads it; none for a net.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<String>,
     /// The column of its values, or of its magnitudes in an AC sweep.
     pub column: usize,
     /// The column of its phase in degrees, in an AC sweep.
@@ -132,6 +135,17 @@ impl Manifest {
             notes: Vec::new(),
             elapsed: 0.0,
         }
+    }
+
+    /// How many columns its signals name.
+    pub fn columns(&self) -> usize {
+        self.signals
+            .iter()
+            .flat_map(|signal| [Some(signal.column), signal.phase, signal.unwrapped])
+            .flatten()
+            .map(|column| column + 1)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Reads the manifest of `folder`; none when there is no result there.

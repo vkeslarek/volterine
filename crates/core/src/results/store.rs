@@ -32,14 +32,29 @@ impl Numbers {
         Ok(Numbers { file, path })
     }
 
+    /// Its length in bytes.
+    fn length(&self) -> Result<u64, Refusal> {
+        let metadata = self.file.metadata();
+        Ok(metadata.map_err(|error| Refusal::file(&self.path, &error))?.len())
+    }
+
     /// How many whole numbers it holds.
     fn count(&self) -> Result<usize, Refusal> {
-        let length = self
-            .file
-            .metadata()
-            .map_err(|error| Refusal::file(&self.path, &error))?
-            .len();
-        Ok(usize::try_from(length / 8).unwrap_or(usize::MAX))
+        Ok(usize::try_from(self.length()? / 8).unwrap_or(usize::MAX))
+    }
+
+    /// Refuses a file that does not hold exactly the `numbers` that a result of `rows` rows gives it.
+    fn agrees(&self, numbers: usize, rows: usize) -> Result<(), Refusal> {
+        let length = self.length()?;
+        if u64::try_from(numbers).is_ok_and(|numbers| numbers.saturating_mul(8) == length) {
+            return Ok(());
+        }
+        let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+        let folder = self.path.parent().unwrap_or(&self.path);
+        Err(Refusal::new(format!(
+            "the result in `{}` is damaged: `{name}` holds {length} bytes, not the {numbers} numbers of {rows} rows",
+            folder.display()
+        )))
     }
 
     /// The numbers from `first` up to `end`.
@@ -85,7 +100,9 @@ impl Series {
             return Ok(());
         }
         let block = first / BLOCK;
-        if self.cached.as_ref().is_none_or(|(place, _)| *place != block) {
+        // A block read while the result was growing may end before what is asked of it now.
+        let holds = |(place, samples): &(usize, Vec<f64>)| *place == block && samples.len() >= end - block * BLOCK;
+        if !self.cached.as_ref().is_some_and(holds) {
             let samples = self.values.read(block * BLOCK, ((block + 1) * BLOCK).min(rows))?;
             self.cached = Some((block, samples));
         }
@@ -170,15 +187,7 @@ pub struct ResultStore {
 impl ResultStore {
     /// Opens the result in `folder`, whose manifest is `manifest`.
     pub fn open(folder: &Path, manifest: Manifest) -> Result<ResultStore, Refusal> {
-        let columns = manifest
-            .signals
-            .iter()
-            .flat_map(|signal| [Some(signal.column), signal.phase, signal.unwrapped])
-            .flatten()
-            .map(|column| column + 1)
-            .max()
-            .unwrap_or(0);
-        let series = (0..columns)
+        let series = (0..manifest.columns())
             .map(|column| {
                 Ok(Series {
                     values: Numbers::open(ResultFolder::column(folder, column))?,
@@ -209,17 +218,35 @@ impl ResultStore {
         ResultFolder::scale(&self.folder).exists() && files.all(|file| file.exists())
     }
 
-    /// Reads what was written since the last look. A result that ended and lacks rows is damaged.
-    pub fn grow(&mut self) -> Result<(), Refusal> {
+    /// Refuses a file of an ended result whose length is not the one its rows give.
+    fn agrees(&self) -> Result<(), Refusal> {
+        let rows = self.manifest.rows;
+        self.scale.agrees(rows, rows)?;
+        self.sixteenth.agrees(rows.div_ceil(BLOCK), rows)?;
+        for series in &self.series {
+            series.values.agrees(rows, rows)?;
+            series.blocks.agrees(rows / BLOCK * 2, rows)?;
+        }
+        Ok(())
+    }
+
+    /// The rows every file holds of a result that is still being written.
+    fn written(&self) -> Result<usize, Refusal> {
         let mut rows = self.scale.count()?;
         for series in &self.series {
             rows = rows.min(series.values.count()?);
         }
-        if self.manifest.state != ResultState::Running && rows < self.manifest.rows {
-            let message = format!("the result in `{}` is damaged: rows are missing", self.folder.display());
-            return Err(Refusal::new(message));
-        }
-        rows = rows.min(self.sixteenth.count()?.saturating_mul(BLOCK));
+        Ok(rows.min(self.sixteenth.count()?.saturating_mul(BLOCK)))
+    }
+
+    /// Reads what was written since the last look. A result that ended and whose files disagree with it is damaged.
+    pub fn grow(&mut self) -> Result<(), Refusal> {
+        let rows = if self.manifest.state == ResultState::Running {
+            self.written()?
+        } else {
+            self.agrees()?;
+            self.manifest.rows
+        };
         let entries = rows.div_ceil(BLOCK);
         if entries > self.index.len() {
             self.index.extend(self.sixteenth.read(self.index.len(), entries)?);
@@ -264,9 +291,21 @@ impl ResultStore {
         Ok(start + block.partition_point(within))
     }
 
+    /// Whether the rows reach `at`; a place that only rounding puts beyond an end is at that end.
+    fn reaches(&self, at: f64) -> Result<bool, Refusal> {
+        /// The part of the size of the ends that rounding may move a place by.
+        const ROUNDING: f64 = 1e-12;
+        let Some([least, greatest]) = self.reach()? else {
+            return Ok(false);
+        };
+        let slack = least.abs().max(greatest.abs()) * ROUNDING;
+        Ok(at >= least - slack && at <= greatest + slack)
+    }
+
     /// The value of the column `column` at `at`, between the rows around it; in the logarithm of the scale when asked.
+    /// Where the rows do not reach there is none: `NaN`.
     fn value_at(&self, column: usize, at: f64, logarithmic: bool) -> Result<f64, Refusal> {
-        if self.rows == 0 {
+        if !self.reaches(at)? {
             return Ok(f64::NAN);
         }
         let after = self.count_to(at, false)?.clamp(1, self.rows);

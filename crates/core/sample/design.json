@@ -9,7 +9,14 @@
   "wires": [[0, 0, 0, 3], [0, 0, 5, 0], [11, 0, 11, 12], [0, 12, 11, 12], [0, 9, 0, 12]],
   "grounds": [[0, 12]],
   "labels": [],
-  "probes": [],
+  "probes": [
+    { "id": "out1", "name": "out1", "measures": "voltage", "at": [0, 0] },
+    { "id": "out2", "name": "out2", "measures": "voltage", "at": [0, 0] },
+    { "id": "out3", "name": "out3", "measures": "voltage", "at": [0, 0] },
+    { "id": "out4", "name": "out4", "measures": "voltage", "at": [0, 0] },
+    { "id": "out5", "name": "out5", "measures": "voltage", "at": [0, 0] },
+    { "id": "out6", "name": "out6", "measures": "voltage", "at": [0, 0] }
+  ],
   "run": {
     "analysis": "transient", "temperature": "27", "transient": { "stop": "10m" },
     "ac": { "from": "10", "to": "10M", "per_decade": "10" },

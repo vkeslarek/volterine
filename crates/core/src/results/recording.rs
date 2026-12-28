@@ -26,8 +26,11 @@ pub struct PlannedSignal {
     pub unit: String,
     /// What it is of.
     pub kind: SignalKind,
-    /// The terminals of its net, or the one of a current.
+    /// The terminals of its net, or the one of a current, by the identity of their parts.
     pub terminals: Vec<String>,
+    /// The identity of the probe that reads it; none for a net.
+    #[serde(default)]
+    pub probe: Option<String>,
     /// The place of its printed signal in the order of the run.
     pub print: usize,
 }
@@ -204,6 +207,7 @@ impl ResultRecorder {
             unit: signal.unit.clone(),
             kind: signal.kind,
             terminals: signal.terminals.clone(),
+            probe: signal.probe.clone(),
             column,
             phase: phase.map(|[wrapped, _]| wrapped),
             unwrapped: phase.map(|[_, unwrapped]| unwrapped),

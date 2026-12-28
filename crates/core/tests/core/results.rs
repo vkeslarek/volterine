@@ -51,6 +51,7 @@ impl Written {
             kind: SignalKind::Net,
             terminals: Vec::new(),
             column: 0,
+            probe: None,
             phase: None,
             unwrapped: None,
         }];
@@ -453,5 +454,125 @@ fn the_sample_of_the_speed_measure_reads_as_a_result() {
     let summary = Bench::summary(&application, directory.to_str().expect("a path"), "transient");
     assert_eq!(summary["rows"], 5_000);
     assert_eq!(summary["signals"].as_array().map(Vec::len), Some(6));
+    let design = std::fs::read_to_string(directory.join("design.json")).expect("the drawing");
+    let design: serde_json::Value = serde_json::from_str(&design).expect("a drawing");
+    for (place, signal) in summary["signals"].as_array().expect("the signals").iter().enumerate() {
+        assert_eq!(
+            signal["probe"], design["probes"][place]["id"],
+            "a signal that no probe of the drawing reads"
+        );
+    }
     assert_eq!(summary["stale"], false, "{summary}");
+}
+
+#[test]
+fn there_is_no_value_where_there_is_no_data() {
+    let rising = Written::of(100, |place| 1.0 + place as f64, |place| place as f64);
+    let falling = Written::of(100, |place| 100.0 - place as f64, |place| 99.0 - place as f64);
+    for written in [rising, falling] {
+        let mut store = written.store();
+        for outside in [-5.0, 0.5, 100.5, 1e9] {
+            let value = store.values(&[0], outside, false).expect("an answer");
+            assert!(value[0].is_nan(), "{outside}: {value:?}");
+        }
+        assert_eq!(store.values(&[0], 1.0, false).expect("a value"), [0.0]);
+        assert_eq!(store.values(&[0], 100.0, true).expect("a value"), [99.0]);
+        // A window wider than the data has columns of pixels with nothing in them.
+        let span = Span {
+            from: -100.0,
+            to: 300.0,
+            pixels: 4,
+            logarithmic: false,
+        };
+        let answer = store.window(&[0], span).expect("a window");
+        assert_eq!(answer[0], 1.0);
+        let (least, greatest) = Pixels::of(&answer);
+        assert!(least[3].is_nan() && greatest[3].is_nan(), "{answer:?}");
+    }
+}
+
+#[test]
+fn a_file_that_disagrees_with_the_rows_is_named_damaged() {
+    let written = Written::of(100, |place| place as f64, |_| 1.0);
+    let folder = written.folder.path();
+    let files = [
+        ResultFolder::scale(folder),
+        ResultFolder::index(folder),
+        ResultFolder::column(folder, 0),
+        ResultFolder::pyramid(folder, 0),
+    ];
+    for path in files {
+        let whole = std::fs::read(&path).expect("the file");
+        let name = path.file_name().expect("a name").to_string_lossy().into_owned();
+        let longer = [whole.clone(), vec![0; 8]].concat();
+        for wrong in [&whole[..whole.len() - 8], &whole[..whole.len() - 3], &longer] {
+            std::fs::write(&path, wrong).expect("written");
+            let refused = ResultStore::open(folder, written.manifest()).err();
+            let message = refused
+                .unwrap_or_else(|| panic!("{name} of {} bytes", wrong.len()))
+                .message;
+            assert!(message.contains("damaged") && message.contains(&name), "{message}");
+        }
+        std::fs::write(&path, whole).expect("restored");
+    }
+    assert!(ResultStore::open(folder, written.manifest()).is_ok());
+}
+
+#[test]
+fn a_cut_index_is_told_from_the_project_without_the_path_of_the_machine() {
+    let project = LowPass::of(&LowPass::design());
+    Bench::result(&project.application, &project.directory);
+    let folder = ResultFolder::of(Path::new(&project.directory), "transient");
+    let index = std::fs::OpenOptions::new()
+        .write(true)
+        .open(ResultFolder::index(&folder))
+        .expect("the index");
+    index.set_len(16).expect("cut");
+    let told = project.told(&LowPass::design());
+    let gone = told["gone"].as_str().unwrap_or_else(|| panic!("gone: {told}"));
+    assert!(
+        gone.contains("x.index.f64") && !gone.contains(&project.directory),
+        "{gone}"
+    );
+}
+
+#[test]
+fn the_analysis_asked_for_runs_whatever_the_settings_are_on() {
+    let project = LowPass::of(&LowPass::design());
+    let arguments = json!({ "directory": project.directory, "analysis": "ac" });
+    let start = Bench::call(&project.application, "start_run", arguments);
+    assert_eq!(start["analysis"], "ac", "the settings are on the transient");
+    let answer = Bench::finish(&project.application, &start);
+    assert_eq!(answer["state"], "done", "{answer}");
+}
+
+#[test]
+fn a_transient_goes_past_the_two_million_steps_of_the_simulator() {
+    let mut design = LowPass::design();
+    design.run.transient.stop = "1000".to_string();
+    let project = LowPass::of(&design);
+    let start = Bench::call(
+        &project.application,
+        "start_run",
+        json!({ "directory": project.directory }),
+    );
+    let since = Instant::now();
+    loop {
+        let found = project.told(&design);
+        if found["rows"].as_u64().unwrap_or(0) > 2_100_000 {
+            break;
+        }
+        let answer = Bench::call(&project.application, "poll_job", json!({ "job": start["job"] }));
+        assert_eq!(answer["state"], "running", "{answer}");
+        assert!(since.elapsed() < Duration::from_secs(600), "too slow: {found}");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Bench::call(&project.application, "cancel_job", json!({ "job": start["job"] }));
+    // The run was ended from outside: its files are cut to the rows all of them hold, and it opens as any other.
+    let found = Bench::summary(&Bench::application(), &project.directory, "transient");
+    assert_eq!(found["state"], "stopped", "{found}");
+    assert!(
+        found["gone"].is_null() && found["rows"].as_u64().expect("rows") > 2_000_000,
+        "{found}"
+    );
 }

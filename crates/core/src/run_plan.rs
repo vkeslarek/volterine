@@ -103,7 +103,12 @@ impl RunPlan {
                 name: signal.label,
                 unit: signal.unit.to_string(),
                 kind: signal.kind,
-                terminals: signal.terminals,
+                terminals: signal
+                    .terminals
+                    .iter()
+                    .map(|each| design.lasting_terminal(each))
+                    .collect(),
+                probe: signal.probe,
                 print,
             });
         }

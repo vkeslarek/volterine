@@ -103,6 +103,8 @@ pub struct PrintSignal {
     pub kind: SignalKind,
     /// The terminals of its net, or the one a current is read at.
     pub terminals: Vec<String>,
+    /// The identity of the probe that reads it; none for a net.
+    pub probe: Option<String>,
 }
 
 /// The generated source of a design.
@@ -650,6 +652,7 @@ impl<'catalog> Generator<'catalog> {
                     unit,
                     kind,
                     terminals,
+                    probe: Some(probe.identity().to_string()),
                 })
             })
             .collect()
@@ -666,6 +669,7 @@ impl<'catalog> Generator<'catalog> {
                 unit: "V",
                 kind: SignalKind::Net,
                 terminals: net.terminals.clone(),
+                probe: None,
             })
             .collect()
     }

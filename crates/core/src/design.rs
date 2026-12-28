@@ -52,12 +52,27 @@ impl Design {
     pub fn component(&self, name: &str) -> Option<&Component> {
         self.components.iter().find(|component| component.name == name)
     }
+
+    /// The terminal `component.port` told by the identity of its component, which a rename does not change.
+    pub fn lasting_terminal(&self, terminal: &str) -> String {
+        match terminal.split_once('.') {
+            Some((name, port)) => {
+                let identity = self.component(name).map_or(name, Component::identity);
+                format!("{identity}.{port}")
+            }
+            None => terminal.to_string(),
+        }
+    }
 }
 
 /// One part on the sheet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Component {
+    /// What tells this part from every other for as long as it lives, whatever it is renamed to; empty in a file
+    /// written before parts had one, where the name stands for it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     /// The name of the instance, such as `R1`.
     pub name: String,
     /// The part of the palette.
@@ -76,6 +91,13 @@ pub struct Component {
     /// The waveform of a source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waveform: Option<Waveform>,
+}
+
+impl Component {
+    /// What tells this part from every other.
+    pub fn identity(&self) -> &str {
+        if self.id.is_empty() { &self.name } else { &self.id }
+    }
 }
 
 /// The waveform of a source.
@@ -113,6 +135,9 @@ pub enum Measures {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Probe {
+    /// What tells this probe from every other for as long as it lives; empty as in [`Component::id`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     /// The name the result shows.
     pub name: String,
     /// What it reads.
@@ -123,6 +148,13 @@ pub struct Probe {
     /// The point of a voltage probe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<[i32; 2]>,
+}
+
+impl Probe {
+    /// What tells this probe from every other.
+    pub fn identity(&self) -> &str {
+        if self.id.is_empty() { &self.name } else { &self.id }
+    }
 }
 
 /// What a run records, when the person says.

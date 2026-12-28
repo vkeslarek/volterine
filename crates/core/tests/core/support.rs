@@ -191,6 +191,7 @@ impl Drawing {
             }
         });
         self.design.components.push(Component {
+            id: String::new(),
             name: name.to_string(),
             part: part.to_string(),
             model: model.to_string(),
@@ -260,6 +261,7 @@ impl Drawing {
     pub fn voltage(mut self, name: &str, id: &str) -> Drawing {
         let at = self.terminal(id).at;
         self.design.probes.push(Probe {
+            id: String::new(),
             name: name.to_string(),
             measures: Measures::Voltage,
             terminal: None,
@@ -271,6 +273,7 @@ impl Drawing {
     /// Probes the current into a terminal.
     pub fn current(mut self, name: &str, id: &str) -> Drawing {
         self.design.probes.push(Probe {
+            id: String::new(),
             name: name.to_string(),
             measures: Measures::Current,
             terminal: Some(id.to_string()),

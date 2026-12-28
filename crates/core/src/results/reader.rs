@@ -98,14 +98,16 @@ impl ResultReader {
         for analysis in ANALYSES {
             let name = analysis.simulator_name();
             let folder = ResultFolder::of(directory, name);
-            if !folder.exists() {
+            let alive = running.iter().any(|each| each == name);
+            // A run that has begun to clear the folder has no result there yet.
+            let unwritten = alive && !ResultFolder::manifest(&folder).exists();
+            if !folder.exists() || unwritten {
                 continue;
             }
-            let alive = running.iter().any(|each| each == name);
             let summary = self.summary(&folder, name, alive);
             let mut summary = summary.unwrap_or_else(|refusal| ResultSummary {
                 analysis: name.to_string(),
-                gone: Some(refusal.message),
+                gone: Some(ResultReader::within(directory, &refusal.message)),
                 ..ResultSummary::default()
             });
             if summary.gone.is_none() {
@@ -114,6 +116,12 @@ impl ResultReader {
             found.push(summary);
         }
         found
+    }
+
+    /// `message` with the paths under the project at `directory` told from it.
+    fn within(directory: &Path, message: &str) -> String {
+        let root = format!("{}{}", directory.display(), std::path::MAIN_SEPARATOR);
+        message.replace(&root, "")
     }
 
     /// Whether the circuit or the settings of the result in `folder` differ from those of `design`.
