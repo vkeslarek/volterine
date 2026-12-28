@@ -39,6 +39,11 @@ the figures against the targets, removes the sample and ends. `-- measure ROWS` 
 
 AR-42's second case, six plots of one curve, needs the board (delivery 6).
 
+In a headless Chrome (`npm run speed`, 1360 x 820, 10 million rows of 6 signals, the machine busy with other work), which
+is not the native window: opening the project to the first curves 321 ms; first curve after a run's last row at most
+81 ms; frame time 16.7 ms at the 95th percentile (worst 33.4 ms); memory of the app 11.1 MB a signal; the simulating
+process stayed at 54 MB from 0.27 to 1.5 million rows.
+
 ## Later deliveries
 
 2. Operating point on the sheet and in Properties (AR-22 to AR-25).
