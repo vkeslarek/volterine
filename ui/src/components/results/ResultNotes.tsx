@@ -11,12 +11,7 @@ export function ResultNotes(props: { summary: ResultSummary }) {
   const busy = useView((state) => States.busy(state.run));
   const { summary } = props;
   const again = (
-    <button
-      type="button"
-      disabled={busy}
-      title="Ctrl+Enter"
-      onClick={() => void studio.runner.start("start_run", summary.analysis)}
-    >
+    <button type="button" disabled={busy} onClick={() => void studio.runner.start("start_run", summary.analysis)}>
       <RotateCw size={13} /> Run again
     </button>
   );
