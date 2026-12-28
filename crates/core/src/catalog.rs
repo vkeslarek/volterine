@@ -5,16 +5,12 @@ use std::collections::BTreeMap;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::catalog_files::CatalogFiles;
 use crate::design::{Component, Params};
-use crate::param_title::{ParamTitle, ParamTitles};
+use crate::param_title::ParamTitle;
 use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
 use crate::refusal::Refusal;
 use crate::wire_types::{Drivers, WireTypes};
-
-/// The text of the palette.
-const PALETTE: &str = include_str!("../../../catalog/palette.json");
-/// The text of the symbols.
-const SYMBOLS: &str = include_str!("../../../catalog/symbols.json");
 
 /// One part of the palette.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -22,7 +18,8 @@ const SYMBOLS: &str = include_str!("../../../catalog/symbols.json");
 pub struct Part {
     /// Its id, kept in `design.json`.
     pub id: String,
-    /// Its group.
+    /// Its group, which its file of `catalog/palette/` says.
+    #[serde(default)]
     pub group: String,
     /// What the palette calls it.
     pub title: String,
@@ -152,7 +149,7 @@ pub struct Supply {
     pub symbol: String,
 }
 
-/// `palette.json`.
+/// The files of `catalog/palette/` together.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Palette {
@@ -209,10 +206,8 @@ pub struct Catalog {
 impl Catalog {
     /// The palette and symbols written by hand.
     pub fn written() -> Result<(Palette, IndexMap<String, Symbol>), Refusal> {
-        let broken = |file: &str, error: serde_json::Error| Refusal::new(format!("`catalog/{file}`: {error}"));
-        let palette = serde_json::from_str(PALETTE).map_err(|error| broken("palette.json", error))?;
-        let symbols = serde_json::from_str(SYMBOLS).map_err(|error| broken("symbols.json", error))?;
-        Ok((palette, symbols))
+        let files = CatalogFiles::embedded();
+        Ok((files.palette()?, files.symbols()?))
     }
 
     /// Reads the catalog, reflecting every module the palette names; this takes some seconds.
@@ -236,7 +231,7 @@ impl Catalog {
             .into_iter()
             .map(|module| (module.name.clone(), module))
             .collect();
-        let titles = ParamTitles::written()?;
+        let titles = CatalogFiles::embedded().titles()?;
         for module in modules.values_mut() {
             for param in &mut module.params {
                 let ParamTitle { title, unit } = titles.title(&module.name, &param.name, &param.description);

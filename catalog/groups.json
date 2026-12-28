@@ -1,0 +1,15 @@
+[
+  {"file": "passive", "title": "Passive"},
+  {"file": "sources", "title": "Sources"},
+  {"file": "diodes", "title": "Diodes"},
+  {"file": "bipolar", "title": "Bipolar"},
+  {"file": "mosfet", "title": "MOSFET"},
+  {"file": "jfet-and-mesfet", "title": "JFET and MESFET"},
+  {"file": "amplifiers", "title": "Amplifiers"},
+  {"file": "controlled", "title": "Controlled"},
+  {"file": "power-mosfet", "title": "Power MOSFET"},
+  {"file": "soi-mosfet", "title": "SOI MOSFET"},
+  {"file": "lines", "title": "Lines"},
+  {"file": "logic", "title": "Logic"},
+  {"file": "converters", "title": "Converters"}
+]

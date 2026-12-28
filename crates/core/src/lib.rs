@@ -6,6 +6,7 @@
 
 pub mod application;
 pub mod catalog;
+pub mod catalog_files;
 pub mod design;
 pub mod design_file;
 mod diagnosis;

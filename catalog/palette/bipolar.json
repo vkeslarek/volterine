@@ -1,0 +1,31 @@
+{
+  "namespaces": {
+    "Bjt": "bipolar",
+    "Vbic": "bipolar",
+    "Hicum2": "bipolar"
+  },
+  "parts": [
+    {
+      "id": "npn",
+      "title": "NPN transistor",
+      "letter": "Q",
+      "symbol": "npn",
+      "models": ["Bjt", "Vbic", "Hicum2"],
+      "ports": ["c", "b", "e"],
+      "ties": {"s": "gnd"},
+      "sets": {"polarity": ["Npn"]},
+      "common": ["area", "m", "is", "bf", "nf", "vaf", "ikf", "rb", "rc", "re", "cje", "cjc", "tf"]
+    },
+    {
+      "id": "pnp",
+      "title": "PNP transistor",
+      "letter": "Q",
+      "symbol": "pnp",
+      "models": ["Bjt", "Vbic", "Hicum2"],
+      "ports": ["c", "b", "e"],
+      "ties": {"s": "gnd"},
+      "sets": {"polarity": ["Pnp"]},
+      "common": ["area", "m", "is", "bf", "nf", "vaf", "ikf", "rb", "rc", "re", "cje", "cjc", "tf"]
+    }
+  ]
+}

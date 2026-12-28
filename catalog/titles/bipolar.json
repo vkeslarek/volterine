@@ -1,0 +1,14 @@
+[
+  {
+    "modules": ["Bjt", "Vbic", "Hicum2"],
+    "params": {
+      "area": "Emitter area factor", "m": "Parallel copies", "is": "Saturation current (A)",
+      "bf": "Forward current gain (beta)", "br": "Reverse current gain", "nf": "Forward emission coefficient",
+      "nr": "Reverse emission coefficient", "vaf": "Forward Early voltage (V)", "var": "Reverse Early voltage (V)",
+      "ikf": "Forward knee current (A)", "rb": "Base resistance (Ω)", "rc": "Collector resistance (Ω)",
+      "re": "Emitter resistance (Ω)", "cje": "Base-emitter capacitance (F)", "cjc": "Base-collector capacitance (F)",
+      "tf": "Forward transit time (s)", "tr": "Reverse transit time (s)", "polarity": "Type (NPN or PNP)",
+      "ic": "Initial voltages (V)"
+    }
+  }
+]

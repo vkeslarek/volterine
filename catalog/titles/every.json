@@ -1,0 +1,9 @@
+[
+  {
+    "modules": [],
+    "params": {
+      "dtemp": "Temperature above the run's (K)", "tnom": "Temperature of the given values (°C)",
+      "noisy": "Adds noise"
+    }
+  }
+]

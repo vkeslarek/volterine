@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod catalog_files;
 mod generator;
 mod logic;
 mod netlist;

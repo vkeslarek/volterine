@@ -1,0 +1,54 @@
+{
+  "namespaces": {
+    "Jfet": "jfet",
+    "Jfet2": "jfet",
+    "Mesfet": "mesfet",
+    "Mesa": "mesfet",
+    "Hfet1": "mesfet",
+    "Hfet2": "mesfet"
+  },
+  "parts": [
+    {
+      "id": "njfet",
+      "title": "N JFET",
+      "letter": "J",
+      "symbol": "njfet",
+      "models": ["Jfet", "Jfet2"],
+      "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
+      "sets": {"polarity": ["Njf"]},
+      "starts": {"vt0": "-2", "beta": "1m"},
+      "common": ["area", "m", "vt0", "beta", "lambda"]
+    },
+    {
+      "id": "pjfet",
+      "title": "P JFET",
+      "letter": "J",
+      "symbol": "pjfet",
+      "models": ["Jfet", "Jfet2"],
+      "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
+      "sets": {"polarity": ["Pjf"]},
+      "starts": {"vt0": "-2", "beta": "1m"},
+      "common": ["area", "m", "vt0", "beta", "lambda"]
+    },
+    {
+      "id": "nmesfet",
+      "title": "N MESFET",
+      "letter": "Z",
+      "symbol": "nmesfet",
+      "models": ["Mesfet", "Mesa", "Hfet1", "Hfet2"],
+      "ports": ["d", "g", "s"],
+      "sets": {"polarity": ["Nmf", "Nhfet"]},
+      "common": ["area", "m", "vt0", "vto", "beta", "lambda"]
+    },
+    {
+      "id": "pmesfet",
+      "title": "P MESFET",
+      "letter": "Z",
+      "symbol": "pmesfet",
+      "models": ["Mesfet", "Mesa", "Hfet1", "Hfet2"],
+      "ports": ["d", "g", "s"],
+      "sets": {"polarity": ["Pmf", "Phfet"]},
+      "common": ["area", "m", "vt0", "vto", "beta", "lambda"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+[
+  {
+    "modules": ["LosslessTransmissionLine"],
+    "params": {
+      "z0": "Characteristic impedance (Ω)", "td": "Line delay (s)", "f": "Frequency of the length (Hz)",
+      "nl": "Length in wavelengths", "v1": "Initial voltage at end 1 (V)", "v2": "Initial voltage at end 2 (V)",
+      "i1": "Initial current at end 1 (A)", "i2": "Initial current at end 2 (A)"
+    }
+  },
+  {
+    "modules": ["LossyTransmissionLine"],
+    "params": {
+      "r": "Resistance per metre (Ω/m)", "l": "Inductance per metre (H/m)", "g": "Conductance per metre (S/m)",
+      "c": "Capacitance per metre (F/m)", "len": "Length of the line (m)"
+    }
+  },
+  {
+    "modules": ["UniformRcLine"],
+    "params": {
+      "l": "Length of the line (m)", "n": "Number of lumps", "k": "Ratio between lumps",
+      "rperl": "Resistance per metre (Ω/m)", "cperl": "Capacitance per metre (F/m)"
+    }
+  }
+]

@@ -95,23 +95,24 @@ impl TextRules {
             .any(|quote| text.contains(&format!("{quote}{part}{quote}")))
     }
 
-    /// The ids and the models of every part of `catalog/palette.json`; none while there is no catalog.
+    /// The ids and the models of every part of `catalog/palette/`; none while there is no catalog.
     pub fn parts() -> Result<BTreeSet<String>, Box<dyn std::error::Error>> {
-        let path = SourceTree::root().join("catalog/palette.json");
-        if !path.exists() {
-            return Ok(BTreeSet::new());
+        let folder = SourceTree::root().join("catalog/palette");
+        let mut names = BTreeSet::new();
+        if !folder.exists() {
+            return Ok(names);
         }
-        let palette: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
-        let parts = palette["parts"]
-            .as_array()
-            .ok_or("`catalog/palette.json` has no list `parts`")?;
-        let models = parts.iter().filter_map(|part| part["models"].as_array()).flatten();
-        let ids = parts.iter().map(|part| &part["id"]);
-        Ok(ids
-            .chain(models)
-            .filter_map(|name| name.as_str())
-            .map(str::to_string)
-            .collect())
+        for file in std::fs::read_dir(folder)? {
+            let path = file?.path();
+            let group: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+            let parts = group["parts"]
+                .as_array()
+                .ok_or_else(|| format!("`{}` has no list `parts`", path.display()))?;
+            let models = parts.iter().filter_map(|part| part["models"].as_array()).flatten();
+            let ids = parts.iter().map(|part| &part["id"]);
+            names.extend(ids.chain(models).filter_map(|name| name.as_str()).map(str::to_string));
+        }
+        Ok(names)
     }
 }
 
