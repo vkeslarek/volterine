@@ -306,6 +306,10 @@ impl RunSink for Watch<'_, '_> {
     }
 }
 
+/// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
+/// leaves the room on the disk and Cancel as what ends a long run.
+const MOST_STEPS: u32 = 100_000_000;
+
 /// Piperine, used as a library.
 pub struct Piperine;
 
@@ -445,19 +449,7 @@ impl Piperine {
         let failed = |failure: Failure| Piperine::faults(&failure);
         let project = Project::at(directory).map_err(failed)?;
         let transient = order.analysis == "transient";
-        let overrides = RequestOverrides {
-            analysis: Some(order.analysis.clone()),
-            temp: order.temperature,
-            stop: order.stop,
-            sweep: order.sweep.clone(),
-            from: order.from,
-            to: order.to,
-            step: order.step,
-            per_decade: order.per_decade,
-            print: order.print.clone(),
-            table_file: transient.then(Piperine::nowhere),
-            ..RequestOverrides::default()
-        };
+        let overrides = Piperine::overrides(order);
         let mut request = project.request(Some("main"), &overrides).map_err(failed)?;
         let cancel = CancelToken::new();
         request.options.cancel = Some(cancel.clone());
@@ -489,7 +481,37 @@ impl Piperine {
         if transient {
             return Ok(RunOutput::without_rows(emitted));
         }
-        let mut output = Piperine::output(&table, emitted);
+        Ok(Piperine::hand_over(order, &table, emitted, rows))
+    }
+
+    /// What Piperine is asked for `order`.
+    fn overrides(order: &RunOrder) -> RequestOverrides {
+        let transient = order.analysis == "transient";
+        RequestOverrides {
+            analysis: Some(order.analysis.clone()),
+            temp: order.temperature,
+            stop: order.stop,
+            sweep: order.sweep.clone(),
+            from: order.from,
+            to: order.to,
+            step: order.step,
+            per_decade: order.per_decade,
+            print: order.print.clone(),
+            table_file: transient.then(Piperine::nowhere),
+            max_steps: Some(MOST_STEPS),
+            ..RequestOverrides::default()
+        }
+    }
+
+    /// The answer of a run that gave its whole table: the rows of a sweep go to `rows`, those of an operating point
+    /// stay in the answer.
+    fn hand_over(
+        order: &RunOrder,
+        table: &Table,
+        emitted: Vec<Vec<(String, f64)>>,
+        rows: &mut dyn RowSink,
+    ) -> RunOutput {
+        let mut output = Piperine::output(table, emitted);
         if order.analysis != "op" {
             rows.columns(&output.columns);
             for row in &table.rows {
@@ -501,7 +523,7 @@ impl Piperine {
             output.rows.clear();
             output.row_prints.clear();
         }
-        Ok(output)
+        output
     }
 
     /// The columns of the rows of a transient that prints `print`: the time, then each signal.
