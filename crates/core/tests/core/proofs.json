@@ -27,7 +27,7 @@
         {"d": 0.2, "g": 4.0, "s": 0.0, "b": -0.5},
         {"d": -0.02, "g": 3.5, "s": 0.0, "b": -0.5}
       ],
-      "regions": ["saturation", "linear", "linear, reversed"],
+      "regions": [],
       "params": {}
     },
     "power": {
@@ -87,7 +87,7 @@
         {"d": 0.1, "g": 3.0, "s": 0.0, "e": 0.0},
         {"d": -0.02, "g": 2.5, "s": 0.0, "e": 0.0}
       ],
-      "regions": ["saturation", "linear", "linear, reversed"],
+      "regions": [],
       "params": {}
     },
     "diode": {
@@ -101,6 +101,10 @@
     }
   },
   "light": {"bipolar": ["Bjt", "Vbic", "Hicum2"], "mosfet": ["Mos1", "Mos2", "Mos3", "Mos6", "Mos9"], "power": ["Vdmos"], "jfet": ["Jfet", "Jfet2"], "mesfet": ["Mesfet", "Mesa"], "hemt": ["Hfet1", "Hfet2"], "diode": ["Diode", "GeometricDiode"]},
-  "heavy": {"soi": ["Bsim4Soi"], "lateral": ["HisimHv1", "HisimHv2"]},
+  "heavy": {
+    "soi": ["Bsim4Soi", "Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd"],
+    "lateral": ["HisimHv1", "HisimHv2"],
+    "submicron": ["Bsim1", "Bsim2", "Bsim3V0", "Bsim3V1", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4", "Hisim2"]
+  },
   "together": {"soi": 6, "lateral": 6}
 }

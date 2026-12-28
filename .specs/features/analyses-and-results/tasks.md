@@ -76,9 +76,12 @@ Departures of delivery 2 from the design:
 - Properties' currents and voltages of a transistor are those of the circuit, measured at each terminal; the model's own are
   under "All values". The operating point's circuit has a 0 V source in series with each such terminal.
 - The values of the models are read when a part is first looked at, by a second run, into `values.json`.
-- `Hicum2` shows no `gm` nor output conductance, `Bsim1` and `Bsim2` only `gm`, the SOI models no body transconductance: what they
-  report does not agree with the circuit, or is not there.
-- No region is told for `Bsim1`, `Bsim2`, `Jfet2`, `Mesfet` and `Mesa`: they report no threshold.
+- Small-signal values left out because they do not agree with the terminal current: `Hicum2` (`gm`, output conductance),
+  `HisimHv2` (`gm`, output and body conductance), `Bsim3SoiPd` and `Bsim4Soi` (output conductance), `Bsim3SoiDd` (`gm`, output
+  conductance). `Bsim1` and `Bsim2` report only `gm`; the SOI models no body transconductance.
+- No region is told for `Bsim1`, `Bsim2`, `Bsim4Soi`, `Jfet2`, `Mesfet` and `Mesa`: they report no threshold, or (`Bsim4Soi`)
+  one that the current does not follow.
+- The values of a large model take much memory to gather: 24 `HisimHv1` on one sheet need more than 6 GB.
 - `Mesa`'s values are shown for the N type only.
 - The heavy models' proof (`cargo test --release -p volterine-core --test heavy_models`) is outside the gate: no test of it
   compiles one.

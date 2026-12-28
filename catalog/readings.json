@@ -112,9 +112,6 @@
   {
     "modules": ["HisimHv2"],
     "first": [
-      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
-      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
-      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}},
       {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "type_sign*vth"},
       {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "type_sign*vdsat"}
     ],
@@ -134,7 +131,7 @@
     "inside": ["vgse", "vdse", "vbse"]
   },
   {
-    "modules": ["Bsim3SoiFd", "Bsim4Soi"],
+    "modules": ["Bsim3SoiFd"],
     "first": [
       {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
       {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
@@ -142,6 +139,15 @@
       {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "sign*vdsat"}
     ],
     "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Bsim4Soi"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "sign*vdsat"}
+    ],
     "inside": ["vgs", "vds", "vbs"]
   },
   {
