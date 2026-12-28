@@ -97,6 +97,9 @@ export class Projects {
         await this.backend.call("cancel_job", { job });
       });
     }
+    void this.attempt(async () => {
+      await this.backend.call("close_project", { directory });
+    });
     const rest = tabs.filter((candidate) => candidate !== tab);
     const next = active === directory ? (rest.at(-1)?.directory ?? "") : active;
     const kept = run?.directory === directory ? undefined : run;

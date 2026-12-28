@@ -186,17 +186,27 @@ lower of the two is the source (`reversed` is added when that is the port `d`).
 | | off, conducting | the same with 1 mA or more (a body diode) |
 | | linear | otherwise, `VDS` under the saturation voltage, or under gate overdrive for a model that reports none |
 | | saturation | otherwise |
-| junctions | cut off | every terminal under 1 µA |
+| junctions | cut off | collector and emitter under 1 nA |
 | | active | the forward junction carries, the reverse under a hundredth of it |
 | | reverse active | the other way round |
 | | saturation | both carry |
+
+The voltages of a channel are those inside the series resistances: the ones the model reports (`across`, `gate` and
+`gate_exchanged` in `readings.json`), or for HiSIM HV the terminal voltages less the drops it reports. Where a formula cannot
+be read there is no region. The limit under which a part is cut off is told in the region's hint.
+
+**The body diode.** An output (or body) conductance is the slope of the terminal current: a model that reports `gbd` and `gbs`
+has them in its formula, `tied` being the one for a reversed channel whose bulk is the source's. For one that does not (VDMOS,
+BSIM3 v1), `diode` names its diode currents and no value is shown while one carries.
 
 A junction's current is what the model reports (`cbe`, `cbc`; VBIC from `gpi`, `gmu` and `kT/q`). When neither accounts for what
 the terminals carry, or a model gives no threshold, no region is said.
 
 **The wait.** A run asks for the circuit's currents and voltages alone, so it is no longer than before. The models' values need
 a second run that prints them all; it is started the first time a part is looked at (selected), kept in `values.json` beside the
-result, and the panel shows the same lines before and after, with `…` for a number on its way.
+result, and the panel shows the same lines before and after, with `…` for a number on its way. It says what the reading is
+doing and can stop it; a failed or stopped one is asked again by "Try again". A reading waits for a run in course and ends
+when its project is closed. Nothing is said from a result in words while the drawing is not the one it came from.
 
 ## 6. The analyses in the dialog
 

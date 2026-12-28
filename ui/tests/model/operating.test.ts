@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 import { Connectivity } from "../../src/model/Connectivity";
 import { DesignReader, type Component, type Design } from "../../src/model/Design";
 import type { Box, Point, Segment } from "../../src/model/Geometry";
+import { DeviceRows } from "../../src/model/DeviceRows";
 import { Operating, type OperatingResult } from "../../src/model/Operating";
 import { PartText, type Line } from "../../src/model/PartText";
-import type { Reading, ResultSummary } from "../../src/model/ResultAnswers";
+import type { DeviceReadout, Reading, ResultSummary } from "../../src/model/ResultAnswers";
 import { Plot } from "../../src/model/Plot";
 import type { Sheet } from "../../src/model/Sheet";
 import { SheetValues, type SheetValue } from "../../src/model/SheetValues";
@@ -356,5 +357,22 @@ describe("the captions of the parts", () => {
         [-2, 0, -2, 12],
       ])?.name.anchor,
     ).toBe("start");
+  });
+});
+
+describe("the reading of a model's values", () => {
+  const readout = (state: DeviceReadout["state"], said?: string): DeviceReadout => {
+    return { terminals: [], main: [], region: undefined, all: [], inside: [], state, said };
+  };
+
+  it("is told in words while it goes, with a way to stop it", () => {
+    const told = { text: "Reading the model: compiling, 12 s", act: "Stop" };
+    expect(DeviceRows.reading(readout("fetching", "compiling, 12 s"))).toEqual(told);
+  });
+
+  it("can be asked for again after a failure or a stop, and says nothing once done", () => {
+    expect(DeviceRows.reading(readout("failed", "no compiler"))?.act).toBe("Try again");
+    expect(DeviceRows.reading(readout("stopped"))).toEqual({ text: "Reading stopped.", act: "Try again" });
+    expect(DeviceRows.reading(readout("ready"))).toBeUndefined();
   });
 });

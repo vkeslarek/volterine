@@ -435,6 +435,27 @@ export class Results {
     return this.read(directory, summary, ask);
   }
 
+  /** Stops the reading of the models' values of the project in view. */
+  public async stopValues(): Promise<void> {
+    await this.reading("stop_values");
+  }
+
+  /** Lets the models' values of the operating point in view be read again, after a failure or a stop. */
+  public async readValuesAgain(): Promise<void> {
+    await this.reading("read_values_again");
+  }
+
+  /** Says `command` of the reading of the models' values of the operating point in view. */
+  private async reading(command: "stop_values" | "read_values_again"): Promise<void> {
+    const directory = this.store.get().active;
+    const summary = this.store.tab()?.results.list.find((each) => each.analysis === "op");
+    if (summary !== undefined) {
+      await this.projects.attempt(async () => {
+        await this.backend.call(command, { directory, run: summary.run });
+      });
+    }
+  }
+
   /** The operating point of a tab, as its values are read from it. */
   public static operatingOf(results: ResultsView | undefined): OperatingResult {
     return { summary: results?.list.find((each) => each.analysis === "op"), data: results?.operating };

@@ -83,6 +83,9 @@ impl Arguments {
     }
 }
 
+/// The readings of models' values, by project and run.
+type Readings = HashMap<(PathBuf, String), Option<u64>>;
+
 /// The application behind the window.
 pub struct Application {
     /// The catalog, read in the background.
@@ -93,8 +96,9 @@ pub struct Application {
     contexts: Mutex<HashMap<u64, JobContext>>,
     /// The number of the next job.
     next_job: AtomicU64,
-    /// The job that reads the models' values of one run of a project's operating point.
-    fetching: Mutex<HashMap<(PathBuf, String), u64>>,
+    /// The job that reads the models' values of one run of a project's operating point; none when the person stopped
+    /// it.
+    fetching: Mutex<Readings>,
     /// The results being read.
     results: ResultReader,
     /// The room a run leaves free on the disk, in bytes.
@@ -181,6 +185,9 @@ impl Application {
             "results" => self.list_results(arguments),
             "operating_point" => Application::operating_point(arguments),
             "device_values" => self.device_values(arguments),
+            "stop_values" => self.stop_values(arguments),
+            "read_values_again" => self.read_values_again(arguments),
+            "close_project" => self.close_project(arguments),
             "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
             "toolchain" => Application::answer(&Toolchain::look()),
             "list_folders" => Application::list_folders(arguments.directory),
@@ -292,12 +299,19 @@ impl Application {
         Application::answer(&readings.readout(placed, values, read.as_deref(), state))
     }
 
-    /// Where the job that reads the models' values of the run `run` is, starting it when there is none.
+    /// Where the job that reads the models' values of the run `run` is, starting it when there is none and no run is
+    /// in course.
     fn fetch(&self, directory: &Path, run: &str) -> Result<ValuesState, Refusal> {
         let key = (directory.to_path_buf(), run.to_string());
-        let mut fetching = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
-        let status = fetching.get(&key).and_then(|number| self.simulation.status(*number));
-        let Some(status) = status else {
+        let mut fetching = self.readings();
+        let held = fetching.get(&key).copied();
+        if held == Some(None) {
+            return Ok(ValuesState::Stopped);
+        }
+        let Some(status) = held.flatten().and_then(|number| self.simulation.status(number)) else {
+            if self.any_run() {
+                return Ok(ValuesState::Fetching("waiting for the run".to_string()));
+            }
             let number = self.next_job.fetch_add(1, Ordering::Relaxed);
             let job = Job {
                 directory: directory.to_path_buf(),
@@ -306,33 +320,78 @@ impl Application {
                 values_of: Some(run.to_string()),
             };
             self.simulation.start(number, &job)?;
-            fetching.insert(key, number);
-            return Ok(ValuesState::Fetching);
+            fetching.insert(key, Some(number));
+            return Ok(ValuesState::Fetching("starting, 0 s".to_string()));
         };
         Ok(match status.state {
-            JobState::Running => ValuesState::Fetching,
+            JobState::Running => ValuesState::Fetching(format!("{}, {:.0} s", status.stage, status.elapsed)),
             JobState::Failed => {
                 let said: Vec<String> = status.faults.iter().map(|fault| fault.message.clone()).collect();
                 ValuesState::Failed(said.join("; "))
             }
-            // Ended and its file is not there, or was stopped by a new run: asked again from the start.
+            // Ended and its file is not there: asked again from the start.
             JobState::Done | JobState::Cancelled => {
                 fetching.remove(&key);
-                ValuesState::Fetching
+                ValuesState::Fetching("starting, 0 s".to_string())
             }
         })
     }
 
-    /// Stops the reading of values of the project at `directory`, whose operating point is about to be made again.
-    fn stop_fetching(&self, directory: &Path) {
-        let mut fetching = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
+    /// The readings, also after a panic of another thread.
+    fn readings(&self) -> std::sync::MutexGuard<'_, Readings> {
+        self.fetching.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Ends the readings of the project at `directory` and forgets them.
+    fn end_readings(&self, fetching: &mut Readings, directory: &Path) {
         fetching.retain(|(project, _), number| {
             if project != directory {
                 return true;
             }
-            self.simulation.cancel(*number);
+            if let Some(number) = number {
+                self.simulation.cancel(*number);
+            }
             false
         });
+    }
+
+    /// The project and run that the commands about a reading name.
+    fn reading(arguments: Arguments) -> Result<(PathBuf, String), Refusal> {
+        let directory = Arguments::folder(arguments.directory, "directory")?;
+        Ok((directory, Arguments::need(arguments.run, "run")?))
+    }
+
+    /// Stops a reading, which stays stopped until it is asked again.
+    fn stop_values(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let key = Application::reading(arguments)?;
+        if let Some(Some(number)) = self.readings().insert(key, None) {
+            self.simulation.cancel(number);
+        }
+        Ok(json!({}))
+    }
+
+    /// Forgets a reading that failed or was stopped, so that the next look starts it.
+    fn read_values_again(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let key = Application::reading(arguments)?;
+        if let Some(Some(number)) = self.readings().remove(&key) {
+            self.simulation.cancel(number);
+        }
+        Ok(json!({}))
+    }
+
+    /// Ends what goes on for a project that is being closed.
+    fn close_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let directory = Arguments::folder(arguments.directory, "directory")?;
+        self.end_readings(&mut self.readings(), &directory);
+        Ok(json!({}))
+    }
+
+    /// Whether a run is going on in any project.
+    fn any_run(&self) -> bool {
+        self.contexts().iter().any(|(number, context)| {
+            let status = self.simulation.status(*number);
+            context.run.is_some() && status.is_some_and(|status| status.state == JobState::Running)
+        })
     }
 
     /// The `operating.json` of the run `run` of the project at `directory`, its paths told from the project.
@@ -404,6 +463,8 @@ impl Application {
 
     /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
     fn start(&self, directory: &Path, run: Option<Option<Analysis>>) -> Result<Value, Refusal> {
+        // Held until the job of a run is there, so that no reading starts in between.
+        let mut fetching = run.is_some().then(|| self.readings());
         let folder = ProjectFolder::at(directory);
         let catalog = self.catalog()?;
         let design = folder.read()?;
@@ -420,7 +481,9 @@ impl Application {
         if let Some(analysis) = analysis.filter(|_| context.refused.is_empty()) {
             if analysis == Analysis::Op {
                 // An operating point runs the circuit with a meter at each terminal, whose lines a fault names.
-                self.stop_fetching(&folder.directory);
+                if let Some(fetching) = fetching.as_mut() {
+                    self.end_readings(fetching, &folder.directory);
+                }
                 source = Generator::new(catalog).generate_metered(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }

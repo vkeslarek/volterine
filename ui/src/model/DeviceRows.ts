@@ -11,6 +11,14 @@ import { SheetValues } from "./SheetValues";
 export interface DeviceRow {
   readonly title: string;
   readonly text: string;
+  /** What the pointer tells of it. */
+  readonly hint?: string | undefined;
+}
+
+/** Where the reading of the model's values is, in words, with what can be done about it. */
+export interface Reading {
+  readonly text: string;
+  readonly act: "Stop" | "Try again";
 }
 
 /** Lines of a part's values. */
@@ -37,13 +45,29 @@ export class DeviceRows {
     if (readout === undefined) {
       return rows;
     }
-    for (const { title, value, unit } of [...readout.terminals, ...readout.main]) {
-      rows.push({ title, text: value === undefined ? DeviceRows.absent(readout) : Quantity.written(value, unit) });
+    for (const { title, value, unit, hint } of [...readout.terminals, ...readout.main]) {
+      const text = value === undefined ? DeviceRows.absent(readout) : Quantity.written(value, unit);
+      rows.push({ title, text, hint });
     }
     if (readout.region !== undefined) {
-      rows.push({ title: "Region", text: readout.region.say ?? DeviceRows.absent(readout) });
+      const { say, limit } = readout.region;
+      rows.push({ title: "Region", text: say ?? DeviceRows.absent(readout), hint: limit });
     }
     return rows;
+  }
+
+  /** What is said of the reading of the model's values, and the way on from there; nothing once they are read. */
+  public static reading({ state, said }: DeviceReadout): Reading | undefined {
+    switch (state) {
+      case "fetching":
+        return { text: `Reading the model: ${said ?? "starting"}`, act: "Stop" };
+      case "failed":
+        return { text: `The model's values were not read: ${said ?? "no reason given"}`, act: "Try again" };
+      case "stopped":
+        return { text: "Reading stopped.", act: "Try again" };
+      case "ready":
+        return undefined;
+    }
   }
 
   /** What stands for a value that is not there: on its way, or none. */

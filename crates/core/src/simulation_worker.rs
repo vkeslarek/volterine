@@ -177,6 +177,7 @@ impl SimulationWorker {
 
     /// Reads every value the models report from the circuit that the run `run` kept, and writes `values.json`.
     fn values(job: &Job, run: &str) -> Result<(), Vec<SimulationFault>> {
+        SimulationWorker::stage("preparing");
         let refused = |refusal: Refusal| vec![SimulationFault::new("host", refusal.message)];
         let folder = ResultFolder::of(&job.directory, ANALYSIS);
         let operating = OperatingFile::read(&folder, run).map_err(refused)?;
@@ -189,7 +190,12 @@ impl SimulationWorker {
         let numbers = if order.print.is_empty() {
             HashMap::new()
         } else {
-            Piperine::run(&circuit, &order, &mut |_| {}, &mut NoRows)?.numbers()
+            let mut events = |event: RunEvent| match event {
+                RunEvent::Compiling => SimulationWorker::stage("compiling the models"),
+                RunEvent::Running => SimulationWorker::stage("solving"),
+                RunEvent::Share(_) => {}
+            };
+            Piperine::run(&circuit, &order, &mut events, &mut NoRows)?.numbers()
         };
         let values = ValuesFile {
             run: run.to_string(),

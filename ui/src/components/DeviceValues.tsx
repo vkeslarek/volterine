@@ -7,11 +7,12 @@ import { Results } from "../model/Results";
 import type { Sheet } from "../model/Sheet";
 import { States } from "../model/State";
 import { AllValues } from "./AllValues";
+import { ModelReading } from "./ModelReading";
 
 /** What the operating point says of one part. */
 export function DeviceValues(props: { sheet: Sheet; component: Component }) {
   const tab = useView((state) => States.active(state));
-  const readout = useDevice(props.component.id);
+  const { readout, act } = useDevice(props.component.id);
   if (tab === undefined) {
     return null;
   }
@@ -26,7 +27,7 @@ export function DeviceValues(props: { sheet: Sheet; component: Component }) {
       {operating.stale ? <p className="hint">From before the last change.</p> : null}
       <dl>
         {rows.map((row) => (
-          <div key={row.title}>
+          <div key={row.title} title={row.hint}>
             <dt>{row.title}</dt>
             <dd>{row.text}</dd>
           </div>
@@ -35,7 +36,7 @@ export function DeviceValues(props: { sheet: Sheet; component: Component }) {
       {readout === undefined || readout.terminals.length === 0 ? null : (
         <p className="hint">A current is positive into its terminal.</p>
       )}
-      {readout?.fault === undefined ? null : <p className="hint">The model's values were not read: {readout.fault}</p>}
+      {readout === undefined ? null : <ModelReading readout={readout} act={act} />}
       {readout === undefined ? null : <AllValues readout={readout} />}
     </section>
   );

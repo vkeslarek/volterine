@@ -15,10 +15,15 @@ const READINGS: &str = include_str!("../../../catalog/readings.json");
 /// The prefixes a model's own names carry, which a person is not shown.
 const PREFIXES: [&str; 2] = ["analog.", "device."];
 
-/// The current from which a bipolar transistor carries something: below it at every terminal it is cut off.
-const CUT_OFF_BELOW: f64 = 1e-6;
+/// The current from which a bipolar transistor carries something: below it at collector and emitter it is cut off.
+const CUT_OFF_BELOW: f64 = 1e-9;
 /// The current from which a transistor that is off is not told to be cut off.
 const CARRIES: f64 = 1e-3;
+
+/// The thermal voltage a diode's current is divided by to bound its conductance.
+const THERMAL: f64 = 0.025;
+/// The share of a value, and the siemens, below which a diode's conductance beside it is not told apart.
+const NEGLIGIBLE: (f64, f64) = (1e-3, 1e-9);
 
 /// The share of the other junction's current from which the lesser junction of a bipolar transistor conducts too.
 const BOTH_CONDUCT: f64 = 0.01;
@@ -52,6 +57,11 @@ pub struct FirstValue {
     pub value: Option<String>,
     /// How it is made once drain and source changed places, for a model that goes on reporting them by their names.
     pub exchanged: Option<String>,
+    /// How it is made once they changed places and the bulk is tied to the source, so that it moves with that terminal.
+    pub tied: Option<String>,
+    /// The currents of diodes beside it whose conductance the model does not report: with one carrying, none is shown.
+    #[serde(default)]
+    pub diode: Vec<String>,
     /// The derivative of the circuit it is, for a small-signal value.
     pub slope: Option<Slope>,
     /// Whether it agrees with the circuit for an N-type device alone, and is not shown of a P-type one.
@@ -60,15 +70,20 @@ pub struct FirstValue {
 }
 
 impl FirstValue {
-    /// How it is made of the model's values, drain and source being `exchanged` or not.
-    pub fn formula(&self, exchanged: bool) -> &str {
+    /// How it is made of the model's values, drain and source being `exchanged` or not, and the bulk `tied` to the
+    /// source or not.
+    pub fn formula(&self, exchanged: bool, tied: bool) -> &str {
+        let moved = self.tied.as_deref().filter(|_| exchanged && tied);
         let other = self.exchanged.as_deref().filter(|_| exchanged);
-        other.or(self.value.as_deref()).unwrap_or(&self.name)
+        moved.or(other).or(self.value.as_deref()).unwrap_or(&self.name)
     }
 
     /// Every formula it may be made by.
     fn formulas(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(self.formula(false)).chain(self.exchanged.as_deref())
+        let others = self.exchanged.as_deref().into_iter().chain(self.tied.as_deref());
+        std::iter::once(self.formula(false, false))
+            .chain(others)
+            .chain(self.diode.iter().map(String::as_str))
     }
 }
 
@@ -82,6 +97,12 @@ pub enum RegionRule {
         threshold: String,
         /// The saturation voltage, P as N; the gate voltage above the threshold when the model has none.
         saturation: Option<String>,
+        /// The voltage from drain to source inside the series resistances, P as N.
+        across: String,
+        /// The voltage from gate to source inside them, P as N.
+        gate: String,
+        /// The voltage from gate to drain inside them, P as N, which counts once the two changed places.
+        gate_exchanged: String,
     },
     /// Two junctions, told by the current of each.
     Junctions {
@@ -96,10 +117,28 @@ impl RegionRule {
     /// The formulas the rule reads.
     fn formulas(&self) -> Vec<&str> {
         match self {
-            RegionRule::Channel { threshold, saturation } => std::iter::once(threshold.as_str())
-                .chain(saturation.as_deref())
+            RegionRule::Channel {
+                threshold,
+                saturation,
+                across,
+                gate,
+                gate_exchanged,
+            } => [threshold, across, gate, gate_exchanged]
+                .into_iter()
+                .chain(saturation)
+                .map(String::as_str)
                 .collect(),
             RegionRule::Junctions { forward, reverse } => vec![forward, reverse],
+        }
+    }
+
+    /// Where the family's limit of being off lies, in words.
+    fn limit(&self) -> &'static str {
+        match self {
+            RegionRule::Channel { .. } => {
+                "Cut off: at or under the threshold with under 1 mA of drain current. With more: off, conducting."
+            }
+            RegionRule::Junctions { .. } => "Cut off: collector and emitter currents under 1 nA.",
         }
     }
 }
@@ -130,6 +169,9 @@ pub struct Line {
     pub unit: String,
     /// The number; absent until the model's values are there, or when there is none.
     pub value: Option<f64>,
+    /// What its title does not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<&'static str>,
 }
 
 /// The region of a part whose model has a rule.
@@ -137,18 +179,22 @@ pub struct Line {
 pub struct RegionSaid {
     /// What it is; absent until the model's values are there, or when they do not tell.
     pub say: Option<String>,
+    /// The limit under which it is cut off.
+    pub limit: &'static str,
 }
 
 /// Where the values of the models are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase", tag = "state", content = "fault")]
+#[serde(rename_all = "lowercase", tag = "state", content = "said")]
 pub enum ValuesState {
-    /// Being read from the circuit.
-    Fetching,
+    /// Being read from the circuit, or waiting to be: what is being done, in words.
+    Fetching(String),
     /// Read.
     Ready,
-    /// They could not be read.
+    /// They could not be read, and why.
     Failed(String),
+    /// The person stopped the reading.
+    Stopped,
 }
 
 /// What a person is shown of one part.
@@ -185,6 +231,17 @@ impl ModelValues<'_> {
         found?.value
     }
 
+    /// The number of the value `first`; none when a diode beside it carries and its conductance is not reported.
+    fn first(&self, first: &FirstValue, exchanged: bool, tied: bool) -> Option<f64> {
+        let value = self.formula(first.formula(exchanged, tied))?;
+        let (share, least) = NEGLIGIBLE;
+        let quiet = first.diode.iter().all(|name| {
+            self.number(name)
+                .is_some_and(|current| current.abs() / THERMAL <= value.abs().mul_add(share, least))
+        });
+        quiet.then_some(value)
+    }
+
     /// The number of the formula `text`: terms joined by ` + ` and ` - `, each a product of names and numbers.
     fn formula(&self, text: &str) -> Option<f64> {
         let mut total = 0.0;
@@ -209,6 +266,20 @@ impl ModelValues<'_> {
             Some(product * number)
         })
     }
+}
+
+/// The voltages of a channel inside the series resistances, P as N, and what they are judged against.
+struct Channel {
+    /// From gate to source.
+    gate: f64,
+    /// From gate to drain.
+    gate_exchanged: f64,
+    /// From drain to source.
+    across: f64,
+    /// The threshold.
+    threshold: f64,
+    /// The saturation voltage, when the model has one.
+    saturation: Option<f64>,
 }
 
 /// The solved circuit at one part: what enters each port and the voltage of each.
@@ -244,6 +315,12 @@ impl Terminals<'_> {
         across.is_some_and(|(drain, source)| self.polarity() * (drain - source) < -EXCHANGED)
     }
 
+    /// Whether the bulk follows the source: the part ties the two, or they stand on one net.
+    fn tied(&self) -> bool {
+        let fixed = self.part.ties.get("b").is_some_and(|to| to == "s");
+        fixed || self.voltage("b").is_some_and(|bulk| self.voltage("s") == Some(bulk))
+    }
+
     /// The currents into the ports and the voltages between them, named by their ports: `ID`, `VDS`, `V(p1, n1)`.
     fn lines(&self) -> Vec<Line> {
         let shown = |port: &str| {
@@ -255,6 +332,7 @@ impl Terminals<'_> {
             title: format!("I{}", shown(&each.port)),
             unit: "A".to_string(),
             value: each.current.map(Terminals::nought),
+            hint: None,
         });
         let voltages = self.part.voltages.iter().filter_map(|[from, to]| {
             let name = match (from.len(), to.len()) {
@@ -269,6 +347,7 @@ impl Terminals<'_> {
                 name,
                 unit: "V".to_string(),
                 value: Some(Terminals::nought(value)),
+                hint: None,
             })
         });
         currents.chain(voltages).collect()
@@ -279,16 +358,16 @@ impl Terminals<'_> {
         value + 0.0
     }
 
-    /// The region of a channel between `d` and `s`, told as for an N channel whose source is the lower of the two.
-    fn channel(&self, threshold: f64, saturation: Option<f64>) -> Option<String> {
-        let sign = self.polarity();
-        let drain = self.voltage("d")?;
-        let source = self.voltage("s")?;
-        let across = sign * (drain - source);
-        let exchanged = self.exchanged();
-        let low = if exchanged { drain } else { source };
-        let gate = sign * (self.voltage("g")? - low);
-        if gate <= threshold {
+    /// The region of a channel between `d` and `s`, told as for an N channel whose source is the lower of the two:
+    /// `across` from drain to source and `gate` from the gate to the source, both inside the series resistances.
+    fn channel(&self, channel: Channel) -> Option<String> {
+        let exchanged = channel.across < -EXCHANGED;
+        let gate = if exchanged {
+            channel.gate_exchanged
+        } else {
+            channel.gate
+        };
+        if gate <= channel.threshold {
             let carried = self.current("d")?.abs();
             let said = if carried < CARRIES {
                 "cut off"
@@ -297,8 +376,8 @@ impl Terminals<'_> {
             };
             return Some(said.to_string());
         }
-        let saturation = saturation.unwrap_or(gate - threshold);
-        let said = if across.abs() < saturation {
+        let saturation = channel.saturation.unwrap_or(gate - channel.threshold);
+        let said = if channel.across.abs() < saturation {
             "linear"
         } else {
             "saturation"
@@ -310,11 +389,9 @@ impl Terminals<'_> {
     /// The region of two junctions that carry `forward` and `reverse`: off while no terminal carries anything, and then
     /// by which junction carries; none for currents that no junction accounts for.
     fn junctions(&self, forward: f64, reverse: f64) -> Option<String> {
-        let carries = self
-            .values
-            .terminals
+        let carries = ["c", "e"]
             .iter()
-            .any(|each| each.current.is_none_or(|current| current.abs() >= CUT_OFF_BELOW));
+            .any(|port| self.current(port).is_none_or(|current| current.abs() >= CUT_OFF_BELOW));
         if !carries {
             return Some("cut off".to_string());
         }
@@ -334,12 +411,24 @@ impl Terminals<'_> {
     /// The region by `rule`, from the values `model` reports.
     fn region(&self, rule: &RegionRule, model: &ModelValues<'_>) -> Option<String> {
         match rule {
-            RegionRule::Channel { threshold, saturation } => {
+            RegionRule::Channel {
+                threshold,
+                saturation,
+                across,
+                gate,
+                gate_exchanged,
+            } => {
                 let saturation = match saturation {
                     Some(text) => Some(model.formula(text)?),
                     None => None,
                 };
-                self.channel(model.formula(threshold)?, saturation)
+                self.channel(Channel {
+                    gate: model.formula(gate)?,
+                    gate_exchanged: model.formula(gate_exchanged)?,
+                    across: model.formula(across)?,
+                    threshold: model.formula(threshold)?,
+                    saturation,
+                })
             }
             RegionRule::Junctions { forward, reverse } => {
                 self.junctions(model.formula(forward)?, model.formula(reverse)?)
@@ -407,12 +496,14 @@ impl ModelReadings {
                 title: first.title.clone(),
                 unit: first.unit.clone(),
                 value: model
-                    .formula(first.formula(terminals.exchanged()))
+                    .first(first, terminals.exchanged(), terminals.tied())
                     .map(Terminals::nought),
+                hint: first.slope.as_ref().map(|_| "Inside the series resistances."),
             })
             .collect();
         let region = entry.and_then(|entry| entry.region.as_ref()).map(|rule| RegionSaid {
             say: read.and_then(|_| terminals.region(rule, &model)),
+            limit: rule.limit(),
         });
         let inside_names: &[String] = entry.map_or(&[], |entry| &entry.inside);
         let (inside, all) = read
