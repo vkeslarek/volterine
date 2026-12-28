@@ -21,6 +21,8 @@ export class Bench {
       models: ["Model"],
       ports,
       numbered: undefined,
+      stacked: false,
+      help: undefined,
       sets: {},
       starts: {},
       common,

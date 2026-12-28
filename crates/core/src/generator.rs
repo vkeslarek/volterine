@@ -88,7 +88,11 @@ const KEYWORDS: &[&str] = &[
     "Top",
 ];
 
-/// The imports of a source: names by namespace.
+/// How the namespace of a carried module begins. Such a module is named by its whole path where it is used, and never
+/// imported, so that no name of the drawing can meet it.
+const CARRIED: &str = "crate::";
+
+/// The modules of a source: names by namespace.
 type Imports = BTreeMap<String, BTreeSet<String>>;
 
 /// A signal the run prints.
@@ -196,7 +200,8 @@ impl Writing {
 
     /// The `use` lines.
     fn imports(&mut self, imports: &Imports) {
-        for (namespace, names) in imports {
+        let written = imports.iter().filter(|(namespace, _)| !namespace.starts_with(CARRIED));
+        for (namespace, names) in written.clone() {
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let list = match names.as_slice() {
                 [only] => (*only).to_string(),
@@ -204,7 +209,7 @@ impl Writing {
             };
             self.line(format!("use {namespace}::{list};"));
         }
-        if !imports.is_empty() {
+        if written.count() > 0 {
             self.line("");
         }
     }
@@ -253,7 +258,7 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The source of a design with faults.
-    fn stub(issues: Vec<Issue>) -> GeneratedSource {
+    pub(crate) fn stub(issues: Vec<Issue>) -> GeneratedSource {
         let count = issues.len();
         let noun = if count == 1 { "problem" } else { "problems" };
         GeneratedSource {
@@ -454,7 +459,7 @@ impl<'catalog> Generator<'catalog> {
                 Some((component.name.as_str(), line))
             })
             .collect();
-        let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix("crate::")));
+        let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix(CARRIED)));
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
         writing.line("");
@@ -521,7 +526,8 @@ impl<'catalog> Generator<'catalog> {
             format!(" {{ {} }}", params.join(", "))
         };
         let nets = nets.join(", ");
-        Some(format!("    let {} = {}({nets}){body};", component.name, module.name))
+        let written = Generator::written_name(module);
+        Some(format!("    let {} = {written}({nets}){body};", component.name))
     }
 
     /// The values written in an instance, by param: what the user set, what the part fixes and the waveform.
@@ -579,6 +585,15 @@ impl<'catalog> Generator<'catalog> {
             })
             .collect();
         Some(format!("{model} {{ {} }}", fields.join(", ")))
+    }
+
+    /// What a source calls `module`.
+    fn written_name(module: &ModuleSpec) -> String {
+        if module.namespace.starts_with(CARRIED) {
+            format!("{}::{}", module.namespace, module.name)
+        } else {
+            module.name.clone()
+        }
     }
 
     /// Imports a module.

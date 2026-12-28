@@ -747,6 +747,7 @@
       "symbol": "transformer",
       "models": ["Transformer"],
       "ports": ["p1", "n1", "p2", "n2"], "caption": ["{turns_ratio:}:1", "{primary_inductance:H}"],
+      "stacked": true, "help": "The core does not saturate: a winding takes any current.",
       "starts": {"primary_inductance": "10m", "turns_ratio": "10", "coupling": "0.999"},
       "common": ["primary_inductance", "turns_ratio", "coupling", "primary_resistance", "secondary_resistance"]
     },
@@ -759,6 +760,7 @@
       "models": ["CentreTappedTransformer"],
       "may_be_open": ["tap"],
       "ports": ["p1", "n1", "p2", "tap", "n2"], "caption": ["{turns_ratio:}:1 CT", "{primary_inductance:H}"],
+      "stacked": true, "help": "The core does not saturate: a winding takes any current.",
       "starts": {"primary_inductance": "10m", "turns_ratio": "5", "coupling": "0.999"},
       "common": ["primary_inductance", "turns_ratio", "coupling", "primary_resistance", "secondary_resistance"]
     },
@@ -773,7 +775,7 @@
       "numbered": "number",
       "has_waveform": true,
       "signal": "V",
-      "ports": ["p"], "caption": ["{impedance:Ω}"],
+      "ports": ["p"], "caption": ["#{number:}", "{impedance:Ω}"],
       "starts": {"impedance": "50"},
       "common": ["number", "impedance", "dc", "acmag", "acphase"]
     }

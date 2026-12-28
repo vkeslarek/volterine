@@ -296,7 +296,7 @@ The user's first.
 - **Status**: active; how it is done (`.specs/features/typed-wires-and-library/`) is **approved by the user, 2026-12-28, with the five recommendations**
 
 ### AD-037
-- **Decision**: A part that `std::spice` lacks is a module of `catalog/library/`, one file to a module, named as the file; a project gets the files its design uses and no other, and loses those it stops using (only files that start with Volterine's header). What a part may leave open and which param numbers it are data of the palette.
+- **Decision**: A part that `std::spice` lacks is a module of `catalog/library/`, one file to a module, named as the file; a project gets the files its design uses and no other, and loses those it stops using. A file is Volterine's only by its content: its first line holds the digest of the rest; any other is left and is a fault of the save. A carried module is written by its whole path, never imported, so that it takes no name from a drawing. What a part may leave open and which param numbers it are data of the palette.
 - **Reason**: AR-38 asks for the files used only, and a file for each module gives that with no list to keep.
 - **Trade-off**: The design's three files (`magnetic`, `logic`, `port`) are not what is written; a carried file cannot yet use another.
 - **Scope**: `catalog/library/`, `library.rs`, `project_folder.rs`

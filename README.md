@@ -43,7 +43,7 @@ its models and can take a minute with the large transistor models; later runs co
 
 ## What it does
 
-- **Parts:** resistors, capacitors, inductors, transformers (also centre-tapped), numbered ports, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
+- **Parts:** resistors, capacitors, inductors, transformers (also centre-tapped, with a core that does not saturate), numbered ports, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
   BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
   and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
 - **Wiring:** click a terminal or a wire to start; `Space` swaps the two legs; a double click ends on a free point. Parts

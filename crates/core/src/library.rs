@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 
 use include_dir::{Dir, include_dir};
 
-/// The first line of every carried file in a project; only a file that starts with it is Volterine's to remove.
-pub const CARRIED_HEADER: &str =
-    "// Carried by Volterine for the parts of `design.json`. A change made here is lost at the next save.\n";
+/// How the first line of every carried file begins; the digest of all that follows the line ends it.
+const HEADER_START: &str =
+    "// Carried by Volterine for the parts of `design.json`; a file changed by hand is kept. Digest: ";
 
 /// `catalog/library`, one file for each module, named as the module is in MSL.
 static FILES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../catalog/library");
@@ -48,8 +48,27 @@ impl Library {
             .filter(|(name, _)| wanted.contains(name))
             .map(|(name, text)| CarriedFile {
                 name,
-                text: format!("{CARRIED_HEADER}\n{text}"),
+                text: Library::signed(&format!("\n{text}")),
             })
             .collect()
+    }
+
+    /// `body` under the header that says what it is.
+    fn signed(body: &str) -> String {
+        format!("{HEADER_START}{:016x}\n{body}", Library::digest(body))
+    }
+
+    /// Whether `text` is a file as Volterine wrote it, in this version or an earlier one, whatever its line ends became.
+    pub fn wrote(text: &str) -> bool {
+        let text = text.replace("\r\n", "\n");
+        let body = text.split_once('\n').map(|(_, body)| body);
+        body.is_some_and(|body| Library::signed(body) == text)
+    }
+
+    /// FNV-1a of `text`: enough to tell a changed file, with no promise against one made to pass.
+    fn digest(text: &str) -> u64 {
+        text.bytes().fold(0xcbf2_9ce4_8422_2325, |digest, byte| {
+            (digest ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
     }
 }
