@@ -131,7 +131,7 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     await bench.page.keyboard.press("Escape");
   });
 
-  it("keeps a favourite and the parts last placed over a reload", async () => {
+  it("keeps a favourite and the parts last placed over a reload and in another project", async () => {
     await bench.search.fill("capacitor");
     await bench.page.getByRole("button", { name: "Favourite Capacitor", exact: true }).click();
     await bench.search.fill("");
@@ -141,6 +141,8 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     await kept.getByRole("button", { name: "Capacitor", exact: true }).waitFor();
     const recent = bench.page.getByRole("group", { name: "Last placed" });
     expect(await recent.getByRole("button", { name: "Inverter (NOT)", exact: true }).count()).toBe(1);
+    await bench.newProject("second");
+    await kept.getByRole("button", { name: "Capacitor", exact: true }).waitFor();
     await Sight.picture(`${theme}-shelf`);
   });
 

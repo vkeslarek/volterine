@@ -138,7 +138,7 @@ describe("the palette", () => {
     for (const search of ["par", "param 9", "p99", "nothing"]) {
       PaletteView.search(catalog, search);
     }
-    expect((performance.now() - start) / 4).toBeLessThan(50);
+    expect((performance.now() - start) / 4).toBeLessThan(16);
   });
 
   it("marks another part by the arrows, takes by Enter and leaves by Escape", () => {
