@@ -65,13 +65,13 @@ creates a project, turns the drawing into MSL, and runs the simulation, with the
 1. The palette on the left SHALL list the parts in groups with their symbols, and its search SHALL match name, group and SPICE letter (SE-04)
 2. WHEN a part is clicked in the palette THEN the pointer SHALL carry its symbol, snapped to the grid, and each click on the sheet SHALL place one, until Escape or the right button (SE-05)
 3. WHEN a part is dragged from the palette and released over the sheet THEN the system SHALL place exactly one there; released elsewhere, none (SE-05)
-4. WHEN R or M is pressed while placing or with a selection THEN the symbol SHALL turn a quarter clockwise or mirror left to right (SE-06)
+4. WHEN R, Shift+R, X or Y (or M) is pressed, or the button of the bar above Properties or the entry of the right-click menu is used, while placing or with a selection THEN the symbols SHALL turn a quarter clockwise or counterclockwise, flip top to bottom or left to right; a part in hand stays in hand; with neither, the buttons are off. A line at the foot of the sheet SHALL say what the keys do now. Sources and batteries SHALL be placed upright, plus at the top (SE-06)
 5. The system SHALL name a new component with its letter and the lowest free number (`R1`, `R2`) (SE-06)
 6. Every terminal, wire end, label and probe SHALL have whole-number grid coordinates, whatever the zoom (SE-07)
 7. WHEN the wheel turns THEN the sheet SHALL zoom from 0.2 to 5 with the point under the cursor fixed; WHEN the middle button, or Ctrl and the left button, drags THEN it SHALL pan; F SHALL fit the drawing (SE-08)
 8. WHEN a click falls on an element, or a drag on empty sheet encloses some THEN they SHALL be selected; Shift adds (SE-09)
-9. WHEN a selection is moved, turned or mirrored THEN each wire end on a moved terminal SHALL follow it, the wires staying horizontal and vertical, and terminals that touched SHALL stay joined by a wire (SE-10)
-10. WHEN Delete, Ctrl+C, Ctrl+X or Ctrl+V is used THEN the selection SHALL be deleted, copied, cut or pasted, between tabs too, pasted parts with new names and the pointer carrying them (SE-11)
+9. WHEN a selection is moved, turned or flipped THEN every terminal SHALL keep its connections: the wires are routed again, horizontal and vertical, under no part and along no other net; IF that cannot be done without joining or parting a net THEN nothing SHALL move and the status line SHALL say so; two terminals put on each other are connected (SE-10)
+10. WHEN Delete, Ctrl+C, Ctrl+X, Ctrl+V or Ctrl+D is used THEN the selection SHALL be deleted, copied, cut, pasted or duplicated, between tabs too, pasted parts with new names and the pointer carrying them; deleting a part removes the ends of wire that hung from it, and deleting a piece of wire cuts the connection there (SE-11)
 11. WHEN Ctrl+Z or Ctrl+Shift+Z is used THEN the last of at least 100 changes SHALL be undone or redone, a drag counting as one (SE-12)
 
 **Independent Test**: draw the low-pass of the design with the pointer alone, undo all, redo all.
@@ -86,10 +86,10 @@ creates a project, turns the drawing into MSL, and runs the simulation, with the
 
 1. WHEN the pointer is within half a grid step of a terminal or a wire end THEN the cursor SHALL be a crosshair and a click SHALL start a wire (SE-13)
 2. WHILE a wire is drawn, it SHALL show one horizontal and one vertical leg, a click SHALL fix the corner, Space SHALL swap the legs, and Escape SHALL drop the part not yet fixed (SE-14)
-3. WHEN a click falls on a terminal or a wire THEN the wire SHALL end there; a double click SHALL end it on a free point (SE-14)
+3. WHEN a click falls on a terminal or a wire THEN the wire SHALL end there; a double click SHALL end it on a free point. A wire has no properties of its own: a click on it SHALL select its net, highlighted whole, with its name to edit, a second click SHALL start a wire there, and a drag SHALL slide that piece with both ends staying connected, never joining or parting a net; a place that would is shown as refused (SE-14)
 4. The system SHALL join a wire end or a terminal with any wire it lies on, and SHALL NOT join two wires that only cross; a dot SHALL mark every point where three or more ends meet (SE-15)
 5. WHEN a two-terminal part is placed on a straight wire that both its terminals touch THEN the piece of wire between them SHALL be removed (SE-15)
-6. WHEN a ground is placed on a net THEN that net SHALL be `gnd`; nets with one label name SHALL be one net with that name (SE-16)
+6. WHEN a ground is placed on a net THEN that net SHALL be `gnd`, drawn in its own colour and named ground on hover, and a voltage probe on it SHALL read "0 V"; nets with one label name SHALL be one net with that name; a label laid takes its name from the keys at once (SE-16)
 
 **Independent Test**: wire a bridge of four resistors with one crossing that joins and one that does not.
 
@@ -101,8 +101,8 @@ creates a project, turns the drawing into MSL, and runs the simulation, with the
 
 **Acceptance Criteria**:
 
-1. WHEN one element is selected THEN the Properties panel on the right SHALL show its name, its model where the part has several, and its params with unit text, default and description (SE-17)
-2. The panel SHALL show the common params first and the others closed under "All parameters", with a search over name and description (SE-17)
+1. WHEN one element is selected THEN the Properties panel on the right SHALL show its name, its model where the part has several, and its params by a title and unit with the simulator's name small beside, their default and description; no text is cut in a field; a battery offers no waveform (SE-17)
+2. The panel SHALL show the common params first and the others closed under "All parameters", with a search over title, name and description (SE-17)
 3. WHEN a value is entered THEN the system SHALL accept a number with an optional suffix of `T G M k m u n p f a`, and `µ` as `u`; IF it is not one, or a required param is empty THEN the field SHALL say so (SE-18)
 4. WHEN a source is selected THEN its waveform SHALL be chosen from none, pulse, sine, exponential, piecewise linear, FM and AM, each with its own params (SE-19)
 5. WHEN the model of a part is changed THEN params the new model also has SHALL be kept and the others dropped, as one change to undo (SE-19)
@@ -151,7 +151,7 @@ creates a project, turns the drawing into MSL, and runs the simulation, with the
 2. WHEN the run starts THEN the design SHALL be saved, and the dialog SHALL show the stage, the elapsed time and, in a transient, the share done (SE-27)
 3. WHEN Cancel is used THEN the run and the compiler it started SHALL be gone within one second (SE-27)
 4. IF the simulator crashes or fails THEN the drawing SHALL stay as it is and the dialog SHALL show the failure (SE-28)
-5. WHEN a run ends THEN the same dialog SHALL show a table of values for an operating point, a plot for a sweep or a transient, and decibels and degrees over a logarithmic frequency for AC (SE-29)
+5. WHEN a run ends THEN the same dialog SHALL show a table of values for an operating point, a plot for a sweep or a transient, and decibels and degrees over a logarithmic frequency for AC; the values at the pointer are written beside it, and a constant curve is scaled around its value, zero from -1 to 1 (SE-29)
 6. The transient of the low-pass SHALL be within 1 % of `1 - exp(-t/RC)`, and its AC at `1/(2πRC)` SHALL be -3.01 dB within 0.01 (SE-30)
 7. IF there is no `rustc` or no `cc` THEN the dialog SHALL say which, what Piperine will do about it and what to install, before the run (SE-31)
 

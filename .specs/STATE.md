@@ -124,13 +124,43 @@ The user's first.
 - **Date**: 2026-12-27
 - **Status**: active
 
+### AD-016
+- **Decision**: A wire is the connection of what it joins and has no life of its own; a drag of it only tidies, and only
+  deleting disconnects. `design.json` stays at version 1: connections are derived from the stored segments, and an edit that
+  would join or part a net is refused.
+- **Reason**: The user, after the first try: "já tem bug... Falta o virar e ele não tem uma usabilidade boa, trata o wire
+  como elemento e não é"; "Clicar no fio ele deveria continuar ligado aos terminais e mover o fio é para tidy up. Isso é mais
+  natural".
+- **Trade-off**: A second click on a selected net starts a wire, since the first one selects.
+- **Scope**: `ui/src/model` (`Moving`, `Sliding`, `Router`, `Connectivity`)
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-017
+- **Decision**: Turn and flip are on a bar fixed above Properties, on the keys R, X and Y and in the right-click menu.
+- **Reason**: The user: "Precisa ter o logo de virar e espelhar. Recomendo colocar uma barra rápida de placement em cima do
+  properties".
+- **Trade-off**: The Rotate, Mirror and delete buttons inside Properties are gone.
+- **Scope**: `Menu`, `QuickBar`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-018
+- **Decision**: Params are shown by title and unit, the simulator's name small beside; titles from `catalog/titles.json` and
+  else from the doc comment.
+- **Reason**: The user: "o nome dos params está igual ao spice e deveriam ser mais descritivos".
+- **Trade-off**: Some titles are written by hand and held to the reflection by a test.
+- **Scope**: `catalog/titles.json`, `crates/core/src/param_title.rs`
+- **Date**: 2026-12-27
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
 - **Phase / Task**: T1 to T16 implemented
 - **Completed**: T1 to T16
 - **In-progress**: none
-- **Next step**: the independent verification; the user's own test of the application
+- **Next step**: the independent verification (also of the changes after the first try, AD-016 to AD-018); the user's own test of the application
 - **Blockers**: none
 - **Uncommitted files**: none
 - **Branch**: main

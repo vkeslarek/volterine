@@ -45,8 +45,10 @@ its models and can take a minute with the large transistor models; later runs co
 - **Parts:** resistors, capacitors, inductors, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
   BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
   and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
-- **Wiring:** start at a terminal; `Space` swaps the two legs; a double click ends a wire on a free point.
-- **Properties:** the common parameters first, every other one behind a search; model and waveform are choices.
+- **Wiring:** click a terminal or a wire to start; `Space` swaps the two legs; a double click ends on a free point. Parts
+  keep their connections when moved, turned or flipped. Dragging a wire tidies it; only deleting disconnects.
+- **Turning:** a bar above Properties, keys and the right-click menu turn and flip, in hand or selected.
+- **Properties:** the common parameters first, every other one behind a search, by title and unit; model and waveform are choices.
 - **Probes:** on a wire for a voltage, on a terminal for a current; name them.
 - **Run:** operating point, DC sweep, AC and transient in one dialog, with tables and plots.
 - **Projects:** several open in tabs.
@@ -54,7 +56,8 @@ its models and can take a minute with the large transistor models; later runs co
 | Key | | Key | |
 | --- | --- | --- | --- |
 | `W` `G` `L` `P` | wire, ground, label, probe | wheel | zoom at the pointer |
-| `R` / `M` | rotate, mirror | middle button, `Ctrl` + drag | pan |
+| `R` / `Shift` + `R` | turn right, left | middle button, `Ctrl` + drag | pan |
+| `X` / `Y` | flip top to bottom, left to right | `Ctrl` + `D`, `Del` | duplicate, delete |
 | `F` | fit | `F5` | run |
 | `Ctrl` + `C` `X` `V` `A` | copy, cut, paste, all | `Ctrl` + `Z` / `Shift` + `Z` | undo, redo |
 

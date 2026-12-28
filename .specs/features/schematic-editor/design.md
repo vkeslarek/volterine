@@ -108,9 +108,21 @@ a segment is split where a terminal, a label or another segment's end lies on it
 else meets their common point. So a crossing that joins is four ends, one that does not is two whole wires, and no junction is
 stored. Drawing through a point where a wire already ends joins it, and the dot shows it.
 
-**Moving.** An end is moved when it lies on a terminal or label of the selection, or belongs to a selected wire. Both ends moved:
-the wire is translated. One end: the wire is replaced by an L from its fixed end, first leg in the wire's old direction. A moved
-terminal that touched another terminal gets a wire between them.
+**A wire is a connection.** `design.json` stays at version 1: the stored segments already say what is joined, and the editor
+derives the rest. `Connectivity` finds the nets; `WireGraph` cuts the wiring into branches between terminals, junctions and
+marks. All of it is in `ui/src/model`, on the integer grid, without React.
+
+**Moving, turning, flipping** (`Moving`). Wiring that hangs only from what moves is carried rigidly. A branch with a held end
+is routed again (`Router`: one clean corner, else A* that pays for bends and crossings, around the bodies of parts, never
+through another net's ends nor along its wire). A loose end stays where it is unless its wire is selected; dead stubs that the
+edit made are pruned. `Contacts` then compares the terminals joined before and after: if a net would be joined or parted the
+edit is refused.
+
+**Sliding** a piece of wire (`Sliding`) keeps a short stub at a terminal, ground or junction, stretches a single neighbour
+otherwise, and is refused if it would join, part or land on a part. The drag stays at the last place that was allowed.
+
+**Keys and menus.** R and Shift+R turn, X and Y flip (M as Y), Ctrl+D duplicates, Del deletes; the bar above Properties and
+the right-click menu are the same actions (`Menu`), and `Readout.hint` says them at the foot of the sheet.
 
 **Netlist** (Rust): points are joined when they share a place, when an end, terminal or label lies on a segment, or when two labels
 have one name. A net with a ground is `gnd`; else its label names it; else it is `n1`, `n2`… in the order of its first terminal
@@ -329,7 +341,10 @@ The stub of a design with problems is the header and `// Not generated: 2 proble
 
 ## 5. The catalog
 
-Nothing about a param is typed by hand. At start, in the background, `Catalog` reflects every module the palette names (3.4 s)
+What a param is comes from Piperine; what a person reads for it comes from `catalog/titles.json` (title and unit by module
+group) and else from the first phrase and the `[unit]` of its doc comment (`param_title.rs`); a test requires every param
+shown first to have a title. In `palette.json`, `turn` places sources upright, `constant` offers a battery no waveform and
+`signal` is the unit of a source's waveform. At start, in the background, `Catalog` reflects every module the palette names (3.4 s)
 and joins it with two files. The palette is drawn at once from them; until the reflection is there, Properties says "Reading the
 models" and a save waits:
 
@@ -395,8 +410,8 @@ faults `error`. Traces in the order accent, ana, dig, warn, `#7a3fb8` (dark `#c4
 +----------------+--[ low_pass * ]--[ amplifier ]--------------------+----------------------+
 | Search         | . . . . . . . . . . . . . . . . . . . . . . . . .  | Properties           |
 | v Passive      | . . vin  .---[ R1 1k ]---.  vout (V) filtered . .  | R1        Resistor   |
-|   R   C   L    | . . . . (V1) . . . . . . === C1 . . . . . . . . .  | r         [ 1k     ] |
-| v Sources      | . . . . .|. . . . . . . . | . . . . . . . . . . .  | m         [        ] |
+|   R   C   L    | . . . . (V1) . . . . . . === C1 . . . . . . . . .  | Resistance (Ω)     r |
+| v Sources      | . . . . .|. . . . . . . . | . . . . . . . . . . .  | [ 1k               ] |
 | > Bipolar      | . . . . GND . . . . . .  GND  . . . . . . . . . .  | > All parameters     |
 +----------------+----------------------------------------------------+----------------------+
 | 2 problems: C2: terminal `n` is not connected                              x 12  y -3  100 % |
@@ -407,7 +422,8 @@ faults `error`. Traces in the order accent, ana, dig, warn, `#7a3fb8` (dark `#c4
 
 - Core (`cargo test`): netlist cases of section 2, normal text of the file, generator against the three sources above, every palette part
   generated and checked by Piperine, the low-pass run against its formula, cancel during a compile, a worker that is killed.
-- `ui/src/model` (`vitest`, no browser): wires, moves, routing, history, zoom.
+- `ui/src/model` (`vitest`, no browser): wires, moves, routing, history, zoom; random moves and random drags of pieces of
+  wire that must leave the netlist equal.
 - The browser test (`playwright-core` driving the installed Chrome, no browser download) against `volterine-browser`: new project,
   place, wire, set a param, probe, save, reopen, run, read the table and the plot.
 - The heavy models (BSIM, HiSIM, SOI) are checked by the palette test one by one, never compiled by a test.
