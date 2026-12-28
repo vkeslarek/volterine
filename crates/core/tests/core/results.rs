@@ -910,3 +910,41 @@ fn a_column_is_measured_in_pieces_and_a_newer_request_ends_an_older_one() {
         );
     });
 }
+
+#[test]
+fn a_table_tells_a_number_without_end_from_none() {
+    let odd = [f64::INFINITY, f64::NEG_INFINITY, f64::NAN];
+    let written = Written::of(100, |place| place as f64, |place| *odd.get(place).unwrap_or(&1.0));
+    let answer = written.store().table(&[0], 0, 100).expect("a table");
+    // The count, the scale of each row, then the column.
+    let cells = &answer[101..104];
+    assert_eq!(cells[0], f64::INFINITY);
+    assert_eq!(cells[1], f64::NEG_INFINITY);
+    assert!(cells[2].is_nan());
+    // An axis has no place for either.
+    assert_eq!(written.store().extent(0).expect("an extent"), Some([1.0, 1.0]));
+}
+
+#[test]
+fn a_stored_block_with_a_number_without_end_keeps_the_curve() {
+    let endless = |place: usize| if place == 40 { f64::INFINITY } else { place as f64 };
+    let written = Written::of(70_000, |place| place as f64, endless);
+    // As an earlier version wrote the block of that row: with the number in it.
+    let file = ResultFolder::pyramid(written.folder.path(), 0);
+    let mut bytes = std::fs::read(&file).expect("the blocks");
+    bytes[2 * 2 * 8 + 8..2 * 2 * 8 + 16].copy_from_slice(&f64::INFINITY.to_le_bytes());
+    std::fs::write(&file, bytes).expect("written");
+    let mut store = written.store();
+    assert_eq!(store.extent(0).expect("an extent"), Some([0.0, 69_999.0]));
+    let span = Span {
+        from: 0.0,
+        to: 69_999.0,
+        pixels: 100,
+        logarithmic: false,
+    };
+    let answer = store.window(&[0], span).expect("a window");
+    let (_, greatest) = Pixels::of(&answer);
+    // The first column of pixels ends below row 700, and row 47 is the last of the block.
+    assert!(greatest.iter().all(|value| value.is_finite()), "{greatest:?}");
+    assert_eq!(greatest[0], 699.0);
+}

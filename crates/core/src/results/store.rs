@@ -77,6 +77,12 @@ impl Numbers {
         let numbers = self.read(first, end)?;
         Ok(numbers.into_iter().map(Sample::plain).collect())
     }
+
+    /// The samples from `first` up to `end` as a table tells them.
+    fn told(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        let numbers = self.read(first, end)?;
+        Ok(numbers.into_iter().map(Sample::told).collect())
+    }
 }
 
 /// One column with its pyramid.
@@ -98,8 +104,16 @@ impl Series {
         if whole > self.pyramid.len() {
             let pairs = self.blocks.read(self.pyramid.len() * 2, whole * 2)?;
             let (pairs, _) = pairs.as_chunks::<2>();
-            self.pyramid
-                .extend(pairs.iter().map(|&[least, greatest]| Extent { least, greatest }));
+            for &[least, greatest] in pairs {
+                let mut extent = Extent { least, greatest };
+                // A block written with a number without end is worked out again from its samples.
+                if !extent.is_plain() {
+                    let first = self.pyramid.len() * BLOCK;
+                    extent = Extent::EMPTY;
+                    extent.take_all(&self.values.samples(first, first + BLOCK)?);
+                }
+                self.pyramid.push(extent);
+            }
         }
         Ok(())
     }
@@ -591,8 +605,11 @@ impl ResultStore {
         self.check(columns)?;
         let first = first.min(self.rows);
         let end = first.saturating_add(count.min(MOST_ROWS)).min(self.rows);
-        let mut answer = self.samples(columns, first, end)?;
-        answer.remove(0);
+        let mut answer = vec![f64::from(u32::try_from(end - first).unwrap_or(u32::MAX))];
+        answer.extend(self.scale.read(first, end)?);
+        for column in columns {
+            answer.extend(self.series[*column].values.told(first, end)?);
+        }
         Ok(answer)
     }
 }

@@ -15,11 +15,14 @@ impl Sample {
     pub(crate) fn plain(value: f64) -> f64 {
         if value.abs() > Sample::LARGEST {
             f64::NAN
-        } else if value.is_subnormal() {
-            0.0
         } else {
-            value
+            Sample::told(value)
         }
+    }
+
+    /// `value` as a table tells it: a number without end stays one, apart from no number at all.
+    pub(crate) fn told(value: f64) -> f64 {
+        if value.is_subnormal() { 0.0 } else { value }
     }
 }
 
@@ -38,6 +41,12 @@ impl Extent {
         least: f64::INFINITY,
         greatest: f64::NEG_INFINITY,
     };
+
+    /// Whether every number of the extent is one an axis can have; a stored one may not be.
+    pub(crate) fn is_plain(self) -> bool {
+        let held = |value: f64| Sample::plain(value).is_finite();
+        self == Extent::EMPTY || (held(self.least) && held(self.greatest))
+    }
 
     /// Takes a sample; one that is not a number is left out.
     pub(crate) fn take(&mut self, value: f64) {
