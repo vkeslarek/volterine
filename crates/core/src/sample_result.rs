@@ -25,24 +25,7 @@ const STEP: f64 = 1e-9;
 const BETWEEN_PEAKS: usize = 1_000_003;
 
 /// The circuit of the sample: a source and a resistor. Its curves are made up.
-const DESIGN: &str = r#"{
-  "format": "volterine-design", "version": 1,
-  "components": [
-    { "name": "R1", "part": "resistor", "model": "Resistor", "at": [8, 0], "turn": 0, "mirror": false,
-      "params": { "r": "1k" } },
-    { "name": "V1", "part": "voltage-dc", "model": "VoltageSource", "at": [0, 6], "turn": 1, "mirror": false,
-      "params": { "dc": "5" } }
-  ],
-  "wires": [[0, 0, 0, 3], [0, 0, 5, 0], [11, 0, 11, 12], [0, 12, 11, 12], [0, 9, 0, 12]],
-  "grounds": [[0, 12]],
-  "labels": [],
-  "probes": [],
-  "run": {
-    "analysis": "transient", "temperature": "27", "transient": { "stop": "10m" },
-    "ac": { "from": "10", "to": "10M", "per_decade": "10" },
-    "dc": { "sweep": "", "from": "0", "to": "5", "step": "0.1" }
-  }
-}"#;
+const DESIGN: &str = include_str!("../sample/design.json");
 
 /// Making the sample.
 pub struct SampleResult;

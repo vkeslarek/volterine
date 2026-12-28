@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::time::{Duration, Instant};
+use volterine_core::sample_result::SampleResult;
 
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design, RecordChoice};
@@ -442,4 +443,15 @@ fn a_run_that_would_fill_the_disk_stops_and_says_so() {
     assert_eq!(answer["state"], "done", "{answer}");
     let summary = Bench::summary(&application, &directory, "transient");
     assert_eq!(summary["state"], "disk", "{summary}");
+}
+
+#[test]
+fn the_sample_of_the_speed_measure_reads_as_a_result() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let directory = SampleResult::write(folder.path(), 5_000, Bench::catalog()).expect("the sample is written");
+    let application = Bench::application();
+    let summary = Bench::summary(&application, directory.to_str().expect("a path"), "transient");
+    assert_eq!(summary["rows"], 5_000);
+    assert_eq!(summary["signals"].as_array().map(Vec::len), Some(6));
+    assert_eq!(summary["stale"], false, "{summary}");
 }
