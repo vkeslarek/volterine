@@ -5,6 +5,7 @@ import type { Point } from "./Geometry";
 import { Plot } from "./Plot";
 import { PlotGestures } from "./PlotGestures";
 import { PlotLayout, type Frame } from "./PlotLayout";
+import { PlotLimits, type Extents } from "./PlotLimits";
 import { Results } from "./Results";
 import type { Store } from "./Store";
 
@@ -12,7 +13,16 @@ import type { Store } from "./Store";
 export interface PlotSight {
   readonly frames: readonly Frame[];
   readonly panes: readonly PanePicture[];
+  readonly data?: Extents;
 }
+
+/** The arrows: which axis each moves, and which way. */
+const ARROWS: Readonly<Record<string, readonly ["x" | "y", number]>> = {
+  arrowleft: ["x", -0.1],
+  arrowright: ["x", 0.1],
+  arrowdown: ["y", -0.1],
+  arrowup: ["y", 0.1],
+};
 
 /** The keys of a plot. */
 export class PlotHover {
@@ -47,7 +57,10 @@ export class PlotHover {
     if (at === undefined) {
       return false;
     }
-    if (name === "f") {
+    const arrow = ARROWS[name];
+    if (arrow !== undefined) {
+      this.nudge(at, ...arrow);
+    } else if (name === "f") {
       this.results.change((plot) => Plot.fitted(plot));
     } else if (name === "a" || name === "b") {
       void this.place(name, at);
@@ -57,6 +70,16 @@ export class PlotHover {
       return false;
     }
     return true;
+  }
+
+  /** Moves what the pane under `at` shows. */
+  private nudge(at: Point, zone: "x" | "y", share: number): void {
+    const spot = PlotGestures.spot(this.sight.panes, at);
+    const view = this.sight.panes[spot?.pane ?? 0];
+    if (view !== undefined) {
+      const data = this.sight.data ?? PlotLimits.NONE;
+      this.results.change((plot) => PlotGestures.nudged(plot, view, zone, share, data));
+    }
   }
 
   /** Stands the cursor `which` at the pointer, on the curve nearest to it. */

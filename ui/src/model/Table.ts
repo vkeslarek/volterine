@@ -70,7 +70,10 @@ export class Table {
     const lines = Array.from(x, (at, place) => {
       const cells = columns.map((column, each) => {
         const value = PlotLayout.shown(column.kind, values[each]?.[place] ?? Number.NaN);
-        return value === -Infinity ? "-inf" : String(value);
+        if (value === -Infinity) {
+          return "-inf";
+        }
+        return value === Infinity ? "inf" : String(value);
       });
       return [String(at), ...cells].join("\t");
     });
