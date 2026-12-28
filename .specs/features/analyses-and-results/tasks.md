@@ -44,9 +44,41 @@ is not the native window: opening the project to the first curves 321 ms; first 
 81 ms; frame time 16.7 ms at the 95th percentile (worst 33.4 ms); memory of the app 11.1 MB a signal; the simulating
 process stayed at 54 MB from 0.27 to 1.5 million rows.
 
+## Delivery 2: the operating point on the sheet and in Properties
+
+| Task | What | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T8 | An operating point records the current of each part of two terminals, the terminals on ground and every value each model reports; a later failed operating point marks it | AR-22, AR-24, AR-25 | core `operating` |
+| T9 | `catalog/readings.json`: the main values of each model by title and unit, and the rule of its region | AR-24 | core `operating`: every name is in Piperine's list; a 10-part stage against hand-worked numbers |
+| T10 | `ui/src/model`: which value belongs to which net and part of the drawing now, and where each is written | AR-22, AR-23, AR-25 | model `operating` |
+| T11 | The `Values` switch, the values on the sheet, on hover, and the note that says why they are grey or absent | AR-22, AR-23, AR-25 | browser `operating` |
+| T12 | "At the operating point" in Properties: main values, region, "All values" with a search | AR-24 | browser `operating` |
+| T13 | A plot follows a probe whose repeated identity was given anew | AR-08 | model `results`, browser `identities` |
+
+Behaviours of delivery 2, each held by a test:
+
+| # | Behaviour |
+| --- | --- |
+| 2.1 | The top bar has `Values`: off, voltages, voltages and currents. It starts off, is kept for the next session, and only the person changes it (AR-22) |
+| 2.2 | With voltages on, each net that is not ground shows one voltage, three significant digits (AR-22) |
+| 2.3 | With currents on, each part of two terminals also shows its current with an arrow the way it flows (AR-22) |
+| 2.4 | No value covers a symbol, a wire, a name, a caption, a probe or another value (AR-23) |
+| 2.5 | A value without a free place, and every one under a zoom of 0.6, shows when the pointer is on its net or part (AR-23) |
+| 2.6 | A selected part shows in Properties its current and voltage (two terminals), the main values of its model, its region, and all values, closed, with a search (AR-24) |
+| 2.7 | After the circuit or the settings change the values are grey and a note says so; undoing takes both away (AR-25) |
+| 2.8 | A net is recognised by the identities of its terminals: after a rename or a move it keeps its value; a net that was joined with another or cut in two, and a part that was not there, show none (AR-25) |
+| 2.9 | Without an operating point, after one that failed, and when its files are damaged or missing, no value is shown and the note says which (AR-47) |
+| 2.10 | Two open projects each show their own values |
+| 2.11 | Values that are drawn do not make a drag of 200 parts wait |
+
+Departures of delivery 2 from the design:
+
+- A transistor's currents and voltages are written with their physical signs (the model reports the voltages of a P
+  device as those of its N twin); "All values" shows what the model reports, unchanged.
+- The values of the devices are in `operating.json` beside the result, read once for each run, not in `result.json`.
+
 ## Later deliveries
 
-2. Operating point on the sheet and in Properties (AR-22 to AR-25).
 3. Transformer, port and logic parts (AR-35 to AR-40).
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34).
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
