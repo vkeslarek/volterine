@@ -5,6 +5,7 @@ import type { Component } from "./Design";
 import { Geometry, type Orientation, type Point } from "./Geometry";
 import { Joining } from "./Joining";
 import { Keys } from "./Keys";
+import type { Laid } from "./Laid";
 import { Resizing } from "./Resizing";
 import { Sheet, type Edited } from "./Sheet";
 
@@ -14,8 +15,8 @@ export interface Tie {
   readonly from: Point;
   /** The port of the part that takes the wire. */
   readonly port: string;
-  /** Whether the wire has laid a piece already, so that the part is the same step to undo. */
-  readonly laid: boolean;
+  /** What the wire has laid so far. */
+  readonly laid: Laid;
   /** Whether the person has turned or flipped the part, which then keeps how it lies. */
   readonly turned: boolean;
   /** Whether the wire reaches the terminal through a converter, offered once the part lies. */

@@ -5,6 +5,7 @@
 
 import type { Catalog, Part } from "./Catalog";
 import type { Point } from "./Geometry";
+import { Laid } from "./Laid";
 import type { Reachable } from "./Reachable";
 import { TOOLS, type Tool } from "./Tool";
 import type { WireType } from "./WireTypes";
@@ -350,12 +351,13 @@ export class PaletteView {
   public static taken(tool: Tool, part: Part, wire: Reachable | undefined): Tool {
     const held: Tool = { kind: "place", part: part.id, turn: part.turn, mirror: false };
     const from: Point | undefined = tool.kind === "wire" ? tool.from : undefined;
+    const laid = Laid.inHand(tool) ?? Laid.nothing();
     const [direct] = wire?.ports(part) ?? [];
     const port = direct ?? wire?.through(part);
     if (from === undefined || port === undefined || tool.kind !== "wire") {
       return held;
     }
-    const tie = { from, port, laid: tool.laid === true, turned: false };
+    const tie = { from, port, laid, turned: false };
     return { ...held, tie: direct === undefined ? { ...tie, through: true } : tie };
   }
 }

@@ -9,16 +9,33 @@ import type { Design, Probe } from "./Design";
 import { Fields, type Naming } from "./Fields";
 import type { Orientation, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
+import { Laid } from "./Laid";
 import { Moving, Transforms, type Transform } from "./Moving";
 import type { History } from "./History";
 import { Sliding } from "./Sliding";
 import { Sheet, type Edited } from "./Sheet";
 import type { Store } from "./Store";
-import { TOOLS } from "./Tool";
+import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
 
 /** The room left around a drawing moved out from under the results. */
 const UNCOVERED = 40;
+
+/** How a wire in hand is let go. */
+export interface Release {
+  /** The part that cannot join it, with the title of the wire's type: its pieces are taken back. */
+  readonly unjoined?: { readonly part: string; readonly wire: string } | undefined;
+  /** Whether what takes its place is being dragged from the palette. */
+  readonly dragging?: boolean;
+  /** The drawing the pieces are left in, when it is not the one in view. */
+  readonly drawing?: Design | undefined;
+  /** The project of that drawing, when it goes out of view. */
+  readonly title?: string | undefined;
+  /** Whether it is left open, when that was judged already. */
+  readonly open?: boolean;
+  /** What is said of what let it go. */
+  readonly said?: string | undefined;
+}
 
 /** Edits of the active tab. */
 export class Editing {
@@ -31,10 +48,118 @@ export class Editing {
   }
 
   /**
+   * A change that is not the wire's own. The converter offered for the drawing of before goes; a wire of which a piece
+   * was taken or moved can no longer tell what is its own, and is let go.
+   */
+  public change(design: Design, keys?: readonly string[]): boolean {
+    const before = this.store.sheet();
+    if (!this.take(design, keys, false)) {
+      return false;
+    }
+    const after = this.store.sheet();
+    const { tool } = this.store.get();
+    if (tool.kind === "wire" && tool.offer !== undefined && after?.design !== before?.design) {
+      this.store.set({ tool: { ...tool, offer: undefined } });
+    }
+    const laid = Laid.inHand(tool);
+    if (laid !== undefined && before !== undefined && after !== undefined && !laid.whole(after.design)) {
+      this.release(this.emptied(), { open: laid.leftOpen(before, after) });
+    }
+    return true;
+  }
+
+  /**
+   * A change that the wire in hand makes: what it adds is kept with it, and is one step to undo with what it added
+   * before, unless something else was done between.
+   */
+  public lay(design: Design, keys?: readonly string[]): boolean {
+    const tab = this.store.tab();
+    const laid = Laid.inHand(this.store.get().tool);
+    if (tab === undefined || laid === undefined || !this.take(design, keys, laid.continues(tab.history))) {
+      return false;
+    }
+    const after = this.store.tab();
+    if (after !== undefined && after.design !== tab.design) {
+      // A step added to leaves the history as it was, and the record with it.
+      this.record(laid.adding(tab.design, after.design, after.history));
+    }
+    return true;
+  }
+
+  /** Keeps `laid` with the wire or the tied part in hand, and drops the offer of a converter. */
+  private record(laid: Laid): void {
+    const { tool } = this.store.get();
+    if (tool.kind === "wire") {
+      this.store.set({ tool: { ...tool, laid, offer: undefined } });
+    } else if (tool.kind === "place" && tool.tie !== undefined) {
+      this.store.set({ tool: { ...tool, tie: { ...tool.tie, laid } } });
+    }
+  }
+
+  /** What stays in hand when a wire or a tied part is let go by something done to the drawing. */
+  private emptied(): Tool {
+    const { tool } = this.store.get();
+    if (tool.kind === "place") {
+      return { ...tool, tie: undefined };
+    }
+    return tool.kind === "wire" && tool.once === true ? TOOLS.select : TOOLS.wire;
+  }
+
+  /**
+   * The one way a wire in hand is let go: `next` takes its place. Its pieces are taken back when a part cannot join it,
+   * and else stay, which is said when they are left open. Without a wire in hand, `next` is just taken.
+   */
+  public release(next: Tool, how: Release = {}): void {
+    const laid = Laid.inHand(this.store.get().tool);
+    let said = how.said;
+    if (laid !== undefined && how.unjoined !== undefined) {
+      const { part, wire } = how.unjoined;
+      const taken = this.takeBack(laid) ? ": the wire was taken back" : "";
+      said = `${part} does not join a ${wire} wire${taken}.`;
+    } else if (laid !== undefined && this.isLeftOpen(laid, how)) {
+      said = [said, Laid.stays(how.title)].filter((each) => each !== undefined).join(" ");
+    }
+    const dragging = how.dragging ?? false;
+    this.store.set({ tool: next, dragging, ...(said === undefined ? {} : { notice: said }) });
+  }
+
+  /** Lets go of a wire in hand, if there is one, for something that is done without it. */
+  public releaseWire(how: Release = {}): void {
+    if (Laid.inHand(this.store.get().tool) !== undefined) {
+      this.release(TOOLS.select, how);
+    }
+  }
+
+  /** Whether the pieces stay open in the drawing that `how` speaks of, else in the one in view. */
+  private isLeftOpen(laid: Laid, how: Release): boolean {
+    const sheet = this.store.sheet();
+    if (how.open !== undefined || sheet === undefined) {
+      return how.open === true;
+    }
+    return laid.open(how.drawing === undefined ? sheet : new Sheet(how.drawing, sheet.catalog));
+  }
+
+  /** Removes the pieces of a wire and nothing else; answers whether there was one. */
+  private takeBack(laid: Laid): boolean {
+    const tab = this.store.tab();
+    const sheet = this.store.sheet();
+    if (tab === undefined || sheet === undefined || !laid.any(tab.design)) {
+      return false;
+    }
+    const design = laid.without(sheet);
+    // On the wire's own step, the step comes to hold that much less; else the removal is a step of its own.
+    const history = laid.continues(tab.history) ? tab.history.settled(design) : tab.history.changed(tab.design);
+    const present = new Set(new Sheet(design, sheet.catalog).keys());
+    const selection = new Set([...tab.selection].filter((key) => present.has(key)));
+    this.store.update({ design, history, selection });
+    return true;
+  }
+
+  /**
    * Replaces the design, keeping the old one for undo, and selects `keys` when given; `sameStep` adds to the last step.
    * An edit that would join types that do not join is refused with the reason; answers whether it was taken.
    */
-  public change(design: Design, keys?: readonly string[], sameStep = false): boolean {
+  private take(design: Design, keys: readonly string[] | undefined, sameStep: boolean): boolean {
     const tab = this.store.tab();
     if (tab === undefined || JSON.stringify(tab.design) === JSON.stringify(design)) {
       if (keys !== undefined) {
@@ -51,19 +176,7 @@ export class Editing {
     const selection = keys === undefined ? tab.selection : new Set(keys);
     const history = sameStep ? tab.history : tab.history.changed(tab.design);
     this.store.update({ design, history, selection });
-    this.settle();
     return true;
-  }
-
-  /**
-   * A wire in hand after a change of the drawing: the converter offered for the drawing of before goes, and what comes
-   * next is a step of its own.
-   */
-  private settle(): void {
-    const { tool } = this.store.get();
-    if (tool.kind === "wire" && (tool.offer !== undefined || tool.laid === true)) {
-      this.store.set({ tool: { ...tool, offer: undefined, laid: false } });
-    }
   }
 
   /** Takes the result of an edit of the sheet, when there is one. */
@@ -86,23 +199,23 @@ export class Editing {
 
   /** Back one change. */
   public undo(): void {
-    this.dropRoute();
     const tab = this.store.tab();
     this.restore(tab?.history.undo(tab.design));
+    this.dropRoute();
   }
 
   /** Forward one change. */
   public redo(): void {
-    this.dropRoute();
     const tab = this.store.tab();
     this.restore(tab?.history.redo(tab.design));
+    this.dropRoute();
   }
 
-  /** A wire half drawn is dropped, so that what follows is a step of its own. */
+  /** A wire half drawn is let go, so that what follows is a step of its own. */
   private dropRoute(): void {
     const { tool } = this.store.get();
-    if (tool.kind === "wire" && tool.from !== undefined) {
-      this.store.set({ tool: TOOLS.wire });
+    if (Laid.inHand(tool) !== undefined) {
+      this.release(tool.kind === "place" ? { ...tool, tie: undefined } : TOOLS.wire);
     }
   }
 
@@ -217,11 +330,10 @@ export class Editing {
 
   /** Drops the part in hand, else removes the selection. */
   public discard(): void {
-    const { tool } = this.store.get();
-    if (tool.kind === "select") {
+    if (this.store.get().tool.kind === "select") {
       this.remove();
     } else {
-      this.store.set({ tool: TOOLS.select, dragging: false });
+      this.release(TOOLS.select);
     }
   }
 
@@ -248,7 +360,8 @@ export class Editing {
   public paste(): void {
     const { clipboard } = this.store.get();
     if (clipboard !== undefined) {
-      this.store.set({ tool: { kind: "paste", fragment: clipboard }, gesture: undefined });
+      this.release({ kind: "paste", fragment: clipboard });
+      this.store.set({ gesture: undefined });
     }
   }
 

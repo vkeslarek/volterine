@@ -4,6 +4,7 @@ import { Answers } from "./Answers";
 import type { Backend } from "./Backend";
 import { CatalogReader } from "./Catalog";
 import type { Editing } from "./Editing";
+import { Laid } from "./Laid";
 import { States } from "./State";
 import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
@@ -60,7 +61,11 @@ export class Projects {
 
   /** Brings a tab to view. */
   public activate(directory: string): void {
-    this.store.set({ active: directory, tool: TOOLS.select, gesture: undefined, notice: undefined });
+    const { active, notice } = this.store.get();
+    // What was said of one drawing by name holds with another in view; the rest does not.
+    this.store.set({ notice: Laid.namesDrawing(notice) ? notice : undefined });
+    this.editing.release(TOOLS.select, { title: active === directory ? undefined : States.title(active) });
+    this.store.set({ active: directory, gesture: undefined });
   }
 
   /** Writes the design and its source. */
@@ -91,6 +96,10 @@ export class Projects {
       void this.attempt(async () => {
         await this.backend.call("cancel_job", { job });
       });
+    }
+    if (active === directory) {
+      // What is said is of what is on disk: pieces that were never saved go with the tab.
+      this.editing.releaseWire({ drawing: tab.saved, title: States.title(directory) });
     }
     const rest = tabs.filter((candidate) => candidate !== tab);
     const next = active === directory ? (rest.at(-1)?.directory ?? "") : active;

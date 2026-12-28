@@ -42,7 +42,7 @@ export class Studio {
     this.results = new Results(this.store, backend, this.projects);
     this.hover = new PlotHover(this.store, this.results);
     this.pointing = new Pointing(this.store, this.editing, this.results);
-    this.runner = new Runner(this.store, backend, this.projects, this.results);
+    this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing);
     this.keyboard = new Keyboard(this.store, this.editing, this.pointing, {
       save: () => {
         void this.projects.save();
