@@ -293,7 +293,7 @@ The user's first.
 - **Trade-off**: The logic modules half written with electrical ends are rewritten with digital ports; a gate no longer loads or drives a circuit without a converter.
 - **Scope**: `typed-wires-and-library`; `analyses-and-results` (AR-37 withdrawn, delivery 3 is the transformer and the port)
 - **Date**: 2026-12-28
-- **Status**: active; how it is done (`.specs/features/typed-wires-and-library/`) is **not yet approved**
+- **Status**: active; how it is done (`.specs/features/typed-wires-and-library/`) is **approved by the user, 2026-12-28, with the five recommendations**
 
 ## Handoff
 
@@ -313,7 +313,7 @@ The user's first.
   (`tasks.md`, "The native measure")
 - **Next step**: the deliveries of its design, section 10, in order; each on its own branch, verified by someone who did not write it, then merged
 
-### Feature specified, NOT approved
+### Feature specified and approved (2026-12-28)
 
 - **Feature**: `.specs/features/typed-wires-and-library` (spec and design), written on 2026-12-28 after AD-036
 - **Awaits**: the user's reading and the five questions of its design, section 12; nothing of it is built before

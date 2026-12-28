@@ -4,7 +4,7 @@
 **Status**: Approved by the user, 2026-12-28
 
 **Amended 2026-12-28**: in section 7 the part "Logic" is withdrawn by the user and replaced by
-`.specs/features/typed-wires-and-library/design.md` (not yet approved), whose section 10 says what of it is reused. Sections 10
+`.specs/features/typed-wires-and-library/design.md` (approved), whose section 10 says what of it is reused. Sections 10
 and 11 say where that changes them.
 
 ## 1. What Piperine gives (tried at the pinned revision `8b5e8bcb1`)

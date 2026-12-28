@@ -1,7 +1,7 @@
 # Typed Wires and Library Design
 
 **Spec**: `.specs/features/typed-wires-and-library/spec.md`
-**Status**: NOT APPROVED. For the user to read, 2026-12-28.
+**Status**: approved by the user, 2026-12-28, with the five recommendations of section 12.
 
 ## 1. What Piperine gives (tried)
 

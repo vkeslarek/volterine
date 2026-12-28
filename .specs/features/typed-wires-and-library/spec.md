@@ -1,6 +1,6 @@
 # Typed Wires and Library Specification
 
-**Status**: NOT APPROVED. Written for the user to read, 2026-12-28. Nothing here is built until the user approves it.
+**Status**: approved by the user, 2026-12-28, with the five recommendations of design.md section 12.
 
 **Replaces**: the logic parts with electrical terminals of `analyses-and-results` (its behaviours AR-37 to AR-40 for the logic
 group, and the logic part of its design, section 7). The transformer and the port stay there.

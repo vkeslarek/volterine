@@ -4,7 +4,7 @@
 
 **Amended 2026-12-28**: the user withdrew the logic parts with electrical terminals. AR-37 is withdrawn, and AR-38 to AR-40
 hold for the transformer and the port alone; wires with a type and a library of logic, signal and converter parts replace
-them in `.specs/features/typed-wires-and-library/`, which is not yet approved. Deliveries 4 to 6 stay (its design, section 9,
+them in `.specs/features/typed-wires-and-library/`, which is approved. Deliveries 4 to 6 stay (its design, section 9,
 says what types change in them).
 
 ## Problem Statement
