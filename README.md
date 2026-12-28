@@ -6,7 +6,7 @@
 
 ### Draw a circuit. Run it. Read the curves. Keep the code.
 
-**Volterine** is a schematic editor for [Piperine](https://github.com/vkeslarek/piperine), a circuit simulator.<br/>
+**Volterine** is a schematic editor for [Piperine](https://github.com/vkeslarek/piperine), a mixed-signal circuit simulator.<br/>
 You place parts on a grid and wire them; it simulates the circuit, plots what you probe,<br/>
 and leaves the circuit on disk as source code that Piperine runs without Volterine.
 
@@ -25,16 +25,16 @@ The output settles between 14.49 V and 15.77 V: the numbers are read [further do
 
 > [!NOTE]
 > Volterine is young. There is no release to download: you build it from source, on Linux. It runs four analyses and its
-> parts are the analog parts of SPICE. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> parts are the analog parts of SPICE and nine blocks of logic and conversion. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
-**Contents:** [Three circuits](#three-circuits) ·
+**Contents:** [Four circuits](#four-circuits) ·
 [What you can do](#what-you-can-do) ·
 [Plain files](#a-project-is-plain-files) ·
 [Build and start](#build-and-start) ·
 [Status](#status-and-what-comes-next)
 
-## Three circuits
+## Four circuits
 
 Each was drawn with the pointer on an empty sheet, and each number below was read in the program.
 
@@ -119,15 +119,45 @@ Vin.dc (V)	vout (V)
 The model of the transistor is a choice in its properties. With BSIM4 in place of level 1, the same sheet ran with no
 other change. The first run of a large model compiles it and took 40 seconds here; later runs come from a cache.
 
+### A clock divided by two, then smoothed
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divided-sheet-dark.png">
+  <img src="assets/divided-sheet-light.png" alt="A 1 kHz clock into a D flip-flop whose inverted output goes back to its data input, a logic constant on its reset, then a logic output of 0 to 5 V into a 1 kΩ resistor and a 1 µF capacitor to ground; a probe named q on the logic wire and one named vout on the capacitor" width="700">
+</picture>
+</p>
+
+The thick wires with square terminals are logic; the thin ones are the circuit. A logic output turns a level into a
+voltage, and a logic input does the reverse.
+
+**Asked:** a transient of 10 ms.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divided-plot-dark.png">
+  <img src="assets/divided-plot-light.png" alt="The level q as a square wave of 500 Hz and the voltage vout charging and discharging between about 1.4 V and 3.6 V, with cursor A at 8 ms and cursor B at 9 ms" width="900">
+</picture>
+</p>
+
+**Answered:** `q` changes at each rise of the clock, so it is a square wave of 500 Hz, and the capacitor swings between
+1.393 V (cursor A) and 3.608 V (cursor B). By hand: the resistor and the 50 Ω of the logic output give a time constant of
+1.05 ms, and with 1 ms at each level the swing is 5 V / (1 + e<sup>−1/1.05</sup>) = 3.608 V and 5 V less that, 1.392 V.
+
 ## What you can do
 
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 49 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 58 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
-  an ideal operational amplifier, controlled sources, switches and transmission lines. Search the palette by name or by
+  an ideal operational amplifier, controlled sources, switches and transmission lines; a clock, a logic constant, a buffer, an inverter, AND and OR gates of 2 to 8 inputs, a D
+  flip-flop, and a logic input and output between logic and the circuit. Search the palette by name or by
   SPICE letter. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+- **Mix logic and analog on one sheet.** A wire is electrical or digital and takes its type from the terminal it starts
+  at; each has its own line and terminal shape, so it is read without colour. A wire that would join the two is refused,
+  and the line under the sheet names the part that goes between them. A digital net that nothing drives is flagged while
+  you draw, with the offer of a constant.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
 - **Name things.** A label names a net, and the name is the net's name in the code. Ground and the supply symbols
@@ -135,7 +165,7 @@ other change. The first run of a large model compiles it and took 40 seconds her
 - **Probe.** A probe on a wire measures a voltage, on a terminal a current. Or hold `Ctrl` and click a net after a run
   to see its curve without a probe.
 - **Run** an operating point, a DC sweep, an AC analysis or a transient. `F5` opens the settings; `Ctrl`+`Enter` runs
-  again without them.
+  again without them. A transient's largest step can be set, for a logic input that has to see a fast signal.
 - **Read results** under the sheet or over the whole window: zoom with the wheel or a box, two cursors with their
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
@@ -235,7 +265,8 @@ a minute with the large transistor models; after that, runs come from a cache.
 Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
-- Every wire is electrical. There are no logic gates and no control blocks.
+- Logic is nine parts, one bit to a wire: no buses, counters or registers, and no control blocks. Levels are drawn in the
+  same plot as the voltages; there are no tracks of their own. An AC run holds logic at its operating point.
 - The analyses are operating point, DC sweep, AC and transient. Noise and S parameters are not run; the numbered port
   can already be placed, for the S-parameter analysis that is planned.
 - The operating point is a table of values in the results area, not numbers on the drawing.
@@ -244,8 +275,8 @@ Volterine is at the start. Today:
 - A design is not made from code.
 
 Planned, in the order of the [roadmap](ROADMAP.md): the operating point read off the drawing; the other analyses
-(noise, S parameters and more) with measurements and export; wires with a type (electrical, digital, signal) and a
-library of logic, control and conversion blocks, to draw mixed-signal circuits; and a release to download. None of these
+(noise, S parameters and more) with measurements and export; a third type of wire, the signal, and the rest of the
+library of logic, control and conversion blocks; and a release to download. None of these
 is in the program yet.
 
 ## For developers
