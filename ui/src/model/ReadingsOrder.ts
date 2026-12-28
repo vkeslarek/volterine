@@ -1,6 +1,7 @@
 /** The values of an operating point in the order the person asks. */
 
 import type { Design } from "./Design";
+import { Names } from "./Names";
 import type { Reading } from "./ResultAnswers";
 import { SignalRows } from "./SignalRows";
 import type { Subjects } from "./Subjects";
@@ -27,7 +28,7 @@ export class ReadingsOrder {
   public static sorted(readings: readonly Reading[], order: Order): Reading[] {
     const sorted = [...readings].sort((left, right) =>
       order.by === "name"
-        ? left.signal.name.localeCompare(right.signal.name, "en", { numeric: true })
+        ? Names.compare(left.signal.name, right.signal.name)
         : (left.value ?? -Infinity) - (right.value ?? -Infinity),
     );
     return order.falling ? sorted.reverse() : sorted;

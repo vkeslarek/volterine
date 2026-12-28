@@ -3,6 +3,7 @@
  * drawing with what each reads now, the currents no probe reads any more, and the nets, all named from the drawing.
  */
 
+import { Names } from "./Names";
 import { Curves, type CurveName } from "./Curve";
 import type { Design } from "./Design";
 import type { PlotState } from "./Plot";
@@ -33,8 +34,7 @@ export interface SignalGroup {
 export class SignalRows {
   /** The signals of a result over the drawing `design`. */
   public static listed(signals: readonly Signal[], design: Design, subjects: Subjects): Listed[] {
-    const probes = [...design.probes].sort((left, right) => left.name.localeCompare(right.name));
-    const read = probes.flatMap((probe): Listed[] => {
+    const read = design.probes.flatMap((probe): Listed[] => {
       const choice = Subjects.probe(probe);
       const signal = subjects.signal(choice, signals);
       return signal === undefined ? [] : [{ group: "Probes", choice, name: probe.name, signal }];
@@ -47,7 +47,10 @@ export class SignalRows {
         const group = signal.kind === "net" ? "Nets" : "Probes";
         return { group, choice, name: subjects.recorded(signal), signal };
       });
-    return [...read, ...left];
+    return [...read, ...left].sort(
+      (one, other) =>
+        Number(one.group === "Nets") - Number(other.group === "Nets") || Names.compare(one.name, other.name),
+    );
   }
 
   /** The groups of `listed` whose names hold `search`, each row saying whether `plot` shows it. */

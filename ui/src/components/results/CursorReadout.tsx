@@ -39,7 +39,9 @@ export function CursorReadout(props: {
             <tr key={reading.key}>
               <th>
                 <span className={`swatch trace-${String(reading.colour % 6)}`} />
-                {reading.name}
+                <span className="curve-name" title={reading.name}>
+                  {reading.name}
+                </span>
               </th>
               <td className={reading.holdsA ? "held" : ""}>{CursorFacts.written(reading.a, reading.unit)}</td>
               <td className={reading.holdsB ? "held" : ""}>{CursorFacts.written(reading.b, reading.unit)}</td>

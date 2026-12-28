@@ -1287,6 +1287,16 @@ progress {
   text-align: left;
 }
 
+/* A long name is cut, and whole on hover, so that both cursors stay in the column. */
+.readout .curve-name {
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 .readout td.held {
   font-weight: 700;
 }

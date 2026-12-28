@@ -2,6 +2,11 @@
 
 /** The naming of elements. */
 export class Names {
+  /** Which of two names comes first: numbers in them are read, so `n2` comes before `n10`. */
+  public static compare(left: string, right: string): number {
+    return left.localeCompare(right, "en", { numeric: true });
+  }
+
   /** The first of `stem1`, `stem2`, ... that is not in `taken`. */
   public static next(stem: string, taken: Iterable<string>): string {
     const used = new Set(taken);

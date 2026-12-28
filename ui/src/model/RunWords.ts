@@ -44,6 +44,10 @@ export class RunWords {
 
   /** What a result holds, in one line: how far it goes, its points and its time. */
   public static about(summary: ResultSummary, timed: boolean): string {
+    // A result that is gone has nothing to count: the notice beside says why.
+    if (summary.gone !== undefined) {
+      return "";
+    }
     if (summary.analysis === "op") {
       return `${String(summary.readings.length)} values`;
     }
