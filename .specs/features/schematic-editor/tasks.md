@@ -10,7 +10,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 **Design**: `.specs/features/schematic-editor/design.md`
 **Status**: Draft
-**Approved**: pending
+**Approved**: implementation ordered by the user on 2026-12-27, before this text existed ("lança um agent Opus para refinar + Sonnet para implementar", "gerar tudo de uma só vez para eu testar"); the user has not reviewed the text itself
 **Build**: `cd ui && npm ci && npm run build && npm run lint`; `cargo fmt --all --check`; `cargo clippy --workspace --all-targets -- -D warnings`
 **Run core**: `cargo test -p volterine-core`
 **Run server**: `cargo test -p volterine-browser`

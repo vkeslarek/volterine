@@ -1,6 +1,6 @@
 # Schematic Editor Specification
 
-**Approved**: pending (the request is quoted in Sources; the user has not yet read this file)
+**Approved**: implementation ordered by the user on 2026-12-27, before this text existed (the request is quoted in Sources); the user has not reviewed the text itself and judges the running app
 
 ## Problem Statement
 
