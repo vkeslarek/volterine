@@ -164,9 +164,7 @@ export function ReflectionChart(props: { summary: ResultSummary }) {
             {(trajectory.degrees[spot.place] ?? 0).toFixed(1)}°
             {kind === "smith" ? (
               <>
-                <br />Z = {Quantity.written(impedance.resistance, "")}
-                {impedance.reactance < 0 ? " − j" : " + j"}
-                {Quantity.written(Math.abs(impedance.reactance), "")} Ω (reference {String(trajectory.reference)} Ω)
+                <br />Z = {Reflections.written(impedance)} (reference {String(trajectory.reference)} Ω)
               </>
             ) : null}
           </>

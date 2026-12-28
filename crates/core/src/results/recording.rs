@@ -233,7 +233,7 @@ impl ResultRecorder {
     fn tabulated(&self, output: &RunOutput) -> Option<ResultTable> {
         match &self.recording.table {
             Some(TablePlan::Roots) => Some(ResultTable::roots(output)),
-            Some(TablePlan::Transfer) => Some(ResultTable::transfer(output)),
+            Some(TablePlan::Transfer) => Some(ResultTable::transfer(output, self.manifest.order.input_unit.as_deref())),
             Some(TablePlan::Sensitivity { params }) => Some(ResultTable::sensitivity(output, params)),
             None => output.table.clone(),
         }

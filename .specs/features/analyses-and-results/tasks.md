@@ -153,3 +153,28 @@ terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 | | | 4.19 The other analyses hold logic: no logic wire is an output, and a periodic run names the parts whose logic switches | mixed_analyses |
 | | | 4.20 A periodic run that fails is tried with a finer step; an all-zero sensitivity says why | `a_periodic_run_that_fails_is_tried_again_with_a_finer_step`, analyses: `a_sensitivity_that_is_nought_everywhere_says_why` |
 | | | 4.21 An operating point asks a current only of a terminal whose wire carries one, so a sheet with logic runs | logic, logic_start |
+
+### Repairs after verdict 1 (`verification-analyses-1.md`)
+
+T23 and 4.17 are replaced by 4.25.
+
+| Fault | Behaviour | Test |
+| --- | --- | --- |
+| F1 | 4.22 A port keeps its `dc` and its load at the operating point of the S-parameter run | analyses: `a_port_keeps_its_bias_and_its_load_while_s_is_measured`, `a_port_biases_a_diode` |
+| F2 | 4.23 A periodic run with a part that keeps a past, read from its body, is refused on the part before it runs | analyses: `a_periodic_run_with_a_line_is_refused_on_the_line` |
+| F3 | 4.24 A pulse or piecewise-linear source is refused in a periodic run, on the source, with what works | analyses: `a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source` |
+| F4, friction 2 | 4.25 With the field empty the step is a fiftieth of the fastest period or time constant and a tenth of a line's delay; edges the simulator lands on bound nothing | steps: `the_reflections_of_a_line_are_where_they_belong_with_the_field_empty`, `a_damped_sine_is_followed_to_its_death`, `a_modulated_sine_is_drawn_through_its_fastest_swing`, `a_narrow_pulse_in_a_long_run_costs_no_points_of_its_own`, `every_time_of_a_waveform_or_part_is_known_to_the_rule` |
+| F5 | 4.26 Noise referred to a current source is in amperes | analyses: `the_noise_referred_to_a_current_source_is_in_amperes` |
+| F6 | 4.27 The parts of the noise add up to the total | analyses: `the_parts_of_the_noise_add_up_to_the_total` |
+| F7 | 4.28 S parameters carry the numbers of their ports | analyses: `s_parameters_carry_the_numbers_of_their_ports` |
+| friction 1 | 4.29 Cancelling one of several analyses keeps the rest, says which, and offers to run them | model: `pointer.test.ts` |
+| friction 4 | 4.30 Each part of a complex value has its own prefix and unit | model: `charts.test.ts` |
+| frictions 5, 9, 11 | 4.31 A faulty number marks its field; a period is filled in as `10u`; the gain from a current is in ohms | analyses: `a_value_that_is_no_number_is_marked_on_its_field`, `a_period_is_filled_in_as_a_person_writes_it`, `the_gain_from_a_current_is_in_ohms` |
+
+### Left of verdict 1
+
+- Friction 3: totals of noise over a narrow resonance are far off at 10 points a decade, as in ngspice; nothing says so.
+- Friction 6: the power MOSFET in a periodic run at 100 kHz and 1 MHz fails and is not among the warnings.
+- Friction 7: poles and zeros with a line, and failures of the periodic state, end in Piperine's own words.
+- Friction 8: no sensitivity to the voltage of a source or to a transistor's `vaf`, and nothing says why.
+- Friction 10: on the S page a colour stands for `S22` on the chart and `S12` in the plot; `S12` lies under `S21`.

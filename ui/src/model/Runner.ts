@@ -94,9 +94,9 @@ export class Runner {
   /**
    * Saves and starts a run, or a check, and follows it to its end in the results area; the dialog closes. A run under
    * way is ended first. A run does `again` when it is given, else the ticked analyses one after the other: the fault of
-   * one stops none of the others.
+   * one stops none of the others. Cancelling one keeps the rest to be run.
    */
-  public async start(command: "start_run" | "start_check", again?: ResultAnalysis): Promise<void> {
+  public async start(command: "start_run" | "start_check", again?: readonly ResultAnalysis[]): Promise<void> {
     const directory = this.store.get().active;
     const tab = this.store.tab();
     if (tab === undefined) {
@@ -104,14 +104,18 @@ export class Runner {
     }
     await this.cancel();
     const checking = command === "start_check";
-    const queue = checking ? [undefined] : again === undefined ? Forms.ticked(tab.design.run) : [again];
+    const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
     const failed: Issue[] = [];
     let elapsed = 0;
     this.store.update({ found: undefined }, directory);
     for (const [place, analysis] of queue.entries()) {
       const status = await this.one(directory, command, analysis, place === 0);
-      // Cancelled, replaced by another run, or refused as a whole: the rest is not done.
-      if (status === undefined || status.state === "cancelled") {
+      // Replaced by another run, or refused as a whole: the rest is not done.
+      if (status === undefined) {
+        return;
+      }
+      if (status.state === "cancelled") {
+        this.leave(directory, queue.slice(place + 1));
         return;
       }
       elapsed += status.elapsed;
@@ -119,6 +123,15 @@ export class Runner {
       failed.push(...status.issues.map((issue) => ({ ...issue, message: `${title}${issue.message}` })));
     }
     this.sum(directory, failed, elapsed);
+  }
+
+  /** Notes on the run cancelled what was asked for with it and is not run. */
+  private leave(directory: string, rest: readonly (ResultAnalysis | undefined)[]): void {
+    const run = this.store.get().run;
+    const left = rest.filter((analysis) => analysis !== undefined);
+    if (run?.directory === directory && left.length > 0) {
+      this.store.set({ run: { ...run, left } });
+    }
   }
 
   /** Ends the queue of a run: its faults are those of every analysis of it, on the drawing as it is. */

@@ -26,7 +26,7 @@ export class ResultCells {
   /** What a root is, in words. */
   public static root(root: Root): string {
     const sign = root.im < 0 ? "−" : "+";
-    const [real, imaginary] = [Quantity.written(root.re, ""), Quantity.written(Math.abs(root.im), "")];
-    return `${root.kind} at ${real} ${sign} j${imaginary} rad/s`;
+    const [real, imaginary] = [Quantity.written(root.re, "rad/s"), Quantity.written(Math.abs(root.im), "rad/s")];
+    return `${root.kind} at ${real} ${sign} j${imaginary}`;
   }
 }

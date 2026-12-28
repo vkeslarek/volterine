@@ -1,5 +1,7 @@
 /** The geometry of a chart of reflections: where a reflection stands, what it means, and the lines behind it. */
 
+import { Quantity } from "../model/Quantity";
+
 /** A reflection coefficient, as its two parts. */
 export interface Gamma {
   readonly re: number;
@@ -39,6 +41,13 @@ export class Reflections {
     }
     const resistance = (1 - gamma.re ** 2 - gamma.im ** 2) / under;
     return { resistance: resistance * reference, reactance: ((2 * gamma.im) / under) * reference };
+  }
+
+  /** The impedance as it is read, each part with its prefix and unit: `125 Ω − j353.4 mΩ`. */
+  public static written(impedance: Impedance): string {
+    const [resistance, reactance] = [impedance.resistance, Math.abs(impedance.reactance)];
+    const sign = impedance.reactance < 0 ? "−" : "+";
+    return `${Quantity.written(resistance, "Ω")} ${sign} j${Quantity.written(reactance, "Ω")}`;
   }
 
   /** The circle on which the resistance is `times` the reference. */

@@ -43,6 +43,8 @@ pub struct FormField {
     pub value: String,
     /// What may be chosen; empty for a number.
     pub choices: Vec<Choice>,
+    /// What is wrong with what was typed in it.
+    pub fault: Option<String>,
 }
 
 /// The form of an analysis of a design.
@@ -126,7 +128,8 @@ impl<'design> Forms<'design> {
             .iter()
             .map(|field| self.field(field, chosen, analyses, &mut problems))
             .collect();
-        self.check(&fields, &mut problems);
+        let mut fields: Vec<FormField> = fields;
+        self.check(&mut fields, &mut problems);
         let ports = if spec.ports {
             self.listed(&mut problems)
         } else {
@@ -212,7 +215,7 @@ impl<'design> Forms<'design> {
             FieldKind::Output => choices.first().map(|choice| choice.value.clone()).unwrap_or_default(),
             FieldKind::Source => choices.first().map(|choice| choice.value.clone()).unwrap_or_default(),
             FieldKind::Params => self.params_at_first(),
-            FieldKind::Period => self.period(analyses, problems).map(Forms::written).unwrap_or_default(),
+            FieldKind::Period => self.period(analyses, problems).map(Quantity::typed).unwrap_or_default(),
             FieldKind::Number | FieldKind::Count => spec.default.clone(),
         });
         FormField {
@@ -224,12 +227,13 @@ impl<'design> Forms<'design> {
             optional: spec.optional,
             value,
             choices,
+            fault: None,
         }
     }
 
     /// The faults of the values of `fields`, each naming its field.
-    fn check(&self, fields: &[FormField], problems: &mut Vec<Issue>) {
-        for field in fields {
+    fn check(&self, fields: &mut [FormField], problems: &mut Vec<Issue>) {
+        for field in fields.iter_mut() {
             let text = field.value.as_str();
             let title = &field.title;
             if text.is_empty() {
@@ -251,16 +255,8 @@ impl<'design> Forms<'design> {
             if !matches!(field.kind, FieldKind::Number | FieldKind::Count | FieldKind::Period) {
                 continue;
             }
-            match Quantity::read(text).map(|quantity| quantity.value()) {
-                None => problems.push(Issue::sheet(format!("`{title}`: `{text}` is not a number"))),
-                Some(value) if value <= 0.0 => {
-                    problems.push(Issue::sheet(format!("`{title}` must be above zero")));
-                }
-                Some(value) if field.kind == FieldKind::Count && value.fract() != 0.0 => {
-                    problems.push(Issue::sheet(format!("`{title}` must be a whole number")));
-                }
-                Some(_) => {}
-            }
+            field.fault = Forms::faulty(field);
+            problems.extend(field.fault.as_deref().map(Issue::sheet));
         }
         let number = |id: &str| {
             let field = fields.iter().find(|field| field.id == id)?;
@@ -270,6 +266,19 @@ impl<'design> Forms<'design> {
             && to <= from
         {
             problems.push(Issue::sheet("`To` must be above `From`"));
+        }
+    }
+
+    /// What is wrong with the number typed in `field`.
+    fn faulty(field: &FormField) -> Option<String> {
+        let (title, text) = (&field.title, field.value.as_str());
+        match Quantity::read(text).map(|quantity| quantity.value()) {
+            None => Some(format!("`{title}`: `{text}` is not a number")),
+            Some(value) if value <= 0.0 => Some(format!("`{title}` must be above zero")),
+            Some(value) if field.kind == FieldKind::Count && value.fract() != 0.0 => {
+                Some(format!("`{title}` must be a whole number"))
+            }
+            Some(_) => None,
         }
     }
 
@@ -458,8 +467,8 @@ impl<'design> Forms<'design> {
             if (times - times.round()).abs() > 1e-6 * times {
                 let message = format!(
                     "{name} repeats every {} s, which is no whole fraction of the longest period, {} s",
-                    Forms::written(*period),
-                    Forms::written(longest)
+                    Quantity::typed(*period),
+                    Quantity::typed(longest)
                 );
                 problems.push(Issue::element(name, message));
             }
@@ -470,11 +479,6 @@ impl<'design> Forms<'design> {
             ));
         }
         (longest > 0.0).then_some(longest)
-    }
-
-    /// A number as a field holds it.
-    fn written(value: f64) -> String {
-        format!("{value:e}")
     }
 
     /// The ports of the sheet in the order of their numbers.

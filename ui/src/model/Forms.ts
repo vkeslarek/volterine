@@ -23,6 +23,8 @@ export interface FormField {
   readonly optional: boolean;
   readonly value: string;
   readonly choices: readonly Choice[];
+  /** What is wrong with what was typed in it. */
+  readonly fault: string | undefined;
 }
 
 /** The form of one analysis of the drawing. */
@@ -123,6 +125,7 @@ export class Forms {
         value: choice.field("value").text(),
         title: choice.field("title").text(),
       })),
+      fault: json.field("fault").optional((fault) => fault.text()),
     };
   }
 }

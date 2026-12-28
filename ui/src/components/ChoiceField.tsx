@@ -51,6 +51,7 @@ export function ChoiceField(props: { field: FormField; commit: (field: FormField
     <TextField
       label={label}
       value={field.value}
+      fault={field.fault}
       placeholder={field.optional ? "chosen by the simulator" : undefined}
       commit={(value) => {
         commit(field, value);

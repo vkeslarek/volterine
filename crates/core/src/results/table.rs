@@ -133,7 +133,9 @@ impl ResultTable {
     }
 
     /// The gain and the resistances of a transfer function, from rows of quantity and value.
-    pub fn transfer(output: &RunOutput) -> ResultTable {
+    pub fn transfer(output: &RunOutput, input_unit: Option<&str>) -> ResultTable {
+        // The output is a voltage: from a current the gain is a resistance.
+        let gain_unit = if input_unit == Some("A") { "\u{3a9}" } else { "" };
         let rows = output
             .rows
             .iter()
@@ -145,7 +147,7 @@ impl ResultTable {
                         "output_impedance" => "Output resistance",
                         other => other,
                     };
-                    let unit = if quantity == "gain" { "" } else { "\u{3a9}" };
+                    let unit = if quantity == "gain" { gain_unit } else { "\u{3a9}" };
                     let value = TableValue::number(value.number().unwrap_or(f64::INFINITY));
                     Some(vec![TableValue::text(title), value, TableValue::text(unit)])
                 }

@@ -72,6 +72,8 @@ export interface Run {
   readonly analysis: ResultAnalysis | undefined;
   readonly job: number | undefined;
   readonly status: JobStatus | undefined;
+  /** The analyses asked for with a cancelled one and not run. */
+  readonly left?: readonly ResultAnalysis[];
 }
 
 /** The colours asked for. */

@@ -35,17 +35,24 @@ export class RunWords {
       case "failed":
         return "Failed";
       case "cancelled":
-        return "Cancelled";
+        return run.left === undefined
+          ? "Cancelled"
+          : `Cancelled; not run: ${run.left.map((analysis) => ANALYSIS_TITLES[analysis]).join(", ")}`;
     }
   }
 
   /**
    * Whether a run ended with nothing more to say than how: its state goes into the head of the area. A cancelled run
-   * is such: its result says where it stopped.
+   * is such: its result says where it stopped. Not one with analyses left to run.
    */
   public static quiet(run: Run): boolean {
     const state = run.status?.state;
-    return !run.checking && (state === "done" || state === "cancelled") && run.status?.issues.length === 0;
+    return (
+      !run.checking &&
+      run.left === undefined &&
+      (state === "done" || state === "cancelled") &&
+      run.status?.issues.length === 0
+    );
   }
 
   /** What a result holds, in one line: how far it goes, its points and its time. */

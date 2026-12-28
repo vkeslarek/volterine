@@ -80,3 +80,10 @@ describe("roots", () => {
     expect(ResultCells.written(99.96, "%")).toBe("100.0");
   });
 });
+
+describe("a complex value", () => {
+  it("is written with the prefix and the unit of each part", () => {
+    expect(Reflections.written({ resistance: 125, reactance: -0.3534 })).toBe("125 Ω − j353.4 mΩ");
+    expect(ResultCells.root({ kind: "pole", re: -0.1, im: 5000 })).toBe("pole at -100 mrad/s + j5 krad/s");
+  });
+});

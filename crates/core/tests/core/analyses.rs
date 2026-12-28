@@ -79,6 +79,17 @@ impl Trial {
     }
 
     /// The row of the table that starts with `first`.
+    /// The field `id` of a form.
+    fn field(form: &Value, id: &str) -> Value {
+        let fields = form["fields"].as_array().expect("fields");
+        fields
+            .iter()
+            .find(|field| field["id"] == id)
+            .expect("the field")
+            .clone()
+    }
+
+    /// The row of a table that begins with `first`.
     fn row(summary: &Value, first: &str) -> Vec<Value> {
         let rows = summary["table"]["rows"].as_array().expect("a table");
         let found = rows.iter().find(|row| row[0] == first);
@@ -437,6 +448,35 @@ fn s_parameters_carry_the_numbers_of_their_ports() {
     Near::relative(trial.signal(&summary, "S33")[1][0], 25.0 / 175.0, 1e-9, "S33");
 }
 
+#[test]
+fn a_period_is_filled_in_as_a_person_writes_it() {
+    let drawing = Circuits::rectifier();
+    let mut design = Trial::asked(drawing, "R1.p", Analysis::Pss, &[]);
+    let waveform = design.components[0].waveform.as_mut().expect("a waveform");
+    waveform.params.insert("freq".to_string(), "100k".to_string());
+    assert_eq!(Trial::field(&Trial::form(&design, "pss"), "period")["value"], "10u");
+}
+
+#[test]
+fn a_value_that_is_no_number_is_marked_on_its_field() {
+    let design = Trial::asked(Circuits::rectifier(), "R1.p", Analysis::Noise, &[("from", "1x")]);
+    let noise = Trial::form(&design, "noise");
+    assert_eq!(Trial::field(&noise, "from")["fault"], "`From`: `1x` is not a number");
+    assert_eq!(Trial::field(&noise, "to")["fault"], serde_json::Value::Null);
+}
+
+#[test]
+fn the_gain_from_a_current_is_in_ohms() {
+    let drawing = Drawing::new()
+        .part("I1", "current-dc", [0, 0])
+        .set("I1", "acmag", "1")
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["I1.p", "R1.p"])
+        .net("gnd", &["I1.n", "R1.n"]);
+    let (_, summary) = Trial::ran(drawing, "R1.p", Analysis::Tf, &[]);
+    assert_eq!(Trial::row(&summary, "Gain")[2], "\u{3a9}");
+}
+
 /// The circuits of the tests.
 struct Circuits;
 
@@ -783,29 +823,24 @@ fn a_form_is_filled_from_the_circuit() {
         .net("gnd", &["V2.n"]);
     let design = Trial::asked(drawing, "C1.p", Analysis::Noise, &[]);
     let noise = Trial::form(&design, "noise");
-    let field = |form: &Value, id: &str| {
-        let fields = form["fields"].as_array().expect("fields");
-        let found = fields.iter().find(|field| field["id"] == id).expect("the field");
-        found.clone()
-    };
     let chosen = |form: &Value, id: &str| {
-        let field = field(form, id);
+        let field = Trial::field(form, id);
         let choices = field["choices"].as_array().expect("choices");
         let found = choices.iter().find(|choice| choice["value"] == field["value"]);
         found.expect("a choice")["title"].clone()
     };
     assert_eq!(chosen(&noise, "output"), "probe vout");
     assert_eq!(chosen(&noise, "input"), "V1", "the source with a stimulus");
-    assert_eq!(field(&noise, "from")["value"], "10");
-    assert_eq!(field(&noise, "per_decade")["more"], true);
+    assert_eq!(Trial::field(&noise, "from")["value"], "10");
+    assert_eq!(Trial::field(&noise, "per_decade")["more"], true);
     assert_eq!(noise["problems"], json!([]));
     let sens = Trial::form(&design, "sens");
-    assert_eq!(field(&sens, "params")["value"], "C1.c R1.r");
+    assert_eq!(Trial::field(&sens, "params")["value"], "C1.c R1.r");
 
     let driven = Circuits::between_ports(Circuits::rectifier());
     let design = Trial::asked(driven, "R1.p", Analysis::Pss, &[]);
     let pss = Trial::form(&design, "pss");
-    assert_eq!(field(&pss, "period")["value"], "1e-3", "the period of the sine");
+    assert_eq!(Trial::field(&pss, "period")["value"], "1m", "the period of the sine");
     let sp = Trial::form(&design, "sp");
     assert_eq!(sp["ports"], json!(["1: P1, 50 \u{3a9}", "2: P2, 50 \u{3a9}"]));
 }
