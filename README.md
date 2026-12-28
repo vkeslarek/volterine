@@ -46,10 +46,14 @@ its models and can take a minute with the large transistor models; later runs co
   BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
   and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
 - **Wiring:** click a terminal or a wire to start; `Space` swaps the two legs; a double click ends on a free point. Parts
-  keep their connections when moved, turned or flipped. Dragging a wire tidies it; only deleting disconnects.
-- **Turning:** a bar above Properties, keys and the right-click menu turn and flip, in hand or selected.
+  keep their connections when moved, turned or flipped, and the path you gave the other wires stays; grounds, labels and
+  probes stretch their wire the same way. Dragging a wire tidies it; only deleting disconnects. A filled dot shows what is
+  joined, an open ring what is not.
+- **Turning:** a bar above Properties, keys and the right-click menu turn and flip, in hand or selected. Ground and the
+  supplies are always at hand under it. A double click on a part takes the keys to its value.
 - **Properties:** the common parameters first, every other one behind a search, by title and unit; model and waveform are choices.
-- **Probes:** on a wire for a voltage, on a terminal for a current; name them.
+- **Probes:** on a wire for a voltage, on a terminal for a current, with a preview of which; name them. Drag a current
+  probe to another terminal.
 - **Run:** operating point, DC sweep, AC and transient in one dialog, with tables and plots.
 - **Projects:** several open in tabs.
 

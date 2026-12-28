@@ -112,14 +112,34 @@ stored. Drawing through a point where a wire already ends joins it, and the dot 
 derives the rest. `Connectivity` finds the nets; `WireGraph` cuts the wiring into branches between terminals, junctions and
 marks. All of it is in `ui/src/model`, on the integer grid, without React.
 
-**Moving, turning, flipping** (`Moving`). Wiring that hangs only from what moves is carried rigidly. A branch with a held end
-is routed again (`Router`: one clean corner, else A* that pays for bends and crossings, around the bodies of parts, never
-through another net's ends nor along its wire). A loose end stays where it is unless its wire is selected; dead stubs that the
-edit made are pruned. `Contacts` then compares the terminals joined before and after: if a net would be joined or parted the
-edit is refused.
+**Moving, turning, flipping** (`Moving`). The path of a wire is the person's. A *mark* is a ground, a label (a supply is
+one) or a voltage probe; an *anchor* is a terminal or mark of what moves; for the time of a move the wires are cut at every
+terminal, mark, junction, corner and free end into straight *pieces*. Each place of the pointer is worked out from the drawing
+as it was at the press.
 
-**Sliding** a piece of wire (`Sliding`) keeps a short stub at a terminal, ground or junction, stretches a single neighbour
-otherwise, and is refused if it would join, part or land on a part. The drag stays at the last place that was allowed.
+1. Cut at the anchors, a group of joined pieces that touches an anchor and no terminal or mark that stays goes with the
+   selection; a group that touches none goes only when selected. Every other piece keeps its place but for 2.
+2. **Stretch.** At an anchor where exactly one staying piece ends and nothing else that stays is, the piece follows: along it,
+   it grows or shrinks; across it, it slides whole, and at its far end the one wire that meets it at a corner grows or shrinks,
+   a free end slides, and anything else there (terminal, mark, junction, wire in line) is kept by a new piece (`Stretching`).
+3. **Lead.** An anchor that sits on something that stays in any other way leaves it where it is and grows a new wire, straight
+   or with one corner, the leg at the moved end along the terminal's axis (upright for a mark) when that corner is clean.
+4. **Turn and flip** are the same with the turn in place of the shift, about the origin of the selected part nearest the middle
+   of the selection, so four turns give the first drawing. Where the terminals change sides and the pieces cannot follow, a
+   path is searched (`Router`) for the pieces next to them alone.
+5. `Contacts` compares the nets of every terminal, mark and untouched piece: the only difference allowed is a join where an
+   anchor now lies on a terminal, mark or wire that stayed. Else the place is refused. A two-terminal part that moved with both
+   terminals open and lands with both on one wire is put in series.
+
+A current probe is read at a terminal: it goes with its part, and dragged alone it goes to the nearest terminal. Delete cuts
+there, and takes the ends that hang from what went up to the next terminal, mark or junction.
+
+**Sliding** a piece of wire (`Sliding`) is rule 2 at both of its ends, and the grounds, labels and probes on it ride. It never
+joins or parts anything; the drag stays at the last place that was allowed. Stored wires are cut at terminals only, so a label
+does not split a wire; `design.json` stays version 1, and an old file's split wires are united at the next edit.
+
+**Hit and joined.** `Sheet.extent` of a mark is what is drawn; reaches have a least size on the screen (`Reach`).
+`Sheet.connections` gives the filled dot or open ring of every terminal, mark and free end.
 
 **Keys and menus.** R and Shift+R turn, X and Y flip (M as Y), Ctrl+D duplicates, Del deletes; the bar above Properties and
 the right-click menu are the same actions (`Menu`), and `Readout.hint` says them at the foot of the sheet.
@@ -135,7 +155,7 @@ have one name. A net with a ground is `gnd`; else its label names it; else it is
 | two labels of different names, or a label on a grounded net | on the later label |
 | one name for two elements; a net and a component of one name | on the later element |
 | a name that is no identifier, is an MSL keyword, or is a module or waveform of the catalog | on the element |
-| a label or probe on nothing | on it |
+| a ground, label or probe on nothing | on it |
 | a wire end that is free | a small open square; no fault |
 | both terminals of a part on one net | allowed |
 | a net that ground cannot reach, two voltage sources in parallel | Piperine finds it in the run (`E0503`); placed by name |

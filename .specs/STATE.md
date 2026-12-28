@@ -154,13 +154,43 @@ The user's first.
 - **Date**: 2026-12-27
 - **Status**: active
 
+### AD-019
+- **Decision**: A move, turn or flip changes only the wire pieces next to what moved: they stretch or slide, and an anchor on
+  something that stays leaves a lead. Grounds, labels and voltage probes move like terminals. A drag may join only by an anchor
+  laid on a terminal, mark or wire that stayed, shown by a filled dot; a dragged piece of wire never joins or parts. A turn or
+  flip whose terminals change sides searches a path for those pieces alone. Replaces the routing of AD-016.
+- **Reason**: The user, 2026-12-28: "Quando arrasto um componente cujo wires eu já fiz tidying, ele volta para a mesma posição
+  anterior"; "arrastar um ground que já está conectado teria que estender o fio junto com ele, assim como os probes".
+- **Trade-off**: A voltage probe dragged onto another net joins the two nets; a stretched piece may run under a part.
+- **Scope**: `ui/src/model` (`Moving`, `Stretching`, `Sliding`, `Sheet`)
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-020
+- **Decision**: A current probe never comes off: dragged, it goes to the nearest terminal. The probe tool rings every terminal
+  and previews what it would read.
+- **Reason**: The user: "O A probe fica difícil de fazer placement pois quando clica no probe ele não faz o highlight dos
+  terminais"; "Arrastar um V/A probe [...] faz com que ele desconecte".
+- **Trade-off**: A current probe far from every terminal stays where it was.
+- **Scope**: `Pointing`, `Aim`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-021
+- **Decision**: Stored wires are cut at terminals only, no longer at labels; `design.json` stays version 1.
+- **Reason**: A label is a mark that rides on its wire; old files read as before.
+- **Trade-off**: A wire split at a label is united at the next edit.
+- **Scope**: `Sheet.normal`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
-- **Phase / Task**: T1 to T16 implemented
-- **Completed**: T1 to T16
+- **Phase / Task**: T1 to T16 implemented, and the second round of usability (`usability-round-2.md`, AD-019 to AD-021)
+- **Completed**: T1 to T16; the round's points 1 to 6, D1 to D12, F1 to F10
 - **In-progress**: none
-- **Next step**: the independent verification (also of the changes after the first try, AD-016 to AD-018); the user's own test of the application
+- **Next step**: the independent verification; the user's own test of the application
 - **Blockers**: none
 - **Uncommitted files**: none
 - **Branch**: main
