@@ -138,7 +138,7 @@ export class DesignReader {
     }));
     const name = json.field("name").text();
     return {
-      id: DesignReader.identity(json, name),
+      id: json.field("id").text(),
       name,
       part: json.field("part").text(),
       model: json.field("model").text(),
@@ -148,11 +148,6 @@ export class DesignReader {
       params: DesignReader.params(json.field("params")),
       ...(waveform === undefined ? {} : { waveform }),
     };
-  }
-
-  /** The identity of an element; its name stands for it in a file written before elements had one. */
-  private static identity(json: Json, name: string): string {
-    return json.field("id").optional((each) => each.text()) ?? name;
   }
 
   /** Params; none when the field is missing. */
@@ -166,7 +161,7 @@ export class DesignReader {
     const at = json.field("at").optional((each) => DesignReader.point(each));
     const name = json.field("name").text();
     return {
-      id: DesignReader.identity(json, name),
+      id: json.field("id").text(),
       name,
       measures: json.field("measures").choice(["voltage", "current"]),
       ...(terminal === undefined ? {} : { terminal }),

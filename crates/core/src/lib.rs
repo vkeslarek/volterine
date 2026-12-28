@@ -10,6 +10,7 @@ pub mod design;
 pub mod design_file;
 mod diagnosis;
 pub mod generator;
+mod identities;
 pub mod issue;
 pub mod netlist;
 pub mod param_title;
