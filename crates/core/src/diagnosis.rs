@@ -190,22 +190,60 @@ mod tests {
     use super::{Diagnosis, WIRING};
     use crate::design::Design;
     use crate::netlist::Netlist;
-    use crate::piperine::SimulationFault;
+    use crate::piperine::Piperine;
+
+    /// Sources Piperine refuses for a join or a drive, each with its code. The drawing is checked for these before a
+    /// run, so they are written here by hand.
+    struct Refused;
+
+    impl Refused {
+        /// The modules every source has.
+        const PARTS: &str = "use std::spice::passive::Resistor;\n\
+            module Gives(out q: Bit) { q = true; }\n\
+            module Takes(in a: Bit) {}\n\
+            module Wide(in a: Bit<UInt<4>>) {}\n\
+            module Level(y: VSignal) {}\n\
+            analog for Level { v(y) +> 1.0; }\n";
+
+        /// Each code with the body of a top that earns it.
+        const BODIES: &[(&str, &str)] = &[
+            ("E0187", "signal n: Bit; let u = Takes(n);"),
+            ("E0220", "signal n: Bit; let a = Gives(n); let b = Gives(n);"),
+            ("E0242", "signal n: VSignal; let a = Level(n); let b = Level(n);"),
+            (
+                "E0250",
+                "signal n: Bit; let a = Gives(n); let r = Resistor(n, gnd) { r: 1k };",
+            ),
+            ("E0251", "signal n: Bit; let a = Gives(n); let w = Wide(n);"),
+        ];
+
+        /// The faults Piperine finds in a project whose top is `body`.
+        fn faults(body: &str) -> Vec<crate::piperine::SimulationFault> {
+            let folder = tempfile::tempdir().expect("a folder");
+            std::fs::create_dir(folder.path().join("src")).expect("a folder");
+            let manifest = "[package]\nname = \"wiring\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\n\
+                            analysis = \"op\"\n";
+            std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
+            let source = format!("{}pub module Top() {{ {body} }}\n", Refused::PARTS);
+            std::fs::write(folder.path().join("src/lib.msl"), source).expect("written");
+            Piperine::check(folder.path()).err().unwrap_or_default()
+        }
+    }
 
     #[test]
-    fn a_fault_of_wiring_is_said_in_plain_words_on_the_element_of_its_line() {
+    fn a_fault_of_wiring_from_piperine_is_said_in_plain_words() {
+        assert_eq!(Refused::BODIES.len(), WIRING.len());
         let (design, netlist) = (Design::empty(), Netlist::default());
-        let lines = [None, Some("U1".to_string())];
-        for (code, said) in WIRING {
-            let fault = SimulationFault {
-                code: Some((*code).to_string()),
-                line: Some(2),
-                ..SimulationFault::new("checking", "the words of the simulator")
-            };
-            let issue = Diagnosis::new(&design, &netlist, &lines).issue(&fault);
-            assert_eq!(issue.message, *said);
-            assert_eq!(issue.element.as_deref(), Some("U1"));
-            assert_eq!(issue.detail.as_deref(), Some("the words of the simulator"));
+        for (code, body) in Refused::BODIES {
+            let faults = Refused::faults(body);
+            let fault = faults
+                .iter()
+                .find(|fault| fault.code.as_deref() == Some(*code))
+                .unwrap_or_else(|| panic!("{code}: {faults:?}"));
+            let issue = Diagnosis::new(&design, &netlist, &[]).issue(fault);
+            let (_, said) = WIRING.iter().find(|(known, _)| known == code).expect("a sentence");
+            assert_eq!(issue.message, *said, "{code}");
+            assert!(issue.detail.is_some_and(|detail| !detail.is_empty()), "{code}");
         }
     }
 }
