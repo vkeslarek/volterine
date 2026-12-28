@@ -25,7 +25,9 @@ class Desk {
     this.studio = new Studio({
       call: (name) => {
         this.calls.push(name);
-        return Promise.resolve(new Json(name === "save_project" ? { issues: [] } : { job: this.calls.length }));
+        return Promise.resolve(
+          new Json(name === "save_project" ? { issues: [], inTheWay: [] } : { job: this.calls.length }),
+        );
       },
       chooseFolder: undefined,
       bytes: () => Promise.resolve(new Float64Array()),

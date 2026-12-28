@@ -47,6 +47,8 @@ export interface Tab {
   readonly selection: Selection;
   readonly viewport: Viewport;
   readonly issues: readonly Issue[];
+  /** What stood in the way of the last save: it stays until a later save answers, whatever is edited. */
+  readonly inTheWay: readonly Issue[];
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
@@ -151,6 +153,7 @@ export class States {
       selection: new Set(),
       viewport,
       issues: [],
+      inTheWay: [],
       found: undefined,
       results: { list: [], shown: undefined, plots: {}, operating: undefined },
     };
@@ -159,6 +162,11 @@ export class States {
   /** Whether a run is under way. */
   public static busy(run: Run | undefined): boolean {
     return run !== undefined && (run.status === undefined || run.status.state === "running");
+  }
+
+  /** What the list of problems shows: what stood in the way of the save, then the faults of the drawing. */
+  public static problems(tab: Tab): readonly Issue[] {
+    return [...tab.inTheWay, ...tab.issues];
   }
 
   /** The tab in view. */

@@ -54,6 +54,11 @@ export class Answers {
     return json.field("issues").list((each) => Answers.issue(each));
   }
 
+  /** What stood in the way of a save. */
+  public static inTheWay(json: Json): Issue[] {
+    return json.field("inTheWay").list((each) => Answers.issue(each));
+  }
+
   /** A job just started: its number, and the analysis it runs when it is a run. */
   public static job(json: Json): { readonly job: number; readonly analysis: ResultAnalysis | undefined } {
     const analysis = json.field("analysis").optional((name) => name.choice(RESULT_ANALYSES));

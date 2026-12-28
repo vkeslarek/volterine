@@ -29,10 +29,10 @@ export function Overview() {
           ))}
         </section>
       )}
-      {tab.issues.length === 0 ? null : (
+      {States.problems(tab).length === 0 ? null : (
         <section>
           <h3>Problems</h3>
-          {tab.issues.map((issue, place) => (
+          {States.problems(tab).map((issue, place) => (
             <button
               key={place}
               type="button"

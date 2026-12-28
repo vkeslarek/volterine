@@ -221,8 +221,10 @@ impl Application {
     fn save_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
         let design = Arguments::need(arguments.design, "design")?;
-        let source = folder.save(&design, self.catalog()?)?;
-        Ok(json!({ "issues": source.issues }))
+        let catalog = self.catalog()?;
+        let source = folder.save(&design, catalog)?;
+        let drawn = Generator::new(catalog).generate(&design, "design");
+        Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way }))
     }
 
     /// The faults and nets of a drawing that is not saved.

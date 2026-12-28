@@ -129,6 +129,8 @@ pub struct GeneratedSource {
     pub meters: Vec<TerminalMeter>,
     /// The files of the library that the source uses, to be written beside it.
     pub carried: Vec<CarriedFile>,
+    /// The faults of a save: files in the way of the ones the source needs, which the drawing cannot show by itself.
+    pub in_the_way: Vec<Issue>,
 }
 
 /// An element of 0 V in series with a terminal: what enters the terminal is its current.
