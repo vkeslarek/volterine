@@ -8,5 +8,7 @@ pub mod application;
 
 pub mod catalog;
 pub mod design;
+pub mod issue;
+pub mod netlist;
 pub mod piperine;
 pub mod refusal;
