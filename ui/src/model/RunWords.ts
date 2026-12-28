@@ -33,9 +33,13 @@ export class RunWords {
     }
   }
 
-  /** Whether a run ended well with nothing more to say than that: its state goes into the head of the area. */
+  /**
+   * Whether a run ended with nothing more to say than how: its state goes into the head of the area. A cancelled run
+   * is such: its result says where it stopped.
+   */
   public static quiet(run: Run): boolean {
-    return !run.checking && run.status?.state === "done" && run.status.issues.length === 0;
+    const state = run.status?.state;
+    return !run.checking && (state === "done" || state === "cancelled") && run.status?.issues.length === 0;
   }
 
   /** What a result holds, in one line: how far it goes, its points and its time. */

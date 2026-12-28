@@ -7,6 +7,7 @@ import { Curves } from "../../src/model/Curve";
 import { Plot } from "../../src/model/Plot";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
+import { ReadingsOrder } from "../../src/model/ReadingsOrder";
 import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
 import { Table, type TableColumn } from "../../src/model/Table";
@@ -157,6 +158,12 @@ describe("a curve", () => {
     expect([plot.curves.map((curve) => curve.name), plot.a]).toEqual([["iout"], undefined]);
   });
 
+  it("is read under the name the legend gives it", () => {
+    const plot = Plot.of([{ name: "C1.p", kind: "net", terminals: ["C1.p"], colour: 0 }]);
+    const [frame] = PlotLayout.frames(plot, Results.of([net]), 800, 300);
+    expect(frame?.drawn.map((drawn) => drawn.curve.name)).toEqual(["out"]);
+  });
+
   it("of another unit goes to the right axis", () => {
     const plot = Plot.of(Curves.first([current, Results.signal("vout", "voltage", ["C1.p"], 2)]));
     const [frame] = PlotLayout.frames(plot, Results.of([current, net]), 800, 300);
@@ -219,5 +226,18 @@ describe("a table", () => {
     const columns: TableColumn[] = [{ title: "out", unit: "V", column: 0, kind: "curves" }];
     const rows = [Float64Array.of(0, 1e-9), Float64Array.of(1 / 3, 2)];
     expect(Table.copied("time (s)", columns, rows)).toBe("time (s)\tout (V)\n0\t0.3333333333333333\n1e-9\t2");
+  });
+});
+
+describe("an operating point", () => {
+  const reading = (name: string, value: number) => ({ signal: Results.signal(name, "net", [], 0), value });
+  const names = (by: "name" | "value", falling: boolean) =>
+    ReadingsOrder.sorted([reading("n10", 1), reading("n2", 5)], { by, falling }).map((each) => each.signal.name);
+
+  it("is sorted by name with numbers read, or by value, either way", () => {
+    expect(names("name", false)).toEqual(["n2", "n10"]);
+    expect(names("value", false)).toEqual(["n10", "n2"]);
+    expect(names("value", true)).toEqual(["n2", "n10"]);
+    expect(ReadingsOrder.pressed({ by: "name", falling: false }, "name")).toEqual({ by: "name", falling: true });
   });
 });

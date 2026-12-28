@@ -4,6 +4,7 @@ import { AxisScale } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
 import { Curves, type Curve } from "./Curve";
+import { Legend } from "./Legend";
 import type { PlotState } from "./Plot";
 import type { ResultSummary, Signal } from "./ResultAnswers";
 
@@ -29,7 +30,7 @@ export interface Frame {
 }
 
 /** The room around the frames, in CSS pixels. */
-const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 24 } as const;
+const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
 
 /** The least value in decibels that is drawn: below it is silence. */
 const FLOOR = -400;
@@ -51,9 +52,10 @@ export class PlotLayout {
     width: number,
     height: number,
   ): Frame[] {
-    const shown = plot.curves.flatMap((curve) => {
-      const signal = Curves.find(curve, summary.signals);
-      return signal === undefined ? [] : [{ curve, signal }];
+    // Each curve is named as the legend names it: the readout and the values at the pointer read it from here.
+    const shown = Legend.entries(plot.curves, summary.signals).flatMap((entry) => {
+      const signal = Curves.find(entry.curve, summary.signals);
+      return signal === undefined ? [] : [{ curve: { ...entry.curve, name: entry.name }, signal }];
     });
     const bode = summary.signals.some((signal) => signal.phase !== undefined);
     const panes: { kind: PaneKind; drawn: Drawn[] }[] = bode
@@ -133,7 +135,7 @@ export class PlotLayout {
           curves.filter((curve) => curve.side === side),
           x,
         );
-        const ticks = scale.ticks(Math.max(2, Math.floor(frame.box.height / DOWN)));
+        const ticks = scale.ticks(Math.max(3, Math.floor(frame.box.height / DOWN)));
         return { scale, ticks, title: unit ?? "" };
       };
       const right = axis("right");

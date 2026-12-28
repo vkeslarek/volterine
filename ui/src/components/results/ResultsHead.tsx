@@ -39,7 +39,7 @@ export function ResultsHead(props: { tab: Tab }) {
         {summary === undefined ? "" : RunWords.about(summary, done === undefined)}
       </span>
       {done === undefined ? null : (
-        <span className="run-state done" role="status">
+        <span className={done.startsWith("Done") ? "run-state done" : "run-state"} role="status">
           {done}
         </span>
       )}

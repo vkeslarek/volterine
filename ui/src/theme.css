@@ -1165,6 +1165,13 @@ progress {
   font-size: 12px;
 }
 
+.legend label {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
 .legend .tool {
   padding: 2px;
 }
