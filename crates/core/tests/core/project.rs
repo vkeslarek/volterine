@@ -82,45 +82,50 @@ fn a_second_save_changes_no_byte() {
     assert_eq!(read("Piperine.toml"), manifest.into_bytes());
 }
 
-/// A drawing whose elements carry the identities given, as a file edited by hand may.
-fn identified(parts: &[(&str, Option<&str>)], probes: &[(&str, Option<&str>)]) -> serde_json::Value {
-    let element = |mut value: serde_json::Value, id: &Option<&str>| {
-        if let Some(id) = id {
-            value["id"] = json!(id);
-        }
-        value
-    };
-    let components: Vec<_> = parts
-        .iter()
-        .enumerate()
-        .map(|(place, (name, id))| {
-            let part = json!({ "name": name, "part": "resistor", "model": "Resistor", "at": [8 * place, 0],
-                               "turn": 0, "mirror": false, "params": {} });
-            element(part, id)
-        })
-        .collect();
-    let probes: Vec<_> = probes
-        .iter()
-        .map(|(name, id)| element(json!({ "name": name, "measures": "voltage", "at": [0, 0] }), id))
-        .collect();
-    let mut design = serde_json::to_value(Design::empty()).expect("a design");
-    design["components"] = json!(components);
-    design["probes"] = json!(probes);
-    design
-}
+/// A drawing as a hand may leave its file.
+struct HandEdited;
 
-/// The identity of each element of the design in `text`, by kind and name.
-fn identities(text: &str) -> std::collections::BTreeMap<String, String> {
-    let design = DesignFile::read(text).expect("a design");
-    let parts = design
-        .components
-        .iter()
-        .map(|part| (format!("part {}", part.name), part.id.clone()));
-    let probes = design
-        .probes
-        .iter()
-        .map(|probe| (format!("probe {}", probe.name), probe.id.clone()));
-    parts.chain(probes).collect()
+impl HandEdited {
+    /// A drawing whose elements carry the identities given, as a file edited by hand may.
+    fn of(parts: &[(&str, Option<&str>)], probes: &[(&str, Option<&str>)]) -> serde_json::Value {
+        let element = |mut value: serde_json::Value, id: &Option<&str>| {
+            if let Some(id) = id {
+                value["id"] = json!(id);
+            }
+            value
+        };
+        let components: Vec<_> = parts
+            .iter()
+            .enumerate()
+            .map(|(place, (name, id))| {
+                let part = json!({ "name": name, "part": "resistor", "model": "Resistor", "at": [8 * place, 0],
+                                   "turn": 0, "mirror": false, "params": {} });
+                element(part, id)
+            })
+            .collect();
+        let probes: Vec<_> = probes
+            .iter()
+            .map(|(name, id)| element(json!({ "name": name, "measures": "voltage", "at": [0, 0] }), id))
+            .collect();
+        let mut design = serde_json::to_value(Design::empty()).expect("a design");
+        design["components"] = json!(components);
+        design["probes"] = json!(probes);
+        design
+    }
+
+    /// The identity of each element of the design in `text`, by kind and name.
+    fn identities(text: &str) -> std::collections::BTreeMap<String, String> {
+        let design = DesignFile::read(text).expect("a design");
+        let parts = design
+            .components
+            .iter()
+            .map(|part| (format!("part {}", part.name), part.id.clone()));
+        let probes = design
+            .probes
+            .iter()
+            .map(|probe| (format!("probe {}", probe.name), probe.id.clone()));
+        parts.chain(probes).collect()
+    }
 }
 
 #[test]
@@ -135,7 +140,7 @@ fn an_identity_that_is_missing_or_taken_twice_is_given_anew_at_the_reading() {
         ("R7", Some("shared")),
     ];
     let probes = [("v", Some("shared")), ("R4", None), ("w", Some("R5"))];
-    let found = identities(&identified(&parts, &probes).to_string());
+    let found = HandEdited::identities(&HandEdited::of(&parts, &probes).to_string());
     let distinct: std::collections::BTreeSet<&String> = found.values().collect();
     assert_eq!(distinct.len(), found.len(), "{found:?}");
     assert!(
@@ -153,7 +158,7 @@ fn an_identity_that_is_missing_or_taken_twice_is_given_anew_at_the_reading() {
         assert!(found.values().all(|id| id != lost), "{lost}: {found:?}");
     }
     let turned: Vec<_> = parts.iter().rev().copied().collect();
-    let again = identities(&identified(&turned, &probes).to_string());
+    let again = HandEdited::identities(&HandEdited::of(&turned, &probes).to_string());
     for name in ["part R2", "part R3", "part R7", "probe v"] {
         assert_eq!(
             again[name], found[name],
@@ -169,7 +174,7 @@ fn the_identities_given_at_an_opening_are_written_at_the_next_save() {
     let arguments = json!({ "parent": parent.path(), "name": "twins" });
     Bench::call(&application, "create_project", arguments);
     let directory = parent.path().join("twins");
-    let text = identified(&[("R1", Some("x")), ("R2", Some("x"))], &[("v", Some("x"))]).to_string();
+    let text = HandEdited::of(&[("R1", Some("x")), ("R2", Some("x"))], &[("v", Some("x"))]).to_string();
     std::fs::write(directory.join("design.json"), text).expect("the file is edited");
     let opened = Bench::call(&application, "open_project", json!({ "directory": directory }));
     let save = json!({ "directory": directory, "design": opened["design"] });
