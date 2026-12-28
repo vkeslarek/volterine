@@ -51,6 +51,10 @@ large drawings, long results and big libraries. What is found is put in order of
 
 ### Piece 11: a program to download
 
+It waits for Piperine to be ready: the first release stands on a released Piperine with its faster analog solver and its libraries of
+modules compiled beforehand, so that a downloaded Volterine does not make a person wait for models to compile. Until then it is built
+from source.
+
 It closes the feature.
 
 - **Checks on every change.** The same gate that is run by hand today (format, lint, tests, front end, browser) on each branch, and
