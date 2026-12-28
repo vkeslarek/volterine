@@ -12,7 +12,7 @@ use crate::design::{Analysis, Design};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
-use crate::results::store::{Measuring, ResultStore, Span};
+use crate::results::store::{ResultStore, Span};
 use crate::run_plan::RunPlan;
 
 /// The analyses that may have a result, in the order they are shown.
@@ -226,8 +226,8 @@ impl ResultReader {
         for column in &query.columns {
             let measuring = self.with(query, |store| store.measuring(*column, query.logarithmic))?;
             let spread = match measuring {
-                Measuring::Known(spread) => spread,
-                Measuring::Due(measure) => {
+                crate::results::store::Measuring::Known(spread) => spread,
+                crate::results::store::Measuring::Due(measure) => {
                     let Some(spread) = measure.run(|| asked.load(Ordering::SeqCst) == turn)? else {
                         return Ok(Vec::new());
                     };
