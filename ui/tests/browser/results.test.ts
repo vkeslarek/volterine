@@ -68,6 +68,12 @@ describe("the results area", () => {
     await expect.poll(() => Area.legend()).toHaveLength(2);
     await bench.results.getByRole("button", { name: /Remove probe1/ }).click();
     expect(await Area.legend()).toHaveLength(1);
+    // The list at the left gives a signal's curve and takes it away.
+    const listed = bench.results.locator(".signals").getByRole("button", { name: /probe1/ });
+    await listed.click();
+    expect(await Area.legend()).toHaveLength(2);
+    await listed.click();
+    expect(await Area.legend()).toHaveLength(1);
   });
 
   it("takes and drops a net's curve at Ctrl+click, and Ctrl with a drag still pans", async () => {
@@ -95,7 +101,7 @@ describe("the results area", () => {
     await expect.poll(() => Area.legend()).toHaveLength(1);
   });
 
-  it("shows a current in amperes on its own axis, and a curve the result lacks by name", async () => {
+  it("shows a current in amperes on its own axis", async () => {
     await bench.newProject("current");
     await bench.lowPass();
     await bench.page.keyboard.press("p");

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { AxisForm } from "../../src/model/AxisForm";
 import { Curves } from "../../src/model/Curve";
 import { Plot } from "../../src/model/Plot";
+import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
@@ -156,6 +157,11 @@ describe("a curve", () => {
     plot = { ...plot, a: { at: 0.5, curve: Curves.of(net) } };
     plot = Plot.toggled(plot, Curves.of(net));
     expect([plot.curves.map((curve) => curve.name), plot.a]).toEqual([["iout"], undefined]);
+  });
+
+  it("stays in the legend, said to be missing, when the result lacks it", () => {
+    const [entry] = Legend.entries([{ ...Curves.of(net), colour: 2 }], [current]);
+    expect([entry?.name, entry?.present, entry?.curve.colour]).toEqual(["out", false, 2]);
   });
 
   it("is read under the name the legend gives it", () => {
