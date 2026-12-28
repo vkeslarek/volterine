@@ -193,7 +193,8 @@ lower of the two is the source (`reversed` is added when that is the port `d`).
 
 The voltages of a channel are those inside the series resistances: the ones the model reports (`across`, `gate` and
 `gate_exchanged` in `readings.json`), or for HiSIM HV the terminal voltages less the drops it reports. Where a formula cannot
-be read there is no region. The limit under which a part is cut off is told in the region's hint.
+be read there is no region. A model set to keep its resistances inside its equations (`folded`:
+HiSIM 2 and HV with their analytic `corsrd`) has none. The limit under which a part is cut off is told in the region's hint.
 
 **The body diode.** An output (or body) conductance is the slope of the terminal current: a model that reports `gbd` and `gbs`
 has them in its formula, `tied` being the one for a reversed channel whose bulk is the source's. For one that does not (VDMOS,

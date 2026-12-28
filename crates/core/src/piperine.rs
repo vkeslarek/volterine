@@ -257,6 +257,14 @@ impl OutputCell {
             OutputCell::Text(_) | OutputCell::Absent => None,
         }
     }
+
+    /// The number the cell holds or spells, which is how a model's integer comes.
+    fn read(&self) -> Option<f64> {
+        match self {
+            OutputCell::Text(text) => text.parse().ok(),
+            OutputCell::Number(_) | OutputCell::Absent => self.number(),
+        }
+    }
 }
 
 impl RunOutput {
@@ -269,7 +277,7 @@ impl RunOutput {
         self.rows
             .iter()
             .zip(&self.row_prints)
-            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.number()?)))
+            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.read()?)))
             .collect()
     }
 

@@ -125,6 +125,9 @@ impl Series {
             .flat_map(|sign| points.iter().map(move |point| (sign, point)));
         for (pair, (sign, point)) in each.enumerate() {
             let (inside, outside) = (solved.readout(2 * pair), solved.readout(2 * pair + 1));
+            if !outside["region"]["say"].is_string() {
+                wrong.push(format!("{} sign {sign} {point:?}: no region", self.model));
+            }
             if inside["region"] != outside["region"] {
                 wrong.push(format!(
                     "{} sign {sign} {point:?}: region {} is not {}",

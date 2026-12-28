@@ -87,6 +87,16 @@ impl FirstValue {
     }
 }
 
+/// A setting of a model, by the name it reports it under and the value that counts.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Folded {
+    /// The reported name.
+    pub switch: String,
+    /// The value.
+    pub at: f64,
+}
+
 /// How the region of a family is told.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "family", rename_all = "lowercase", deny_unknown_fields)]
@@ -103,6 +113,10 @@ pub enum RegionRule {
         gate: String,
         /// The voltage from gate to drain inside them, P as N, which counts once the two changed places.
         gate_exchanged: String,
+        /// The setting under which the model keeps its resistances inside its equations, where no voltage between them
+        /// is to be had.
+        #[serde(default)]
+        folded: Option<Folded>,
     },
     /// Two junctions, told by the current of each.
     Junctions {
@@ -123,9 +137,11 @@ impl RegionRule {
                 across,
                 gate,
                 gate_exchanged,
+                folded,
             } => [threshold, across, gate, gate_exchanged]
                 .into_iter()
                 .chain(saturation)
+                .chain(folded.as_ref().map(|folded| &folded.switch))
                 .map(String::as_str)
                 .collect(),
             RegionRule::Junctions { forward, reverse } => vec![forward, reverse],
@@ -417,7 +433,13 @@ impl Terminals<'_> {
                 across,
                 gate,
                 gate_exchanged,
+                folded,
             } => {
+                if let Some(folded) = folded
+                    && model.formula(&folded.switch)? == folded.at
+                {
+                    return None;
+                }
                 let saturation = match saturation {
                     Some(text) => Some(model.formula(text)?),
                     None => None,

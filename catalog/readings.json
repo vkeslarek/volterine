@@ -118,7 +118,7 @@
       {"name": "von", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*von"},
       {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"}
     ],
-    "region": {"family": "channel", "threshold": "von", "saturation": "vdsat", "across": "vds", "gate": "vgs", "gate_exchanged": "vgs - vds"},
+    "region": {"family": "channel", "threshold": "von", "saturation": "vdsat", "across": "vds", "gate": "vgs", "gate_exchanged": "vgs - vds", "folded": {"switch": "corsrd_set", "at": 1}},
     "inside": ["vgs", "vds", "vbs"]
   },
   {
@@ -127,7 +127,7 @@
       {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "type_sign*vth"},
       {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "type_sign*vdsat"}
     ],
-    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat", "across": "vdse - vddp + vssp", "gate": "vgse + vssp", "gate_exchanged": "vgse - vdse + vddp"},
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat", "across": "vdse - vddp + vssp", "gate": "vgse + vssp", "gate_exchanged": "vgse - vdse + vddp", "folded": {"switch": "corsrd_value", "at": 2}},
     "inside": ["vgs", "vds", "vbs"]
   },
   {
@@ -139,7 +139,7 @@
       {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*vth"},
       {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"}
     ],
-    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat", "across": "vdse - vddp + vssp", "gate": "vgse + vssp", "gate_exchanged": "vgse - vdse + vddp"},
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat", "across": "vdse - vddp + vssp", "gate": "vgse + vssp", "gate_exchanged": "vgse - vdse + vddp", "folded": {"switch": "flg_rsrd", "at": 2}},
     "inside": ["vgse", "vdse", "vbse"]
   },
   {
