@@ -206,3 +206,18 @@ fn a_ground_on_an_undriven_input_offers_the_constant_and_on_a_driven_one_its_rem
         "{faults:?}"
     );
 }
+
+#[test]
+fn an_input_on_a_supply_that_an_output_names_is_told_to_take_the_supply_away() {
+    let drawing = Drawing::new()
+        .part("U1", "inverter", [0, 0])
+        .part("U2", "inverter", [40, 0])
+        .net("VCC", &["U1.a", "U2.y"]);
+    let faults = Said::of(&drawing);
+    assert!(
+        faults
+            .iter()
+            .any(|fault| fault.starts_with("`U1.a`") && fault.ends_with("take the supply away")),
+        "{faults:?}"
+    );
+}

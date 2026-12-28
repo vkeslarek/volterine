@@ -212,7 +212,8 @@ impl<'drawing> WireCheck<'drawing> {
             || format!("{mark} is {}", self.title_of(marks)),
             |terminal| self.described(terminal),
         );
-        let driven = near.terminals.iter().any(|place| self.terminals[*place].drives);
+        // The whole net: a name joins an output to it as a wire does.
+        let driven = members.iter().any(|terminal| terminal.drives);
         let way_out = match strong {
             Some(strong) => self.converted(offender, &strong.wire_type),
             None => self.held(offender, driven, marked.grounded),
