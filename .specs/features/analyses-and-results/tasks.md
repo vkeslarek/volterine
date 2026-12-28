@@ -47,7 +47,8 @@ process stayed at 54 MB from 0.27 to 1.5 million rows.
 ## Later deliveries
 
 2. Operating point on the sheet and in Properties (AR-22 to AR-25).
-3. Transformer, port and logic parts (AR-35 to AR-40).
+3. Transformer and port (AR-35, AR-36, AR-38 to AR-40). The logic parts were withdrawn by the user on 2026-12-28 and are
+   deliveries 1 and 3 of `.specs/features/typed-wires-and-library/` (not yet approved).
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34).
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
 6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
