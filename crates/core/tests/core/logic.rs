@@ -310,3 +310,231 @@ fn a_clock_and_a_flip_flop_drive_a_resistor_and_a_transistor() {
         }
     }
 }
+
+#[test]
+fn a_clock_with_no_delay_is_low_at_the_start_or_high_as_set_and_charges_from_nought() {
+    let drawing = |starts: &str| {
+        Drawing::new()
+            .part("K", "clock", [0, 0])
+            .set("K", "starts", starts)
+            .part("X1", "logic-output", [10, 0])
+            .part("R1", "resistor", [20, 0])
+            .set("R1", "r", "1k")
+            .part("C1", "capacitor", [30, 0])
+            .set("C1", "c", "0.1u")
+            .net("d", &["K.q", "X1.d"])
+            .net("drive", &["X1.y", "R1.p"])
+            .net("charged", &["R1.n", "C1.p"])
+            .net("gnd", &["C1.n"])
+            .voltage("K", "K.q")
+            .voltage("OUT", "R1.n")
+    };
+    let low = Curves::of(drawing("Low").design, "0.3m");
+    assert_eq!(low.values("OUT")[0], 0.0, "at t = 0");
+    assert_eq!(low.values("K")[0], 0.0);
+    // 50 ohm and 1 kohm into 0.1 uF: 5 (1 - exp(-100 / 105)).
+    let charged = low.at("OUT", 0.1e-3);
+    assert!((charged - 3.07).abs() < 0.03, "{charged}");
+    let high = Curves::of(drawing("High").design, "0.3m");
+    assert_eq!(high.values("K")[0], 1.0, "a clock that starts high is high at t = 0");
+    assert!((high.values("OUT")[0] - 5.0).abs() < 1e-6, "{:?}", &high.values("OUT")[..3]);
+    assert_eq!(high.at("K", 10e-6), 0.0);
+}
+
+/// A clock that starts high with its first edge at 0.2 ms, into the clock of a divider, directly or through a buffer
+/// with no delay.
+fn divider(buffered: bool) -> Drawing {
+    let drawing = Drawing::new()
+        .part("K", "clock", [0, 0])
+        .set("K", "starts", "High")
+        .set("K", "delay", "200u")
+        .part("F", "d-flip-flop", [20, 0])
+        .part("H", "logic-constant", [0, 20])
+        .net("dat", &["F.q_bar", "F.d"])
+        .net("low", &["H.q", "F.reset"])
+        .voltage("Q", "F.q");
+    if buffered {
+        drawing
+            .part("B", "buffer", [10, 0])
+            .net("clk", &["K.q", "B.a"])
+            .net("late", &["B.y", "F.clk"])
+    } else {
+        drawing.net("clk", &["K.q", "F.clk"])
+    }
+}
+
+#[test]
+fn settling_at_the_start_is_no_edge_so_a_buffer_on_the_clock_changes_nothing() {
+    let direct = Curves::of(divider(false).design, "3m");
+    let buffered = Curves::of(divider(true).design, "3m");
+    for curves in [&direct, &buffered] {
+        assert_eq!(curves.values("Q")[0], 0.0);
+        assert_eq!(curves.at("Q", 0.6e-3), 0.0);
+        assert_eq!(curves.at("Q", 0.8e-3), 1.0);
+    }
+    assert_eq!(direct.edges("Q"), buffered.edges("Q"));
+}
+
+#[test]
+fn a_level_at_rest_clocks_nothing_through_inverters_or_a_logic_input() {
+    // A constant low through two inverters into a falling edge, and a source resting at 5 V through a logic input.
+    let drawing = Drawing::new()
+        .part("H", "logic-constant", [0, 0])
+        .part("I1", "inverter", [10, 0])
+        .part("I2", "inverter", [20, 0])
+        .part("F", "d-flip-flop", [30, 0])
+        .set("F", "edge", "Falling")
+        .part("V1", "voltage-dc", [0, 20])
+        .set("V1", "dc", "5")
+        .part("X1", "logic-input", [10, 20])
+        .part("G", "d-flip-flop", [30, 20])
+        .part("Z", "logic-constant", [0, 30])
+        .net("a", &["H.q", "I1.a"])
+        .net("b", &["I1.y", "I2.a"])
+        .net("c", &["I2.y", "F.clk"])
+        .net("fd", &["F.q_bar", "F.d"])
+        .net("push", &["V1.p", "X1.a"])
+        .net("gnd", &["V1.n"])
+        .net("g", &["X1.d", "G.clk"])
+        .net("gd", &["G.q_bar", "G.d"])
+        .net("low", &["Z.q", "F.reset", "G.reset"])
+        .voltage("FQ", "F.q")
+        .voltage("GQ", "G.q");
+    let curves = Curves::of(drawing.design, "1m");
+    assert!(curves.values("FQ").iter().all(|each| *each == 0.0), "{:?}", curves.edges("FQ"));
+    assert!(curves.values("GQ").iter().all(|each| *each == 0.0), "{:?}", curves.edges("GQ"));
+}
+
+/// A constant high into the four gates, each with a delay of 1 us, and a swept source into an inverter of 1 us.
+fn delayed_gates() -> Drawing {
+    Drawing::new()
+        .part("H", "logic-constant", [0, 0])
+        .set("H", "level", "High")
+        .part("U1", "buffer", [10, 0])
+        .part("U2", "inverter", [10, 10])
+        .part("U3", "and", [10, 20])
+        .part("U4", "or", [10, 30])
+        .set("U1", "delay", "1u")
+        .set("U2", "delay", "1u")
+        .set("U3", "delay", "1u")
+        .set("U4", "delay", "1u")
+        .part("V1", "voltage-dc", [0, 50])
+        .set("V1", "dc", "0")
+        .part("X1", "logic-input", [10, 50])
+        .part("U5", "inverter", [20, 50])
+        .set("U5", "delay", "1u")
+        .part("X2", "logic-output", [30, 50])
+        .part("R1", "resistor", [40, 50])
+        .set("R1", "r", "50")
+        .net("h", &["H.q", "U1.a", "U2.a", "U3.a[0]", "U3.a[1]", "U4.a[0]", "U4.a[1]"])
+        .net("y1", &["U1.y"])
+        .net("y2", &["U2.y"])
+        .net("y3", &["U3.y"])
+        .net("y4", &["U4.y"])
+        .net("swept", &["V1.p", "X1.a"])
+        .net("said", &["X1.d", "U5.a"])
+        .net("back", &["U5.y", "X2.d"])
+        .net("loaded", &["X2.y", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"])
+        .voltage("Y1", "U1.y")
+        .voltage("Y2", "U2.y")
+        .voltage("Y3", "U3.y")
+        .voltage("Y4", "U4.y")
+        .voltage("OUT", "R1.p")
+}
+
+#[test]
+fn a_gate_with_a_delay_shows_its_settled_output_in_an_operating_point() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = delayed_gates().design;
+    design.run.analysis = Analysis::Op;
+    let directory = Bench::project(&application, folder.path(), "rest", &design);
+    let result = Bench::result(&application, &directory);
+    let value = |name: &str| {
+        let readings = result["readings"].as_array().expect("readings");
+        let found = readings.iter().find(|reading| reading["name"] == name);
+        found.unwrap_or_else(|| panic!("no {name} in {result}"))["value"]
+            .as_f64()
+            .expect("a number")
+    };
+    assert_eq!(
+        ["Y1", "Y2", "Y3", "Y4"].map(value),
+        [1.0, 0.0, 1.0, 1.0],
+        "buffer, inverter, AND, OR"
+    );
+    assert!((value("OUT") - 2.5).abs() < 1e-6, "a low input gives a high inverter output");
+}
+
+#[test]
+fn a_gate_with_a_delay_follows_its_input_in_a_dc_sweep() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = delayed_gates().design;
+    design.run.analysis = Analysis::Dc;
+    design.run.dc.sweep = "V1.dc".to_string();
+    design.run.dc.from = "0".to_string();
+    design.run.dc.to = "5".to_string();
+    design.run.dc.step = "1".to_string();
+    let directory = Bench::project(&application, folder.path(), "sweep", &design);
+    let result = Bench::result(&application, &directory);
+    let traces = result["traces"].as_array().expect("traces");
+    let found = traces.iter().find(|trace| trace["name"] == "OUT").expect("OUT");
+    let values: Vec<f64> = found["values"]
+        .as_array()
+        .expect("values")
+        .iter()
+        .map(|value| value.as_f64().expect("a number"))
+        .collect();
+    // 50 ohm into 50 ohm: the inverter is high below the threshold and low above it.
+    for (place, expected) in [2.5, 2.5, 2.5, 0.0, 0.0, 0.0].into_iter().enumerate() {
+        assert!((values[place] - expected).abs() < 1e-6, "{values:?}");
+    }
+}
+
+#[test]
+fn no_edge_is_lost_at_time_nought_or_in_a_dc_sweep() {
+    // The first rise of a clock with no delay is taken.
+    let drawing = Drawing::new()
+        .part("K", "clock", [0, 0])
+        .part("F", "d-flip-flop", [20, 0])
+        .part("H", "logic-constant", [0, 20])
+        .net("clk", &["K.q", "F.clk"])
+        .net("dat", &["F.q_bar", "F.d"])
+        .net("low", &["H.q", "F.reset"])
+        .voltage("Q", "F.q");
+    let curves = Curves::of(drawing.design, "0.3m");
+    assert_eq!(curves.values("Q")[0], 0.0);
+    assert_eq!(curves.at("Q", 10e-6), 1.0);
+    // A source swept up through a logic input clocks the divider once, as a ramp in time would.
+    let swept = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("X1", "logic-input", [10, 0])
+        .part("F", "d-flip-flop", [20, 0])
+        .part("H", "logic-constant", [0, 20])
+        .net("swept", &["V1.p", "X1.a"])
+        .net("gnd", &["V1.n"])
+        .net("clk", &["X1.d", "F.clk"])
+        .net("dat", &["F.q_bar", "F.d"])
+        .net("low", &["H.q", "F.reset"])
+        .voltage("Q", "F.q");
+    let mut design = swept.design;
+    design.run.analysis = Analysis::Dc;
+    design.run.dc.sweep = "V1.dc".to_string();
+    design.run.dc.from = "0".to_string();
+    design.run.dc.to = "5".to_string();
+    design.run.dc.step = "1".to_string();
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let directory = Bench::project(&application, folder.path(), "counted", &design);
+    let result = Bench::result(&application, &directory);
+    let traces = result["traces"].as_array().expect("traces");
+    let found = traces.iter().find(|trace| trace["name"] == "Q").expect("Q");
+    let values: Vec<f64> = found["values"]
+        .as_array()
+        .expect("values")
+        .iter()
+        .map(|value| value.as_f64().expect("a number"))
+        .collect();
+    assert_eq!(values, [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+}
