@@ -111,7 +111,7 @@ Expected: `S22` is of port 2, or the result says which port each index is, or th
 11. The gain of a transfer function from a current source has no unit (it is in ohms).
 
 **The gate**, once, on 025cf9a: green. Format, clippy, 146 tests of the core, the browser shell and the guards, lint, 138 tests of the
-model (`wires.test.ts` among them, with no longer limit), build, 90 in the browser. It took 27 minutes on a loaded machine. The speed
+model (`wires.test.ts` among them, with no longer limit), build, 90 in the browser. It took 32 minutes on a loaded machine. The speed
 program, which is not of the gate, was not run.
 
 ## Not judged
