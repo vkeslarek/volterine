@@ -1,0 +1,59 @@
+/** The effects that reach outside React: keys, timers, the theme and the window. */
+
+import { useEffect } from "react";
+
+import { Screen } from "../model/Screen";
+import { States } from "../model/State";
+import { useStudio, useView } from "./useStudio";
+
+/** Sends the window's keys to the editor. */
+export function useKeyboard(): void {
+  const studio = useStudio();
+  useEffect(() => {
+    const listen = (event: KeyboardEvent): void => {
+      if (!Screen.isTyping(event) && studio.keyboard.press(Screen.stroke(event))) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", listen);
+    return () => {
+      window.removeEventListener("keydown", listen);
+    };
+  }, [studio]);
+}
+
+/** Asks for the faults of the drawing in view a moment after it changes. */
+export function useAnalysis(): void {
+  const studio = useStudio();
+  const design = useView((state) => States.active(state)?.design);
+  const ready = useView((state) => state.catalog !== undefined);
+  useEffect(() => {
+    if (design === undefined || !ready) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      void studio.projects.analyze();
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [studio, design, ready]);
+}
+
+/** Reads the catalog, and guards the window against losing work. */
+export function useStartUp(): void {
+  const studio = useStudio();
+  useEffect(() => {
+    void studio.projects.boot();
+    return studio.backend.guardClosing(() => studio.projects.unsaved());
+  }, [studio]);
+}
+
+/** Puts the chosen colours on the page and remembers them. */
+export function useTheme(): void {
+  const theme = useView((state) => state.theme);
+  useEffect(() => {
+    document.documentElement.dataset["theme"] = theme;
+    window.localStorage.setItem("volterine-theme", theme);
+  }, [theme]);
+}
