@@ -183,7 +183,8 @@ export class Editing {
   private orient(held: (of: Orientation) => Orientation, chosen: (pivot: Point) => Transform): void {
     const { tool } = this.store.get();
     if (tool.kind === "place") {
-      this.store.set({ tool: { ...tool, ...held(tool) } });
+      const tie = tool.tie === undefined ? undefined : { ...tool.tie, turned: true };
+      this.store.set({ tool: { ...tool, ...held(tool), tie } });
       return;
     }
     this.transform((sheet, selection) => chosen(Transforms.pivot(sheet, selection)));

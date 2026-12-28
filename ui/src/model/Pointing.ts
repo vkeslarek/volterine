@@ -7,11 +7,13 @@ import { Geometry, type Point, type Segment } from "./Geometry";
 import { Gestures, type Drag, type Grip } from "./Gesture";
 import { Keys } from "./Keys";
 import { Moving } from "./Moving";
+import { Offers } from "./Offered";
 import { Reach } from "./Reach";
 import type { Results } from "./Results";
 import type { Sheet } from "./Sheet";
 import { Sliding } from "./Sliding";
 import type { Store } from "./Store";
+import { Tying, type Tie } from "./Tying";
 import { TOOLS, type Tool } from "./Tool";
 import type { Viewport } from "./Viewport";
 
@@ -93,7 +95,11 @@ export class Pointing {
         this.place(sheet, tool, at);
         break;
       case "wire":
-        this.route(sheet, tool, this.wireEnd(sheet, tab.viewport, press.screen));
+        if (tool.offer === undefined) {
+          this.route(sheet, tool, this.wireEnd(sheet, tab.viewport, press.screen));
+        } else {
+          this.accept();
+        }
         break;
       case "ground":
         this.editing.apply(sheet.grounded(at));
@@ -171,7 +177,7 @@ export class Pointing {
       this.store.set({ tool: TOOLS.select });
       return;
     }
-    if (tool.kind === "wire" && gesture === undefined && tool.from !== undefined) {
+    if (tool.kind === "wire" && gesture === undefined && tool.from !== undefined && tool.offer === undefined) {
       const end = this.wireEnd(sheet, tab.viewport, screen);
       if (!Geometry.same(tool.from, end) && sheet.isJoint(end)) {
         this.route(sheet, tool, end);
@@ -219,6 +225,8 @@ export class Pointing {
       this.store.set({ menu: undefined });
     } else if (gesture !== undefined) {
       this.store.set({ gesture: undefined });
+    } else if (tool.kind === "wire" && tool.offer !== undefined) {
+      this.store.set({ tool: { ...tool, offer: undefined } });
     } else if (tool.kind === "wire" && tool.from !== undefined && tool.once !== true) {
       this.store.set({ tool: TOOLS.wire });
     } else if (tool.kind !== "select") {
@@ -226,6 +234,31 @@ export class Pointing {
     } else {
       this.editing.select([]);
     }
+  }
+
+  /** Places the converter in view with its two wires, as one step with the wire that led to it. */
+  public accept(): boolean {
+    const { tool } = this.store.get();
+    const sheet = this.store.sheet();
+    if (tool.kind !== "wire" || tool.offer === undefined || sheet === undefined) {
+      return false;
+    }
+    const converted = tool.offer.over === sheet.design ? Offers.current(tool.offer) : undefined;
+    if (converted !== undefined) {
+      this.editing.change(converted.design, converted.keys, tool.laid === true);
+    }
+    this.store.set({ tool: tool.once === true ? TOOLS.select : TOOLS.wire });
+    return true;
+  }
+
+  /** Shows the next converter of the pair; answers whether one is in view. */
+  public another(): boolean {
+    const { tool } = this.store.get();
+    if (tool.kind !== "wire" || tool.offer === undefined) {
+      return false;
+    }
+    this.store.set({ tool: { ...tool, offer: Offers.next(tool.offer) } });
+    return true;
   }
 
   /** The right button: it drops a wire being drawn, else it opens the menu of what is under it or in hand. */
@@ -360,9 +393,26 @@ export class Pointing {
     if (part === undefined) {
       return;
     }
+    if (tool.tie !== undefined) {
+      this.tied(sheet, tool, tool.tie, at);
+      return;
+    }
     const edited = sheet.place(part, at, tool);
     this.store.set({ notice: edited === undefined ? `There is a ${part.title} lying there already.` : undefined });
     this.editing.apply(edited);
+  }
+
+  /** Lays the part in hand with its terminal at `at` and ends the wire there. */
+  private tied(sheet: Sheet, tool: Extract<Tool, { kind: "place" }>, tie: Tie, at: Point): void {
+    const part = sheet.catalog.part(tool.part);
+    const component = part === undefined ? undefined : Tying.component(sheet, part, tie, at, tool);
+    const edited = component === undefined ? undefined : Tying.placed(sheet, component, tie);
+    if (edited === undefined) {
+      this.store.set({ notice: "Not there: it would join or part nets." });
+      return;
+    }
+    this.store.set({ notice: undefined, tool: TOOLS.select });
+    this.editing.change(edited.design, edited.keys, tie.laid);
   }
 
   /** A click while routing: starts, turns or ends the wire. The pieces of one wire are one step to undo. */
@@ -372,6 +422,9 @@ export class Pointing {
       return;
     }
     const ends = Geometry.same(tool.from, at) || sheet.isJoint(at);
+    if (ends && this.offered(sheet, tool, tool.from, at)) {
+      return;
+    }
     const legs = Geometry.same(tool.from, at) ? [] : sheet.route(tool.from, at, tool.swapped);
     if (legs.length > 0 && !this.editing.change(sheet.wired(legs), undefined, tool.laid === true)) {
       return;
@@ -381,6 +434,22 @@ export class Pointing {
     } else {
       this.store.set({ tool: { ...tool, from: at, laid: tool.laid === true || legs.length > 0 } });
     }
+  }
+
+  /** Shows the converter where the wire ends on what it cannot join by itself; answers whether it did. */
+  private offered(sheet: Sheet, tool: Extract<Tool, { kind: "wire" }>, from: Point, at: Point): boolean {
+    const offer = Offers.at(sheet, from, at);
+    if (offer === undefined) {
+      return false;
+    }
+    if (offer.choices.length === 0) {
+      this.store.set({
+        notice: "A converter goes between these: there is no room for one here. Move the parts apart.",
+      });
+    } else {
+      this.store.set({ tool: { ...tool, offer }, notice: undefined });
+    }
+    return true;
   }
 
   /** A probe on what is aimed at, then back to select with its name at hand; its curve shows at once. */

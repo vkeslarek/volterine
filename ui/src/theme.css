@@ -1443,3 +1443,64 @@ rect.mark {
 rect.mark.terminal {
   stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));
 }
+
+/* While a wire is in hand: what it joins is lit, what takes a converter is marked, the rest is dim. */
+.target circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: max(0.12px, calc(1.5px / var(--scale, 16)));
+}
+
+.target.joins circle {
+  fill: var(--accent);
+  fill-opacity: 0.18;
+}
+
+.target.converts circle {
+  stroke-dasharray: 0.3 0.22;
+}
+
+.target text {
+  fill: var(--accent);
+  font: 600 0.9px var(--font-ui);
+  text-anchor: middle;
+}
+
+.target.never circle {
+  fill: var(--bg);
+  fill-opacity: 0.75;
+  stroke: none;
+}
+
+.target-wire {
+  stroke: var(--accent);
+  stroke-width: max(0.5px, calc(5px / var(--scale, 16)));
+  stroke-opacity: 0.2;
+  stroke-linecap: round;
+}
+
+.target-wire.converts {
+  stroke-dasharray: 0.5 0.6;
+}
+
+.target-wire.never {
+  stroke: var(--bg);
+  stroke-opacity: 0.7;
+}
+
+.offer .ghost {
+  opacity: 0.75;
+}
+
+.offer-frame {
+  fill: none;
+  stroke: var(--accent);
+  stroke-dasharray: 0.45 0.3;
+  stroke-width: max(0.1px, calc(1px / var(--scale, 16)));
+}
+
+.offer-say {
+  fill: var(--accent);
+  font: 600 1px var(--font-ui);
+  text-anchor: middle;
+}

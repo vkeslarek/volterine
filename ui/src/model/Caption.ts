@@ -39,7 +39,7 @@ export class Caption {
   }
 
   /** `1k` in ohms as `1 kΩ`; a value without a unit, or that is no number, stays as written. */
-  private static value(text: string, unit: string): string {
+  public static value(text: string, unit: string): string {
     const [, number, suffix = ""] = VALUE.exec(text) ?? [];
     if (unit === "") {
       return text;
