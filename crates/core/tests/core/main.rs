@@ -4,6 +4,7 @@
 
 mod generator;
 mod netlist;
+mod parts;
 mod project;
 mod results;
 mod simulation;

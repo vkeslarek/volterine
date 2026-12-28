@@ -159,5 +159,13 @@
       "dtemp": "Temperature above the run's (K)", "tnom": "Temperature of the given values (°C)",
       "noisy": "Adds noise"
     }
+  },
+  {
+    "modules": ["Transformer", "CentreTappedTransformer"],
+    "params": {"primary_inductance": "Primary inductance (H)", "turns_ratio": "Turns ratio, primary to secondary", "coupling": "Coupling coefficient", "primary_resistance": "Primary resistance (Ω)", "secondary_resistance": "Secondary resistance (Ω)"}
+  },
+  {
+    "modules": ["Port"],
+    "params": {"number": "Port number", "impedance": "Impedance (Ω)", "dc": "DC voltage (V)", "acmag": "AC magnitude (V)", "acphase": "AC phase (°)", "waveform": "Waveform"}
   }
 ]
