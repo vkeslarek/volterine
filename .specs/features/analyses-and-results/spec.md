@@ -1,6 +1,6 @@
 # Analyses and Results Specification
 
-**Approved**: NOT YET. Written 2026-12-28 for the user's review; nothing here is built.
+**Approved**: by the user, 2026-12-28, with the five recommendations of `design.md` section 11.
 
 ## Problem Statement
 
