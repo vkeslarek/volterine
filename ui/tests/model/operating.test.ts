@@ -285,7 +285,7 @@ describe("turned and flipped parts", () => {
 
 /** A drawing with one source, waveform or not, and its operating point. */
 class Sourced {
-  public static said(wave: boolean, volts: number) {
+  public static said(wave: boolean, volts: number, changes: Partial<ResultSummary> = {}) {
     const drawn = Ladder.of(1);
     const components = drawn.components.map((each) => {
       const source = { ...each, part: "source" };
@@ -293,7 +293,7 @@ class Sourced {
       return each.name === "V1" ? (wave ? sine : source) : each;
     });
     const design = { ...drawn, components };
-    const { summary, data } = Ladder.result(design);
+    const { summary, data } = Ladder.result(design, changes);
     const readings = summary?.readings.map((each) => ({ ...each, value: volts })) ?? [];
     const solved = { summary: summary === undefined ? undefined : { ...summary, readings }, data };
     const sheet = ModelBench.sheet(design);
@@ -313,6 +313,11 @@ describe("the sources at t = 0", () => {
 
   it("says that the circuit is at rest when every source gives nothing", () => {
     expect(Sourced.said(true, 0)?.atRest).toBe("V1");
+  });
+
+  it("says nothing from a result of a drawing that has changed since", () => {
+    expect(Sourced.said(true, 0, { stale: true })).toBeUndefined();
+    expect(Sourced.said(true, 2, { stale: true })).toBeUndefined();
   });
 
   it("writes the offset of a sine only when it has one", () => {
