@@ -19,6 +19,10 @@ impl Checked {
         );
         std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
         std::fs::write(folder.path().join("src/lib.msl"), &source.text).expect("written");
+        for file in &source.carried {
+            let path = folder.path().join(format!("src/{}.msl", file.name));
+            std::fs::write(path, &file.text).expect("written");
+        }
         let found = Piperine::check(folder.path()).err().unwrap_or_default();
         found
             .into_iter()
@@ -33,7 +37,7 @@ impl Checked {
 #[test]
 fn the_palette_names_what_piperine_has() {
     let catalog: &Catalog = Bench::catalog();
-    for name in catalog.palette.namespaces.keys() {
+    for name in catalog.palette.namespaces.keys().chain(catalog.palette.carried.keys()) {
         assert!(catalog.module(name).is_some(), "Piperine has no `{name}`");
     }
     for part in &catalog.palette.parts {

@@ -5370,6 +5370,7 @@ dependencies = [
 name = "volterine-core"
 version = "0.1.0"
 dependencies = [
+ "include_dir",
  "indexmap 2.14.0",
  "piperine-analog-solver",
  "piperine-api",

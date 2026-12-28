@@ -6,6 +6,7 @@ import { Geometry, type Point, type Segment } from "./Geometry";
 import { Identity } from "./Identity";
 import { Keys, type Selection } from "./Keys";
 import { Names } from "./Names";
+import { Numbering } from "./Numbering";
 import { Sheet, type Edited } from "./Sheet";
 
 /** What was copied, with the point the pointer holds it by. */
@@ -86,12 +87,17 @@ export class Fragment {
     const placed = this.placedAt(at);
     const taken = sheet.componentNames();
     const renamed = new Map<string, string>();
+    const present = [...sheet.design.components];
     const components = placed.components.map((component): Component => {
-      const letter = sheet.catalog.part(component.part)?.letter ?? "X";
-      const name = Names.next(letter, taken);
+      const part = sheet.catalog.part(component.part);
+      const name = Names.next(part?.letter ?? "X", taken);
       taken.push(name);
       renamed.set(component.name, name);
-      return { ...component, id: Identity.fresh(), name };
+      const params =
+        part === undefined ? component.params : Numbering.numbered(part, component.params, present, sheet.catalog);
+      const pasted = { ...component, id: Identity.fresh(), name, params };
+      present.push(pasted);
+      return pasted;
     });
     const probeNames = sheet.design.probes.map((probe) => probe.name);
     const probes = placed.probes.map((probe) => {
