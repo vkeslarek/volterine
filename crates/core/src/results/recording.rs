@@ -166,7 +166,7 @@ impl ResultRecorder {
             self.writer = Some(self.start()?);
         }
         if let Some(output) = output {
-            let numbers = ResultRecorder::numbers(output);
+            let numbers = output.numbers();
             self.manifest.readings = self.readings(&numbers);
             self.write_operating(&numbers)?;
         }
@@ -182,23 +182,6 @@ impl ResultRecorder {
         self.manifest
             .write(&self.folder)
             .map_err(|refusal| SimulationFault::new("host", refusal.message))
-    }
-
-    /// The number of each printed signal of an operating point, by its place in the order.
-    fn numbers(output: &RunOutput) -> HashMap<usize, f64> {
-        let value = output
-            .columns
-            .iter()
-            .position(|column| column.role == ColumnRole::Value);
-        let Some(value) = value else {
-            return HashMap::new();
-        };
-        output
-            .rows
-            .iter()
-            .zip(&output.row_prints)
-            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.number()?)))
-            .collect()
     }
 
     /// The values of an operating point, a reading for each signal.

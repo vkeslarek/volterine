@@ -24,3 +24,8 @@ workspace = true
 [[bin]]
 name = "volterine-worker"
 path = "src/bin/worker.rs"
+
+# The proof of the models that take up to a minute each to compile: outside the gate, run by name.
+[[test]]
+name = "heavy_models"
+test = false

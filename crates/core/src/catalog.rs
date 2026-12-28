@@ -33,6 +33,12 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// -1 for the part whose voltages and currents conduct the other way, such as a P-type transistor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<i8>,
+    /// The voltages the panel shows of a part of more than two terminals, each from a port to a port or to `gnd`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voltages: Vec<[String; 2]>,
     /// Ports without a pin, each joined to another port or to `gnd`.
     #[serde(default)]
     pub ties: IndexMap<String, String>,
@@ -68,6 +74,13 @@ pub struct Part {
     pub signal: Option<String>,
 }
 
+impl Part {
+    /// Whether the part has two terminals and no tie, so that one current tells of both.
+    pub fn has_two_terminals(&self) -> bool {
+        self.ports.len() == 2 && self.ties.is_empty()
+    }
+}
+
 /// The waveforms of the sources.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -94,6 +107,16 @@ pub struct Supply {
     pub symbol: String,
 }
 
+/// The element of 0 V that an operating point puts in series with a terminal, to read what enters it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Meter {
+    /// The module, of two ports: a voltage source.
+    pub model: String,
+    /// Its params, which make it 0 V.
+    pub params: Params,
+}
+
 /// `palette.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,6 +129,8 @@ pub struct Palette {
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.
     pub model_starts: IndexMap<String, Params>,
+    /// The element that reads the current into a terminal.
+    pub meter: Meter,
     /// The supply symbols.
     pub supplies: Vec<Supply>,
     /// The parts.

@@ -2,11 +2,15 @@
 
 #![cfg(test)]
 
+mod drawing;
+mod faults;
 mod generator;
 mod netlist;
 mod operating;
 mod project;
+mod proof;
 mod results;
 mod simulation;
+mod small_signal;
 mod support;
 mod titles;

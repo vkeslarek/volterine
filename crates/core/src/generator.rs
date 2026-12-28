@@ -120,6 +120,19 @@ pub struct GeneratedSource {
     pub probe_signals: Vec<PrintSignal>,
     /// The signals of every net.
     pub net_signals: Vec<PrintSignal>,
+    /// The meters in series with the terminals of the parts of more than two, for an operating point.
+    pub meters: Vec<TerminalMeter>,
+}
+
+/// An element of 0 V in series with a terminal: what enters the terminal is its current.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TerminalMeter {
+    /// `component.port`.
+    pub terminal: String,
+    /// The instance of the meter.
+    pub instance: String,
+    /// The net of its own, between it and the terminal.
+    pub metered: String,
 }
 
 /// The nets of a design with the branches that current probes add.
@@ -128,11 +141,21 @@ struct Wiring<'design> {
     netlist: &'design Netlist,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
+    /// The meter of each terminal that has one, by terminal.
+    meters: BTreeMap<String, TerminalMeter>,
 }
 
 impl Wiring<'_> {
-    /// The net of a pin of an instance.
+    /// The net of a pin of an instance: behind its meter, else behind a probe's branch.
     fn pin(&self, terminal: &str) -> Option<&str> {
+        if let Some(meter) = self.meters.get(terminal) {
+            return Some(&meter.metered);
+        }
+        self.upstream(terminal)
+    }
+
+    /// The net a terminal is reached from, a meter aside.
+    fn upstream(&self, terminal: &str) -> Option<&str> {
         let sensed = self.senses.get(terminal);
         sensed
             .or_else(|| self.netlist.terminal_nets.get(terminal))
@@ -220,6 +243,17 @@ impl<'catalog> Generator<'catalog> {
 
     /// The source of `design`, whose package is `package`.
     pub fn generate(&self, design: &Design, package: &str) -> GeneratedSource {
+        self.source(design, package, false)
+    }
+
+    /// The source an operating point runs: the same circuit with a meter in series with every terminal of each part that
+    /// has not exactly two, so that the current into each is read from the solved circuit.
+    pub fn generate_metered(&self, design: &Design, package: &str) -> GeneratedSource {
+        self.source(design, package, true)
+    }
+
+    /// The source of `design`, with meters when `metered`.
+    fn source(&self, design: &Design, package: &str, metered: bool) -> GeneratedSource {
         let netlist = Netlist::of(design, self.catalog);
         let mut issues = netlist.issues.clone();
         issues.extend(self.check_names(design, &netlist));
@@ -229,11 +263,19 @@ impl<'catalog> Generator<'catalog> {
         if !issues.is_empty() {
             return Generator::stub(issues);
         }
+        let senses = Generator::senses(design, &netlist);
+        let meters = if metered {
+            self.meters(design, &netlist)
+        } else {
+            BTreeMap::new()
+        };
         let wiring = Wiring {
-            senses: Generator::senses(design, &netlist),
+            senses,
+            meters,
             netlist: &netlist,
         };
         let mut source = self.write(design, package, &wiring);
+        source.meters = wiring.meters.values().cloned().collect();
         source.probe_signals = Generator::probe_signals(design, &wiring);
         source.net_signals = Generator::net_signals(&netlist);
         source
@@ -257,6 +299,36 @@ impl<'catalog> Generator<'catalog> {
             .next()
             .is_some_and(|first| first.is_ascii_alphabetic() || first == '_');
         starts && characters.all(|rest| rest.is_ascii_alphanumeric() || rest == '_') && !KEYWORDS.contains(&name)
+    }
+
+    /// The meters of a design: one for each terminal of a part that has not exactly two, or that ties one.
+    fn meters(&self, design: &Design, netlist: &Netlist) -> BTreeMap<String, TerminalMeter> {
+        let mut taken: BTreeSet<String> = netlist.nets.iter().map(|net| net.name.clone()).collect();
+        taken.extend(design.components.iter().map(|component| component.name.clone()));
+        let mut free = |wanted: String| {
+            let mut name = wanted;
+            while !taken.insert(name.clone()) {
+                name.push('_');
+            }
+            name
+        };
+        let mut meters = BTreeMap::new();
+        for component in &design.components {
+            let part = self.catalog.part(&component.part);
+            if part.is_none_or(Part::has_two_terminals) {
+                continue;
+            }
+            for terminal in Netlist::terminals(component, self.catalog) {
+                let stem = format!("{}_{}", terminal.component, terminal.port);
+                let meter = TerminalMeter {
+                    instance: free(format!("{stem}_meter")),
+                    metered: free(format!("{stem}_metered")),
+                    terminal: terminal.id.clone(),
+                };
+                meters.insert(terminal.id, meter);
+            }
+        }
+        meters
     }
 
     /// Names that are no identifier or are taken twice.
@@ -441,6 +513,11 @@ impl<'catalog> Generator<'catalog> {
                 Some((component.name.as_str(), line))
             })
             .collect();
+        if !wiring.meters.is_empty()
+            && let Some(module) = self.catalog.module(&self.catalog.palette.meter.model)
+        {
+            Generator::import(module, &mut imports);
+        }
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
         writing.line("");
@@ -451,13 +528,39 @@ impl<'catalog> Generator<'catalog> {
         for (name, line) in instances {
             writing.element_line(name, line);
         }
+        self.write_meters(&mut writing, wiring);
         writing.line("}");
         Generator::write_branches(&mut writing, design, wiring);
         Generator::write_emit(&mut writing, design, wiring);
         writing.finish()
     }
 
-    /// The declarations of the nets, then of the sense nets.
+    /// The meters, one instance each.
+    fn write_meters(&self, writing: &mut Writing, wiring: &Wiring<'_>) {
+        let meter = &self.catalog.palette.meter;
+        let params: Vec<String> = meter
+            .params
+            .iter()
+            .filter_map(|(name, value)| {
+                let param = self.catalog.module(&meter.model)?.param(name)?;
+                Some(format!("{name}: {}", Generator::value(param, value)?))
+            })
+            .collect();
+        let params = params.join(", ");
+        for placed in wiring.meters.values() {
+            let component = placed.terminal.split('.').next().unwrap_or_default();
+            let Some(upstream) = wiring.upstream(&placed.terminal) else {
+                continue;
+            };
+            let line = format!(
+                "    let {} = {}({upstream}, {}) {{ {params} }};",
+                placed.instance, meter.model, placed.metered
+            );
+            writing.element_line(component, line);
+        }
+    }
+
+    /// The declarations of the nets, then of the sense nets and of the meters' nets.
     fn write_signals(writing: &mut Writing, wiring: &Wiring<'_>) {
         let mut names: Vec<&str> = wiring.netlist.nets.iter().map(|net| net.name.as_str()).collect();
         names.retain(|name| *name != GROUND);
@@ -468,6 +571,10 @@ impl<'catalog> Generator<'catalog> {
         for (terminal, name) in wiring.ordered_senses() {
             let component = terminal.split('.').next().unwrap_or_default();
             writing.element_line(component, format!("    signal {name}: Electrical;"));
+        }
+        for (terminal, meter) in &wiring.meters {
+            let component = terminal.split('.').next().unwrap_or_default();
+            writing.element_line(component, format!("    signal {}: Electrical;", meter.metered));
         }
     }
 

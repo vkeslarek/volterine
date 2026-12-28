@@ -1,6 +1,6 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -259,6 +259,19 @@ impl OutputCell {
 }
 
 impl RunOutput {
+    /// The number of each printed signal of an operating point, by its place in the order.
+    pub fn numbers(&self) -> HashMap<usize, f64> {
+        let value = self.columns.iter().position(|column| column.role == ColumnRole::Value);
+        let Some(value) = value else {
+            return HashMap::new();
+        };
+        self.rows
+            .iter()
+            .zip(&self.row_prints)
+            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.number()?)))
+            .collect()
+    }
+
     /// The answer of a run whose rows all went to its sink.
     fn without_rows(emitted: Vec<Vec<(String, f64)>>) -> RunOutput {
         RunOutput {

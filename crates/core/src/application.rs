@@ -13,14 +13,14 @@ use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
-use crate::model_readings::ModelReadings;
+use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::manifest::{Manifest, ResultState};
-use crate::results::operating::OperatingFile;
+use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
@@ -93,6 +93,8 @@ pub struct Application {
     contexts: Mutex<HashMap<u64, JobContext>>,
     /// The number of the next job.
     next_job: AtomicU64,
+    /// The job that reads the models' values of one run of a project's operating point.
+    fetching: Mutex<HashMap<(PathBuf, String), u64>>,
     /// The results being read.
     results: ResultReader,
     /// The room a run leaves free on the disk, in bytes.
@@ -114,6 +116,7 @@ impl Application {
             simulation: Simulation::new(worker, arguments),
             contexts: Mutex::default(),
             next_job: AtomicU64::new(1),
+            fetching: Mutex::default(),
             results: ResultReader::default(),
             disk_floor: crate::results::recording::DISK_FLOOR,
             sample: None,
@@ -267,14 +270,69 @@ impl Application {
         Ok(json!({ "grounded": file.grounded, "parts": parts }))
     }
 
-    /// The values of one part at the operating point of a project.
+    /// What is shown of one part at the operating point of a project: its currents and voltages at once, the models'
+    /// values once they are read, which this starts.
     fn device_values(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let part = Arguments::need(arguments.part, "part")?;
+        let directory = Arguments::folder(arguments.directory.clone(), "directory")?;
         let file = Application::operating_file(arguments.directory, arguments.run)?;
-        match file.parts.get(&part) {
-            Some(values) => Application::answer(&ModelReadings::written()?.readout(values)),
-            None => Ok(Value::Null),
-        }
+        let Some(values) = file.parts.get(&part) else {
+            return Ok(Value::Null);
+        };
+        let palette = &self.catalog()?.palette;
+        let placed = palette.parts.iter().find(|each| each.id == values.part);
+        let placed = placed.ok_or_else(|| Refusal::new(format!("no part `{}`", values.part)))?;
+        let folder = ResultFolder::of(&directory, Analysis::Op.simulator_name());
+        let (read, state) = match ValuesFile::read(&folder, &file.run) {
+            Some(mut held) => (held.parts.shift_remove(&part), ValuesState::Ready),
+            None => (None, self.fetch(&directory, &file.run)?),
+        };
+        // A part whose model reports nothing has no entry: that is every value there is.
+        let readings = ModelReadings::written()?;
+        Application::answer(&readings.readout(placed, values, read.as_deref(), state))
+    }
+
+    /// Where the job that reads the models' values of the run `run` is, starting it when there is none.
+    fn fetch(&self, directory: &Path, run: &str) -> Result<ValuesState, Refusal> {
+        let key = (directory.to_path_buf(), run.to_string());
+        let mut fetching = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
+        let status = fetching.get(&key).and_then(|number| self.simulation.status(*number));
+        let Some(status) = status else {
+            let number = self.next_job.fetch_add(1, Ordering::Relaxed);
+            let job = Job {
+                directory: directory.to_path_buf(),
+                run: None,
+                circuit: None,
+                values_of: Some(run.to_string()),
+            };
+            self.simulation.start(number, &job)?;
+            fetching.insert(key, number);
+            return Ok(ValuesState::Fetching);
+        };
+        Ok(match status.state {
+            JobState::Running => ValuesState::Fetching,
+            JobState::Failed => {
+                let said: Vec<String> = status.faults.iter().map(|fault| fault.message.clone()).collect();
+                ValuesState::Failed(said.join("; "))
+            }
+            // Ended and its file is not there, or was stopped by a new run: asked again from the start.
+            JobState::Done | JobState::Cancelled => {
+                fetching.remove(&key);
+                ValuesState::Fetching
+            }
+        })
+    }
+
+    /// Stops the reading of values of the project at `directory`, whose operating point is about to be made again.
+    fn stop_fetching(&self, directory: &Path) {
+        let mut fetching = self.fetching.lock().unwrap_or_else(PoisonError::into_inner);
+        fetching.retain(|(project, _), number| {
+            if project != directory {
+                return true;
+            }
+            self.simulation.cancel(*number);
+            false
+        });
     }
 
     /// The `operating.json` of the run `run` of the project at `directory`, its paths told from the project.
@@ -357,7 +415,15 @@ impl Application {
         let mut plan = None;
         let analysis = run.map(|asked| asked.unwrap_or(design.run.analysis));
         context.operating = (analysis == Some(Analysis::Op)).then(|| directory.to_path_buf());
+        let mut source = source;
+        let mut circuit = None;
         if let Some(analysis) = analysis.filter(|_| context.refused.is_empty()) {
+            if analysis == Analysis::Op {
+                // An operating point runs the circuit with a meter at each terminal, whose lines a fault names.
+                self.stop_fetching(&folder.directory);
+                source = Generator::new(catalog).generate_metered(&design, &folder.package()?);
+                circuit = Some(source.text.clone());
+            }
             match RunPlan::of(&design, analysis, &source, catalog) {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
@@ -377,6 +443,8 @@ impl Application {
             let job = Job {
                 directory: directory.to_path_buf(),
                 run: plan,
+                circuit,
+                values_of: None,
             };
             self.simulation.start(number, &job)?;
         }
@@ -407,7 +475,7 @@ impl Application {
         let issues: Vec<Issue> = match &context.design {
             Some(design) if !status.faults.is_empty() => {
                 let netlist = Netlist::of(design, self.catalog()?);
-                let diagnosis = Diagnosis::new(design, &netlist, &context.source.line_elements);
+                let diagnosis = Diagnosis::new(design, &netlist, &context.source);
                 status.faults.iter().map(|fault| diagnosis.issue(fault)).collect()
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),

@@ -11,6 +11,7 @@ use volterine_core::generator::Generator;
 use volterine_core::model_readings::ModelReadings;
 use volterine_core::results::ResultFolder;
 
+use crate::proof::Solved;
 use crate::support::{Bench, Drawing};
 
 /// The thermal voltage at 27 °C.
@@ -89,20 +90,32 @@ impl Operating {
         found["current"].as_f64().expect("a current")
     }
 
-    /// What the panel is told of the part `name`.
+    /// What the panel is told of the part `name`, once the values of its model are read.
     fn device(&self, name: &str) -> Value {
-        let arguments = json!({ "directory": self.directory, "run": self.summary["run"], "part": self.id(name) });
-        Bench::call(&self.application, "device_values", arguments)
+        Solved::read(&self.application, &self.asked(name))
     }
 
-    /// The value shown first under the name `value` of the part `name`.
+    /// The arguments that ask for the part `name`.
+    fn asked(&self, name: &str) -> Value {
+        json!({ "directory": self.directory, "run": self.summary["run"], "part": self.id(name) })
+    }
+
+    /// The value shown under the name `value` of the part `name`: a current, a voltage or one of its model's.
     fn main(&self, name: &str, value: &str) -> f64 {
         let device = self.device(name);
-        let found = device["main"].as_array().expect("main values").iter();
-        let found = found.clone().find(|each| each["name"] == value);
+        let lines = ["terminals", "main"]
+            .into_iter()
+            .filter_map(|list| device[list].as_array());
+        let found = lines.flatten().find(|each| each["name"] == value);
         found.unwrap_or_else(|| panic!("no {value} of {name}: {device}"))["value"]
             .as_f64()
             .expect("a number")
+    }
+
+    /// The region said of the part `name`.
+    fn region(&self, name: &str) -> String {
+        let device = self.device(name);
+        device["region"]["say"].as_str().unwrap_or("none").to_string()
     }
 }
 
@@ -235,12 +248,12 @@ fn a_stage_of_ten_parts_reads_as_worked_by_hand() {
         ] {
             Near::holds(operating.current(name), sign * expected, 1e-4);
         }
-        Near::holds(operating.main("Q1", "ic"), sign * bias.ic, 1e-4);
-        Near::holds(operating.main("Q1", "ib"), sign * bias.ib, 1e-4);
-        Near::holds(operating.main("Q1", "ie"), -sign * (bias.ic + bias.ib), 1e-4);
-        Near::holds(operating.main("Q1", "vbe"), sign * bias.vbe, 1e-4);
+        Near::holds(operating.main("Q1", "IC"), sign * bias.ic, 1e-4);
+        Near::holds(operating.main("Q1", "IB"), sign * bias.ib, 1e-4);
+        Near::holds(operating.main("Q1", "IE"), -sign * (bias.ic + bias.ib), 1e-4);
+        Near::holds(operating.main("Q1", "VBE"), sign * bias.vbe, 1e-4);
         Near::holds(
-            operating.main("Q1", "vce"),
+            operating.main("Q1", "VCE"),
             sign * (bias.collector - bias.emitter),
             1e-4,
         );
@@ -251,7 +264,7 @@ fn a_stage_of_ten_parts_reads_as_worked_by_hand() {
             1e-3,
         );
         let device = operating.device("Q1");
-        assert_eq!(device["region"], "active");
+        assert_eq!(device["region"]["say"], "active");
         assert!(device["all"].as_array().is_some_and(|all| all.len() > 50));
         assert_eq!(operating.device("R1")["main"][0]["name"], "power");
         Near::holds(operating.main("R1", "power"), divider * divider * 47_000.0, 1e-4);
@@ -292,9 +305,9 @@ fn a_mosfet_of_each_type_has_its_physical_signs_and_its_region() {
             let drain = operating.volts("M1.d");
             let current = operating.current("R1");
             // The drain current enters the device where the resistor's leaves it.
-            Near::holds(operating.main("M1", "id"), current, 1e-6);
-            Near::holds(operating.main("M1", "vds"), drain, 1e-6);
-            Near::holds(operating.main("M1", "vgs"), sign * gate, 1e-6);
+            Near::holds(operating.main("M1", "ID"), current, 1e-6);
+            Near::holds(operating.main("M1", "VDS"), drain, 1e-6);
+            Near::holds(operating.main("M1", "VGS"), sign * gate, 1e-6);
             Near::holds(operating.main("M1", "von"), sign, 1e-6);
             let magnitude = drain.abs();
             let modulation = 1.0 + 0.02 * magnitude;
@@ -304,7 +317,7 @@ fn a_mosfet_of_each_type_has_its_physical_signs_and_its_region() {
                 _ => 1e-3 * ((gate - 1.0) - magnitude / 2.0) * magnitude * modulation,
             };
             assert!((current.abs() - law).abs() < 1e-8, "{region}: {current} is not {law}");
-            assert_eq!(operating.device("M1")["region"], region, "sign {sign}");
+            assert_eq!(operating.region("M1"), region, "sign {sign}");
         }
     }
 }
@@ -326,9 +339,9 @@ fn a_jfet_has_its_region() {
             .net("gnd", &["V1.n", "V2.n", "J1.s"])
             .design;
         let operating = Operating::of(&design);
-        assert_eq!(operating.device("J1")["region"], region);
-        Near::holds(operating.main("J1", "vds"), operating.volts("J1.d"), 1e-6);
-        Near::holds(operating.main("J1", "id"), operating.current("R1"), 1e-6);
+        assert_eq!(operating.region("J1"), region);
+        Near::holds(operating.main("J1", "VDS"), operating.volts("J1.d"), 1e-6);
+        Near::holds(operating.main("J1", "ID"), operating.current("R1"), 1e-6);
     }
 }
 
@@ -423,7 +436,11 @@ fn every_name_the_entries_read_is_one_the_model_reports() {
         let reported: BTreeSet<&str> = variables
             .iter()
             .filter(|variable| variable.instance == component.name)
-            .map(|variable| variable.name.as_str())
+            .map(|variable| {
+                let name = variable.name.as_str();
+                let bare = name.strip_prefix("device.").or_else(|| name.strip_prefix("analog."));
+                bare.unwrap_or(name)
+            })
             .collect();
         for name in readings.names(&component.model) {
             assert!(reported.contains(name.as_str()), "{} has no `{name}`", component.model);

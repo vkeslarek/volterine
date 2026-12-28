@@ -1,13 +1,23 @@
 //! The child process: it reads one job, has Piperine do it and answers line by line. It ends when its input closes.
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::piperine::{Piperine, RunEvent, RunOrder, SimulationFault};
+use crate::piperine::{OutputColumn, Piperine, RowSink, RunEvent, RunOrder, SimulationFault};
+use crate::refusal::Refusal;
+use crate::results::ResultFolder;
+use crate::results::device_plan::ValuePlan;
+use crate::results::manifest::Manifest;
+use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::recording::{Recording, ResultRecorder};
+
+/// The analysis whose models' values are asked for.
+const ANALYSIS: &str = "op";
 
 /// What marks a line of the protocol among what else may be printed.
 pub const MARK: &str = "@volterine ";
@@ -19,6 +29,23 @@ pub struct Job {
     pub directory: PathBuf,
     /// The run to do and what to record of it; none for a check.
     pub run: Option<(RunOrder, Recording)>,
+    /// The source an operating point runs, which has its meters, in place of the project's.
+    #[serde(default)]
+    pub circuit: Option<String>,
+    /// The run of the operating point whose models' values are asked for.
+    #[serde(default)]
+    pub values_of: Option<String>,
+}
+
+/// What a run of the values gives, which has no rows.
+struct NoRows;
+
+impl RowSink for NoRows {
+    fn columns(&mut self, _columns: &[OutputColumn]) {}
+
+    fn row(&mut self, _values: &[f64]) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
 }
 
 /// A line the worker answers.
@@ -95,26 +122,39 @@ impl SimulationWorker {
 
     /// Does the job.
     fn work(job: &Job) -> Answer {
-        SimulationWorker::answer(&Answer::Stage {
-            stage: "checking".to_string(),
-        });
-        if let Err(faults) = Piperine::check(&job.directory) {
-            return Answer::Failed { faults };
-        }
-        let Some((order, recording)) = &job.run else {
-            return Answer::Done;
+        let done = match &job.values_of {
+            Some(run) => SimulationWorker::values(job, run),
+            None => SimulationWorker::run(job),
         };
+        match done {
+            Ok(()) => Answer::Done,
+            Err(faults) => Answer::Failed { faults },
+        }
+    }
+
+    /// Tells the stage entered.
+    fn stage(stage: &str) {
         SimulationWorker::answer(&Answer::Stage {
-            stage: "preparing".to_string(),
+            stage: stage.to_string(),
         });
+    }
+
+    /// Checks the project and does its run.
+    fn run(job: &Job) -> Result<(), Vec<SimulationFault>> {
+        SimulationWorker::stage("checking");
+        let directory = match &job.circuit {
+            Some(source) => SimulationWorker::metered(&job.directory, source)?,
+            None => job.directory.clone(),
+        };
+        Piperine::check(&directory)?;
+        let Some((order, recording)) = &job.run else {
+            return Ok(());
+        };
+        SimulationWorker::stage("preparing");
         let mut told = Instant::now();
         let mut events = |event: RunEvent| match event {
-            RunEvent::Compiling => SimulationWorker::answer(&Answer::Stage {
-                stage: "compiling".to_string(),
-            }),
-            RunEvent::Running => SimulationWorker::answer(&Answer::Stage {
-                stage: "running".to_string(),
-            }),
+            RunEvent::Compiling => SimulationWorker::stage("compiling"),
+            RunEvent::Running => SimulationWorker::stage("running"),
             RunEvent::Share(share) => {
                 if told.elapsed() > Duration::from_millis(100) {
                     told = Instant::now();
@@ -122,21 +162,59 @@ impl SimulationWorker {
                 }
             }
         };
-        let (mut order, mut recording) = (order.clone(), recording.clone());
-        if !recording.parts.devices.is_empty() {
-            match Piperine::model_variables(&job.directory, &order) {
-                Ok(variables) => recording.parts.ask(&mut order, variables),
-                Err(faults) => return Answer::Failed { faults },
-            }
-        }
-        let mut recorder = ResultRecorder::new(&job.directory, &order, recording);
+        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
         let since = Instant::now();
-        let ran = Piperine::run(&job.directory, &order, &mut events, &mut recorder);
+        let ran = Piperine::run(&directory, order, &mut events, &mut recorder);
         let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
-        match (ran, written) {
-            (Err(faults), _) => Answer::Failed { faults },
-            (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
-            (Ok(_), Ok(())) => Answer::Done,
+        ran?;
+        written.map_err(|fault| vec![fault])?;
+        if let Some(source) = &job.circuit {
+            let folder = ResultFolder::of(&job.directory, &order.analysis);
+            SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source)?;
         }
+        Ok(())
+    }
+
+    /// Reads every value the models report from the circuit that the run `run` kept, and writes `values.json`.
+    fn values(job: &Job, run: &str) -> Result<(), Vec<SimulationFault>> {
+        let refused = |refusal: Refusal| vec![SimulationFault::new("host", refusal.message)];
+        let folder = ResultFolder::of(&job.directory, ANALYSIS);
+        let operating = OperatingFile::read(&folder, run).map_err(refused)?;
+        let manifest = Manifest::read(&folder).map_err(refused)?;
+        let manifest = manifest.ok_or_else(|| refused(Refusal::new("the operating point is gone")))?;
+        let circuit = ResultFolder::circuit(&folder);
+        let mut order = manifest.order;
+        let variables = Piperine::model_variables(&circuit, &order)?;
+        let plan = ValuePlan::ask(&operating.parts, &mut order, variables);
+        let numbers = if order.print.is_empty() {
+            HashMap::new()
+        } else {
+            Piperine::run(&circuit, &order, &mut |_| {}, &mut NoRows)?.numbers()
+        };
+        let values = ValuesFile {
+            run: run.to_string(),
+            parts: plan.values(|print| numbers.get(&print).copied()),
+        };
+        // A later run has the folder by now.
+        OperatingFile::read(&folder, run).map_err(refused)?;
+        values.write(&folder).map_err(refused)
+    }
+
+    /// Writes the project of the circuit with meters under the `target` of the project, and gives its folder.
+    fn metered(directory: &Path, source: &str) -> Result<PathBuf, Vec<SimulationFault>> {
+        let circuit = directory.join("target").join("operating");
+        SimulationWorker::project(directory, &circuit, source)?;
+        Ok(circuit)
+    }
+
+    /// Writes at `circuit` a project that has the manifest of the one at `directory` and `source`.
+    fn project(directory: &Path, circuit: &Path, source: &str) -> Result<(), Vec<SimulationFault>> {
+        let failed = |error: std::io::Error| {
+            let message = format!("the circuit cannot be written in `{}`: {error}", circuit.display());
+            vec![SimulationFault::new("host", message)]
+        };
+        std::fs::create_dir_all(circuit.join("src")).map_err(failed)?;
+        std::fs::copy(directory.join("Piperine.toml"), circuit.join("Piperine.toml")).map_err(failed)?;
+        std::fs::write(circuit.join("src").join("lib.msl"), source).map_err(failed)
     }
 }

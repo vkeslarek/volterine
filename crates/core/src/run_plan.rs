@@ -1,13 +1,15 @@
 //! What the run of a design asks of Piperine, and what is to be made of its rows.
 
-use crate::catalog::Catalog;
+use std::collections::HashMap;
+
+use crate::catalog::{Catalog, Part};
 use crate::design::{Analysis, Design, RecordChoice};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
 use crate::netlist::{GROUND, NaturalOrder, Netlist};
 use crate::piperine::RunOrder;
 use crate::quantity::Quantity;
-use crate::results::device_plan::{DevicePlan, PlannedDevice};
+use crate::results::device_plan::{DevicePlan, PlannedDevice, PlannedTerminal};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
 
@@ -117,7 +119,7 @@ impl RunPlan {
             return Err(issues);
         }
         let parts = match analysis {
-            Analysis::Op => RunPlan::parts(design, catalog, &mut order),
+            Analysis::Op => RunPlan::parts(design, catalog, source, &mut order),
             Analysis::Transient | Analysis::Ac | Analysis::Dc => DevicePlan::default(),
         };
         let recording = Recording {
@@ -131,27 +133,46 @@ impl RunPlan {
         Ok(RunPlan { order, recording })
     }
 
-    /// The parts an operating point reads, the current of each part of two terminals added to `order`; a model's
-    /// values are added when Piperine has named them.
-    fn parts(design: &Design, catalog: &Catalog, order: &mut RunOrder) -> DevicePlan {
+    /// The parts an operating point reads: the current of each part of two terminals, and of the others the current
+    /// into each terminal, from the meter the source puts in series with it, and the voltage of its net.
+    fn parts(design: &Design, catalog: &Catalog, source: &GeneratedSource, order: &mut RunOrder) -> DevicePlan {
+        let netlist = Netlist::of(design, catalog);
+        let meters: HashMap<&str, &str> = source
+            .meters
+            .iter()
+            .map(|meter| (meter.terminal.as_str(), meter.instance.as_str()))
+            .collect();
+        let mut asked = |signal: String| {
+            order.print.iter().position(|each| *each == signal).unwrap_or_else(|| {
+                order.print.push(signal);
+                order.print.len() - 1
+            })
+        };
         let mut devices = Vec::with_capacity(design.components.len());
         for component in &design.components {
-            let two = catalog
-                .part(&component.part)
-                .is_some_and(|part| part.ports.len() == 2 && part.ties.is_empty());
-            let current = two.then(|| {
-                order.print.push(format!("i({})", component.name));
-                order.print.len() - 1
-            });
+            let two = catalog.part(&component.part).is_some_and(Part::has_two_terminals);
+            let current = two.then(|| asked(format!("i({})", component.name)));
+            let mut terminals = Vec::new();
+            for terminal in Netlist::terminals(component, catalog) {
+                let Some(meter) = meters.get(terminal.id.as_str()) else {
+                    continue;
+                };
+                let net = netlist.terminal_nets.get(&terminal.id).filter(|net| *net != GROUND);
+                terminals.push(PlannedTerminal {
+                    port: terminal.port,
+                    current: asked(format!("i({meter})")),
+                    voltage: net.map(|net| asked(net.clone())),
+                });
+            }
             devices.push(PlannedDevice {
                 id: component.identity().to_string(),
                 name: component.name.clone(),
+                part: component.part.clone(),
                 model: component.model.clone(),
                 current,
-                values: Vec::new(),
+                terminals,
             });
         }
-        let netlist = Netlist::of(design, catalog);
         let mut grounded: Vec<String> = netlist
             .terminal_nets
             .iter()

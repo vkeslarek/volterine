@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use volterine_core::application::Application;
 use volterine_core::catalog::Catalog;
-use volterine_core::design::{Component, Design, Label, Measures, Probe, Waveform};
+use volterine_core::design::{Component, Design, Label, Waveform};
 use volterine_core::netlist::{Netlist, Terminal};
 
 /// The catalog, read once for a test program.
@@ -25,12 +25,6 @@ impl Bench {
     /// An application whose jobs the worker program does.
     pub fn application() -> Application {
         Application::new(PathBuf::from(env!("CARGO_BIN_EXE_volterine-worker")), Vec::new())
-    }
-
-    /// A file of `tests/designs`.
-    pub fn fixture(name: &str) -> String {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs").join(name);
-        std::fs::read_to_string(path).expect("the fixture is read")
     }
 
     /// Asks a command of `application`, which must accept it.
@@ -242,43 +236,6 @@ impl Drawing {
                 });
             }
         }
-        self
-    }
-
-    /// Draws a wire.
-    pub fn wire(mut self, wire: [i32; 4]) -> Drawing {
-        self.design.wires.push(wire);
-        self
-    }
-
-    /// Puts a ground at a point.
-    pub fn ground(mut self, at: [i32; 2]) -> Drawing {
-        self.design.grounds.push(at);
-        self
-    }
-
-    /// Probes the voltage of the point of a terminal.
-    pub fn voltage(mut self, name: &str, id: &str) -> Drawing {
-        let at = self.terminal(id).at;
-        self.design.probes.push(Probe {
-            id: String::new(),
-            name: name.to_string(),
-            measures: Measures::Voltage,
-            terminal: None,
-            at: Some(at),
-        });
-        self
-    }
-
-    /// Probes the current into a terminal.
-    pub fn current(mut self, name: &str, id: &str) -> Drawing {
-        self.design.probes.push(Probe {
-            id: String::new(),
-            name: name.to_string(),
-            measures: Measures::Current,
-            terminal: Some(id.to_string()),
-            at: None,
-        });
         self
     }
 }
