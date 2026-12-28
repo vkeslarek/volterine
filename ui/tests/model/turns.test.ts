@@ -126,7 +126,7 @@ class Table {
       const terminals = new Sheet(design, CATALOG).terminals();
       const from = terminals[dice.below(terminals.length)];
       const level = terminals.find(
-        (each) => each.at[1] === from?.at[1] && Sheet.owner(each.id) !== Sheet.owner(from?.id ?? ""),
+        (each) => each.at[1] === from?.at[1] && Sheet.owner(each.id) !== Sheet.owner(from.id),
       );
       const to = dice.below(3) === 0 ? terminals[dice.below(terminals.length)] : level;
       if (from !== undefined && to !== undefined && Sheet.owner(from.id) !== Sheet.owner(to.id)) {
