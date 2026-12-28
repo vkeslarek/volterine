@@ -222,18 +222,19 @@ impl RunPlan {
         if analysis == Analysis::Ac && !stimulated {
             notes.push("No source has `acmag`: the small-signal stimulus is zero.".to_string());
         }
-        notes.extend(
-            held.iter()
-                .filter(|signal| signal.probe.is_some())
-                .filter_map(|signal| {
-                    let kind = signal.no_small_signal.as_deref()?;
-                    let name = &signal.label;
-                    Some(format!(
-                        "No curve for `{name}`: an AC run holds a {kind} wire at its operating point."
-                    ))
-                }),
-        );
+        notes.extend(RunPlan::without_curves(held));
         notes
+    }
+
+    /// The line that says which probes have no curve, their wires being held at the operating point.
+    fn without_curves(held: &[PrintSignal]) -> Option<String> {
+        let probed: Vec<&PrintSignal> = held.iter().filter(|signal| signal.probe.is_some()).collect();
+        let kind = probed.first()?.no_small_signal.as_deref()?;
+        let names: Vec<String> = probed.iter().map(|signal| format!("`{}`", signal.label)).collect();
+        let names = names.join(", ");
+        Some(format!(
+            "No curve for {names}: an AC run holds a {kind} wire at its operating point."
+        ))
     }
 
     /// The points of a decade as a whole number.
