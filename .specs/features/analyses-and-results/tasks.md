@@ -47,16 +47,17 @@ process stayed at 54 MB from 0.27 to 1.5 million rows.
 ## Later deliveries
 
 2. Operating point on the sheet and in Properties (AR-22 to AR-25).
-3. Transformer and port: below. The logic parts moved to a new feature.
+3. Transformer and port (AR-35, AR-36, AR-38 to AR-40): below. The logic parts were withdrawn by the user on 2026-12-28 and
+   are `typed-wires-and-library`.
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34).
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
 6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
 
 ## Delivery 3: carried modules, transformers and the numbered port
 
-The logic parts of design.md section 7 (AR-37, AR-40) **moved to a new feature** (user, 2026-12-28): wires get types, logic
-parts get digital terminals and converters join the two sides. What had been written with electrical terminals is on the
-branch `feature/logic-parts-electrical`, unfinished.
+The logic parts of design.md section 7 (AR-37) **moved to a new feature**, `typed-wires-and-library` (user, 2026-12-28): wires
+get types, logic parts get digital terminals and converters join the two sides. What had been written with electrical
+terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 
 `parts` is `crates/core/tests/core/parts.rs`. Each number is one behaviour and its test.
 
@@ -73,5 +74,5 @@ branch `feature/logic-parts-electrical`, unfinished.
 | T10 | Centre tap | D3-9 Each half gives half the secondary voltage, opposite about a grounded tap; the tap may be left open | parts: `a_centre_tap_halves_the_secondary` |
 | T11 | Numbered port (AR-36, the part alone: S parameters are delivery 4) | D3-10 In the operating point, AC and transient it is a source behind its impedance, and a load | parts: `a_port_is_a_source_behind_its_impedance` |
 | | | D3-11 Placed ports are numbered in order, a freed number is given again, a pasted one takes a new one | model: `numbering.test.ts` |
-| T12 | Faults in a carried module (AR-39) | D3-12 A `where` of a carried module that is false is on the part; a fault naming something inside it names the part | parts: `a_fault_inside_a_carried_module_is_on_the_part` |
+| T12 | Faults in a carried module (AR-39, AR-40) | D3-12 A `where` of a carried module that is false is on the part; a fault naming something inside it names the part | parts: `a_fault_inside_a_carried_module_is_on_the_part` |
 | T13 | Use in the app | D3-13 From the palette, a half-bridge with a transformer is drawn and run; the port places, turns and flips | browser: `transformer.test.ts` |

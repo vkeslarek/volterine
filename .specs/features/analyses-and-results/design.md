@@ -3,6 +3,10 @@
 **Spec**: `.specs/features/analyses-and-results/spec.md`
 **Status**: Approved by the user, 2026-12-28
 
+**Amended 2026-12-28**: in section 7 the part "Logic" is withdrawn by the user and replaced by
+`.specs/features/typed-wires-and-library/design.md` (approved), whose section 10 says what of it is reused. Sections 10
+and 11 say where that changes them.
+
 ## 1. What Piperine gives (tried at the pinned revision `8b5e8bcb1`)
 
 Run on small circuits with the `piperine` program of that revision. The library takes the same requests: every option is a field
@@ -228,7 +232,11 @@ analog<W> for Port<W> {
 Run on 50 Ω in series between two ports with 1 nF at the second: `S11` 0.3333, `S21` 0.6667 at 1 kHz, as the formula says; in AC the
 same drawing gives the loaded divider, 0.6667 V of 2 V.
 
-**Logic.** First set: inverter, Schmitt inverter, buffer, tri-state buffer; AND, NAND, OR, NOR with 2 to 4 inputs; XOR, XNOR with 2;
+**Logic.** *Withdrawn by the user, 2026-12-28: logic parts have digital terminals, and a converter stands where logic meets
+a circuit (`typed-wires-and-library`, design sections 2, 4 and 6). The text below is kept as the record of what was tried;
+`LogicInput` and `LogicOutput` live on as the converters Logic input and Logic output.*
+
+First set: inverter, Schmitt inverter, buffer, tri-state buffer; AND, NAND, OR, NOR with 2 to 4 inputs; XOR, XNOR with 2;
 D flip-flop with reset, JK flip-flop, SR latch, D latch; 4-bit counter and shift register; multiplexers 2 to 1 and 4 to 1; decoder
 2 to 4; full adder; comparator. A clock is the pulse source, already there. Gates have the IEEE shapes, the rest a box with named
 pins and a triangle at a clock. Supply is a param (`supply`, 5 V), as the user accepted: no pins, no wires to it; the current from the
@@ -346,12 +354,13 @@ Each step is merged on its own and leaves the app better than before.
 | --- | --- | --- | --- |
 | 1 | The path of a result, the area under the sheet, curves, zoom, cursors, Bode, table | large | Today's four analyses, fast, with cursors, beside the drawing |
 | 2 | Operating point on the sheet and in Properties | medium | Read a bias point off the drawing |
-| 3 | Transformer, port and logic parts | medium | Draw supplies and mixed circuits |
+| 3 | Transformer and port (the logic parts went to `typed-wires-and-library`, 2026-12-28) | small | Draw supplies; measure S parameters |
 | 4 | Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar | medium | Every analysis of the request |
 | 5 | Expressions, measurements, export to CSV, PNG and SVG | medium | Measure and take results out |
 | 6 | The board of many plots, `plots.json`; histogram, scatter, families | medium | Six plots that come back; ground for Monte Carlo |
 
-Pieces 2 and 3 do not need piece 1.
+Pieces 2 and 3 do not need piece 1. Pieces 4 to 6 stay as they are and run as a lane beside `typed-wires-and-library`, whose
+design, section 9, gives the joint order and what types change in each.
 
 ## 11. Questions, all decided as recommended (user, 2026-12-28)
 
@@ -360,7 +369,8 @@ Pieces 2 and 3 do not need piece 1.
 2. **How is a curve picked from the drawing?** Recommended: put a probe, as today, and its curve shows at once without a new run;
    Ctrl+click on a net to look at it without leaving a probe. Example: Ctrl+click on `vout` puts it in the plot, again takes it out. The
    other way: while results show, a plain click plots instead of selecting.
-3. **Supply of the logic parts: a param or pins?** Recommended: a param of 5 V, as accepted. Example: an AND gate has three terminals
+3. *(No longer applies since 2026-12-28: a logic part has no supply; the levels are params of the converters.)*
+   **Supply of the logic parts: a param or pins?** Recommended: a param of 5 V, as accepted. Example: an AND gate has three terminals
    and no wire to VCC. Lost: the current it takes from the supply, and a supply that falls during a run.
 4. **What does a run record?** Recommended: every net up to 32 nets, else the probes. Example: 20 nets and 10 million points are
    1.7 GB on disk until the next run; with probes alone, 80 MB each.
