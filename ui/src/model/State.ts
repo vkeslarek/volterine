@@ -64,6 +64,8 @@ export interface State {
   readonly run: Run | undefined;
   readonly advice: readonly string[];
   readonly theme: Theme;
+  /** The label just laid, whose name field takes the keys. */
+  readonly naming: string | undefined;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
@@ -90,6 +92,7 @@ export class States {
       advice: [],
       theme,
       notice: undefined,
+      naming: undefined,
       area: [900, 600],
     };
   }

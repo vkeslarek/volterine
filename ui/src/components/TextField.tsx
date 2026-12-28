@@ -12,6 +12,8 @@ export function TextField(props: {
   placeholder?: string | undefined;
   hint?: string | undefined;
   fault?: string | undefined;
+  /** Whether it takes the keys as it appears, its text chosen, and gives them back on Enter. */
+  taking?: boolean | undefined;
 }) {
   const [typed, setTyped] = useState<string>();
   const hand = () => {
@@ -27,6 +29,12 @@ export function TextField(props: {
         className={props.fault === undefined ? "" : "bad"}
         aria-label={props.label}
         spellCheck={false}
+        autoFocus={props.taking}
+        onFocus={(event) => {
+          if (props.taking === true) {
+            event.target.select();
+          }
+        }}
         value={typed ?? props.value}
         placeholder={TextFields.isLong(props.placeholder) ? "" : props.placeholder}
         onChange={(event) => {
@@ -36,6 +44,9 @@ export function TextField(props: {
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             hand();
+            if (props.taking === true) {
+              event.currentTarget.blur();
+            }
           } else if (event.key === "Escape") {
             setTyped(undefined);
           }

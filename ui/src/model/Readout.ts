@@ -26,6 +26,13 @@ export interface NetFacts {
 
 /** Readings of nets. */
 export class Readout {
+  /** What the panel calls a selection that has no panel of its own. */
+  public static kind(selection: ReadonlySet<string>): string {
+    const [only = ""] = selection;
+    const kind = only.split(":")[0] ?? "";
+    return selection.size === 1 ? kind.charAt(0).toUpperCase() + kind.slice(1) : `${String(selection.size)} elements`;
+  }
+
   /** Every wire with how it is drawn. */
   public static wires(sheet: Sheet, selection: Selection): WireMark[] {
     const nets = new Connectivity(sheet);

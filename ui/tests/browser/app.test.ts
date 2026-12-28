@@ -298,6 +298,17 @@ describe("the application in a browser", () => {
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-flat.png") });
   });
 
+  it("a label laid takes its name from the keys at once", async () => {
+    await bench.newProject("label");
+    await bench.place("Resistor", 5, 0);
+    await bench.page.keyboard.press("l");
+    await bench.click(8, 0);
+    await bench.page.keyboard.type("stage_one");
+    await bench.page.keyboard.press("Enter");
+    await bench.page.keyboard.press("Escape");
+    expect((await bench.saved("label")).labels.map((each) => each.name)).toEqual(["stage_one"]);
+  });
+
   it("five hundred parts pan and zoom fluently", async () => {
     await bench.newProject("many");
     const design = await bench.saved("many");

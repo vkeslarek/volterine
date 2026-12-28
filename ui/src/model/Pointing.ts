@@ -79,10 +79,13 @@ export class Pointing {
       case "supply":
         this.editing.apply(sheet.labelled(at, tool.supply.label));
         break;
-      case "label":
-        this.editing.apply(sheet.labelled(at, sheet.nextLabel()));
+      case "label": {
+        const laid = sheet.labelled(at, sheet.nextLabel());
+        this.editing.apply(laid);
+        this.store.set({ naming: laid.keys[0] });
         this.store.set({ tool: TOOLS.select });
         break;
+      }
       case "probe":
         this.probe(sheet, at);
         break;

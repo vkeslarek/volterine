@@ -1,4 +1,4 @@
-import { useStudio } from "../hooks/useStudio";
+import { useStudio, useView } from "../hooks/useStudio";
 import { Fields } from "../model/Fields";
 import { Keys, type Selection } from "../model/Keys";
 import { Readout } from "../model/Readout";
@@ -13,6 +13,7 @@ export function Selected(props: { sheet: Sheet; selection: Selection }) {
   const studio = useStudio();
   const { sheet, selection } = props;
   const { design } = sheet;
+  const naming = useView((state) => state.naming);
   const [only] = selection.size === 1 ? selection : [];
   const component = design.components.find((each) => Keys.component(each) === only);
   if (component !== undefined) {
@@ -29,15 +30,14 @@ export function Selected(props: { sheet: Sheet; selection: Selection }) {
   const label = design.labels.find((each) => Keys.label(each) === only);
   return (
     <>
-      <p className="kind">
-        {selection.size === 1 ? (only?.split(":")[0] ?? "") : `${String(selection.size)} elements`}
-      </p>
+      <p className="kind">{Readout.kind(selection)}</p>
       {label === undefined ? null : (
         <>
           <TextField
             key={Keys.label(label)}
             label="Net name"
             value={label.name}
+            taking={naming === only}
             commit={(name) => {
               studio.editing.fields((current) => Fields.renamedLabel(current, label, name));
             }}
