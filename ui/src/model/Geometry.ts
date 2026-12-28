@@ -92,6 +92,15 @@ export class Geometry {
     return cross === 0 && within(point[0], x1, x2) && within(point[1], y1, y2);
   }
 
+  /** Whether a level or upright `segment` runs through the inside of `box`, not merely along its edge. */
+  public static crosses(segment: Segment, box: Box): boolean {
+    const [x1, y1, x2, y2] = segment;
+    const [left, top, right, bottom] = box;
+    return y1 === y2
+      ? y1 > top && y1 < bottom && Math.max(x1, left) < Math.min(x2, right)
+      : x1 > left && x1 < right && Math.max(y1, top) < Math.min(y2, bottom);
+  }
+
   /** The distance from `point`, anywhere in the plane, to `segment`. */
   public static distance(segment: Segment, point: Point): number {
     const [x1, y1, x2, y2] = segment;

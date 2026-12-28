@@ -184,13 +184,39 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-022
+- **Decision**: A voltage probe never joins two nets: it moves its measurement, and the lead that hung from it alone goes.
+- **Reason**: A probe only looks; a drag must not change the circuit (narrows the second round's rule for marks).
+- **Trade-off**: Joining two nets takes a wire, a label, a ground or a supply.
+- **Scope**: `Moving`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-023
+- **Decision**: A move keeps the person's pieces unless they end up through a part or back along a lead; then those next to
+  what moved are drawn again.
+- **Reason**: After a turn or flip wires crossed the symbol or looped around it.
+- **Trade-off**: A turn or flip may redraw a path with corners, up to its first junction or mark.
+- **Scope**: `Moving`, `Router`, `Intrusions`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-024
+- **Decision**: Electrical validation is Piperine's; Volterine shows on the sheet what Piperine names, and checks the drawing
+  only.
+- **Reason**: Piperine knows from the models which branches fix a voltage; a second rule with its own data would drift.
+- **Trade-off**: A loop of sources or a floating circuit shows only after a failed run until Piperine finds it at `check`.
+- **Scope**: `Diagnosis`, `Flags`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
-- **Phase / Task**: T1 to T16 implemented, and the second round of usability (`usability-round-2.md`, AD-019 to AD-021)
+- **Phase / Task**: T1 to T16 implemented, and the second round of usability (`usability-round-2.md`, AD-019 to AD-024)
 - **Completed**: T1 to T16; the round's points 1 to 6, D1 to D12, F1 to F10
 - **In-progress**: none
 - **Next step**: the independent verification; the user's own test of the application
 - **Blockers**: none
 - **Uncommitted files**: none
-- **Branch**: main
+- **Branch**: feature/usability-round-3, merged into main when its gate is green

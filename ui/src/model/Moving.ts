@@ -8,9 +8,11 @@ import type { Component, Design, Label, Probe } from "./Design";
 import { Connectivity, Joins } from "./Connectivity";
 import { Contacts } from "./Contacts";
 import { Geometry, type Orientation, type Point, type Segment } from "./Geometry";
+import { Intrusions, type Inlet } from "./Intrusions";
 import { Keys, type Selection } from "./Keys";
 import { Obstacles } from "./Obstacles";
 import { Path } from "./Path";
+import { Pruning } from "./Pruning";
 import { Router } from "./Router";
 import { Sheet, type Edited } from "./Sheet";
 import { Stretching } from "./Stretching";
@@ -104,12 +106,32 @@ interface Lead {
   readonly from: Point;
 }
 
-/** The wires after a move, before they are put in normal form. */
+/** The wires after a move, before the leads are drawn and they are put in normal form. */
 interface Rewired {
   readonly wires: readonly Segment[];
   /** The pieces that neither moved nor changed. */
   readonly still: readonly Segment[];
+  /** The wires still to draw. */
+  readonly leads: readonly Lead[];
 }
+
+/**
+ * How the pieces at the anchors follow them: `stretched` as they are; `redrawn` from their far ends; `direct` from the
+ * first point past their corners that something holds.
+ */
+type Way = "stretched" | "redrawn" | "direct";
+
+/** A move made one way, and what there is against it. */
+interface Attempt {
+  readonly edited: Edited;
+  /** How many more times wires run through parts, or back along a lead, than before. */
+  readonly faults: number;
+  /** The length and bends of what was drawn anew. */
+  readonly cost: number;
+}
+
+/** What a bend weighs against a step of wire. */
+const BEND = 3;
 
 /** What a move changes. */
 export class Moving {
@@ -136,41 +158,136 @@ export class Moving {
   }
 
   /**
-   * The design after the move; nothing when it would part or join nets other than by an anchor laid on something. A turn
-   * or flip that the pieces next to the terminals cannot follow as they are, because the terminals change sides, has a
-   * path searched for those pieces alone.
+   * The design after the move; nothing when it would part or join nets other than by an anchor laid on something. A
+   * voltage probe only looks: one that lands on something reads it there, and the wire that only it hung from goes.
    */
   public apply(): Edited | undefined {
-    const followed = this.attempt(false);
-    return followed === undefined && this.transform.reorients ? this.attempt(true) : followed;
+    return this.looked() ?? this.chosen();
   }
 
-  /** The move with the pieces at the anchors stretched, or with `searched` drawn again. */
-  private attempt(searched: boolean): Edited | undefined {
+  /**
+   * The move where the pieces at the anchors follow them as they are, unless that runs a wire through a part: then the
+   * same move with those pieces drawn again, when that is better. A turn or flip that they cannot follow at all, because
+   * the terminals change sides, is drawn again too.
+   */
+  private chosen(): Edited | undefined {
+    const stretched = this.attempt("stretched");
+    if (stretched !== undefined && stretched.faults <= 0) {
+      return stretched.edited;
+    }
+    if (!this.transform.reorients) {
+      const redrawn = stretched === undefined ? undefined : this.attempt("redrawn");
+      return redrawn !== undefined && stretched !== undefined && redrawn.faults < stretched.faults
+        ? redrawn.edited
+        : stretched?.edited;
+    }
+    const attempts = [stretched, this.attempt("redrawn"), this.attempt("direct")].filter((each) => each !== undefined);
+    attempts.sort((left, right) => left.faults - right.faults || left.cost - right.cost);
+    return attempts[0]?.edited;
+  }
+
+  /** The move when voltage probes in it land on something that stays or moved with them; else nothing. */
+  private looked(): Edited | undefined {
+    const moving = this.sheet.design.probes.filter((probe) => {
+      return this.selection.has(Keys.probe(probe)) && probe.at !== undefined && !this.stays(probe.at);
+    });
+    for (let aside = moving; aside.length > 0;) {
+      const keys = new Set(aside.map((probe) => Keys.probe(probe)));
+      const selection = new Set([...this.selection].filter((key) => !keys.has(key)));
+      const without = this.without(aside);
+      const rest =
+        selection.size === 0
+          ? { design: without, keys: [] }
+          : new Moving(new Sheet(without, this.sheet.catalog), selection, this.transform).apply();
+      if (rest === undefined) {
+        return undefined;
+      }
+      const landed = new Sheet(rest.design, this.sheet.catalog);
+      const found = aside.filter((probe) => probe.at !== undefined && landed.isJoint(this.transform.point(probe.at)));
+      if (found.length === aside.length) {
+        const probes = this.sheet.design.probes.map((probe): Probe => {
+          return keys.has(Keys.probe(probe)) && probe.at !== undefined
+            ? { ...probe, at: this.transform.point(probe.at) }
+            : (rest.design.probes.find((each) => each.name === probe.name) ?? probe);
+        });
+        return { design: { ...rest.design, probes }, keys: [...rest.keys, ...keys] };
+      }
+      aside = found;
+    }
+    return undefined;
+  }
+
+  /** Whether the transform leaves a point where it is. */
+  private stays(at: Point): boolean {
+    return Geometry.same(this.transform.point(at), at);
+  }
+
+  /** The design without `probes` and the wires that hang from nothing but them. */
+  private without(probes: readonly Probe[]): Design {
+    const names = new Set(probes.map((probe) => probe.name));
+    const design = { ...this.sheet.design, probes: this.sheet.design.probes.filter((probe) => !names.has(probe.name)) };
+    const left = new Sheet(design, this.sheet.catalog);
+    const terminals = left.terminals().map((terminal) => terminal.at);
+    const held = new Set([...terminals, ...left.markPoints()].map((at) => Geometry.key(at)));
+    const tips = probes.flatMap((probe) => (probe.at === undefined ? [] : [probe.at]));
+    const pieces = WireSet.normal(design.wires, left.cuts(tips));
+    const wires = Pruning.stubs(pieces, tips, (at) => held.has(Geometry.key(at)));
+    return wires.length === pieces.length ? design : left.normal({ ...design, wires });
+  }
+
+  /** The move with the pieces at the anchors following them `way`; nothing when the nets would not be kept. */
+  private attempt(way: Way): Attempt | undefined {
     const design = this.sheet.design;
     const components = design.components.map((component) => this.component(component));
     const anchors = this.anchors(components);
-    const terminals = this.sheet.terminals().map((terminal) => terminal.at);
-    const pieces = WireSet.normal(design.wires, [...terminals, ...this.sheet.markPoints()]);
+    const pieces = WireSet.normal(design.wires, this.sheet.cuts());
     const carried = this.carried(pieces, anchors);
     const staying = pieces.filter((piece) => !carried.has(piece));
     const moved = [...carried].map((piece) => this.shifted(piece));
-    const stretched = this.stretched(staying, anchors, searched);
-    const paths = this.paths(staying, anchors, searched);
-    const drawn = this.drawn(components, [...stretched.wires, ...moved], paths, searched);
+    const rewired = this.rewired(staying, anchors, way);
+    const drawn = this.drawn(components, [...rewired.wires, ...moved], rewired.leads, way !== "stretched");
     if (drawn === undefined) {
       return undefined;
     }
-    const wires = [...stretched.wires, ...moved, ...drawn];
+    const wires = [...rewired.wires, ...moved, ...drawn];
     const after = this.sheet.trimmed({ ...design, components, wires, ...this.marked() });
-    const still = stretched.still.filter((piece) =>
+    const still = rewired.still.filter((piece) =>
       after.wires.some((wire) => Geometry.liesOn(wire, [piece[0], piece[1]])),
     );
     if (!this.contacts(anchors, still).areAll(this.pairs(after, still))) {
       return undefined;
     }
     const inserted = this.sheet.inSeries(after, this.laidInSeries(components), still);
-    return { design: Sheet.distinct(this.sheet.normal(inserted)), keys: this.keys(inserted) };
+    const edited = { design: Sheet.distinct(this.sheet.normal(inserted)), keys: this.keys(inserted) };
+    const old = new Set(staying);
+    const kept = new Set(rewired.wires);
+    const added = [...rewired.wires.filter((wire) => !old.has(wire)), ...drawn];
+    const gone = staying.filter((wire) => !kept.has(wire));
+    const inlets = this.inlets(components, anchors);
+    const bodies = new Intrusions(this.sheet.catalog, components);
+    const faults =
+      bodies.count(added) -
+      new Intrusions(this.sheet.catalog, design.components).count(gone) +
+      Intrusions.inward(added, inlets);
+    const cost = added.reduce((sum, [x1, y1, x2, y2]) => sum + x2 - x1 + y2 - y1 + BEND, 0);
+    return { edited, faults, cost };
+  }
+
+  /** The terminals that moved, each with the step from it into its part. */
+  private inlets(components: readonly Component[], anchors: ReadonlyMap<string, Anchor>): Inlet[] {
+    const moved = new Set([...anchors.values()].map((anchor) => Geometry.key(anchor.to)));
+    return components.flatMap((component) =>
+      this.sheet.catalog
+        .terminals(component)
+        .filter((terminal) => moved.has(Geometry.key(terminal.at)))
+        .map((terminal) => ({ at: terminal.at, inward: Moving.inward(component.at, terminal.at) })),
+    );
+  }
+
+  /** The step from a terminal at `at` towards the middle of its part, along its lead. */
+  private static inward(middle: Point, at: Point): Point {
+    const [across, down] = Geometry.between(at, middle);
+    return Math.abs(down) > Math.abs(across) ? [0, Math.sign(down)] : [Math.sign(across), 0];
   }
 
   /** Whether a component moves. */
@@ -208,7 +325,7 @@ export class Moving {
         add(terminal.at, to, Math.abs(down) > Math.abs(across));
       });
     });
-    for (const mark of this.sheet.chosenMarks(this.selection)) {
+    for (const mark of this.sheet.chosenMarks(this.selection).filter((each) => !this.sheet.isAmbiguous(each))) {
       add(mark, this.transform.point(mark), true);
     }
     return anchors;
@@ -267,46 +384,71 @@ export class Moving {
   }
 
   /**
-   * The staying wires after the pieces that follow an anchor alone were stretched or slid to it; with `searched`, those
-   * pieces are taken away, to be drawn again.
+   * The staying wires with the pieces that follow an anchor alone stretched or slid to it, or taken away to be drawn
+   * again `way`; and the leads to draw: those, and one from the old place to the new for each anchor that sits on
+   * something that stays.
    */
-  private stretched(staying: readonly Segment[], anchors: ReadonlyMap<string, Anchor>, searched: boolean): Rewired {
-    const stretching = new Stretching((at) => this.stayers.has(Geometry.key(at)) || anchors.has(Geometry.key(at)));
+  private rewired(staying: readonly Segment[], anchors: ReadonlyMap<string, Anchor>, way: Way): Rewired {
+    const isHeld = (at: Point): boolean => this.stayers.has(Geometry.key(at)) || anchors.has(Geometry.key(at));
+    const stretching = new Stretching(isHeld);
     let wires: Segment[] = [...staying];
+    const leads: Lead[] = [];
     for (const anchor of anchors.values()) {
+      if (Geometry.same(anchor.from, anchor.to)) {
+        continue;
+      }
       const piece = this.stretches(staying, anchor);
-      if (piece === undefined || !wires.includes(piece) || Geometry.same(anchor.from, anchor.to)) {
+      if (piece === undefined) {
+        const ends = staying.some((each) => Geometry.ends(each).some((end) => Geometry.same(end, anchor.from)));
+        if (ends || this.stayers.has(Geometry.key(anchor.from))) {
+          leads.push({ anchor, from: anchor.from });
+        }
+        continue;
+      }
+      if (!wires.includes(piece)) {
         continue;
       }
       const others = wires.filter((wire) => wire !== piece);
-      if (searched) {
-        wires = others;
+      const far = Geometry.other(piece, anchor.from);
+      if (way === "stretched") {
+        const [byX, byY] = Geometry.between(anchor.from, anchor.to);
+        const across: Point = piece[0] === piece[2] ? [byX, 0] : [0, byY];
+        const start = Geometry.add(far, across);
+        const followed = stretching.follow(others, far, across);
+        wires = Geometry.same(start, anchor.to) ? followed : [...followed, Geometry.segment(start, anchor.to)];
         continue;
       }
-      const [byX, byY] = Geometry.between(anchor.from, anchor.to);
-      const across: Point = piece[0] === piece[2] ? [byX, 0] : [0, byY];
-      const far = Geometry.other(piece, anchor.from);
-      const start = Geometry.add(far, across);
-      const followed = stretching.follow(others, far, across);
-      wires = Geometry.same(start, anchor.to) ? followed : [...followed, Geometry.segment(start, anchor.to)];
+      const held = way === "direct" ? Moving.pastCorners(others, far, isHeld) : undefined;
+      wires = held?.wires ?? others;
+      leads.push({ anchor, from: held?.from ?? far });
     }
-    return { wires, still: staying.filter((piece) => wires.includes(piece)) };
+    return { wires, still: staying.filter((piece) => wires.includes(piece)), leads };
   }
 
   /**
-   * The wires to draw from nothing: a lead from the old place to the new for each anchor that sits on something that
-   * stays and, with `searched`, a path from the far end of each piece that would have been stretched.
+   * From `start`, the first point along `wires` that something holds, with the wires up to it taken away; nothing when
+   * the way there ends on nothing.
    */
-  private paths(staying: readonly Segment[], anchors: ReadonlyMap<string, Anchor>, searched: boolean): Lead[] {
-    return [...anchors.values()].flatMap((anchor) => {
-      const piece = this.stretches(staying, anchor);
-      const ends = staying.some((each) => Geometry.ends(each).some((end) => Geometry.same(end, anchor.from)));
-      const held = ends || this.stayers.has(Geometry.key(anchor.from));
-      if (!held || Geometry.same(anchor.from, anchor.to) || (piece !== undefined && !searched)) {
-        return [];
+  private static pastCorners(
+    wires: readonly Segment[],
+    start: Point,
+    isHeld: (at: Point) => boolean,
+  ): { wires: Segment[]; from: Point } | undefined {
+    let left = [...wires];
+    let from = start;
+    while (!isHeld(from)) {
+      const meeting = left.filter((wire) => Geometry.ends(wire).some((end) => Geometry.same(end, from)));
+      const [only] = meeting;
+      if (only === undefined) {
+        return undefined;
       }
-      return [{ anchor, from: piece === undefined ? anchor.from : Geometry.other(piece, anchor.from) }];
-    });
+      if (meeting.length > 1) {
+        break;
+      }
+      left = left.filter((wire) => wire !== only);
+      from = Geometry.other(only, from);
+    }
+    return { wires: left, from };
   }
 
   /** The new wires of `leads`; nothing when a searched one finds no way. */
@@ -320,14 +462,17 @@ export class Moving {
       return [];
     }
     const obstacles = this.obstacles(components, wires);
+    const anchors = new Map(leads.map(({ anchor }) => [Geometry.key(anchor.from), anchor] as const));
+    const inward = new Map(this.inlets(components, anchors).map((each) => [Geometry.key(each.at), each.inward]));
     const drawn: Segment[] = [];
     for (const [place, { anchor, from }] of leads.entries()) {
       // A searched path keeps off every wire, its own net's too: it must not swallow a piece that stays.
       const net = searched ? `searched ${String(place)}` : this.nets.netAt(anchor.from);
       const router = new Router(obstacles, net);
       const corner: Point = anchor.upright ? [anchor.to[0], from[1]] : [from[0], anchor.to[1]];
+      // A searched path is taken from the anchor, so that it does not start back along the part's lead.
       const path = searched
-        ? router.route(from, anchor.to, !anchor.upright)
+        ? router.route(anchor.to, from, anchor.upright, inward.get(Geometry.key(anchor.to)))
         : (router.corner(from, anchor.to, !anchor.upright) ?? [from, corner, anchor.to]);
       if (path === undefined) {
         return undefined;
@@ -397,9 +542,9 @@ export class Moving {
       ...this.sheet.terminals().map((terminal): [string, string] => {
         return [this.nets.netOfTerminal(terminal.id) ?? "", later.netOfTerminal(terminal.id) ?? ""];
       }),
-      ...this.sheet
-        .markPoints()
-        .map((at, place): [string, string] => [this.nets.netAt(at), later.netAt(marks[place] ?? at)]),
+      ...this.sheet.markPoints().flatMap((at, place): [string, string][] => {
+        return this.sheet.isAmbiguous(at) ? [] : [[this.nets.netAt(at), later.netAt(marks[place] ?? at)]];
+      }),
       ...still.map((piece): [string, string] => {
         const at: Point = [piece[0], piece[1]];
         return [this.nets.netAt(at), later.netAt(at)];

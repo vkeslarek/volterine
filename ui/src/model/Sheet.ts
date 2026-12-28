@@ -402,6 +402,29 @@ export class Sheet {
     return [...this.marks(), ...this.design.probes.flatMap((probe) => (probe.at === undefined ? [] : [probe.at]))];
   }
 
+  /**
+   * Where the wires of `design` are cut into pieces: at terminals, grounds and labels, which join what lies there, and
+   * at the voltage probes, but not at one on a mere crossing, which must join nothing.
+   */
+  public cuts(tips: readonly Point[] = []): Point[] {
+    const joining = [...this.terminals().map((terminal) => terminal.at), ...this.marks()];
+    const probes = this.design.probes.flatMap((probe) => (probe.at === undefined ? [] : [probe.at]));
+    return [...joining, ...[...probes, ...tips].filter((at) => !this.crosses(at))];
+  }
+
+  /** Whether `at` reads no one net: two wires only cross there, and no ground or label joins them. */
+  public isAmbiguous(at: Point): boolean {
+    const joining = [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
+    return this.crosses(at) && !joining.some((mark) => Geometry.same(mark, at));
+  }
+
+  /** Whether two wires cross at `at` without either ending there. */
+  private crosses(at: Point): boolean {
+    const through = this.design.wires.filter((wire) => Geometry.liesOn(wire, at));
+    const ends = through.some((wire) => Geometry.ends(wire).some((end) => Geometry.same(end, at)));
+    return !ends && through.some((wire) => wire[0] === wire[2]) && through.some((wire) => wire[1] === wire[3]);
+  }
+
   /** The points of the marks that `selection` holds. */
   public chosenMarks(selection: Selection): Point[] {
     return this.marksOf(selection, true);

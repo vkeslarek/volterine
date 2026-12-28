@@ -125,8 +125,13 @@ as it was at the press.
 3. **Lead.** An anchor that sits on something that stays in any other way leaves it where it is and grows a new wire, straight
    or with one corner, the leg at the moved end along the terminal's axis (upright for a mark) when that corner is clean.
 4. **Turn and flip** are the same with the turn in place of the shift, about the origin of the selected part nearest the middle
-   of the selection, so four turns give the first drawing. Where the terminals change sides and the pieces cannot follow, a
-   path is searched (`Router`) for the pieces next to them alone.
+   of the selection, so four turns give the first drawing.
+   **Keeping out of the parts** (`Intrusions`). A move made as in 2 is kept unless it runs more wire through a part, or back
+   along a lead, than there was. Then the pieces at the anchors are drawn again with a searched path (`Router`), from their far
+   ends, or for a turn or flip also from the first junction or mark past their corners; the fewest faults wins, then the
+   shortest path with the fewest bends. A shift takes a drawn path only when it has fewer faults.
+   **A voltage probe only looks.** One that lands on a terminal, mark or wire is placed there and joins nothing; the wire that
+   hung from it alone goes. Where two wires merely cross it reads neither, and no cut is made under it (`Sheet.cuts`).
 5. `Contacts` compares the nets of every terminal, mark and untouched piece: the only difference allowed is a join where an
    anchor now lies on a terminal, mark or wire that stayed. Else the place is refused. A two-terminal part that moved with both
    terminals open and lands with both on one wire is put in series.
