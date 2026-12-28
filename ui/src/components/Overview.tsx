@@ -1,4 +1,5 @@
 import { useStudio, useView } from "../hooks/useStudio";
+import { Readout } from "../model/Readout";
 import { States } from "../model/State";
 import { Problem } from "./Problem";
 
@@ -6,6 +7,8 @@ import { Problem } from "./Problem";
 export function Overview() {
   const studio = useStudio();
   const tab = useView((state) => States.active(state));
+  const sheet = studio.store.sheet();
+  const kinds = sheet === undefined ? new Map<string, string>() : Readout.probes(sheet);
   if (tab === undefined) {
     return <p className="hint">Open a project to see the properties of its parts.</p>;
   }
@@ -25,7 +28,7 @@ export function Overview() {
                 studio.editing.reveal(probe.name);
               }}
             >
-              <b>{probe.name}</b> {probe.measures}
+              <b>{probe.name}</b> {kinds.get(probe.name) ?? probe.measures}
             </button>
           ))}
         </section>

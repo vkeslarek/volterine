@@ -35,6 +35,18 @@ export class Readout {
     return selection.size === 1 ? kind.charAt(0).toUpperCase() + kind.slice(1) : `${String(selection.size)} elements`;
   }
 
+  /** What each probe reads, by its name, where its wire carries no current: a value rather than a voltage. */
+  public static probes(sheet: Sheet): ReadonlyMap<string, string> {
+    const types = NetTypes.of(sheet);
+    return new Map(
+      sheet.design.probes.flatMap((probe): [string, string][] => {
+        const at = sheet.probeAt(probe);
+        const type = at === undefined ? undefined : types.at(at);
+        return type?.probe.current === false ? [[probe.name, "value"]] : [];
+      }),
+    );
+  }
+
   /** Every wire with how it is drawn. */
   public static wires(sheet: Sheet, selection: Selection): WireMark[] {
     const nets = Connectivity.of(sheet);
