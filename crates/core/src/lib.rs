@@ -26,6 +26,7 @@ pub mod run_plan;
 pub mod sample_result;
 pub mod simulation;
 pub mod simulation_worker;
+pub mod time_step;
 pub mod toolchain;
 mod wire_check;
 pub mod wire_types;

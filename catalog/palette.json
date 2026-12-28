@@ -99,6 +99,14 @@
       "frequency_modulated": ["FM {va:*}", "{fc:Hz}"],
       "amplitude_modulated": ["AM {vmo:*}", "{fc:Hz}"]
     },
+    "times": {
+      "pulse": [{"time": "per"}, {"time": "pw"}, {"between": ["per", "pw"]}],
+      "sine": [{"frequency": "freq"}],
+      "exponential": [{"time": "tau1"}, {"time": "tau2"}],
+      "piecewise_linear": [{"points": "points"}],
+      "frequency_modulated": [{"frequency": "fc"}],
+      "amplitude_modulated": [{"frequency": "fc"}]
+    },
     "starts": {
       "pulse": {"v1": "0", "v2": "1", "td": "0", "tr": "1n", "tf": "1n", "pw": "0.5m", "per": "1m"},
       "sine": {"vo": "0", "va": "1", "freq": "1k"},
@@ -801,6 +809,7 @@
       "turn": 0,
       "ports": ["q"], "caption": ["{frequency:Hz}"],
       "starts": {"frequency": "1k", "duty": "50", "delay": "0", "starts": "Low"},
+      "times": [{"shares": ["frequency", "duty"]}],
       "common": ["frequency", "duty", "delay", "starts"]
     },
     {

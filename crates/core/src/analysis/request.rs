@@ -9,6 +9,10 @@ use crate::piperine::RunOrder;
 use crate::quantity::Quantity;
 use crate::results::manifest::ScaleEntry;
 use crate::results::recording::TablePlan;
+use crate::time_step::TimeStep;
+
+/// Steps of a period in the first attempt at a periodic steady state.
+const PSS_FIRST: f64 = 500.0;
 
 /// An analysis of the catalog made ready.
 pub struct AnalysisRequest {
@@ -87,7 +91,12 @@ impl AnalysisRequest {
             Analysis::Pss => {
                 self.order.period = form.number("period");
                 self.order.tstab = form.number("tstab");
-                self.order.max_step = form.number("max_step");
+                self.order.max_step = form.number("max_step").or_else(|| {
+                    let period = self.order.period?;
+                    let automatic = TimeStep::of(design, catalog, period);
+                    // Only what is finer than the steps tried anyway.
+                    automatic.step.filter(|step| *step < period / PSS_FIRST)
+                });
                 self.scale = Some(ScaleEntry {
                     name: "time".to_string(),
                     unit: "s".to_string(),

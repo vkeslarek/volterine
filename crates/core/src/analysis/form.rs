@@ -261,7 +261,14 @@ impl<'design> Forms<'design> {
         }
     }
 
-    /// The voltage probes, then the nets that are not ground.
+    /// Whether a small-signal analysis gives the net `name` a value: it holds the others, as logic, where they are.
+    fn moves(&self, name: &str) -> bool {
+        let net = self.netlist.nets.iter().find(|each| each.name == name);
+        let kind = net.and_then(|net| self.catalog.wire_types.of(&net.wire_type));
+        kind.is_none_or(|kind| kind.small_signal)
+    }
+
+    /// The voltage probes, then the nets that are not ground, of the wires that move.
     fn outputs(&self) -> Vec<Choice> {
         let mut probes: Vec<&crate::design::Probe> = self
             .design
@@ -272,7 +279,7 @@ impl<'design> Forms<'design> {
                 self.netlist
                     .probe_nets
                     .get(&probe.name)
-                    .is_some_and(|net| net != GROUND)
+                    .is_some_and(|net| net != GROUND && self.moves(net))
             })
             .collect();
         probes.sort_by_key(|probe| NaturalOrder::key(&probe.name));
@@ -284,7 +291,7 @@ impl<'design> Forms<'design> {
             .netlist
             .nets
             .iter()
-            .filter(|net| net.name != GROUND)
+            .filter(|net| net.name != GROUND && self.moves(&net.name))
             .filter_map(|net| {
                 let terminal = net.terminals.first()?;
                 let title = if net.made {

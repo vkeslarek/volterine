@@ -61,7 +61,8 @@
       ],
       "refuses": [
         {"models": ["Bjt", "Vbic", "Jfet2", "Hfet1"], "why": "it keeps the time of its last step, so no period repeats"},
-        {"models": ["LossyTransmissionLine", "Hisim2"], "why": "it takes far too long: hours where the others take seconds"}
+        {"models": ["LossyTransmissionLine", "Hisim2"], "why": "it takes far too long: hours where the others take seconds"},
+        {"models": ["Clock", "LogicInput"], "why": "it cannot follow logic that switches, so no period is found"}
       ],
       "warns": [
         {"models": ["VoltageControlledSwitch", "CurrentControlledSwitch"], "why": "it may fail when a switch opens or closes within the period"}

@@ -13,6 +13,7 @@ use crate::quantity::Quantity;
 use crate::results::device_plan::{DevicePlan, PlannedDevice, PlannedTerminal};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
+use crate::time_step::TimeStep;
 
 /// The settings of one analysis read as numbers, with the faults met.
 struct Settings<'design> {
@@ -53,6 +54,10 @@ impl Settings<'_> {
                 order.stop = self.number(&settings.transient.stop, "stop");
                 if !settings.transient.max_step.trim().is_empty() {
                     order.max_step = self.number(&settings.transient.max_step, "largest step");
+                } else if let Some(span) = order.stop {
+                    let automatic = TimeStep::of(self.design, catalog, span);
+                    order.max_step = automatic.step;
+                    self.issues.extend(automatic.problem.map(Issue::sheet));
                 }
             }
             Analysis::Ac => {
@@ -174,13 +179,24 @@ impl RunPlan {
             signals,
             scale: request.scale,
             circuit: RunPlan::circuit(design, catalog),
-            notes: Vec::new(),
+            notes: RunPlan::held(analysis, source),
             disk_floor: DISK_FLOOR,
             parts: DevicePlan::default(),
             from_columns: matches!(analysis, Analysis::Noise | Analysis::Sp),
             table: request.table,
         };
         Ok(RunPlan { order, recording })
+    }
+
+    /// The line that says which kind of wire a small-signal analysis holds, when the drawing has one.
+    fn held(analysis: Analysis, source: &GeneratedSource) -> Vec<String> {
+        if analysis == Analysis::Pss {
+            return Vec::new();
+        }
+        let held = source.net_signals.iter().find_map(|net| net.no_small_signal.as_deref());
+        held.map(|kind| format!("A {kind} wire is held at its operating point."))
+            .into_iter()
+            .collect()
     }
 
     /// What is recorded of `signals`, each asked for once in `order`.

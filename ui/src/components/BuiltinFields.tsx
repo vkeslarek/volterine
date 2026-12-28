@@ -1,10 +1,11 @@
-import { useStudio } from "../hooks/useStudio";
+import { useStudio, useView } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { TextField } from "./TextField";
 
 /** The values of the sweeps and the transient, which have settings of their own in the design. */
 export function BuiltinFields(props: { settings: RunSettings }) {
   const studio = useStudio();
+  const step = useView((state) => state.step);
   const { settings } = props;
   const change = (changes: Partial<RunSettings>) => {
     studio.runner.settings(changes);
@@ -17,9 +18,22 @@ export function BuiltinFields(props: { settings: RunSettings }) {
           label="stop time (s)"
           value={transient.stop}
           commit={(stop) => {
-            change({ transient: { stop } });
+            change({ transient: { ...transient, stop } });
           }}
         />
+        <TextField
+          label="largest step (s)"
+          value={transient.max_step ?? ""}
+          placeholder={step?.shown}
+          hint="Left empty, it is a fiftieth of the fastest time on the sheet."
+          fault={(transient.max_step ?? "") === "" ? step?.problem : undefined}
+          commit={(max_step) => {
+            change({ transient: { ...transient, max_step } });
+          }}
+        />
+        {(transient.max_step ?? "") === "" && step !== undefined && step.hint !== "" ? (
+          <p className="hint">{step.hint}</p>
+        ) : null}
       </div>
     );
   }

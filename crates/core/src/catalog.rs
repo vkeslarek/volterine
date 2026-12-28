@@ -43,6 +43,9 @@ pub struct Part {
     /// The array port whose length a param of the part sets, one terminal for each element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeats: Option<Repeats>,
+    /// The times its params speak of, which the largest step of a run in time is taken from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub times: Vec<TimeRule>,
     /// Ports that may be left with nothing on them, such as an output nobody reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_be_open: Vec<String>,
@@ -149,8 +152,27 @@ pub struct Waveforms {
     pub models: Vec<String>,
     /// The values each starts with.
     pub starts: IndexMap<String, Params>,
+    /// The times the params of each speak of.
+    #[serde(default)]
+    pub times: IndexMap<String, Vec<TimeRule>>,
     /// What is written under a source that has each, as a part's caption; the unit `*` is the source's.
     pub captions: IndexMap<String, Vec<String>>,
+}
+
+/// How params say a time.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TimeRule {
+    /// A param that is a time.
+    Time(String),
+    /// What is left of a time, the first, after another.
+    Between([String; 2]),
+    /// A param that is a frequency: its period.
+    Frequency(String),
+    /// A frequency and a share of its period in percent: the two parts of the period.
+    Shares([String; 2]),
+    /// Points, each a time and a value, parted by commas: the spacing of their times.
+    Points(String),
 }
 
 /// A supply symbol: a net label drawn as a bar.

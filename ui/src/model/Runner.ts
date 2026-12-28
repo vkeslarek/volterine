@@ -39,7 +39,7 @@ export class Runner {
     if (this.store.tab() === undefined) {
       return;
     }
-    this.store.set({ dialog: { kind: "run" }, forms: [], notice: undefined });
+    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, notice: undefined });
     await this.forms();
     await this.projects.attempt(async () => {
       this.store.set({ advice: Answers.advice(await this.backend.call("toolchain", {})) });
@@ -64,10 +64,10 @@ export class Runner {
       return;
     }
     await this.projects.attempt(async () => {
-      const forms = Forms.read(await this.backend.call("analysis_forms", { design: tab.design }));
+      const answer = await this.backend.call("analysis_forms", { design: tab.design });
       // The answer of a drawing that changed since is left to the one asked for it.
       if (this.store.tab()?.design === tab.design) {
-        this.store.set({ forms });
+        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer) });
       }
     });
   }

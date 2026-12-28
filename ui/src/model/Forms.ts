@@ -38,11 +38,31 @@ export interface AnalysisForm {
   readonly ports: readonly string[];
 }
 
+/** The largest step a transient gets while the person sets none. */
+export interface LargestStep {
+  /** What the empty field shows: the step and where it comes from. */
+  readonly shown: string;
+  /** What the person has to know before the run. */
+  readonly hint: string;
+  /** Why the run is not started until a step is set. */
+  readonly problem: string | undefined;
+}
+
 /** Reading the forms and what is ticked. */
 export class Forms {
   /** The answer of `analysis_forms`. */
   public static read(json: Json): AnalysisForm[] {
     return json.field("forms").list((each) => Forms.form(each));
+  }
+
+  /** The step of the answer of `analysis_forms`. */
+  public static step(json: Json): LargestStep {
+    const step = json.field("step");
+    return {
+      shown: step.field("shown").text(),
+      hint: step.field("hint").text(),
+      problem: step.field("problem").optional((value) => value.text()),
+    };
   }
 
   /** The analyses a run does, in the order it does them: the ticked ones, else the one the dialog is on. */

@@ -728,7 +728,16 @@ impl Piperine {
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let period = order.period.unwrap_or_default();
         let steps: Vec<Option<f64>> = match order.max_step {
-            Some(step) => vec![Some(step)],
+            // A step that does not settle is tried again with the finer ones, which are no larger than it.
+            Some(step) => std::iter::once(step)
+                .chain(
+                    PSS_STEPS
+                        .iter()
+                        .map(|count| period / count)
+                        .filter(|finer| *finer < step),
+                )
+                .map(Some)
+                .collect(),
             None => PSS_STEPS.iter().map(|count| Some(period / count)).collect(),
         };
         let mut failed = Vec::new();

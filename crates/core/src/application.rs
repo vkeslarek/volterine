@@ -18,6 +18,7 @@ use crate::issue::Issue;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
+use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
@@ -28,6 +29,7 @@ use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
+use crate::time_step::TimeStep;
 use crate::toolchain::Toolchain;
 
 /// What the application remembers of a job to read its answer.
@@ -233,8 +235,11 @@ impl Application {
     /// The form of each analysis of the catalog, filled from the drawing.
     fn analysis_forms(&self, design: &Design) -> Result<Value, Refusal> {
         let analyses = AnalysisCatalog::written()?;
-        let forms = Forms::of(design, self.catalog()?).every(&analyses);
-        Ok(json!({ "forms": forms }))
+        let catalog = self.catalog()?;
+        let forms = Forms::of(design, catalog).every(&analyses);
+        let stop = Quantity::read(&design.run.transient.stop).map_or(0.0, |quantity| quantity.value());
+        let step = TimeStep::of(design, catalog, stop);
+        Ok(json!({ "forms": forms, "step": step }))
     }
 
     /// The faults and nets of a drawing that is not saved.

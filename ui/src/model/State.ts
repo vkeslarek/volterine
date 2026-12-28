@@ -3,7 +3,7 @@
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
-import type { AnalysisForm } from "./Forms";
+import type { AnalysisForm, LargestStep } from "./Forms";
 import type { Design } from "./Design";
 import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
@@ -104,6 +104,8 @@ export interface State {
   readonly advice: readonly string[];
   /** The forms of the analyses of the catalog, of the drawing whose run dialog is open. */
   readonly forms: readonly AnalysisForm[];
+  /** The largest step of its transient while none is set. */
+  readonly step: LargestStep | undefined;
   readonly theme: Theme;
   /** What the switch puts of the operating point on the sheet. */
   readonly values: ValuesShown;
@@ -138,6 +140,7 @@ export class States {
       results: { open: false, full: false, height: 320 },
       advice: [],
       forms: [],
+      step: undefined,
       theme,
       values: "off",
       parent,
