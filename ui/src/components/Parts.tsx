@@ -1,0 +1,30 @@
+import { Caption } from "../model/Caption";
+import type { Catalog } from "../model/Catalog";
+import type { Component } from "../model/Design";
+import { SymbolStrokes } from "./SymbolStrokes";
+
+/** One placed component: its symbol, name and main value. */
+export function PlacedPart(props: { catalog: Catalog; component: Component; state: string }) {
+  const { catalog, component } = props;
+  const part = catalog.part(component.part);
+  const shape = catalog.symbolOf(component);
+  if (part === undefined || shape === undefined) {
+    return null;
+  }
+  const [left, top, right, bottom] = catalog.bounds(component);
+  const across = right - left >= bottom - top;
+  const x = across ? (left + right) / 2 : right + 0.3;
+  const y = across ? top - 0.35 : (top + bottom) / 2 - 0.15;
+  const value = Caption.of(component, part);
+  return (
+    <g className={`symbol placed ${props.state}`} data-name={component.name}>
+      <SymbolStrokes shape={shape} orientation={component} at={component.at} />
+      <text className={across ? "name middle" : "name"} x={x} y={y}>
+        {component.name}
+      </text>
+      <text className={across ? "value middle" : "value"} x={x} y={across ? bottom + 1 : y + 1.1}>
+        {value}
+      </text>
+    </g>
+  );
+}

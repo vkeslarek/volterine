@@ -1,0 +1,18 @@
+import { useView } from "../hooks/useStudio";
+import { Sheet } from "../model/Sheet";
+import { States } from "../model/State";
+import { Overview } from "./Overview";
+import { Selected } from "./Selected";
+
+/** The panel at the right. */
+export function Properties() {
+  const catalog = useView((state) => state.catalog);
+  const tab = useView((state) => States.active(state));
+  const chosen = catalog !== undefined && tab !== undefined && tab.selection.size > 0;
+  return (
+    <aside className="properties" aria-label="Properties">
+      <h2>Properties</h2>
+      {chosen ? <Selected sheet={new Sheet(tab.design, catalog)} selection={tab.selection} /> : <Overview />}
+    </aside>
+  );
+}

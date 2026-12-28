@@ -1,0 +1,26 @@
+/** A field that offers choices. */
+export function SelectField(props: {
+  label: string;
+  value: string;
+  choices: readonly (readonly [string, string])[];
+  commit: (value: string) => void;
+  hint?: string | undefined;
+}) {
+  return (
+    <label className="field" title={props.hint}>
+      <span>{props.label}</span>
+      <select
+        value={props.value}
+        onChange={(event) => {
+          props.commit(event.target.value);
+        }}
+      >
+        {props.choices.map(([value, shown]) => (
+          <option key={value} value={value}>
+            {shown}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

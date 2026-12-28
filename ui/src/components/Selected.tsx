@@ -1,0 +1,56 @@
+import { Trash2 } from "lucide-react";
+
+import { useStudio } from "../hooks/useStudio";
+import { Fields } from "../model/Fields";
+import { Keys, type Selection } from "../model/Keys";
+import type { Sheet } from "../model/Sheet";
+import { ComponentProperties } from "./ComponentProperties";
+import { ProbeProperties } from "./ProbeProperties";
+import { TextField } from "./TextField";
+
+/** What the panel shows of a selection. */
+export function Selected(props: { sheet: Sheet; selection: Selection }) {
+  const studio = useStudio();
+  const { sheet, selection } = props;
+  const { design } = sheet;
+  const [only] = selection.size === 1 ? selection : [];
+  const component = design.components.find((each) => Keys.component(each) === only);
+  if (component !== undefined) {
+    return <ComponentProperties key={component.name} sheet={sheet} component={component} />;
+  }
+  const probe = design.probes.find((each) => Keys.probe(each) === only);
+  if (probe !== undefined) {
+    return <ProbeProperties key={probe.name} probe={probe} />;
+  }
+  const label = design.labels.find((each) => Keys.label(each) === only);
+  return (
+    <>
+      <p className="kind">
+        {selection.size === 1 ? (only?.split(":")[0] ?? "") : `${String(selection.size)} elements`}
+      </p>
+      {label === undefined ? null : (
+        <>
+          <TextField
+            key={Keys.label(label)}
+            label="name"
+            value={label.name}
+            commit={(name) => {
+              studio.editing.fields((current) => Fields.renamedLabel(current, label, name));
+            }}
+          />
+          <p className="hint">Points with the same label are one net.</p>
+        </>
+      )}
+      <div className="row">
+        <button
+          type="button"
+          onClick={() => {
+            studio.editing.remove();
+          }}
+        >
+          <Trash2 size={14} /> Delete
+        </button>
+      </div>
+    </>
+  );
+}

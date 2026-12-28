@@ -1,0 +1,32 @@
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/space-grotesk/600.css";
+import "@fontsource/space-grotesk/700.css";
+import "uplot/dist/uPlot.min.css";
+import "./theme.css";
+
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+
+import { Shells } from "./backend/Shells";
+import { App } from "./components/App";
+import { StudioContext } from "./hooks/useStudio";
+import { THEMES } from "./model/State";
+import { Studio } from "./model/Studio";
+
+const remembered = window.localStorage.getItem("volterine-theme");
+const theme = THEMES.find((each) => each === remembered) ?? "system";
+const studio = new Studio(Shells.current(), theme);
+const root = document.getElementById("root");
+if (root !== null) {
+  createRoot(root).render(
+    <StrictMode>
+      <StudioContext value={studio}>
+        <App />
+      </StudioContext>
+    </StrictMode>,
+  );
+}

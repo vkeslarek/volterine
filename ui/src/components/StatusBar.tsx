@@ -1,0 +1,51 @@
+import { CircleAlert, CircleCheck } from "lucide-react";
+
+import { useStudio, useView } from "../hooks/useStudio";
+import { States } from "../model/State";
+
+/** Problems of the drawing, the grid point under the pointer and the zoom. */
+export function StatusBar() {
+  const studio = useStudio();
+  const tab = useView((state) => States.active(state));
+  const pointer = useView((state) => state.pointer);
+  const notice = useView((state) => state.notice);
+  const [first] = tab?.issues ?? [];
+  const count = tab?.issues.length ?? 0;
+  return (
+    <footer className="status">
+      {notice === undefined ? null : (
+        <button
+          type="button"
+          className="notice"
+          title="Dismiss"
+          onClick={() => {
+            studio.store.set({ notice: undefined });
+          }}
+        >
+          {notice}
+        </button>
+      )}
+      {tab === undefined || notice !== undefined ? null : (
+        <button
+          type="button"
+          className={first === undefined ? "problems" : "problems some"}
+          onClick={() => {
+            if (first?.element !== undefined) {
+              studio.editing.reveal(first.element);
+            }
+          }}
+        >
+          {first === undefined ? <CircleCheck size={13} /> : <CircleAlert size={13} />}
+          {first === undefined ? "No problems" : `${String(count)} problem${count > 1 ? "s" : ""}: ${first.message}`}
+        </button>
+      )}
+      <span className="spring" />
+      {pointer === undefined ? null : (
+        <span className="mono">
+          x {pointer[0]} y {pointer[1]}
+        </span>
+      )}
+      {tab === undefined ? null : <span className="mono">{Math.round(tab.viewport.zoom * 100)} %</span>}
+    </footer>
+  );
+}
