@@ -1,5 +1,6 @@
 import { useStudio, useView } from "../hooks/useStudio";
 import { States } from "../model/State";
+import { Problem } from "./Problem";
 
 /** With nothing selected: the project, its probes, nets and problems. */
 export function Overview() {
@@ -33,18 +34,7 @@ export function Overview() {
         <section>
           <h3>Problems</h3>
           {tab.issues.map((issue, place) => (
-            <button
-              key={place}
-              type="button"
-              className="item fault-item"
-              onClick={() => {
-                if (issue.element !== undefined) {
-                  studio.editing.reveal(issue.element);
-                }
-              }}
-            >
-              {issue.message}
-            </button>
+            <Problem key={place} issue={issue} />
           ))}
         </section>
       )}

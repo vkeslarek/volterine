@@ -2,6 +2,7 @@
 
 import { Json } from "./Json";
 import { DesignReader, type Component, type Params, type Waveform } from "./Design";
+import { DRIVERS, TERMINAL_SHAPES, WireTypes, type Converters, type WireType } from "./WireTypes";
 import { Geometry, type Box, type Point } from "./Geometry";
 
 /** The types of a param as a field holds them. */
@@ -23,10 +24,29 @@ export interface ParamSpec {
   readonly variants: readonly string[];
 }
 
+/** One port of a module. */
+export interface PortSpec {
+  readonly name: string;
+  /** The type it is written with. */
+  readonly nature: string;
+  /** Whether its value leaves the module, when it says which way it goes. */
+  readonly gives: boolean;
+}
+
 /** One module. */
 export interface ModuleSpec {
   readonly name: string;
+  readonly ports: readonly PortSpec[];
   readonly params: readonly ParamSpec[];
+}
+
+/** A port that a param of a part makes longer or shorter. */
+export interface Repeats {
+  readonly array: string;
+  readonly param: string;
+  readonly title: string;
+  readonly least: number;
+  readonly most: number;
 }
 
 /** One part of the palette. */
@@ -39,6 +59,8 @@ export interface Part {
   readonly models: readonly string[];
   readonly ports: readonly string[];
   readonly sets: Readonly<Record<string, readonly string[]>>;
+  /** The array port whose length a param of the part sets. */
+  readonly repeats: Repeats | undefined;
   readonly starts: Params;
   readonly common: readonly string[];
   /** What is written under its symbol: phrases with `{param:unit}`. */
@@ -67,6 +89,8 @@ export interface SymbolShape {
   readonly pins: readonly Point[];
   readonly bounds: Box;
   readonly draw: readonly Stroke[];
+  /** Where on the body the leads of a repeated port end; its one pin in `pins` gives their place across. */
+  readonly repeat: { readonly to: number } | undefined;
 }
 
 /** A supply symbol: a net label drawn as a bar. */
@@ -89,6 +113,12 @@ export interface Terminal {
   readonly id: string;
   readonly port: string;
   readonly at: Point;
+  /** The id of its wire type. */
+  readonly wireType: string;
+  /** Whether it gives the value of its net. */
+  readonly drives: boolean;
+  /** The degrees its value points at, from the right, for a shape that points. */
+  readonly pointing: number;
 }
 
 /** What the catalog holds. */
@@ -100,6 +130,7 @@ export interface CatalogData {
   readonly waveforms: Waveforms;
   readonly supplies: readonly Supply[];
   readonly modelStarts: Readonly<Record<string, Params>>;
+  readonly wireTypes: WireTypes;
 }
 
 /** The parts and models. */
@@ -110,6 +141,8 @@ export class Catalog {
   private readonly placed = new WeakMap<Component, readonly Terminal[]>();
   /** Parts by id. */
   private readonly byId: ReadonlyMap<string, Part>;
+  /** The symbols of parts with a repeated port, by symbol and number of pins. */
+  private readonly stretched = new Map<string, SymbolShape>();
 
   /** A catalog of `data`. */
   public constructor(data: CatalogData) {
@@ -132,10 +165,78 @@ export class Catalog {
     return this.data.symbols[id];
   }
 
-  /** The symbol of a component. */
+  /** How many terminals the repeated port of `part` has in `component`. */
+  public count(part: Part, component: Component): number {
+    const { repeats } = part;
+    if (repeats === undefined) {
+      return 0;
+    }
+    const written = component.params[repeats.param] ?? part.starts[repeats.param] ?? "";
+    const count = Number(written);
+    return Number.isInteger(count) && count >= repeats.least && count <= repeats.most ? count : repeats.least;
+  }
+
+  /** The symbol of a component, with the pins and leads of its repeated port. */
   public symbolOf(component: Component): SymbolShape | undefined {
     const part = this.part(component.part);
-    return part === undefined ? undefined : this.symbol(part.symbol);
+    return part === undefined ? undefined : this.shapeOf(part, this.count(part, component));
+  }
+
+  /** The symbol of a part as it is placed, for the palette. */
+  public glyphOf(part: Part): SymbolShape | undefined {
+    const count = Number(part.repeats === undefined ? 0 : (part.starts[part.repeats.param] ?? part.repeats.least));
+    return this.shapeOf(part, count);
+  }
+
+  /** The symbol of `part` with `count` terminals on its repeated port. */
+  private shapeOf(part: Part, count: number): SymbolShape | undefined {
+    const symbol = this.symbol(part.symbol);
+    if (symbol === undefined || part.repeats === undefined || symbol.repeat === undefined) {
+      return symbol;
+    }
+    const key = `${part.symbol} ${String(count)}`;
+    let found = this.stretched.get(key);
+    if (found === undefined) {
+      found = Catalog.stretch(symbol, part.ports.indexOf(part.repeats.array), symbol.repeat.to, count);
+      this.stretched.set(key, found);
+    }
+    return found;
+  }
+
+  /** The height of a repeated pin from that of the symbol's one: -1, 1, -3, 3 and so on. */
+  public static repeatedHeight(place: number): number {
+    const out = 2 * Math.floor(place / 2) + 1;
+    return place % 2 === 0 ? -out : out;
+  }
+
+  /** `symbol` whose pin at `place` is `count` pins, each with its lead to the body at `to`. */
+  private static stretch(symbol: SymbolShape, place: number, to: number, count: number): SymbolShape {
+    const [x, y] = symbol.pins[place] ?? [0, 0];
+    const added = Array.from({ length: count }, (_, each): Point => [x, y + Catalog.repeatedHeight(each)]);
+    const heights = added.map((pin) => pin[1]);
+    const [top, bottom] = [Math.min(...heights), Math.max(...heights)];
+    const leads = added.map((pin): Stroke => ({ kind: "line", ends: [x, pin[1], to, pin[1]] }));
+    const bar: Stroke = { kind: "line", ends: [to, top, to, bottom] };
+    const [left, lowest, right, highest] = symbol.bounds;
+    return {
+      pins: [...symbol.pins.slice(0, place), ...added, ...symbol.pins.slice(place + 1)],
+      bounds: [left, Math.min(lowest, top - 0.5), right, Math.max(highest, bottom + 0.5)],
+      draw: [...symbol.draw, ...leads, bar],
+      repeat: undefined,
+    };
+  }
+
+  /** The names of the ports of a component, in the order of the pins of its symbol. */
+  public portsOf(component: Component): readonly string[] {
+    const part = this.part(component.part);
+    if (part?.repeats === undefined) {
+      return part?.ports ?? [];
+    }
+    const { array } = part.repeats;
+    const count = this.count(part, component);
+    return part.ports.flatMap((name) =>
+      name === array ? Array.from({ length: count }, (_, each) => `${name}[${String(each)}]`) : [name],
+    );
   }
 
   /** The terminals of a component, in the order of its symbol's pins. */
@@ -150,11 +251,21 @@ export class Catalog {
 
   /** The terminals of `component`, worked out. */
   private pinned(component: Component): readonly Terminal[] {
-    const part = this.part(component.part);
+    const ports = this.portsOf(component);
+    const module = this.module(component.model);
+    const { wireTypes } = this.data;
     const pins = this.symbolOf(component)?.pins ?? [];
     return pins.map((pin, place) => {
-      const port = part?.ports[place] ?? "";
-      return { id: `${component.name}.${port}`, port, at: Geometry.placed(pin, component, component.at) };
+      const port = ports[place] ?? "";
+      const base = port.split("[")[0];
+      const spec = module?.ports.find((each) => each.name === base);
+      const type = spec === undefined ? undefined : wireTypes.namedBy(spec.nature);
+      const drives = type?.drivers === "one" && spec?.gives === true;
+      const at = Geometry.placed(pin, component, component.at);
+      // The value goes away from the part through an output and towards it through an input.
+      const outward = Math.atan2(at[1] - component.at[1], at[0] - component.at[0]);
+      const pointing = (Math.round(((drives ? outward : outward + Math.PI) * 2) / Math.PI) * 90 + 360) % 360;
+      return { id: `${component.name}.${port}`, port, at, wireType: type?.id ?? wireTypes.marks, drives, pointing };
     });
   }
 
@@ -170,7 +281,8 @@ export class Catalog {
     const module = this.module(model);
     const has = (name: string): boolean => module?.params.some((param) => param.name === name) ?? false;
     const wanted = { ...part.starts, ...this.data.modelStarts[model] };
-    return Object.fromEntries(Object.entries(wanted).filter(([name]) => has(name)));
+    const counted = part.repeats?.param;
+    return Object.fromEntries(Object.entries(wanted).filter(([name]) => has(name) || name === counted));
   }
 
   /** The waveform a placed source of `part` starts with. */
@@ -214,7 +326,45 @@ export class CatalogReader {
         symbol: each.field("symbol").text(),
       })),
       modelStarts: json.field("model_starts").record((each) => each.record((value) => value.text())),
+      wireTypes: CatalogReader.wireTypes(json.field("wire_types")),
     });
+  }
+
+  /** The types of wire. */
+  private static wireTypes(json: Json): WireTypes {
+    const list = json.field("types").list((each): WireType => {
+      const probe = each.field("probe");
+      const texts = (name: string): string[] => each.field(name).list((value) => value.text());
+      return {
+        id: each.field("id").text(),
+        title: each.field("title").text(),
+        natures: texts("natures"),
+        rank: each.field("rank").number(),
+        joins: texts("joins"),
+        drivers: each.field("drivers").choice(DRIVERS),
+        terminal: each.field("terminal").choice(TERMINAL_SHAPES),
+        line: each.field("line").text(),
+        label: each.field("label").text(),
+        probe: {
+          letter: probe.field("letter").text(),
+          token: probe.field("token").text(),
+          unit: probe.field("unit").text(),
+          current: probe.field("current").boolean(),
+        },
+        constant: each.field("constant").optional((value) => value.text()),
+        converters:
+          each.field("converters").optional((value) => value.record((pair) => CatalogReader.converters(pair))) ?? {},
+      };
+    });
+    return new WireTypes(json.field("grounds_and_supplies").text(), list);
+  }
+
+  /** The converters between two types. */
+  private static converters(json: Json): Converters {
+    return {
+      from: json.field("from").list((each) => each.text()),
+      to: json.field("to").list((each) => each.text()),
+    };
   }
 
   /** Params of a part, empty when missing. */
@@ -234,6 +384,13 @@ export class CatalogReader {
       models: texts("models"),
       ports: texts("ports"),
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
+      repeats: json.field("repeats").optional((each) => ({
+        array: each.field("array").text(),
+        param: each.field("param").text(),
+        title: each.field("title").text(),
+        least: each.field("least").number(),
+        most: each.field("most").number(),
+      })),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),
       caption: json.field("caption").optional((each) => each.list((value) => value.text())) ?? [],
@@ -253,6 +410,7 @@ export class CatalogReader {
       pins: json.field("pins").list((each) => DesignReader.point(each)),
       bounds: [left ?? 0, top ?? 0, (left ?? 0) + (width ?? 0), (top ?? 0) + (height ?? 0)],
       draw: json.field("draw").list((each) => CatalogReader.stroke(each)),
+      repeat: json.field("repeat").optional((each) => ({ to: each.field("to").number() })),
     };
   }
 
@@ -283,6 +441,11 @@ export class CatalogReader {
   private static module(json: Json): ModuleSpec {
     return {
       name: json.field("name").text(),
+      ports: json.field("ports").list((each) => ({
+        name: each.field("name").text(),
+        nature: each.field("nature").text(),
+        gives: each.field("direction").optional((value) => value.text()) === "out",
+      })),
       params: json.field("params").list((each) => ({
         name: each.field("name").text(),
         title: each.field("title").text(),

@@ -46,6 +46,11 @@ its models and can take a minute with the large transistor models; later runs co
 - **Parts:** resistors, capacitors, inductors, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
   BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
   and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
+- **Logic:** clock, constant, buffer, inverter, AND and OR of 2 to 8 inputs, D flip-flop, and the two converters, logic
+  input (a voltage to a level) and logic output (a level to a voltage behind its resistance).
+- **Wire types:** a wire is electrical (black, round terminals) or digital (blue, square terminals), after the terminal it
+  starts at. A wire between the two is refused, with the converter that would join them; a net with no output, or with two,
+  is said while drawing, and a constant is offered for the first. A logic sheet needs no ground.
 - **Wiring:** click a terminal or a wire to start; `Space` swaps the two legs; a double click ends on a free point. Parts
   keep their connections when moved, turned or flipped, and the path you gave the other wires stays; grounds, labels and
   probes stretch their wire the same way. Dragging a wire tidies it; only deleting disconnects. A filled dot shows what is

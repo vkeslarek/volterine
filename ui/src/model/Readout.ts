@@ -3,6 +3,7 @@
 import { Connectivity } from "./Connectivity";
 import type { Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
+import { NetTypes } from "./NetTypes";
 import type { Sheet } from "./Sheet";
 import type { Gesture } from "./Gesture";
 import { States, type State } from "./State";
@@ -12,6 +13,8 @@ export interface WireMark {
   readonly wire: Segment;
   /** `ground` for a wire of the reference net, `net` for one of the selected net, `selected` for the piece itself. */
   readonly state: string;
+  /** The colour token of its type; none for a wire that reaches no terminal. */
+  readonly line: string | undefined;
 }
 
 /** What is known of the net of a selected wire. */
@@ -44,12 +47,14 @@ export class Readout {
     const alone = selection.size === 1;
     return sheet.design.wires.map((wire) => {
       const net = nets.netOfWire(wire);
+      const line = NetTypes.of(sheet).typeOf(net)?.line;
       const states = [
+        line === undefined ? "loose" : "",
         nets.isGround(net) ? "ground" : "",
         alone && chosen.has(net) ? "net" : "",
         selection.has(Keys.wire(wire)) ? "selected" : "",
       ];
-      return { wire, state: states.filter(Boolean).join(" ") };
+      return { wire, state: states.filter(Boolean).join(" "), line };
     });
   }
 
