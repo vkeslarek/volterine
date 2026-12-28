@@ -3,7 +3,7 @@
 
 use crate::design::Design;
 use crate::issue::Issue;
-use crate::netlist::{Net, Netlist};
+use crate::netlist::{NaturalOrder, Net, Netlist};
 use crate::piperine::SimulationFault;
 
 /// What a path of the generated top starts with.
@@ -82,7 +82,9 @@ impl<'a> Diagnosis<'a> {
             .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code));
         let (message, detail) = match (sentence, wiring) {
             _ if restless && !named.parts.is_empty() => {
-                let parts = named.parts.join(", ");
+                let mut parts = named.parts.clone();
+                parts.sort_by_key(|name| NaturalOrder::key(name));
+                let parts = parts.join(", ");
                 let message = format!(
                     "{parts} keep changing without time passing. A loop needs a delay in one of its parts; with one, \
                      run it as a transient, since such a loop has no resting state."
