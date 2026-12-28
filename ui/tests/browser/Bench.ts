@@ -172,13 +172,25 @@ export class Bench {
     await this.page.keyboard.press("Escape");
   }
 
-  /** Chooses an analysis in the open dialog, runs it and waits for its end. */
+  /** The results area. */
+  public get results(): Locator {
+    return this.page.locator(".results");
+  }
+
+  /** Chooses an analysis in the dialog, opened if it is not, runs it and waits for its end. */
   public async run(analysis: string): Promise<string> {
+    if ((await this.page.getByRole("dialog").count()) === 0) {
+      await this.page.keyboard.press("F5");
+    }
     await this.page.getByRole("radio", { name: analysis }).click();
-    const dialog = this.page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Run", exact: true }).click();
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).waitFor({ state: "detached" });
-    const state = dialog.locator(".run-state.done, .run-state.failed");
+    await this.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
+    await this.page.getByRole("dialog").waitFor({ state: "detached" });
+    return this.ended();
+  }
+
+  /** Waits for the run under way to end, and answers its state. */
+  public async ended(): Promise<string> {
+    const state = this.results.locator(".run-state.done, .run-state.failed");
     await state.waitFor();
     return state.innerText();
   }

@@ -47,6 +47,12 @@ export const ANALYSES = ["op", "dc", "ac", "transient"] as const;
 /** One analysis. */
 export type Analysis = (typeof ANALYSES)[number];
 
+/** What a run records, when the person says; without a choice, every net up to 32 and the probes alone above. */
+export const RECORDS = ["all", "probes"] as const;
+
+/** One choice of what to record. */
+export type RecordChoice = (typeof RECORDS)[number];
+
 /** The settings of the run dialog, every value as typed. */
 export interface RunSettings {
   readonly analysis: Analysis;
@@ -54,6 +60,7 @@ export interface RunSettings {
   readonly transient: { readonly stop: string };
   readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
   readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
+  readonly record?: RecordChoice;
 }
 
 /** A drawing and the settings of its runs. */
@@ -160,7 +167,9 @@ export class DesignReader {
     const transient = json.field("transient");
     const ac = json.field("ac");
     const dc = json.field("dc");
+    const record = json.field("record").optional((value) => value.choice(RECORDS));
     return {
+      ...(record === undefined ? {} : { record }),
       analysis: json.field("analysis").choice(ANALYSES),
       temperature: texts(json, "temperature"),
       transient: { stop: texts(transient, "stop") },

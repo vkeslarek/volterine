@@ -24,6 +24,19 @@ export class DesktopBackend implements Backend {
     }
   }
 
+  /** Carries out a command whose answer is numbers. */
+  public async bytes(name: string, commandArguments: Readonly<Record<string, unknown>>): Promise<Float64Array> {
+    try {
+      const answer: unknown = await invoke("bytes", { name, arguments: commandArguments });
+      if (!(answer instanceof ArrayBuffer)) {
+        throw new Error(`\`${name}\` answered no numbers`);
+      }
+      return new Float64Array(answer);
+    } catch (error) {
+      throw new Error(String(error), { cause: error });
+    }
+  }
+
   /** Asks before the window closes with work not saved. */
   public guardClosing(unsaved: () => boolean): () => void {
     const listening = getCurrentWindow().onCloseRequested(async (event) => {
@@ -63,16 +76,31 @@ export class BrowserBackend implements Backend {
 
   /** Posts a command. */
   public async call(name: string, commandArguments: Readonly<Record<string, unknown>>): Promise<Json> {
-    const response = await fetch("/call", {
+    const response = await this.post("/call", name, commandArguments);
+    return new Json(await response.json());
+  }
+
+  /** Posts a command whose answer is numbers. */
+  public async bytes(name: string, commandArguments: Readonly<Record<string, unknown>>): Promise<Float64Array> {
+    const response = await this.post("/bytes", name, commandArguments);
+    return new Float64Array(await response.arrayBuffer());
+  }
+
+  /** Posts a command to `path`; a refusal is thrown with its message. */
+  private async post(
+    path: string,
+    name: string,
+    commandArguments: Readonly<Record<string, unknown>>,
+  ): Promise<Response> {
+    const response = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Volterine-Token": this.token },
       body: JSON.stringify({ name, arguments: commandArguments }),
     });
-    const answer = new Json(await response.json());
     if (!response.ok) {
-      throw new Error(answer.field("error").text());
+      throw new Error(new Json(await response.json()).field("error").text());
     }
-    return answer;
+    return response;
   }
 
   /** Lets the browser ask before the page is left with work not saved. */

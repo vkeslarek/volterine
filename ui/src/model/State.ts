@@ -7,6 +7,8 @@ import type { Design } from "./Design";
 import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
 import { History } from "./History";
+import type { PlotState } from "./Plot";
+import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Selection } from "./Keys";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
@@ -15,6 +17,22 @@ import { Viewport } from "./Viewport";
 export interface Found {
   readonly design: Design;
   readonly issues: readonly Issue[];
+}
+
+/** What a project's results area holds: the results, the one in view and the plot of each analysis. */
+export interface ResultsView {
+  readonly list: readonly ResultSummary[];
+  readonly shown: ResultAnalysis | undefined;
+  readonly plots: Readonly<Partial<Record<ResultAnalysis, PlotState>>>;
+}
+
+/** The results area of the window. */
+export interface Area {
+  readonly open: boolean;
+  /** Whether it has the whole window. */
+  readonly full: boolean;
+  /** Its height in pixels when it is under the sheet. */
+  readonly height: number;
 }
 
 /** One open project. */
@@ -28,6 +46,7 @@ export interface Tab {
   readonly issues: readonly Issue[];
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
+  readonly results: ResultsView;
 }
 
 /** The dialog that is open. */
@@ -41,6 +60,10 @@ export type Dialog =
 /** The run of one project. */
 export interface Run {
   readonly directory: string;
+  /** Whether it only checks. */
+  readonly checking: boolean;
+  /** The analysis a run does. */
+  readonly analysis: ResultAnalysis | undefined;
   readonly job: number | undefined;
   readonly status: JobStatus | undefined;
 }
@@ -71,6 +94,7 @@ export interface State {
   readonly clipboard: Fragment | undefined;
   readonly dialog: Dialog;
   readonly run: Run | undefined;
+  readonly results: Area;
   readonly advice: readonly string[];
   readonly theme: Theme;
   /** The folder the last project was made in. */
@@ -101,6 +125,7 @@ export class States {
       clipboard: undefined,
       dialog: { kind: "none" },
       run: undefined,
+      results: { open: false, full: false, height: 320 },
       advice: [],
       theme,
       parent,
@@ -121,6 +146,7 @@ export class States {
       viewport,
       issues: [],
       found: undefined,
+      results: { list: [], shown: undefined, plots: {} },
     };
   }
 

@@ -116,6 +116,7 @@ describe("the model", () => {
     const studio = new Studio({
       call: () => Promise.reject(new Error("unused")),
       chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
       guardClosing: () => () => undefined,
     });
     const empty = Bench.sheet().design;
@@ -146,6 +147,7 @@ describe("the model", () => {
     const studio = new Studio({
       call: () => Promise.reject(new Error("unused")),
       chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
       guardClosing: () => () => undefined,
     });
     const design = Bench.sheet().wired([[10, -5, 10, 5]]);

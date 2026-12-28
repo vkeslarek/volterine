@@ -168,16 +168,18 @@ describe("the application in a browser", () => {
     await bench.enter(bench.field("AC magnitude (V)"), "1");
     await bench.page.keyboard.press("p");
     await bench.click(13, 0);
-    await bench.page.keyboard.press("F5");
     expect(await bench.run("Operating point")).toContain("Done");
-    expect(await bench.page.locator(".readings tbody tr").first().innerText()).toContain("5 V");
+    await expect.poll(() => bench.results.locator(".readings tbody").innerText()).toContain("5 V");
     for (const [analysis, plots] of [
       ["DC sweep", 1],
       ["AC", 2],
       ["Transient", 1],
     ] as const) {
       expect(await bench.run(analysis)).toContain("Done");
-      expect(await bench.page.locator(".modal .uplot").count()).toBe(plots);
+      // A Bode plot has two panes: the drawing says how many axes it has by their names.
+      await bench.results.locator(".legend li").first().waitFor();
+      expect(await bench.results.getByRole("application", { name: "Plot" }).count()).toBe(1);
+      expect(await bench.results.getByRole("checkbox", { name: "wrap phase" }).count()).toBe(plots - 1);
     }
   });
 
@@ -189,7 +191,6 @@ describe("the application in a browser", () => {
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "2m");
     await bench.enter(bench.page.getByRole("dialog").getByLabel("temperature (°C)"), "50");
     expect(await bench.run("Transient")).toContain("Done");
-    await bench.page.getByRole("button", { name: "Close dialog" }).click();
     const design = await bench.saved("settings");
     expect([design.run.analysis, design.run.transient.stop, design.run.temperature]).toEqual(["transient", "2m", "50"]);
   });
@@ -212,8 +213,7 @@ describe("the application in a browser", () => {
     expect((await bench.saved("again")).components[0]?.params["r"]).toBe("4.7k");
     await bench.page.keyboard.press("F5");
     expect(await bench.run("Operating point")).toContain("Failed");
-    await bench.page
-      .getByRole("dialog")
+    await bench.results
       .getByRole("button", { name: /not connected/ })
       .first()
       .click();
@@ -297,9 +297,10 @@ describe("the application in a browser", () => {
     await bench.click(13, 0);
     await bench.page.keyboard.press("F5");
     expect(await bench.run("Transient")).toContain("Done");
-    const box = await bench.page.locator(".modal .u-over").first().boundingBox();
+    await bench.results.locator(".legend li").first().waitFor();
+    const box = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
     await bench.page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2);
-    expect(await bench.page.locator(".plot-tip").first().innerText()).toContain("5 V");
+    await expect.poll(() => bench.page.locator(".plot-tip").innerText()).toContain("5 V");
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-flat.png") });
   });
 

@@ -8,6 +8,7 @@ import { Gestures, type Drag, type Grip } from "./Gesture";
 import { Keys } from "./Keys";
 import { Moving } from "./Moving";
 import { Reach } from "./Reach";
+import type { Results } from "./Results";
 import type { Sheet } from "./Sheet";
 import { Sliding } from "./Sliding";
 import type { Store } from "./Store";
@@ -32,15 +33,21 @@ export class Pointing {
   /** How the drawing is changed. */
   private readonly editing: Editing;
 
+  /** Where a curve is asked for. */
+  private readonly results: Results;
+  /** Where a press with Control held went down, until it moves away. */
+  private looking: Point | undefined;
+
   /** The time in milliseconds. */
   private readonly now: () => number;
   /** The element last pressed, and when. */
   private last: { readonly key: string; readonly time: number } | undefined;
 
   /** The pointer over the state in `store`, which tells the time by `now`. */
-  public constructor(store: Store, editing: Editing, now: () => number = () => performance.now()) {
+  public constructor(store: Store, editing: Editing, results: Results, now: () => number = () => performance.now()) {
     this.store = store;
     this.editing = editing;
+    this.results = results;
     this.now = now;
   }
 
@@ -59,6 +66,7 @@ export class Pointing {
     if (tab === undefined || sheet === undefined) {
       return;
     }
+    this.looking = press.button === 0 && press.control ? press.screen : undefined;
     if (press.button === 1 || (press.button === 0 && press.control)) {
       this.store.set({ gesture: { kind: "pan", last: press.screen } });
       return;
@@ -151,6 +159,12 @@ export class Pointing {
     }
     const { gesture, tool, dragging } = this.store.get();
     this.store.set({ gesture: undefined, dragging: false });
+    const looking = this.looking;
+    this.looking = undefined;
+    if (looking !== undefined && Geometry.same(looking, screen)) {
+      this.results.plotAt(tab.viewport, tab.viewport.world(screen));
+      return;
+    }
     const at = tab.viewport.grid(screen);
     if (tool.kind === "place" && dragging) {
       this.place(sheet, tool, at);
@@ -363,7 +377,7 @@ export class Pointing {
     }
   }
 
-  /** A probe on what is aimed at, then back to select with its name at hand. */
+  /** A probe on what is aimed at, then back to select with its name at hand; its curve shows at once. */
   private probe(sheet: Sheet, viewport: Viewport, world: Point): void {
     const target = Reach.probe(sheet, viewport, world);
     const edited = target === undefined ? undefined : sheet.probed(target.at);
@@ -371,6 +385,8 @@ export class Pointing {
       this.editing.apply(edited);
       this.name(edited.keys[0]);
       this.store.set({ tool: TOOLS.select });
+      const laid = edited.design.probes.filter((each) => !sheet.design.probes.includes(each));
+      this.results.probed(laid);
     }
   }
 }

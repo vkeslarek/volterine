@@ -64,6 +64,7 @@ export function useAnalysis(): void {
     }
     const timer = setTimeout(() => {
       void studio.projects.analyze();
+      void studio.results.refresh();
     }, 150);
     return () => {
       clearTimeout(timer);

@@ -1,0 +1,108 @@
+/** Where the marks over a plot stand: cursors, markers, the box being drawn and the values at the pointer. */
+
+import type { PanePicture } from "../plot/Picture";
+import type { Curve } from "./Curve";
+import { Curves } from "./Curve";
+import type { Point } from "./Geometry";
+import type { Cursor, PlotState } from "./Plot";
+import { PlotLayout, type Frame } from "./PlotLayout";
+import { CursorFacts } from "./Readings";
+
+/** A vertical line of a cursor or a marker in one pane, with its dot on the curve it stands on. */
+export interface Mark {
+  readonly name: string;
+  readonly kind: "cursor" | "marker";
+  readonly x: number;
+  readonly top: number;
+  readonly bottom: number;
+  /** Where the curve crosses it, when it does inside the pane. */
+  readonly dot: number | undefined;
+  readonly colour: number;
+}
+
+/** Placing marks. */
+export class OverlayMarks {
+  /** The cursors and markers of `plot` in every pane, with the values read at cursors A and B. */
+  public static of(
+    plot: PlotState,
+    frames: readonly Frame[],
+    panes: readonly PanePicture[],
+    atA: ReadonlyMap<number, number>,
+    atB: ReadonlyMap<number, number>,
+  ): Mark[] {
+    const cursors: [string, Cursor | undefined, ReadonlyMap<number, number>][] = [
+      ["A", plot.a, atA],
+      ["B", plot.b, atB],
+    ];
+    const marks = panes.flatMap((pane, place) => {
+      const frame = frames[place];
+      const within = (cursor: Cursor) => {
+        const share = pane.x.share(cursor.at);
+        return share >= 0 && share <= 1 ? pane.box.left + share * pane.box.width : undefined;
+      };
+      const of = (name: string, kind: Mark["kind"], cursor: Cursor, values?: ReadonlyMap<number, number>): Mark[] => {
+        const x = within(cursor);
+        const drawn = frame?.drawn.find((each) => Curves.same(each.curve, cursor.curve));
+        if (x === undefined) {
+          return [];
+        }
+        const dot =
+          drawn === undefined ? undefined : OverlayMarks.height(pane, drawn, values?.get(drawn.column), frame);
+        const curve: Curve | undefined = drawn?.curve;
+        const edges = { top: pane.box.top, bottom: pane.box.top + pane.box.height };
+        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0 }];
+      };
+      return [
+        ...cursors.flatMap(([name, cursor, values]) =>
+          cursor === undefined ? [] : of(name, "cursor", cursor, values),
+        ),
+        ...plot.markers.flatMap((marker) => of(marker.name, "marker", marker)),
+      ];
+    });
+    return marks;
+  }
+
+  /** The values at the pointer as lines of text: the place of the scale, then each curve of the pane. */
+  public static tip(
+    frame: Frame,
+    values: ReadonlyMap<number, number>,
+    at: number,
+    scale: { readonly name: string; readonly unit: string },
+  ): string {
+    const lines = frame.drawn.map((drawn) => {
+      const value = PlotLayout.shown(frame.kind, values.get(drawn.column) ?? Number.NaN);
+      return `${drawn.curve.name}: ${CursorFacts.written(value, drawn.unit)}`;
+    });
+    return [`${scale.name} ${CursorFacts.written(at, scale.unit)}`, ...lines].join("\n");
+  }
+
+  /** The class of the values at the pointer: they stand left of it near the right edge. */
+  public static tipSide(pane: PanePicture, pointer: Point): string {
+    return pointer[0] > pane.box.left + pane.box.width / 2 ? "plot-tip leftward" : "plot-tip";
+  }
+
+  /** The rubber box between two corners. */
+  public static box(from: Point, to: Point): { x: number; y: number; width: number; height: number } {
+    return {
+      x: Math.min(from[0], to[0]),
+      y: Math.min(from[1], to[1]),
+      width: Math.abs(to[0] - from[0]),
+      height: Math.abs(to[1] - from[1]),
+    };
+  }
+
+  /** Where the value of a curve falls in a pane, when inside it. */
+  private static height(
+    pane: PanePicture,
+    drawn: { column: number; side: "left" | "right" },
+    value: number | undefined,
+    frame: Frame | undefined,
+  ): number | undefined {
+    if (value === undefined || frame === undefined) {
+      return undefined;
+    }
+    const scale = (drawn.side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
+    const share = scale.share(PlotLayout.shown(frame.kind, value));
+    return share >= 0 && share <= 1 ? pane.box.top + (1 - share) * pane.box.height : undefined;
+  }
+}

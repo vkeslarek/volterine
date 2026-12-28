@@ -1,28 +1,19 @@
-import { Play, Square } from "lucide-react";
-import { useState } from "react";
+import { Play } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
 import { States } from "../model/State";
 import { Modal } from "./Modal";
-import { RunResult } from "./RunResult";
 import { RunSettingsForm } from "./RunSettingsForm";
 
-/** The settings of a run and, below them, its result. */
+/** The settings of a run. What it does and what comes of it show in the results area. */
 export function RunDialog() {
   const studio = useStudio();
   const tab = useView((state) => States.active(state));
-  const run = useView((state) => state.run);
   const advice = useView((state) => state.advice);
-  const [checking, setChecking] = useState(false);
+  const busy = useView((state) => States.busy(state.run));
   if (tab === undefined) {
     return null;
   }
-  const mine = run?.directory === tab.directory ? run : undefined;
-  const busy = States.busy(mine);
-  const start = (command: "start_run" | "start_check") => {
-    setChecking(command === "start_check");
-    void studio.runner.start(command);
-  };
   return (
     <Modal
       title={`Run ${States.title(tab.directory)}`}
@@ -36,38 +27,25 @@ export function RunDialog() {
           {each}
         </p>
       ))}
-      <RunSettingsForm settings={tab.design.run} />
-      <div className="row">
-        <button
-          type="button"
-          className="primary"
-          disabled={busy}
-          onClick={() => {
-            start("start_run");
-          }}
-        >
-          <Play size={14} /> Run
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            start("start_check");
-          }}
-        >
-          Check only
-        </button>
-        {busy ? (
-          <button type="button" onClick={() => void studio.runner.cancel()}>
-            <Square size={13} /> Cancel
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void studio.runner.start("start_run");
+        }}
+      >
+        <RunSettingsForm settings={tab.design.run} />
+        <div className="row">
+          <button type="submit" className="primary" autoFocus>
+            <Play size={14} /> Run
           </button>
-        ) : null}
-        <span className="hint">
-          The first run of a new set of parts compiles them; heavy transistor models can take a minute.
-        </span>
-      </div>
-      {busy && mine?.status === undefined ? <p className="run-state running">starting…</p> : null}
-      {mine?.status === undefined ? null : <RunResult status={mine.status} checked={checking} />}
+          <button type="button" onClick={() => void studio.runner.start("start_check")}>
+            Check only
+          </button>
+          <span className="hint">
+            {busy ? "The run under way is ended first. " : ""}Ctrl+Enter runs again without this dialog.
+          </span>
+        </div>
+      </form>
     </Modal>
   );
 }

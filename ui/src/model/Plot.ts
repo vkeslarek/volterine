@@ -1,0 +1,106 @@
+/** What one plot shows and how: its curves, ranges, cursors and markers. Every change makes a new plot. */
+
+import type { Range } from "../plot/AxisScale";
+import { Curves, type Curve, type CurveName } from "./Curve";
+
+/** A cursor: a place of the scale, on a curve. */
+export interface Cursor {
+  readonly at: number;
+  readonly curve: CurveName;
+}
+
+/** A place a person marked and named. */
+export interface Marker extends Cursor {
+  readonly name: string;
+}
+
+/** The parts of a plot that change. */
+export interface PlotState {
+  readonly curves: readonly Curve[];
+  /** The range of the scale; all of it when absent. */
+  readonly x: Range | undefined;
+  /** The range of each vertical axis by its unit; fitted to what shows when absent. */
+  readonly y: Readonly<Partial<Record<string, Range>>>;
+  /** Whether the scale is logarithmic, when the person said. */
+  readonly logarithmicX: boolean | undefined;
+  /** The vertical units drawn logarithmic. */
+  readonly logarithmicY: readonly string[];
+  readonly a: Cursor | undefined;
+  readonly b: Cursor | undefined;
+  readonly markers: readonly Marker[];
+  /** Whether a phase is kept within one turn. */
+  readonly wrapped: boolean;
+  /** Whether the rows are shown as a table. */
+  readonly table: boolean;
+}
+
+/** One plot. */
+export class Plot {
+  /** A plot of `curves` that shows all of them. */
+  public static of(curves: readonly Curve[]): PlotState {
+    return {
+      curves,
+      x: undefined,
+      y: {},
+      logarithmicX: undefined,
+      logarithmicY: [],
+      a: undefined,
+      b: undefined,
+      markers: [],
+      wrapped: false,
+      table: false,
+    };
+  }
+
+  /** `plot` with the curve `name`, unless it has it. */
+  public static added(plot: PlotState, name: CurveName): PlotState {
+    if (plot.curves.some((curve) => Curves.same(curve, name))) {
+      return plot;
+    }
+    const colour = Curves.freeColour(plot.curves);
+    return { ...plot, curves: [...plot.curves, { ...name, colour }] };
+  }
+
+  /** `plot` without the curve `name`, and without the cursors and markers on it. */
+  public static removed(plot: PlotState, name: CurveName): PlotState {
+    const keeps = (cursor: Cursor | undefined) => cursor !== undefined && !Curves.same(cursor.curve, name);
+    return {
+      ...plot,
+      curves: plot.curves.filter((curve) => !Curves.same(curve, name)),
+      a: keeps(plot.a) ? plot.a : undefined,
+      b: keeps(plot.b) ? plot.b : undefined,
+      markers: plot.markers.filter((marker) => !Curves.same(marker.curve, name)),
+    };
+  }
+
+  /** `plot` with the curve `name` when it lacks it, else without it. */
+  public static toggled(plot: PlotState, name: CurveName): PlotState {
+    const present = plot.curves.some((curve) => Curves.same(curve, name));
+    return present ? Plot.removed(plot, name) : Plot.added(plot, name);
+  }
+
+  /** `plot` showing everything again. */
+  public static fitted(plot: PlotState): PlotState {
+    return { ...plot, x: undefined, y: {} };
+  }
+
+  /** `plot` with a new marker on `cursor`, named after the markers there are. */
+  public static marked(plot: PlotState, cursor: Cursor): PlotState {
+    let number = plot.markers.length + 1;
+    while (plot.markers.some((marker) => marker.name === `M${String(number)}`)) {
+      number += 1;
+    }
+    return { ...plot, markers: [...plot.markers, { ...cursor, name: `M${String(number)}` }] };
+  }
+
+  /** `plot` with the marker `name` called `next`. */
+  public static renamed(plot: PlotState, name: string, next: string): PlotState {
+    const markers = plot.markers.map((marker) => (marker.name === name ? { ...marker, name: next } : marker));
+    return { ...plot, markers };
+  }
+
+  /** `plot` without the marker `name`. */
+  public static unmarked(plot: PlotState, name: string): PlotState {
+    return { ...plot, markers: plot.markers.filter((marker) => marker.name !== name) };
+  }
+}

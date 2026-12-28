@@ -31,6 +31,7 @@ describe("wires as connections", () => {
     const studio = new Studio({
       call: () => Promise.reject(new Error("unused")),
       chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
       guardClosing: () => () => undefined,
     });
     studio.store.set({ catalog, tabs: [States.tab("/p", design, new Viewport(1, 0, 0))], active: "/p" });
@@ -189,7 +190,7 @@ describe("wires as connections", () => {
   it("a drag on a wire tidies it, a second click starts a wire, and a refused place is not taken", () => {
     const studio = studioOf(Bench.sheet(pair()).wired([[0, 6, 20, 6]]));
     let time = 0;
-    const pointing = new Pointing(studio.store, studio.editing, () => time);
+    const pointing = new Pointing(studio.store, studio.editing, studio.results, () => time);
     const at = (x: number, y: number): Point => [x * 16, y * 16];
     studio.store.set({ tabs: [States.tab("/p", studio.store.tab()?.design ?? pair(), new Viewport(1.6, 0, 0))] });
     const down = (screen: Point): void => {

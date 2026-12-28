@@ -28,11 +28,12 @@ class Desk {
         return Promise.resolve(new Json(name === "save_project" ? { issues: [] } : { job: this.calls.length }));
       },
       chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
       guardClosing: () => () => undefined,
     });
     const view = new Viewport(zoom, 0, 0);
     this.studio.store.set({ catalog: Bench.catalog(), tabs: [States.tab("/p", design, view)], active: "/p" });
-    this.pointing = new Pointing(this.studio.store, this.studio.editing, () => this.time);
+    this.pointing = new Pointing(this.studio.store, this.studio.editing, this.studio.results, () => this.time);
   }
 
   public get design(): Design {
@@ -302,12 +303,13 @@ describe("runs", () => {
   it("are one at a time: a second, or the closing of the tab, ends the first", async () => {
     const desk = new Desk(Circuit.make());
     desk.studio.store.set({
-      run: { directory: "/p", job: 7, status: undefined },
+      run: { directory: "/p", checking: false, analysis: undefined, job: 7, status: undefined },
     });
     await desk.studio.runner.cancel();
-    expect(desk.calls).toEqual(["cancel_job"]);
+    // A cancelled run is followed by asking what results it left.
+    expect(desk.calls).toEqual(["cancel_job", "results"]);
     desk.studio.projects.close("/p", true);
-    expect(desk.calls).toEqual(["cancel_job", "cancel_job"]);
+    expect(desk.calls).toEqual(["cancel_job", "results", "cancel_job"]);
     expect(desk.studio.store.get().run).toBeUndefined();
   });
 });

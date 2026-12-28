@@ -6,9 +6,11 @@ import {
   useStartUp,
   useTheme,
 } from "../hooks/useOutside";
+import { useView } from "../hooks/useStudio";
 import { Dialogs } from "./Dialogs";
 import { Palette } from "./Palette";
 import { Properties } from "./Properties";
+import { ResultsArea } from "./results/ResultsArea";
 import { SheetView } from "./SheetView";
 import { StatusBar } from "./StatusBar";
 import { Tabs } from "./Tabs";
@@ -22,8 +24,9 @@ export function App() {
   useTheme();
   useParentFolder();
   usePointerOutside();
+  const full = useView((state) => state.results.open && state.results.full);
   return (
-    <div className="app">
+    <div className={full ? "app full" : "app"}>
       <TopBar />
       <Palette />
       <main className="centre">
@@ -31,6 +34,7 @@ export function App() {
         <SheetView />
       </main>
       <Properties />
+      <ResultsArea />
       <StatusBar />
       <Dialogs />
     </div>

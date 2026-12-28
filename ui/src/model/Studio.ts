@@ -5,6 +5,8 @@ import { Editing } from "./Editing";
 import { Keyboard } from "./Keyboard";
 import { Pointing } from "./Pointing";
 import { Projects } from "./Projects";
+import { Results } from "./Results";
+import { PlotHover } from "./PlotHover";
 import { Runner } from "./Runner";
 import type { Theme } from "./State";
 import { Store } from "./Store";
@@ -25,25 +27,33 @@ export class Studio {
   public readonly projects: Projects;
   /** The runs. */
   public readonly runner: Runner;
+  /** The results. */
+  public readonly results: Results;
+  /** The pointer over the plot, for the keys that act there. */
+  public readonly hover: PlotHover;
 
   /** A studio over `backend`. */
   public constructor(backend: Backend, theme: Theme = "system", parent?: string) {
     this.store = new Store(theme, parent);
     this.backend = backend;
     this.editing = new Editing(this.store);
-    this.pointing = new Pointing(this.store, this.editing);
     this.projects = new Projects(this.store, backend, this.editing);
-    this.runner = new Runner(this.store, backend, this.projects);
-    this.keyboard = new Keyboard(
-      this.store,
-      this.editing,
-      this.pointing,
-      () => {
+    this.results = new Results(this.store, backend, this.projects);
+    this.hover = new PlotHover(this.store, this.results);
+    this.pointing = new Pointing(this.store, this.editing, this.results);
+    this.runner = new Runner(this.store, backend, this.projects, this.results);
+    this.keyboard = new Keyboard(this.store, this.editing, this.pointing, {
+      save: () => {
         void this.projects.save();
       },
-      () => {
+      run: () => {
         void this.runner.open();
       },
-    );
+      runAgain: () => {
+        void this.runner.start("start_run");
+      },
+      results: this.results,
+      plot: this.hover,
+    });
   }
 }

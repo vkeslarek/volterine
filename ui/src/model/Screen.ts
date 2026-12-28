@@ -69,7 +69,13 @@ export class Screen {
 
   /** The zoom factor of one turn of the wheel. */
   public static zoomFactor(event: WheelEvent): number {
-    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
+    return Screen.zoomFactorOf(event.deltaY, event.deltaMode);
+  }
+
+  /** The zoom factor of a turn of `delta` in the unit `mode` of a wheel event. */
+  public static zoomFactorOf(delta: number, mode: number): number {
+    // Mode 1 counts lines.
+    const pixels = mode === 1 ? delta * 16 : delta;
     return Math.exp(-Math.max(-300, Math.min(300, pixels)) * 0.0015);
   }
 }

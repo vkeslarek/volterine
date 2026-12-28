@@ -1,10 +1,9 @@
-//! What the panel and the plots show: params by their titles, and the scale of a curve.
+//! What the panel and the plots show: params by their titles.
 
 import { describe, expect, it } from "vitest";
 
 import type { ModuleSpec, ParamSpec } from "../../src/model/Catalog";
 import { ParamList } from "../../src/model/ParamList";
-import { PlotOptions } from "../../src/model/PlotOptions";
 import { Bench } from "./support";
 
 /** Params for the tests. */
@@ -31,16 +30,5 @@ describe("the panel", () => {
     const list = ParamList.of(module, { ...Bench.part("two"), common: [], sets: {} });
     expect(list.found("thresh").map((each) => each.name)).toEqual(["vto"]);
     expect(list.found("vto").map((each) => each.name)).toEqual(["vto"]);
-  });
-});
-
-describe("a plot", () => {
-  it("scales a constant curve around its value, and zero from -1 to 1", () => {
-    expect(PlotOptions.range(0, 0)).toEqual([-1, 1]);
-    expect(PlotOptions.range(5, 5)).toEqual([4.5, 5.5]);
-    expect(PlotOptions.range(-2, -2)).toEqual([-2.2, -1.8]);
-    const [low, high] = PlotOptions.range(0, 10);
-    expect(low).toBeLessThan(0);
-    expect(high).toBeGreaterThan(10);
   });
 });

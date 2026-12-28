@@ -295,8 +295,7 @@ describe("the hand on the sheet", () => {
     });
     await bench.page.keyboard.press("F5");
     await bench.run("Operating point");
-    const dialog = bench.page.getByRole("dialog");
-    const fault = dialog.locator(".run-fault");
+    const fault = bench.results.locator(".run-fault");
     expect(await fault.locator(".fault-item").innerText()).toContain("the current of V1; the current of V4");
     expect(await fault.locator("details p").isVisible()).toBe(false);
     await fault.getByText("What the simulator said").click();
@@ -325,10 +324,10 @@ describe("the hand on the sheet", () => {
     });
     await bench.page.keyboard.press("F5");
     await bench.run("Operating point");
-    const text = await bench.page.getByRole("dialog").innerText();
+    const text = await bench.results.innerText();
     expect(text).toContain("These cannot be found");
     expect(text).not.toMatch(/\bn\d\b/);
-    await bench.page.getByRole("dialog").getByRole("button", { name: "V3" }).click();
+    await bench.results.getByRole("button", { name: "V3" }).click();
     expect(await bench.page.locator(".flagged rect").count()).toBe(2);
     expect(await bench.page.locator(".flagged line").count()).toBe(2);
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-flagged.png") });
