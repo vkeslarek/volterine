@@ -74,11 +74,15 @@ class Area {
     await bench.ended();
   }
 
-  /** Sets the stop time of the transient and runs. */
-  public static async stopAt(stop: string, wait = true): Promise<void> {
+  /**
+   * Sets the stop time of the transient and its largest step, and runs. A long run has its step written: the app's
+   * own, from the source, would be refused.
+   */
+  public static async stopAt(stop: string, wait = true, step = ""): Promise<void> {
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), stop);
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), step);
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     if (wait) {
       await bench.ended();
@@ -223,7 +227,7 @@ describe("the curves of the results", () => {
     await bench.enter(bench.field("AC magnitude (V)"), "1");
     await Area.probe(13, 0);
     expect(await bench.run("AC")).toContain("Done");
-    await Area.stopAt("1000", false);
+    await Area.stopAt("1000", false, "10");
     await expect
       .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
       .toContain("points");
@@ -259,7 +263,7 @@ describe("the curves of the results", () => {
   it("keeps the curves and cursors over a run cancelled after a complete one, whole on disk", async () => {
     await Area.ran("cancelled");
     await Area.cursor("a", 0.5);
-    await Area.stopAt("1000", false);
+    await Area.stopAt("1000", false, "10");
     await expect
       .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
       .toMatch(/^[\d.]+ s, [1-9]/);
