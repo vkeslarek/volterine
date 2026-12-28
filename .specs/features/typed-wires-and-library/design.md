@@ -504,6 +504,7 @@ Each is merged alone and leaves the app better. Sizes are against delivery 1 of 
 | 7 | Tables: the grid and file editors of Properties; lookup tables, from table, state space, ROM, truth table, state machine | medium | Fill in a table or point at a file |
 | 8 | Switches and power electronics | medium | A half bridge with a motor and a controller |
 | 9 | Shared and thermal types, by data alone | small | Tri-state buses; heat of a part |
+| 10 | Releases (the user, 2026-12-28; `ROADMAP.md`, piece 10): the gate on every change, packages from a version tag, a zip that stands alone, the icon. To be specified when its turn comes | medium | Download it and start |
 
 **At the same time, without treading on each other.** Delivery 1 goes alone: it changes `netlist.rs`, the generator and
 the canvas. After it:
@@ -519,7 +520,7 @@ alone and goes on. Its deliveries 4, 5 and 6 keep their content and are a second
 touch the run dialog, the expressions and the board, not the catalog or the canvas:
 
 ```
-lane A (sheet, catalog):   TW 1 ──► TW 2 ──► TW 5 ──► TW 7 ──► TW 9
+lane A (sheet, catalog):   TW 1 ──► TW 2 ──► TW 5 ──► TW 7 ──► TW 9 ──► TW 10
 lane B (results):          AR 4 ──► TW 4 ──► AR 5 ──► AR 6
 parts alone, when free:    TW 3, TW 6, TW 8   (after TW 1; TW 6 and TW 8 after TW 2)
 ```
