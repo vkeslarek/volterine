@@ -387,11 +387,25 @@ impl RunPlan {
             .iter()
             .any(|component| component.params.contains_key("acmag"));
         let mut notes = Vec::new();
+        if analysis == Analysis::Transient && RunPlan::is_coarse(design) {
+            notes.push(
+                "The largest step is more than a 50th of the run: fast changes are missed between the points."
+                    .to_string(),
+            );
+        }
         if analysis == Analysis::Ac && !stimulated {
             notes.push("No source has `acmag`: the small-signal stimulus is zero.".to_string());
         }
         notes.extend(RunPlan::without_curves(held));
         notes
+    }
+
+    /// Whether the largest step written leaves a transient fewer than 50 points.
+    fn is_coarse(design: &Design) -> bool {
+        let value = |text: &str| Quantity::read(text).map(|quantity| quantity.value());
+        let transient = &design.run.transient;
+        let steps = value(&transient.max_step).zip(value(&transient.stop));
+        steps.is_some_and(|(step, stop)| step > stop / 50.0)
     }
 
     /// The line that says which probes have no curve, their wires being held at the operating point.

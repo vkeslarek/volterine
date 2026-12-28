@@ -160,16 +160,21 @@ reference terminal are parts of their own, so that the common one has no termina
 The rule of every part of the library, those to come included:
 
 1. **The state at time 0 is the operating point.** Nothing that happens while the circuit settles is an event. A source
-   of events that starts at time 0, such as a clock with no delay, makes its first one a picosecond later, so that the
-   level before it is that of the operating point and the edge is seen.
+   of events, such as a clock, makes each one a picosecond late, so that the level before an edge at time 0 is that of
+   the operating point and the edge is seen, and two sources set to meet do meet.
 2. **A part that keeps a value holds its first value until it takes an edge after the start**: in a transient, an edge at
    a time above 0; in a DC sweep, an edge after the first point. It learns this from the module `Started` of
    `logic.msl`, which every such part places. What acts on a level (a reset at once) acts at any time.
 3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a delay is written
    `after timed(delay)`.
-4. **A known edge of the rule**: in a transient, an output behind a delay keeps its starting value until the delay has
-   passed, so at time 0 it may differ from the operating point. A loop with a delay needs this to start, and the module
-   cannot tell whether it is in a loop.
+4. **A gate with a delay starts settled.** At time 0 it gives the output its inputs call for, and its delay counts from
+   then on, as ngspice begins a digital part: so its start makes no edge. **Only on a closed loop of parts with no
+   memory** does it hold its starting level until the delay has passed, for nothing there is settled, and that is what
+   starts a ring, a latch or a relaxation oscillator. A module cannot know whether it is on such a loop, so the drawing
+   says it: `loops.rs` follows each output to the inputs on its net, and from a logic output through the analog circuit
+   (nets joined by parts, the ground and the supplies aside) to the logic inputs that read it; a part the palette marks
+   `memory` (a flip-flop) ends a way. A part with a delay names in the palette the param it is told by (`loop_param`),
+   and waits `timed(delay, looped)`. Every part of the library to come that has a delay does one of the two.
 5. **A logic input sees a level at the steps of the solver**: a signal that goes over and back within one step is not
    seen. The transient's largest step is there for that.
 6. **A loop with no delay has no answer**, and a loop with one has no resting state: the run fails, and the fault names

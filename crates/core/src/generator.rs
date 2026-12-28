@@ -8,6 +8,7 @@ use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
 use crate::issue::Issue;
 use crate::library::{CarriedFile, Library};
+use crate::loops::Loops;
 use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
@@ -160,6 +161,8 @@ struct Wiring<'design> {
     netlist: &'design Netlist,
     /// The types of their wires.
     types: &'design WireTypes,
+    /// The parts on closed loops.
+    loops: BTreeSet<String>,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
     /// The meter of each terminal that has one, by terminal.
@@ -350,6 +353,7 @@ impl<'catalog> Generator<'catalog> {
             quiet: variant == Variant::Quiet,
             senses,
             meters,
+            loops: Loops::of(design, &netlist, self.catalog),
             netlist: &netlist,
             types: &self.catalog.wire_types,
         };
@@ -700,7 +704,7 @@ impl<'catalog> Generator<'catalog> {
         {
             self.import_choice(param, imports);
         }
-        let params: Vec<String> = module
+        let mut params: Vec<String> = module
             .params
             .iter()
             .filter_map(|param| {
@@ -708,6 +712,13 @@ impl<'catalog> Generator<'catalog> {
                 Some(format!("{}: {value}", param.name))
             })
             .collect();
+        if let Some(told) = part
+            .loop_param
+            .as_ref()
+            .filter(|_| wiring.loops.contains(&component.name))
+        {
+            params.push(format!("{told}: true"));
+        }
         let body = if params.is_empty() {
             String::new()
         } else {

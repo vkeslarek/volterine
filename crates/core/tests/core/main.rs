@@ -7,6 +7,7 @@ mod drawing;
 mod faults;
 mod generator;
 mod logic;
+mod logic_start;
 mod mixed_analyses;
 mod netlist;
 mod operating;
