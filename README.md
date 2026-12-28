@@ -152,11 +152,14 @@ voltage, and a logic input does the reverse.
 - **Choose from 58 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; a clock, a logic constant, a buffer, an inverter, AND and OR gates of 2 to 8 inputs, a D
-  flip-flop, and a logic input and output between logic and the circuit. Search the palette by name or by
-  SPICE letter. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+  flip-flop, and a logic input and output between logic and the circuit. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+- **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
+  names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
+  and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
 - **Mix logic and analog on one sheet.** A wire is electrical or digital and takes its type from the terminal it starts
-  at; each has its own line and terminal shape, so it is read without colour. A wire that would join the two is refused,
-  and the line under the sheet names the part that goes between them. A digital net that nothing drives is flagged while
+  at; each has its own line and terminal shape, so it is read without colour. End a wire of one on the other and the
+  converter between them is offered where the wire ends: `Enter` places it, `Esc` goes back. While a wire is in hand the
+  terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.

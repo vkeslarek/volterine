@@ -98,6 +98,8 @@ export class Bench {
     await this.search.fill(title);
     await this.part(title).click();
     await this.search.fill("");
+    // The keys go to the sheet again, as after the click of a person.
+    await this.search.blur();
   }
 
   public async newProject(name: string): Promise<void> {

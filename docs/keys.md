@@ -8,6 +8,10 @@ at their lower edge.
 | Key or gesture                                 | What it does                                                                                   |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `W`                                            | wire: click a terminal or a wire to start, click to turn a corner, end on a terminal or a wire |
+| `Enter` or click, on an offered converter      | places the converter where the wire ended, joined on both sides; one undo takes it all         |
+| `Tab`, on an offered converter                 | the next converter that fits, when there is more than one                                      |
+| `Esc`, on an offered converter                 | back to the wire in hand                                                                       |
+| `/`                                            | the search of the palette; arrows choose, `Enter` takes, `Esc` leaves                          |
 | `Space`, while wiring                          | swaps the two legs of the corner                                                               |
 | double click, while wiring                     | ends the wire on a free point                                                                  |
 | `G`                                            | ground                                                                                         |

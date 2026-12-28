@@ -305,6 +305,23 @@ describe("the converter on the spot", () => {
     expect(Made.nets(after)).toEqual([`H1.q ${converted.component.name}.d`, `${converted.component.name}.y R1.p`]);
   });
 
+  it("is offered where the wire ends on a wire, joined onto it", () => {
+    const sheet = Made.laid(["source", 0, 0], ["wire", 24, 8], ["wire", 36, 8]);
+    const hand = new Hand(new Sheet(sheet.wired([[27, 8, 33, 8]]), sheet.catalog));
+    hand.press(Made.at(hand.sheet, "H1.q"));
+    hand.press([30, 8]);
+    expect(hand.key("Enter")).toBe(true);
+    const placed = hand.sheet.design.components.find((each) => each.part === "out")?.name ?? "";
+    expect(Made.nets(hand.sheet)).toEqual([`H1.q ${placed}.d`, `${placed}.y R1.n R2.p`]);
+  });
+
+  it("offers a repeated port its first terminal", () => {
+    const sheet = Made.laid(["source", 0, 0]);
+    const part = { ...Bench.part("two"), models: ["sink"], ports: ["d"], repeats: undefined };
+    const repeated = { ...part, repeats: { array: "d", param: "n", title: "N", least: 2, most: 4 } };
+    expect(new Reachable(sheet, Made.at(sheet, "H1.q")).ports(repeated)).toEqual(["d[0]"]);
+  });
+
   it("is a drag from a terminal as well", () => {
     const hand = new Hand(two());
     const viewport = hand.studio.store.tab()?.viewport ?? new Viewport();
