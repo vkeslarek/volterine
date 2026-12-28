@@ -271,6 +271,22 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-032
+- **Decision**: One place, the reading of `design.json`, makes identities whole. One that is missing takes the name; every element of an identity that the file says twice takes a new one, made of it and the element's name, the first included.
+- **Reason**: Whose a recorded current of a repeated identity was cannot be told; keeping it for the first showed one part's current under the other when the copy came first in the file.
+- **Trade-off**: The part that was copied from loses its recorded curves until the next run.
+- **Scope**: `identities.rs`, `design_file.rs`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-033
+- **Decision**: The browser shell reads HTTP itself, a thread for each connection; `tiny_http` goes.
+- **Reason**: Its pool of connection threads queued a connection behind a thread that another kept, and the request was never answered.
+- **Trade-off**: Volterine holds a small reader of HTTP/1.1; it serves 127.0.0.1 only.
+- **Scope**: `crates/browser`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
