@@ -169,6 +169,43 @@ describe("the analyses of the catalog", () => {
     expect(await bench.results.innerText()).toContain("Gain");
   });
 
+  it("show one period of a rectifier, and say in words when none is found", async () => {
+    await Analyses.drawn("periodic", {
+      components: [
+        {
+          ...Analyses.part("V1", "voltage-sine", "VoltageSource", 3, {}),
+          waveform: { model: "sine", params: { vo: "0", va: "5", freq: "1k" } },
+        },
+        Analyses.part("D1", "diode", "Diode", 13, {}),
+        Analyses.part("R1", "resistor", "Resistor", 23, { r: "1k" }),
+        Analyses.part("C1", "capacitor", "Capacitor", 33, { c: "10u" }),
+      ],
+      labels: [
+        { name: "a", at: [0, 0] },
+        { name: "a", at: [10, 0] },
+        { name: "vo", at: [16, 0] },
+        { name: "vo", at: [20, 0] },
+        { name: "vo", at: [30, 0] },
+      ],
+      grounds: [
+        [6, 0],
+        [26, 0],
+        [36, 0],
+      ],
+      probes: [{ id: "", name: "vout", measures: "voltage", at: [20, 0] }],
+    });
+    await Analyses.choose("Periodic steady state");
+    await Analyses.run();
+    expect(await bench.ended()).toContain("Done");
+    await expect.poll(() => bench.results.locator(".legend li span:not(.swatch)").allInnerTexts()).toContain("vout");
+    // A period that is not one of the source's finds no periodic state.
+    await Analyses.choose("Periodic steady state");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Period (s)"), "0.7m");
+    await Analyses.run();
+    await expect.poll(() => bench.results.locator(".run-state.failed").count(), LONG).toBe(1);
+    expect(await bench.results.innerText()).toContain("did not settle into a periodic state");
+  });
+
   it("say before the run what stops it, and offer to place a port", async () => {
     await bench.newProject("refused");
     await bench.lowPass("AC small signal");

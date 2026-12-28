@@ -480,6 +480,14 @@ fn a_sensitivity_agrees_with_a_finite_difference() {
 }
 
 #[test]
+fn a_sensitivity_that_is_nought_everywhere_says_why() {
+    // An AC source has no DC value: nothing drives the output.
+    let (_, summary) = Trial::ran(Circuits::low_pass(), "R1.n", Analysis::Sens, &[]);
+    let notes = summary["notes"].to_string();
+    assert!(notes.contains("Every derivative is 0"), "{notes}");
+}
+
+#[test]
 fn a_periodic_rectifier_agrees_with_a_long_transient() {
     let mut drawing = Circuits::rectifier();
     drawing.design.components[0]
@@ -491,7 +499,7 @@ fn a_periodic_rectifier_agrees_with_a_long_transient() {
     let (trial, summary) = Trial::ran(drawing, "R1.p", Analysis::Pss, &[]);
     let periodic = trial.signal(&summary, "vout");
     assert_eq!(*periodic[0].last().expect("rows"), 1e-3, "one period");
-    // The app's transient has no largest step, and Piperine's own steps over whole periods of the sine here.
+    // A step given: Piperine's own steps over whole periods of the sine here.
     let order = RunOrder {
         analysis: "transient".to_string(),
         stop: Some(0.1),

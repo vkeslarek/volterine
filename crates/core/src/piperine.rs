@@ -718,6 +718,16 @@ impl Piperine {
         Piperine::once(directory, order, events, rows)
     }
 
+    /// The largest steps a periodic steady state is tried with, in order: the one asked for, or a part of the period,
+    /// and then the finer ones.
+    fn periodic_steps(period: f64, asked: Option<f64>) -> Vec<f64> {
+        let finer = PSS_STEPS.iter().map(|count| period / count);
+        match asked {
+            Some(step) => std::iter::once(step).chain(finer.filter(|each| *each < step)).collect(),
+            None => finer.collect(),
+        }
+    }
+
     /// A periodic steady state: it is sensitive to its step, so a failure is tried once more with a finer one, and
     /// what still fails is told in plain words.
     fn periodic(
@@ -727,23 +737,11 @@ impl Piperine {
         rows: &mut dyn RowSink,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let period = order.period.unwrap_or_default();
-        let steps: Vec<Option<f64>> = match order.max_step {
-            // A step that does not settle is tried again with the finer ones, which are no larger than it.
-            Some(step) => std::iter::once(step)
-                .chain(
-                    PSS_STEPS
-                        .iter()
-                        .map(|count| period / count)
-                        .filter(|finer| *finer < step),
-                )
-                .map(Some)
-                .collect(),
-            None => PSS_STEPS.iter().map(|count| Some(period / count)).collect(),
-        };
+        let steps = Piperine::periodic_steps(period, order.max_step);
         let mut failed = Vec::new();
-        for max_step in steps {
+        for step in steps {
             let tried = RunOrder {
-                max_step,
+                max_step: Some(step),
                 ..order.clone()
             };
             match Piperine::once(directory, &tried, events, rows) {
@@ -1107,6 +1105,13 @@ mod tests {
             self.0.push((stream.to_string(), value));
             ControlFlow::Continue(())
         }
+    }
+
+    #[test]
+    fn a_periodic_run_that_fails_is_tried_again_with_a_finer_step() {
+        assert_eq!(Piperine::periodic_steps(1.0, None), vec![2e-3, 5e-4]);
+        assert_eq!(Piperine::periodic_steps(1.0, Some(1e-3)), vec![1e-3, 5e-4]);
+        assert_eq!(Piperine::periodic_steps(1.0, Some(1e-4)), vec![1e-4]);
     }
 
     #[test]

@@ -1652,7 +1652,7 @@ button.link {
 }
 
 .root-map text {
-  font-size: 15px;
+  font-size: 13px;
   fill: var(--muted);
 }
 
@@ -1696,6 +1696,16 @@ button.link {
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke: currentcolor;
+}
+
+/* The second of two curves is dashed, so that one that lies on the other hides nothing. */
+.trajectory.dashed {
+  stroke-dasharray: 7 5;
+}
+
+.chart-legend li.dashed {
+  text-decoration: underline dashed 2px;
+  text-underline-offset: 4px;
 }
 
 .dot {

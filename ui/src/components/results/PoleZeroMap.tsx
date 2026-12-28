@@ -6,7 +6,7 @@ import { ResultCells } from "../../model/ResultCells";
 import type { ResultTable } from "../../model/ResultAnswers";
 
 /** The side of the picture in its own units. */
-const SIZE = 320;
+const SIZE = 200;
 
 /** Poles as crosses and zeros as circles on the complex plane. */
 export function PoleZeroMap(props: { table: ResultTable }) {
@@ -17,7 +17,7 @@ export function PoleZeroMap(props: { table: ResultTable }) {
   const reach = Quantity.written(plane.reach, "");
   return (
     <figure className="root-map">
-      <svg viewBox={`-30 -20 ${String(SIZE + 60)} ${String(SIZE + 44)}`} role="img" aria-label="Poles and zeros">
+      <svg viewBox={`-36 -20 ${String(SIZE + 72)} ${String(SIZE + 42)}`} role="img" aria-label="Poles and zeros">
         <rect x={0} y={0} width={half} height={SIZE} className="root-left" />
         <line x1={0} y1={half} x2={SIZE} y2={half} className="chart-axis" />
         <line x1={half} y1={0} x2={half} y2={SIZE} className="chart-axis" />
@@ -29,10 +29,10 @@ export function PoleZeroMap(props: { table: ResultTable }) {
           {reach}
         </text>
         <text x={half} y={-6} textAnchor="middle">
-          imaginary (rad/s), to {reach}
+          imag, to {reach}
         </text>
         <text x={half} y={SIZE + 16} textAnchor="middle">
-          real (rad/s)
+          real, rad/s
         </text>
         {found.map((root, place) => {
           const [x, y] = plane.place(root, SIZE);

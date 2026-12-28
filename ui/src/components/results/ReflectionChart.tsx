@@ -131,7 +131,7 @@ export function ReflectionChart(props: { summary: ResultSummary }) {
         {held.map((each, place) => (
           <polyline
             key={each.name}
-            className={`trajectory series-${String(place % 4)}`}
+            className={`trajectory series-${String(place % 4)}${place % 2 === 1 ? " dashed" : ""}`}
             points={each.points.map(({ re, im }) => `${String(re)},${String(-im)}`).join(" ")}
           />
         ))}
@@ -151,7 +151,7 @@ export function ReflectionChart(props: { summary: ResultSummary }) {
       </svg>
       <ul className="chart-legend">
         {held.map((each, place) => (
-          <li key={each.name} className={`series-${String(place % 4)}`}>
+          <li key={each.name} className={`series-${String(place % 4)}${place % 2 === 1 ? " dashed" : ""}`}>
             {each.name}
           </li>
         ))}

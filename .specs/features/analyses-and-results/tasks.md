@@ -148,3 +148,7 @@ terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 | | | 4.14 Only the fields of design section 6, the rest under `More`; lists, never typed paths (AR-27, AR-28) | browser `analyses` |
 | T22 | What is shown | 4.15 Tables of noise shares, poles and zeros, transfer and sensitivity | browser `analyses` |
 | | | 4.16 Pole-zero map; Smith chart and polar plot with a readout of frequency, magnitude, angle and impedance; S in dB (AR-16, AR-31) | model `charts`, browser `analyses` |
+| T23 | The largest step of a run in time, when the field is empty (decided by the coordinator after delivery 4) | 4.17 A fiftieth of the shortest time of the waveforms and clocks, never above a fiftieth of the run; the field shows it and where it comes from | steps: `a_rectifier_is_right_with_the_field_empty`, `every_edge_of_a_fast_sine_reaches_a_logic_input`, `a_very_short_pulse_is_not_stepped_over`, `a_circuit_with_no_waveform_keeps_the_fiftieth_of_the_run` |
+| | | 4.18 Beyond five million points the run is refused until the person sets a step | steps: `a_step_that_asks_for_too_many_points_is_left_to_the_person` |
+| | | 4.19 The other analyses hold logic: no logic wire is an output, and a periodic run names the parts whose logic switches | mixed_analyses |
+| | | 4.20 A periodic run that fails is tried with a finer step; an all-zero sensitivity says why | `a_periodic_run_that_fails_is_tried_again_with_a_finer_step`, analyses: `a_sensitivity_that_is_nought_everywhere_says_why` |
