@@ -247,6 +247,30 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-029
+- **Decision**: Parts and probes have an `id` in `design.json`, apart from their names; a file written before takes the name as the id. Curves, recorded signals and current probes' matching use it.
+- **Reason**: A curve found by a name or a terminal's text followed the wrong signal after a rename or a move.
+- **Trade-off**: `design.json` has one more field per element.
+- **Scope**: `design.rs`, `results/`, `ui/src/model`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-030
+- **Decision**: The project, analysis and curves on show are changed only by the person, and once by the start of a run of that project; a poll changes none of them.
+- **Reason**: A run going moved the view away from what the person had chosen.
+- **Trade-off**: A run that ends does not bring itself into view.
+- **Scope**: `ui/src/model/Results.ts`, `Runner.ts`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-031
+- **Decision**: A transient runs with `max_steps` of 100 million; the free-disk rule (AR-46) and Cancel are the real limits.
+- **Reason**: The simulator's default of 2 million failed a transient of the size this feature is for.
+- **Trade-off**: A step size that never advances runs until cancelled or the disk rule stops it.
+- **Scope**: `piperine.rs`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`

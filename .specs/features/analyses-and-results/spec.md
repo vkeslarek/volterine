@@ -30,6 +30,7 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 | Results of a closed project | Kept in `target/results/`, which `.gitignore` already leaves out | Large, and made again by one run |
 | Arrangement of the plots | `plots.json` in the root of the project | It is the person's work; `design.json` stays the circuit |
 | What a run records | Every net and probe up to 32 nets, above that the probes alone; the person can change it | 10 million points are 80 MB for each signal |
+| How long a transient may be | 100 million steps (`max_steps`), not the simulator's 2 million; the free disk (AR-46) and Cancel are the real limits | A transient of 10 million points is a case of this feature |
 
 ## Behaviours
 
@@ -42,7 +43,7 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 5. The person SHALL add, title, move, resize, duplicate and remove plots on a board of twelve columns, and put a curve in another plot by dragging its legend entry; these changes SHALL be undone and redone apart from the drawing (AR-05)
 6. WHEN the project is saved THEN the board SHALL be written to `plots.json`, and SHALL come back when it is opened, with the last results when `target/results/` still has them (AR-06)
 7. WHEN the drawing changes so that its circuit (the generated source without probes) or the settings of an analysis differ from those of a result THEN the result SHALL stay, marked "before the last change", with a button that runs again; undoing the change SHALL take the mark away (AR-07)
-8. IF a curve's signal is not in the new result THEN its legend entry SHALL say so and keep its place; nothing SHALL be removed silently (AR-08)
+8. IF a curve's signal is not in the new result THEN its legend entry SHALL say so and keep its place; nothing SHALL be removed silently (AR-08). A curve holds the probe, the part's terminal or the net the person chose, by an identity that lives through a rename and a move, and its name is read from the drawing when it is shown; a deleted probe SHALL be said to be removed and come back at Undo
 9. WHILE a transient runs, its plots SHALL show what has come so far, at least once a second; WHEN it is cancelled THEN what came SHALL stay, marked "stopped at <time>" (AR-09)
 
 ### P1: Plots
@@ -99,7 +100,7 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 ### Edge cases
 
 46. IF a run would leave less than 2 GB free on the disk of the project THEN it SHALL stop, keep what came and say so (AR-46)
-47. IF a result file is missing or damaged THEN the plot SHALL say that the result is gone and offer to run, and the project SHALL open (AR-47)
+47. IF a result file is missing or damaged (of any kind, its length not the one the rows give) THEN the plot SHALL say that the result is gone, name the file and offer to run, and the project SHALL open (AR-47)
 48. IF `plots.json` is not valid or newer THEN the app SHALL name the fault, open the project with an empty board and leave the file until the person saves a board (AR-48)
 
 ## Sources
