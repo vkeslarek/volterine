@@ -56,7 +56,12 @@ impl<'a> Diagnosis<'a> {
             .line
             .and_then(|line| self.source.line_elements.get(line.checked_sub(1)?)?.clone());
         let element = by_line.or_else(|| named.parts.first().cloned());
-        let what: Vec<String> = fault.names.iter().filter_map(|name| self.said(name)).collect();
+        let mut what: Vec<String> = Vec::new();
+        for said in fault.names.iter().filter_map(|name| self.said(name)) {
+            if !what.contains(&said) {
+                what.push(said);
+            }
+        }
         let sentence = SENTENCES
             .iter()
             .find(|(code, ..)| fault.code.as_deref() == Some(*code))
