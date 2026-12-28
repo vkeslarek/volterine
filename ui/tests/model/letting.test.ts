@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Backend } from "../../src/model/Backend";
+import { Catalog } from "../../src/model/Catalog";
 import type { Design } from "../../src/model/Design";
 import type { Point } from "../../src/model/Geometry";
 import { Json } from "../../src/model/Json";
@@ -326,5 +327,22 @@ describe("every way of letting the wire go says that its pieces stay", () => {
     expect(hand.said).toBe("alien does not join a made wire: the wire was taken back.");
     hand.studio.editing.undo();
     expect(hand.parts).toEqual(["source"]);
+  });
+});
+
+describe("a name a part shares with a part reached through a converter", () => {
+  it("is taken by the part that joins directly first", () => {
+    const made = Made.catalog();
+    const titles: Record<string, string> = { wire: "Inductor", sink: "Inverter" };
+    const catalog = new Catalog({
+      ...made.data,
+      parts: made.data.parts.map((part) => ({ ...part, title: titles[part.id] ?? part.title })),
+    });
+    const sheet = Made.laid(["source", 0, 0]);
+    const wire = new Reachable(sheet, Made.at(sheet, "H1.q"));
+    const apart = PaletteView.apart(PaletteView.search(catalog, "in"), wire);
+    const found = PaletteView.listed(apart).map((each) => each.part.title);
+    expect(found.indexOf("Inverter")).toBeLessThan(found.indexOf("Inductor"));
+    expect(found.slice(0, 2)).toEqual(["in", "Inverter"]);
   });
 });

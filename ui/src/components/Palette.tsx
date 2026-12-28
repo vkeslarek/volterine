@@ -18,7 +18,7 @@ export function Palette() {
   const design = useView((state) => States.active(state)?.design);
   const from = useView((state) => (state.tool.kind === "wire" ? state.tool.from : undefined));
   const [search, setSearch] = useState("");
-  const [marked, setMarked] = useState(0);
+  const [chosen, setChosen] = useState<number>();
   const wire = useMemo(() => {
     if (catalog === undefined || design === undefined || from === undefined) {
       return undefined;
@@ -30,9 +30,11 @@ export function Palette() {
   const tools = useMemo(() => (catalog === undefined ? [] : PaletteView.tools(catalog, search)), [catalog, search]);
   const apart = PaletteView.apart(hits, wire);
   const found = PaletteView.listed(apart);
+  const marked = PaletteView.marked(chosen, tools.length, found);
+  const blank = PaletteView.isBlank(search);
   const clear = () => {
     setSearch("");
-    setMarked(0);
+    setChosen(undefined);
   };
   return (
     <aside className="palette" aria-label="Parts">
@@ -45,7 +47,7 @@ export function Palette() {
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
-            setMarked(0);
+            setChosen(undefined);
           }}
           onKeyDown={(event) => {
             const asked = PaletteView.key(event.key, marked, tools.length + found.length);
@@ -54,12 +56,16 @@ export function Palette() {
             }
             event.preventDefault();
             if (asked.kind === "mark") {
-              setMarked(asked.marked);
+              setChosen(asked.marked);
               return;
             }
             if (asked.kind === "take") {
-              const tool = tools[marked];
-              const part = found[marked - tools.length]?.part;
+              if (marked === undefined && found.length > 0) {
+                // Only a param's name answers: the arrows say which part is meant.
+                return;
+              }
+              const tool = tools[marked ?? 0];
+              const part = found[(marked ?? 0) - tools.length]?.part;
               if (tool !== undefined) {
                 studio.pointing.hold(tool.tool);
               } else if (part !== undefined) {
@@ -77,22 +83,22 @@ export function Palette() {
         ) : (
           <>
             {wire === undefined ? null : <Joinable wire={wire} />}
-            {search === "" ? <Shelved catalog={catalog} wire={wire} /> : null}
+            {blank ? <Shelved catalog={catalog} wire={wire} /> : null}
             <div className="browse">
-              {search === "" ? null : (
+              {blank ? null : (
                 <SearchHits
                   catalog={catalog}
                   search={search}
                   tools={tools}
                   apart={apart}
                   wire={wire}
-                  tool={marked < tools.length ? marked : undefined}
-                  marked={found[marked - tools.length]?.part.id}
+                  tool={marked !== undefined && marked < tools.length ? marked : undefined}
+                  marked={marked === undefined ? undefined : found[marked - tools.length]?.part.id}
                   taken={clear}
                 />
               )}
               {/* Kept while a search hides it, so that the group a person opened stays open. */}
-              <div hidden={search !== ""}>
+              <div hidden={!blank}>
                 <Browse catalog={catalog} wire={wire} />
               </div>
             </div>

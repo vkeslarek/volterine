@@ -244,3 +244,39 @@ describe("the names a person types", () => {
     expect(first?.part.title).toBe(title);
   });
 });
+
+describe("what a person types in a hurry", () => {
+  const titles = (search: string): string[] =>
+    PaletteView.search(Written.catalog(), search).flatMap((group) => group.found.map((each) => each.part.title));
+
+  it.each([
+    ["n channel mosfet", "NMOS"],
+    ["p channel mosfet", "PMOS"],
+    ["a/d", "Logic input"],
+    ["d/a", "Logic output"],
+  ])("finds for %s first %s", (search, title) => {
+    expect(titles(search)[0]).toBe(title);
+  });
+
+  it("does not read two letters in the middle of a word", () => {
+    expect(titles("is")).toEqual([]);
+  });
+
+  it("takes blanks alone for no search", () => {
+    expect(PaletteView.isBlank("")).toBe(true);
+    expect(PaletteView.isBlank("  ")).toBe(true);
+    expect(PaletteView.isBlank(" a ")).toBe(false);
+  });
+
+  it("marks a hit by a param only when the arrows chose it", () => {
+    const shop = Shop.catalog([Shop.part("Vth0 meter", "Gates")]);
+    const listed = (search: string) =>
+      PaletteView.listed(PaletteView.apart(PaletteView.search(shop, search), undefined));
+    expect(PaletteView.marked(undefined, 0, listed("vth0"))).toBe(0);
+    expect(PaletteView.marked(undefined, 0, listed("threshold"))).toBeUndefined();
+    expect(PaletteView.marked(2, 0, listed("threshold"))).toBe(2);
+    expect(PaletteView.marked(undefined, 1, [])).toBe(0);
+    expect(PaletteView.key("ArrowDown", undefined, 3)).toEqual({ kind: "mark", marked: 0 });
+    expect(PaletteView.key("ArrowUp", undefined, 3)).toEqual({ kind: "mark", marked: 0 });
+  });
+});

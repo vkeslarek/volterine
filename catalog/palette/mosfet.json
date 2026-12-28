@@ -27,7 +27,7 @@
   "parts": [
     {
       "id": "nmos",
-      "names": ["transistor", "fet", "n channel"],
+      "names": ["transistor", "fet", "n channel", "n channel mosfet"],
       "title": "NMOS",
       "letter": "M",
       "symbol": "nmos",
@@ -115,7 +115,7 @@
     },
     {
       "id": "pmos",
-      "names": ["transistor", "fet", "p channel"],
+      "names": ["transistor", "fet", "p channel", "p channel mosfet"],
       "title": "PMOS",
       "letter": "M",
       "symbol": "pmos",

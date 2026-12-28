@@ -16,6 +16,18 @@ const FEW = 24;
 /** What a part whose words are found apart ranks behind every part found by the phrase. */
 const SCATTERED = 10;
 
+/** How strongly the ranks of a name answer, from a whole title to another word of the part. */
+const STRENGTH: ReadonlyMap<number, number> = new Map([
+  [-1, 0],
+  [0, 1],
+  [1, 1],
+  [3, 2],
+  [4, 2],
+  [5, 3],
+  [6, 3],
+  [7, 4],
+]);
+
 /** The rank from which a part was found by the name of a param alone: behind every name of its own. */
 const BY_PARAM = 100;
 
@@ -46,6 +58,8 @@ export interface Found {
   readonly part: Part;
   /** What of it matched, when the title does not show it. */
   readonly why: string | undefined;
+  /** How well it answers, the lower the better. */
+  readonly rank: number;
   /** Whether only the name of a param matched it, and nothing the part itself is called. */
   readonly byParam: boolean;
   /** Whether the wire in hand reaches it through a converter alone. */
@@ -158,8 +172,31 @@ export class PaletteView {
         return hit === undefined ? [] : [{ part, ...hit, byParam: hit.rank >= BY_PARAM }];
       })
       .sort((left, right) => left.rank - right.rank);
-    const names = [...new Set(ranked.map(({ part }) => part.group))];
-    return names.map((name) => ({ name, found: ranked.filter(({ part }) => part.group === name) }));
+    return PaletteView.grouped(ranked);
+  }
+
+  /** `found` group by group, the groups in the order in which their first part stands. */
+  private static grouped(found: readonly Found[]): Hits[] {
+    const names = [...new Set(found.map(({ part }) => part.group))];
+    return names.map((name) => ({ name, found: found.filter(({ part }) => part.group === name) }));
+  }
+
+  /**
+   * The order of two parts found: the one whose name answers more strongly, a title and another name being alike; of
+   * two alike the one the wire joins directly; then by rank.
+   */
+  private static before(left: Found, right: Found): number {
+    const strength = PaletteView.strength(left.rank) - PaletteView.strength(right.rank);
+    return strength || Number(left.through === true) - Number(right.through === true) || left.rank - right.rank;
+  }
+
+  /** How strongly a rank answers; the words found apart, and params, stay behind. */
+  private static strength(rank: number): number {
+    if (rank >= BY_PARAM) {
+      return rank;
+    }
+    const apart = rank >= SCATTERED - 1;
+    return (STRENGTH.get(apart ? rank - SCATTERED : rank) ?? 0) + (apart ? SCATTERED : 0);
   }
 
   /**
@@ -174,13 +211,13 @@ export class PaletteView {
         through: wire !== undefined && !PaletteView.joins(wire, each.part) && wire.through(each.part) !== undefined,
       })),
     }));
+    const all = told.flatMap(({ found }) => found).sort((left, right) => PaletteView.before(left, right));
     const only = (byParam: boolean, reached: boolean): Hits[] =>
-      told.flatMap(({ name, found }) => {
-        const kept = found.filter(
+      PaletteView.grouped(
+        all.filter(
           (each) => each.byParam === byParam && (each.through || PaletteView.joins(wire, each.part)) === reached,
-        );
-        return kept.length === 0 ? [] : [{ name, found: kept }];
-      });
+        ),
+      );
     return {
       joining: only(false, true),
       others: only(false, false),
@@ -215,6 +252,20 @@ export class PaletteView {
       .map(({ title, tool, symbol }) => ({ title, tool, symbol }));
   }
 
+  /** Whether `search` asks for nothing: it is empty, or holds blanks and marks between words alone. */
+  public static isBlank(search: string): boolean {
+    return PaletteView.plain(search) === "";
+  }
+
+  /**
+   * What Enter takes among `tools` and then `found`: what the arrows chose, else the first, unless only a param's name
+   * answers, which is taken only when chosen.
+   */
+  public static marked(chosen: number | undefined, tools: number, found: readonly Found[]): number | undefined {
+    const named = tools > 0 || found[0]?.byParam === false;
+    return chosen ?? (named ? 0 : undefined);
+  }
+
   /** `text` in lower case, hyphens and other marks between words read as one space. */
   private static plain(text: string): string {
     return text
@@ -237,7 +288,7 @@ export class PaletteView {
     if (whole !== undefined || pieces.length === 1) {
       return whole;
     }
-    const each = pieces.map((piece) => PaletteView.phrase(catalog, part, piece));
+    const each = pieces.map((piece) => PaletteView.phrase(catalog, part, piece, true));
     const hits = each.flatMap((hit) => hit ?? []);
     if (hits.length < pieces.length) {
       return undefined;
@@ -246,20 +297,29 @@ export class PaletteView {
     return { rank: SCATTERED + Math.max(...hits.map((hit) => hit.rank)), why: undefined };
   }
 
-  /** How well `part` answers `wanted` read as one piece: a whole word before the start of one, that before a piece. */
+  /**
+   * How well `part` answers `wanted` read as one piece: a whole word before the start of one, that before a piece. A
+   * single letter alone is the letter of SPICE; `among` other words it is also a word of a name. Two letters are not
+   * looked for inside a word.
+   */
   private static phrase(
     catalog: Catalog,
     part: Part,
     wanted: string,
+    among = false,
   ): { rank: number; why: string | undefined } | undefined {
     const words = PaletteView.words(catalog, part);
     const found = (rank: number, why?: string) => ({ rank, why });
-    if (wanted.length === 1) {
-      return part.letter.toLowerCase() === wanted ? found(0) : undefined;
-    }
     const whole = (text: string): boolean => ` ${text} `.includes(` ${wanted} `);
     const begins = (text: string): boolean => ` ${text}`.includes(` ${wanted}`);
-    const holds = (text: string): boolean => text.includes(wanted);
+    const holds = (text: string): boolean => (wanted.length > 2 ? text.includes(wanted) : begins(text));
+    if (wanted.length === 1) {
+      if (part.letter.toLowerCase() === wanted || (among && whole(words.title))) {
+        return found(0);
+      }
+      const word = among ? words.names.find(whole) : undefined;
+      return word === undefined ? undefined : found(1, word);
+    }
     if (words.title === wanted) {
       return found(-1);
     }
@@ -320,13 +380,13 @@ export class PaletteView {
   }
 
   /** What `key` asks when the part at `marked` of `count` found is marked; nothing for a key that types. */
-  public static key(key: string, marked: number, count: number): SearchKey | undefined {
+  public static key(key: string, marked: number | undefined, count: number): SearchKey | undefined {
     const last = Math.max(count - 1, 0);
     switch (key) {
       case "ArrowDown":
-        return { kind: "mark", marked: Math.min(marked + 1, last) };
+        return { kind: "mark", marked: marked === undefined ? 0 : Math.min(marked + 1, last) };
       case "ArrowUp":
-        return { kind: "mark", marked: Math.max(marked - 1, 0) };
+        return { kind: "mark", marked: Math.max((marked ?? 0) - 1, 0) };
       case "Enter":
         return { kind: "take" };
       case "Escape":
