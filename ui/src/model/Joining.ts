@@ -60,7 +60,7 @@ export class Joining {
     const title = (part: string | undefined): string | undefined =>
       part === undefined ? undefined : sheet.catalog.part(part)?.title;
     const constant = title(own?.constant);
-    if (holder.mark && !stranger.drives && constant !== undefined) {
+    if (holder.mark && constant !== undefined) {
       return `; to hold it at a level use ${constant}`;
     }
     const pair = own?.converters[holder.wireType];

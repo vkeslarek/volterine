@@ -5,7 +5,7 @@
 
 import { Connectivity } from "./Connectivity";
 import { Geometry, type Point, type Segment } from "./Geometry";
-import type { Sheet } from "./Sheet";
+import { Sheet } from "./Sheet";
 import type { WireType } from "./WireTypes";
 
 /** What is on a net and has a type: a terminal, a ground or a supply. */
@@ -16,6 +16,8 @@ export interface Member {
   readonly drives: boolean;
   /** Whether it is a ground or a supply symbol. */
   readonly mark: boolean;
+  /** Where it is. */
+  readonly at: Point;
 }
 
 /** A member a net cannot hold, with one that makes the net what it is. */
@@ -61,16 +63,16 @@ export class NetTypes {
     const { design, catalog } = sheet;
     const { marks } = catalog.data.wireTypes;
     for (const terminal of sheet.terminals()) {
-      const { id, wireType, drives } = terminal;
-      this.add(this.nets.netOfTerminal(id) ?? "", { id, wireType, drives, mark: false });
+      const { id, wireType, drives, at } = terminal;
+      this.add(this.nets.netOfTerminal(id) ?? "", { id, wireType, drives, mark: false, at });
     }
     for (const at of design.grounds) {
-      this.add(this.nets.netAt(at), { id: "a ground symbol", wireType: marks, drives: false, mark: true });
+      this.add(this.nets.netAt(at), { id: "a ground symbol", wireType: marks, drives: false, mark: true, at });
     }
     const supplies = new Set(catalog.data.supplies.map((supply) => supply.label));
     for (const label of design.labels.filter((each) => supplies.has(each.name))) {
       const id = `the supply \`${label.name}\``;
-      this.add(this.nets.netAt(label.at), { id, wireType: marks, drives: false, mark: true });
+      this.add(this.nets.netAt(label.at), { id, wireType: marks, drives: false, mark: true, at: label.at });
     }
   }
 
@@ -113,18 +115,28 @@ export class NetTypes {
     return this.typeOf(this.nets.netAt(at));
   }
 
-  /** Every pair of members that may not share the net they share. */
+  /**
+   * Every pair of members that may not share the net they share. The one that holds the net is taken from what a wire
+   * or a pin joins the stranger to, when something there does: a part that only a ground or a name joins to it comes
+   * after, so that the two said are those the person put together.
+   */
   public clashes(): Clash[] {
+    const { design, catalog } = this.sheet;
+    const drawn = Connectivity.of(new Sheet({ ...design, grounds: [], labels: [] }, catalog));
     return [...this.members].flatMap(([net, members]) => {
       const type = this.typeOf(net);
       if (type === undefined) {
         return [];
       }
-      const holders = members.filter((member) => member.wireType === type.id);
-      const [holder] = [...holders.filter((member) => !member.mark), ...holders];
-      return holder === undefined
-        ? []
-        : members.filter((member) => !type.joins.includes(member.wireType)).map((stranger) => ({ stranger, holder }));
+      const all = members.filter((member) => member.wireType === type.id);
+      const holders = [...all.filter((member) => !member.mark), ...all];
+      return members
+        .filter((member) => !type.joins.includes(member.wireType))
+        .flatMap((stranger) => {
+          const near = holders.find((holder) => drawn.netAt(holder.at) === drawn.netAt(stranger.at));
+          const holder = near ?? holders[0];
+          return holder === undefined ? [] : [{ stranger, holder }];
+        });
     });
   }
 }
