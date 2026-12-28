@@ -210,6 +210,11 @@ impl ResultReader {
         self.with(query, |store| store.window(&query.columns, span))
     }
 
+    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it.
+    pub fn spread(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
+        self.with(query, |store| store.spread(&query.columns, query.logarithmic))
+    }
+
     /// The rows of a table, as [`ResultStore::table`] gives them.
     pub fn table(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
         self.with(query, |store| store.table(&query.columns, query.first, query.count))

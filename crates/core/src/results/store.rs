@@ -1,6 +1,7 @@
 //! Answers what of a result a view sees: the samples of a span, or the least and the greatest of each of its columns of
 //! pixels. The samples stay on disk; the pyramids and every sixteenth value of the scale are kept.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
@@ -9,11 +10,14 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent};
+use crate::results::spread::{PASSES, SpreadSearch};
 
 /// The most columns of pixels a window may ask for.
 const MOST_PIXELS: usize = 8192;
 /// Samples for each column of pixels under which a range is read whole rather than through the pyramid.
 const READ_WHOLE: usize = 64;
+/// Rows read at once when every row of a column is looked at.
+const CHUNK: usize = 1 << 16;
 /// The most rows one request of a table gives.
 const MOST_ROWS: usize = 100_000;
 
@@ -178,6 +182,8 @@ pub struct ResultStore {
     index: Vec<f64>,
     /// The columns.
     series: Vec<Series>,
+    /// The spreads answered so far, by column and measure of the scale, with the rows they were made of.
+    spreads: HashMap<(usize, bool), (usize, [f64; 4])>,
     /// Rows every column holds.
     pub rows: usize,
     /// 1 when the scale grows with the rows, -1 when it falls, as in a sweep downwards.
@@ -204,6 +210,7 @@ impl ResultStore {
             sixteenth: Numbers::open(ResultFolder::index(folder))?,
             index: Vec::new(),
             series,
+            spreads: HashMap::new(),
             rows: 0,
             direction: 1.0,
         };
@@ -459,6 +466,58 @@ impl ResultStore {
         let rows = self.rows;
         let extent = self.series[column].extent(0, rows, rows)?;
         Ok((!extent.is_empty()).then_some([extent.least, extent.greatest]))
+    }
+
+    /// Where each of `columns` spends the scale: `least, greatest, lower, upper` for each, `NaN` when it has no number.
+    /// Only a small share of the scale is spent under `lower` and over `upper`; with `logarithmic` the scale is measured
+    /// in its logarithm.
+    pub fn spread(&mut self, columns: &[usize], logarithmic: bool) -> Result<Vec<f64>, Refusal> {
+        self.check(columns)?;
+        let mut answer = Vec::with_capacity(columns.len() * 4);
+        for column in columns {
+            let rows = self.rows;
+            let known = self.spreads.get(&(*column, logarithmic));
+            let spread = match known.filter(|(of, _)| *of == rows) {
+                Some((_, spread)) => *spread,
+                None => self.spread_of(*column, logarithmic)?,
+            };
+            self.spreads.insert((*column, logarithmic), (rows, spread));
+            answer.extend(spread);
+        }
+        Ok(answer)
+    }
+
+    /// The spread of one column, read from its rows.
+    fn spread_of(&mut self, column: usize, logarithmic: bool) -> Result<[f64; 4], Refusal> {
+        let Some([least, greatest]) = self.extent(column)? else {
+            return Ok([f64::NAN; 4]);
+        };
+        let [lower, upper] = self.bounds(column, [least, greatest], logarithmic)?;
+        Ok([least, greatest, lower, upper])
+    }
+
+    /// The bounds within which `column`, whose values are within `extent`, spends nearly all of the scale.
+    fn bounds(&self, column: usize, extent: [f64; 2], logarithmic: bool) -> Result<[f64; 2], Refusal> {
+        let [least, greatest] = extent;
+        // A constant, or a lone row, has nothing to leave out.
+        if greatest <= least || self.rows < 2 {
+            return Ok(extent);
+        }
+        let mut search = SpreadSearch::over(least, greatest, logarithmic);
+        for pass in 0..PASSES {
+            if pass > 0 {
+                search.narrow();
+            }
+            let mut first = 0;
+            while first + 1 < self.rows {
+                let end = (first + CHUNK + 1).min(self.rows);
+                let at = self.scale.read(first, end)?;
+                search.take(&at, &self.series[column].values.read(first, end)?);
+                first = end - 1;
+            }
+        }
+        search.narrow();
+        Ok(search.bounds())
     }
 
     /// The rows from `first`, `count` of them: `n, x..., y of the first column..., y of the next...`.

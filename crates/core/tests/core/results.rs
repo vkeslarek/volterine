@@ -576,3 +576,55 @@ fn a_transient_goes_past_the_two_million_steps_of_the_simulator() {
         "{found}"
     );
 }
+
+#[test]
+fn a_spread_tells_where_a_curve_spends_its_time_and_how_far_its_peaks_go() {
+    // A square wave of 36 mA with a spike of 2.3 A at each edge, one row in a thousand: a million rows.
+    let count = 1_000_000;
+    let square = |place: usize| match place % 100_000 {
+        0 => 2.3,
+        1..50_000 => 0.036,
+        _ => 0.0,
+    };
+    let written = Written::of(count, |place| place as f64, square);
+    let spread = written.store().spread(&[0], false).expect("a spread");
+    assert_eq!(&spread[..2], [0.0, 2.3]);
+    assert!(spread[2].abs() < 1e-8 && (spread[3] - 0.036).abs() < 1e-8, "{spread:?}");
+}
+
+#[test]
+fn a_spread_weighs_each_row_by_the_length_of_the_scale_it_stands_for() {
+    // Ninety rows crowd into the first thousandth of the scale at 5 V; ten span the rest at 1 V.
+    let at = |place: usize| {
+        if place < 90 {
+            place as f64 * 1e-5
+        } else {
+            1e-3 + (place - 90) as f64 * 0.111
+        }
+    };
+    let value = |place: usize| if place < 90 { 5.0 } else { 1.0 };
+    let written = Written::of(100, at, value);
+    let spread = written.store().spread(&[0], false).expect("a spread");
+    assert_eq!(&spread[..2], [1.0, 5.0]);
+    assert!(
+        (spread[2] - 1.0).abs() < 1e-8 && (spread[3] - 1.0).abs() < 1e-8,
+        "{spread:?}"
+    );
+    // In the logarithm of the scale the crowded decades are most of it.
+    let logarithmic = Written::of(100, |place| at(place) + 1e-7, value);
+    let spread = logarithmic.store().spread(&[0], true).expect("a spread");
+    assert!((spread[3] - 5.0).abs() < 1e-8, "{spread:?}");
+}
+
+#[test]
+fn a_spread_of_a_slope_leaves_half_a_percent_out_at_each_end_and_of_no_number_is_none() {
+    let written = Written::of(1001, |place| place as f64, |place| place as f64 / 1000.0);
+    let spread = written.store().spread(&[0], false).expect("a spread");
+    assert!(
+        (spread[2] - 0.005).abs() < 1e-6 && (spread[3] - 0.995).abs() < 1e-6,
+        "{spread:?}"
+    );
+    let nothing = Written::of(10, |place| place as f64, |_| f64::NAN);
+    let spread = nothing.store().spread(&[0], false).expect("a spread");
+    assert!(spread.iter().all(|value| value.is_nan()), "{spread:?}");
+}
