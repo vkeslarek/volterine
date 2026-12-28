@@ -1,6 +1,9 @@
+import { FieldLabel } from "./FieldLabel";
+
 /** A field that offers choices. */
 export function SelectField(props: {
   label: string;
+  code?: string | undefined;
   value: string;
   choices: readonly (readonly [string, string])[];
   commit: (value: string) => void;
@@ -8,8 +11,9 @@ export function SelectField(props: {
 }) {
   return (
     <label className="field" title={props.hint}>
-      <span>{props.label}</span>
+      <FieldLabel label={props.label} code={props.code} />
       <select
+        aria-label={props.label}
         value={props.value}
         onChange={(event) => {
           props.commit(event.target.value);

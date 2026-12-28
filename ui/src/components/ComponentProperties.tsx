@@ -26,7 +26,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
     <>
       <p className="kind">{part.title}</p>
       <TextField
-        label="name"
+        label="Name"
         value={component.name}
         commit={(name) => {
           studio.editing.fields((current) => Fields.renamedComponent(current, component, name));
@@ -34,7 +34,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
       />
       {part.models.length > 1 ? (
         <SelectField
-          label="model"
+          label="Model"
           value={component.model}
           choices={part.models.map((model): [string, string] => [model, model])}
           commit={(model) => {
@@ -49,7 +49,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
         .map(([name, values]) => (
           <SelectField
             key={name}
-            label={name}
+            label={ParamList.labelOf(module, name)}
             value={component.params[name] ?? values[0] ?? ""}
             choices={values.map((value): [string, string] => [value, value])}
             commit={(value) => {
@@ -57,7 +57,9 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
             }}
           />
         ))}
-      {part.hasWaveform ? <WaveformFields sheet={sheet} component={component} /> : null}
+      {part.hasWaveform && (!part.constant || component.waveform !== undefined) ? (
+        <WaveformFields sheet={sheet} component={component} />
+      ) : null}
       <section>
         <h3>Parameters</h3>
         {list.common.map((param) => (

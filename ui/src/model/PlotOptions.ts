@@ -4,6 +4,7 @@ import type { Options } from "uplot";
 
 import type { Scale } from "./Answers";
 import type { Plot } from "./Plotting";
+import { PlotTip } from "./PlotTip";
 import { Quantity } from "./Quantity";
 
 /** The names of the colours of traces, in their order. */
@@ -27,7 +28,8 @@ export class PlotOptions {
     return {
       width: element.clientWidth || 600,
       height: 220,
-      scales: { x: PlotOptions.across(scale) },
+      scales: { x: PlotOptions.across(scale), y: { range: (_, low, high) => PlotOptions.range(low, high) } },
+      plugins: [PlotTip.of(plot, scale)],
       axes: [
         { ...axis, values: (_, splits) => short(splits) },
         {
@@ -56,6 +58,17 @@ export class PlotOptions {
     };
   }
 
+  /**
+   * The vertical range of values from `low` to `high`, with room around them. A constant curve, to the noise of the
+   * solution, is scaled around its value, and a constant zero from -1 to 1.
+   */
+  public static range(low: number, high: number): [number, number] {
+    const size = Math.max(Math.abs(low), Math.abs(high));
+    const flat = high - low <= size * 1e-6 || size < 1e-15;
+    const room = flat ? (size < 1e-15 ? 1 : size * 0.1) : (high - low) * 0.08;
+    return [low - room, high + room];
+  }
+
   /** The colour name of the trace at `place` of a plot; the scale, before the first, has the muted one. */
   private static trace(plot: Plot, place: number): string {
     const found = plot.colors[place];
@@ -71,8 +84,8 @@ export class PlotOptions {
     return across;
   }
 
-  /** A value in the legend. */
-  private static shown(value: number | null, unit: string): string {
+  /** A value as the legend and the pointer show it. */
+  public static shown(value: number | null, unit: string): string {
     if (value === null) {
       return "—";
     }

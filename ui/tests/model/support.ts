@@ -26,6 +26,9 @@ export class Bench {
       waveform: undefined,
       waveformStarts: {},
       hasWaveform: false,
+      constant: false,
+      turn: 0,
+      signal: undefined,
     };
   }
 

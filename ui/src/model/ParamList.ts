@@ -29,19 +29,39 @@ export class ParamList {
     );
   }
 
-  /** Every param of a module that is not a type a field cannot hold, all of them first: for a waveform. */
-  public static all(module: ModuleSpec): ParamList {
+  /**
+   * Every param of a module that is not a type a field cannot hold, all of them first: for a waveform, whose values are
+   * in `signal`, the unit of its source.
+   */
+  public static all(module: ModuleSpec, signal: string | undefined): ParamList {
+    const shown = module.params.filter((param) => param.kind !== "unsupported");
     return new ParamList(
-      module.params.filter((param) => param.kind !== "unsupported"),
+      shown.map((param) => (signal !== undefined && param.unit === "V or A" ? { ...param, unit: signal } : param)),
       [],
     );
   }
 
-  /** The others whose name or description holds `search`. */
+  /** What a field of `param` is labelled: its title and unit. */
+  public static label(param: ParamSpec): string {
+    return param.unit === "" ? param.title : `${param.title} (${param.unit})`;
+  }
+
+  /** What a field of the param `name` of `module` is labelled. */
+  public static labelOf(module: ModuleSpec, name: string): string {
+    const found = module.params.find((param) => param.name === name);
+    return found === undefined ? name : ParamList.label(found);
+  }
+
+  /** The simulator's name, when the title does not already say it. */
+  public static code(param: ParamSpec): string | undefined {
+    return param.title === param.name ? undefined : param.name;
+  }
+
+  /** The others whose title, name or description holds `search`. */
   public found(search: string): ParamSpec[] {
     const wanted = search.trim().toLowerCase();
-    return this.others.filter(
-      (param) => param.name.toLowerCase().includes(wanted) || param.description.toLowerCase().includes(wanted),
+    return this.others.filter((param) =>
+      [param.title, param.name, param.description].some((text) => text.toLowerCase().includes(wanted)),
     );
   }
 }

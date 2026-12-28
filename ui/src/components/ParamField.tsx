@@ -1,4 +1,5 @@
 import type { ParamSpec } from "../model/Catalog";
+import { ParamList } from "../model/ParamList";
 import { ParamValue } from "../model/ParamValue";
 import { SelectField } from "./SelectField";
 import { TextField } from "./TextField";
@@ -12,7 +13,8 @@ export function ParamField(props: { param: ParamSpec; value: string; commit: (va
     const fallback: [string, string] = ["", `default ${param.default ?? ""}`.trim()];
     return (
       <SelectField
-        label={param.name}
+        label={ParamList.label(param)}
+        code={ParamList.code(param)}
         hint={hint}
         value={value}
         commit={commit}
@@ -22,7 +24,8 @@ export function ParamField(props: { param: ParamSpec; value: string; commit: (va
   }
   return (
     <TextField
-      label={param.name}
+      label={ParamList.label(param)}
+      code={ParamList.code(param)}
       hint={hint}
       value={value}
       commit={commit}

@@ -10,6 +10,10 @@ export const PARAM_KINDS = ["real", "integer", "boolean", "choice", "points", "w
 /** One param of a module. */
 export interface ParamSpec {
   readonly name: string;
+  /** What the panel calls it. */
+  readonly title: string;
+  /** Its unit, empty when it has none. */
+  readonly unit: string;
   readonly kind: (typeof PARAM_KINDS)[number];
   readonly writtenType: string;
   readonly default: string | undefined;
@@ -40,6 +44,12 @@ export interface Part {
   readonly waveform: string | undefined;
   readonly waveformStarts: Params;
   readonly hasWaveform: boolean;
+  /** Whether it is constant, so that no waveform is offered. */
+  readonly constant: boolean;
+  /** The quarter turns it is placed with. */
+  readonly turn: number;
+  /** The unit of what a source gives: `V` or `A`. */
+  readonly signal: string | undefined;
 }
 
 /** One stroke or mark of a symbol, in grid steps. */
@@ -212,6 +222,9 @@ export class CatalogReader {
       waveform: json.field("waveform").optional((each) => each.text()),
       waveformStarts: CatalogReader.params(json.field("waveform_starts")),
       hasWaveform: json.field("has_waveform").boolean(),
+      constant: json.field("constant").boolean(),
+      turn: json.field("turn").number(),
+      signal: json.field("signal").optional((each) => each.text()),
     };
   }
 
@@ -254,6 +267,8 @@ export class CatalogReader {
       name: json.field("name").text(),
       params: json.field("params").list((each) => ({
         name: each.field("name").text(),
+        title: each.field("title").text(),
+        unit: each.field("unit").text(),
         kind: each.field("kind").choice(PARAM_KINDS),
         writtenType: each.field("written_type").text(),
         default: each.field("default").optional((value) => value.text()),

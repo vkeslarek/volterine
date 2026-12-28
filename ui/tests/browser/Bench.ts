@@ -140,7 +140,7 @@ export class Bench {
 
   /** The low-pass of the design document, drawn with the pointer. */
   public async lowPass(): Promise<void> {
-    await this.place("DC voltage", 0, 6, 1);
+    await this.place("DC voltage", 0, 6);
     await this.place("Resistor", 8, 0);
     await this.place("Capacitor", 15, 6, 1);
     await this.page.keyboard.press("g");

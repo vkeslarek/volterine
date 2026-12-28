@@ -50,7 +50,10 @@ export function PartList(props: { catalog: Catalog; groups: readonly Group[]; se
                 shape={catalog.symbol(part.symbol)}
                 active={tool.kind === "place" && tool.part === part.id}
                 take={() => {
-                  studio.store.set({ tool: { kind: "place", part: part.id, turn: 0, mirror: false }, dragging: true });
+                  studio.store.set({
+                    tool: { kind: "place", part: part.id, turn: part.turn, mirror: false },
+                    dragging: true,
+                  });
                 }}
               />
             ))}

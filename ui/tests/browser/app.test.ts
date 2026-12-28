@@ -65,7 +65,7 @@ describe("the application in a browser", () => {
     await bench.place("Resistor", 5, 0);
     await bench.place("Capacitor", 5, 8);
     await bench.drag([0, -3], [10, 3]);
-    expect(await bench.field("name").inputValue()).toBe("R1");
+    expect(await bench.field("Name").inputValue()).toBe("R1");
     await bench.page.keyboard.down("Shift");
     await bench.drag([0, 5], [10, 11]);
     await bench.page.keyboard.up("Shift");
@@ -116,14 +116,14 @@ describe("the application in a browser", () => {
     await bench.unfold();
     await bench.place("NMOS", 8, 4);
     await bench.click(8, 4);
-    await bench.page.locator(".properties").getByLabel("model").selectOption("Bsim4");
-    expect(await bench.field("l").isVisible()).toBe(true);
-    expect(await bench.field("w").isVisible()).toBe(true);
-    expect(await bench.field("vth0").count()).toBe(0);
+    await bench.page.locator(".properties").getByLabel("Model").selectOption("Bsim4");
+    expect(await bench.field("Channel length (m)").isVisible()).toBe(true);
+    expect(await bench.field("Channel width (m)").isVisible()).toBe(true);
+    expect(await bench.field("Threshold voltage at zero bias (V)").count()).toBe(0);
     const started = Date.now();
     await bench.page.getByRole("button", { name: /All parameters/ }).click();
     await bench.page.getByLabel("Search parameters").fill("vth0");
-    await bench.enter(bench.field("vth0"), "0.5");
+    await bench.enter(bench.field("Threshold voltage at zero bias (V)"), "0.5");
     expect(Date.now() - started).toBeLessThan(5000);
     expect((await bench.saved("params")).components[0]?.params["vth0"]).toBe("0.5");
   });
@@ -131,15 +131,15 @@ describe("the application in a browser", () => {
   it("a source takes a waveform and a transistor another model", async () => {
     await bench.newProject("models");
     await bench.unfold();
-    await bench.place("DC voltage", 0, 6, 1);
+    await bench.place("DC voltage", 0, 6);
     await bench.click(0, 6);
-    await bench.page.locator(".properties").getByLabel("shape").selectOption("pulse");
+    await bench.page.locator(".properties").getByLabel("Shape").selectOption("pulse");
     expect(await bench.page.locator(".properties section", { hasText: "Waveform" }).locator(".field").count()).toBe(9);
     await bench.place("NMOS", 12, 4);
     await bench.click(12, 4);
-    await bench.enter(bench.field("l"), "2u");
-    await bench.enter(bench.field("w"), "20u");
-    await bench.page.locator(".properties").getByLabel("model").selectOption("Bsim4");
+    await bench.enter(bench.field("Channel length (m)"), "2u");
+    await bench.enter(bench.field("Channel width (m)"), "20u");
+    await bench.page.locator(".properties").getByLabel("Model").selectOption("Bsim4");
     const transistor = (await bench.saved("models")).components.find((each) => each.name === "M1");
     expect(transistor?.model).toBe("Bsim4");
     expect(transistor?.params).toMatchObject({ l: "2u", w: "20u" });
@@ -150,10 +150,10 @@ describe("the application in a browser", () => {
     await bench.lowPass();
     await bench.page.keyboard.press("p");
     await bench.click(13, 0);
-    await bench.enter(bench.field("name"), "vout");
+    await bench.enter(bench.field("Name"), "vout");
     await bench.page.keyboard.press("p");
     await bench.click(11, 0);
-    await bench.enter(bench.field("name"), "charge");
+    await bench.enter(bench.field("Name"), "charge");
     const design = await bench.saved("probe");
     expect(design.probes).toEqual([
       { name: "charge", measures: "current", terminal: "R1.n" },
@@ -165,7 +165,7 @@ describe("the application in a browser", () => {
     await bench.newProject("low_pass");
     await bench.lowPass();
     await bench.click(0, 6);
-    await bench.enter(bench.field("acmag"), "1");
+    await bench.enter(bench.field("AC magnitude (V)"), "1");
     await bench.page.keyboard.press("p");
     await bench.click(13, 0);
     await bench.page.keyboard.press("F5");
@@ -202,7 +202,7 @@ describe("the application in a browser", () => {
     expect((await bench.saved("again")).components[0]?.turn).toBe(1);
     await bench.page.keyboard.press("Control+z");
     expect((await bench.saved("again")).components[0]?.turn).toBe(0);
-    await bench.enter(bench.field("r"), "4.7k");
+    await bench.enter(bench.field("Resistance (Ω)"), "4.7k");
     await bench.page.getByRole("button", { name: "Close again" }).click();
     await bench.page.getByRole("dialog").getByRole("button", { name: "Save and close" }).click();
     await bench.page.getByRole("button", { name: "Open", exact: true }).click();
@@ -217,7 +217,7 @@ describe("the application in a browser", () => {
       .getByRole("button", { name: /not connected/ })
       .first()
       .click();
-    expect(await bench.field("name").inputValue()).toBe("R1");
+    expect(await bench.field("Name").inputValue()).toBe("R1");
   });
 
   it("the theme follows the system and the button", async () => {
@@ -230,6 +230,72 @@ describe("the application in a browser", () => {
     expect(await background()).toBe("rgb(243, 243, 235)");
     await button().click();
     expect(await background()).toBe("rgb(34, 33, 30)");
+  });
+
+  it("a part turns in hand by the bar and after by the menu, and a source stands upright", async () => {
+    await bench.newProject("turning");
+    await bench.place("DC voltage", 0, 6);
+    await bench.part("Resistor").click();
+    await bench.move(10, 4);
+    await bench.page.getByRole("button", { name: "Turn right" }).click();
+    expect(await bench.page.locator(".hint-line").innerText()).toContain("R turns");
+    await bench.click(10, 4);
+    await bench.page.keyboard.press("Escape");
+    await bench.page.mouse.click(...(await bench.at(10, 4)), { button: "right" });
+    await bench.page.getByRole("menuitem", { name: /Flip top to bottom/ }).click();
+    const design = await bench.saved("turning");
+    expect(design.components.map((each) => [each.name, each.turn, each.mirror])).toEqual([
+      ["R1", 1, true],
+      ["V1", 1, false],
+    ]);
+  });
+
+  it("wires follow a part, a drag tidies them and only deleting disconnects", async () => {
+    await bench.newProject("follow");
+    await bench.place("Resistor", 5, 0);
+    await bench.place("Resistor", 20, 0);
+    await bench.click(8, 0);
+    await bench.click(17, 0);
+    await bench.page.keyboard.press("Escape");
+    const joined = async () => (await bench.page.locator("svg.canvas .wire").count()) > 0;
+    await bench.drag([20, 0], [20, 8]);
+    expect(await joined()).toBe(true);
+    const moved = await bench.saved("follow");
+    const ends = moved.wires.flatMap(([x1, y1, x2, y2]) => [
+      `${String(x1)},${String(y1)}`,
+      `${String(x2)},${String(y2)}`,
+    ]);
+    expect(ends).toContain("8,0");
+    expect(ends).toContain("17,8");
+    await bench.click(12, 0);
+    expect(await bench.field("Net name").isVisible()).toBe(true);
+    await bench.page.keyboard.press("Delete");
+    expect((await bench.saved("follow")).wires.length).toBeLessThan(moved.wires.length);
+  });
+
+  it("a param is found by its title and a battery offers no waveform", async () => {
+    await bench.newProject("titles");
+    await bench.place("Battery", 4, 6);
+    await bench.click(4, 6);
+    expect(await bench.field("DC voltage (V)").inputValue()).toBe("9");
+    expect(await bench.page.locator(".properties").getByLabel("Shape").count()).toBe(0);
+    await bench.page.getByRole("button", { name: /All parameters/ }).click();
+    await bench.page.getByLabel("Search parameters").fill("magnitude");
+    expect(await bench.field("AC magnitude (V)").isVisible()).toBe(true);
+    expect((await bench.saved("titles")).components[0]?.turn).toBe(1);
+  });
+
+  it("a constant curve is scaled around its value and the pointer reads it", async () => {
+    await bench.newProject("flat");
+    await bench.lowPass();
+    await bench.page.keyboard.press("p");
+    await bench.click(13, 0);
+    await bench.page.keyboard.press("F5");
+    expect(await bench.run("Transient")).toContain("Done");
+    const box = await bench.page.locator(".modal .u-over").first().boundingBox();
+    await bench.page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2);
+    expect(await bench.page.locator(".plot-tip").first().innerText()).toContain("5 V");
+    await bench.page.screenshot({ path: join(tmpdir(), "volterine-flat.png") });
   });
 
   it("five hundred parts pan and zoom fluently", async () => {

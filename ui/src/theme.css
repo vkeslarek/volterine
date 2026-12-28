@@ -457,7 +457,7 @@ button.part[aria-pressed="true"] {
 
 .terminal {
   fill: var(--bg);
-  stroke: var(--muted);
+  stroke: var(--warn);
   stroke-width: 0.09;
 }
 
@@ -597,22 +597,33 @@ button.part[aria-pressed="true"] {
 
 .field {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s2);
-  margin: var(--s1) 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: var(--s2) 0;
 }
 
 .field > span {
-  font-family: var(--font-mono);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: var(--s2);
   font-size: 12px;
+}
+
+.field > span code {
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.field small {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .field em {
-  grid-column: 2;
   color: var(--error);
   font-size: 11px;
   font-style: normal;
@@ -755,7 +766,7 @@ button.item {
 }
 
 .run-fields .field {
-  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .run-state {
@@ -890,4 +901,18 @@ progress {
   text-shadow:
     0 0 3px var(--bg),
     0 0 3px var(--bg);
+}
+
+.plot-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
+  pointer-events: none;
 }

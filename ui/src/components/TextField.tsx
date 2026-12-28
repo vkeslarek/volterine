@@ -1,8 +1,12 @@
 import { useState } from "react";
 
+import { TextFields } from "../model/TextFields";
+import { FieldLabel } from "./FieldLabel";
+
 /** A field that keeps what is typed and hands it over on Enter or on leaving. */
 export function TextField(props: {
   label: string;
+  code?: string | undefined;
   value: string;
   commit: (text: string) => void;
   placeholder?: string | undefined;
@@ -18,12 +22,13 @@ export function TextField(props: {
   };
   return (
     <label className="field" title={props.hint}>
-      <span>{props.label}</span>
+      <FieldLabel label={props.label} code={props.code} />
       <input
         className={props.fault === undefined ? "" : "bad"}
+        aria-label={props.label}
         spellCheck={false}
         value={typed ?? props.value}
-        placeholder={props.placeholder}
+        placeholder={TextFields.isLong(props.placeholder) ? "" : props.placeholder}
         onChange={(event) => {
           setTyped(event.target.value);
         }}
@@ -36,6 +41,7 @@ export function TextField(props: {
           }
         }}
       />
+      {TextFields.isLong(props.placeholder) && props.value === "" ? <small>Default: {props.placeholder}</small> : null}
       {props.fault === undefined ? null : <em>{props.fault}</em>}
     </label>
   );

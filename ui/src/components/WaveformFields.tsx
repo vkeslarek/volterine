@@ -14,13 +14,13 @@ export function WaveformFields(props: { sheet: Sheet; component: Component }) {
   const module = sheet.catalog.module(model);
   const choices: [string, string][] = [
     ["", "none (constant)"],
-    ...sheet.catalog.data.waveforms.models.map((name): [string, string] => [name, name]),
+    ...sheet.catalog.data.waveforms.models.map((name): [string, string] => [name, name.replaceAll("_", " ")]),
   ];
   return (
     <section>
       <h3>Waveform</h3>
       <SelectField
-        label="shape"
+        label="Shape"
         value={model}
         choices={choices}
         commit={(chosen) => {
@@ -31,7 +31,7 @@ export function WaveformFields(props: { sheet: Sheet; component: Component }) {
       />
       {module === undefined
         ? null
-        : ParamList.all(module).common.map((param) => (
+        : ParamList.all(module, sheet.catalog.part(component.part)?.signal).common.map((param) => (
             <ParamField
               key={param.name}
               param={param}

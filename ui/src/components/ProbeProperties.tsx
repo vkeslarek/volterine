@@ -12,14 +12,14 @@ export function ProbeProperties(props: { probe: Probe; grounded: boolean }) {
     <>
       <p className="kind">Probe</p>
       <TextField
-        label="name"
+        label="Name"
         value={probe.name}
         commit={(name) => {
           studio.editing.fields((sheet) => Fields.renamedProbe(sheet, probe, name));
         }}
       />
       <SelectField
-        label="reads"
+        label="Reads"
         value={probe.measures}
         choices={[
           ["voltage", "voltage of the net"],
