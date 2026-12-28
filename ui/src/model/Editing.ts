@@ -21,10 +21,16 @@ import { Viewport } from "./Viewport";
 /** The room left around a drawing moved out from under the results. */
 const UNCOVERED = 40;
 
+/** A part that cannot join the wire in hand, and the type of that wire. */
+export interface Unjoined {
+  readonly part: string;
+  readonly wire: string;
+}
+
 /** How a wire in hand is let go. */
 export interface Release {
-  /** The part that cannot join it, with the title of the wire's type: its pieces are taken back. */
-  readonly unjoined?: { readonly part: string; readonly wire: string } | undefined;
+  /** The part that cannot join it, with the title of the wire's type. */
+  readonly unjoined?: Unjoined | undefined;
   /** Whether what takes its place is being dragged from the palette. */
   readonly dragging?: boolean;
   /** The drawing the pieces are left in, when it is not the one in view. */
@@ -81,7 +87,7 @@ export class Editing {
     const after = this.store.tab();
     if (after !== undefined && after.design !== tab.design) {
       // A step added to leaves the history as it was, and the record with it.
-      this.record(laid.adding(tab.design, after.design, after.history));
+      this.record(laid.adding(tab, after));
     }
     return true;
   }
@@ -106,21 +112,34 @@ export class Editing {
   }
 
   /**
-   * The one way a wire in hand is let go: `next` takes its place. Its pieces are taken back when a part cannot join it,
-   * and else stay, which is said when they are left open. Without a wire in hand, `next` is just taken.
+   * The one way a wire in hand is let go: `next` takes its place. A part that cannot join it takes it back, when nothing
+   * else was done since its first piece; else its pieces stay, which is said when they are left open. Without a wire in
+   * hand, `next` is just taken.
    */
   public release(next: Tool, how: Release = {}): void {
     const laid = Laid.inHand(this.store.get().tool);
     let said = how.said;
     if (laid !== undefined && how.unjoined !== undefined) {
-      const { part, wire } = how.unjoined;
-      const taken = this.takeBack(laid) ? ": the wire was taken back" : "";
-      said = `${part} does not join a ${wire} wire${taken}.`;
+      said = this.refused(laid, how.unjoined);
     } else if (laid !== undefined && this.isLeftOpen(laid, how)) {
       said = [said, Laid.stays(how.title)].filter((each) => each !== undefined).join(" ");
     }
     const dragging = how.dragging ?? false;
     this.store.set({ tool: next, dragging, ...(said === undefined ? {} : { notice: said }) });
+  }
+
+  /** Lets the wire go for a part that cannot join it, and answers what is said of it. */
+  private refused(laid: Laid, { part, wire }: Unjoined): string {
+    const refusal = `${part} does not join a ${wire} wire`;
+    if (this.takeBack(laid)) {
+      return `${refusal}: the wire was taken back.`;
+    }
+    const sheet = this.store.sheet();
+    if (sheet === undefined || !laid.any(sheet.design)) {
+      return `${refusal}.`;
+    }
+    const open = laid.open(sheet) ? ", open at its end" : "";
+    return `${refusal}: the wire stays in the drawing${open}.`;
   }
 
   /** Lets go of a wire in hand, if there is one, for something that is done without it. */
@@ -139,19 +158,21 @@ export class Editing {
     return laid.open(how.drawing === undefined ? sheet : new Sheet(how.drawing, sheet.catalog));
   }
 
-  /** Removes the pieces of a wire and nothing else; answers whether there was one. */
+  /**
+   * Returns the drawing to what it was before the wire, when nothing else was done since; answers whether it did.
+   * The settings of the runs are no part of the drawing, and stay.
+   */
   private takeBack(laid: Laid): boolean {
     const tab = this.store.tab();
-    const sheet = this.store.sheet();
-    if (tab === undefined || sheet === undefined || !laid.any(tab.design)) {
+    const { catalog } = this.store.get();
+    const origin = tab === undefined ? undefined : laid.restorable(tab.history);
+    if (tab === undefined || catalog === undefined || origin === undefined) {
       return false;
     }
-    const design = laid.without(sheet);
-    // On the wire's own step, the step comes to hold that much less; else the removal is a step of its own.
-    const history = laid.continues(tab.history) ? tab.history.settled(design) : tab.history.changed(tab.design);
-    const present = new Set(new Sheet(design, sheet.catalog).keys());
+    const design = { ...origin.design, run: tab.design.run };
+    const present = new Set(new Sheet(design, catalog).keys());
     const selection = new Set([...tab.selection].filter((key) => present.has(key)));
-    this.store.update({ design, history, selection });
+    this.store.update({ design, history: origin.history, selection });
     return true;
   }
 

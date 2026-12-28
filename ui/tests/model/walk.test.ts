@@ -2,10 +2,13 @@
 
 import { describe, expect, it } from "vitest";
 
+import { DesignReader } from "../../src/model/Design";
 import type { Segment } from "../../src/model/Geometry";
+import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { PaletteView } from "../../src/model/PaletteView";
 import { Reachable } from "../../src/model/Reachable";
+import { Sheet } from "../../src/model/Sheet";
 import { States } from "../../src/model/State";
 import { Viewport } from "../../src/model/Viewport";
 import { Hand, Made } from "./hand";
@@ -43,11 +46,19 @@ class Walker {
   private readonly dice: Dice;
   /** The pieces the wire in hand has laid. */
   private laid = new Set<string>();
+  /** The drawing before the first of them, while nothing else was done since. */
+  private origin: string | undefined;
   public readonly done: string[] = [];
 
   public constructor(seed: number) {
     this.dice = new Dice(seed);
-    this.hand = new Hand(Made.laid(["source", 0, 0], ["sink", 40, 0], ["wire", 40, 16]));
+    // Two older wires cross the middle of the sheet, for corners and turns to meet.
+    const sheet = Made.laid(["source", 0, 0], ["sink", 40, 0], ["wire", 40, 16]);
+    const crossing = sheet.wired([
+      [3, 0, 37, 0],
+      [14, -8, 14, 14],
+    ]);
+    this.hand = new Hand(new Sheet(crossing, sheet.catalog));
     const { studio } = this.hand;
     const { tabs } = studio.store.get();
     studio.store.set({ tabs: [...tabs, States.tab("q", Made.laid().design, new Viewport())] });
@@ -184,6 +195,8 @@ class Walker {
     const held = this.holding();
     const before = this.hand.sheet.design;
     const selected = studio.store.tab()?.selection ?? new Set<string>();
+    const drawing = JSON.stringify(before);
+    const nets = Drawing.nets(this.hand.sheet);
     studio.store.set({ notice: undefined });
     actions[name]?.();
     this.done.push(name);
@@ -207,20 +220,32 @@ class Walker {
 
     const covered = Cover.of(after.wires);
     const was = Cover.of(before.wires);
+    const ofWire = ["press", "corner", "laid", "onTerminal", "enter", "start"].includes(name);
     if (notice.includes("does not join")) {
-      expect(
-        [...this.laid].filter((unit) => covered.has(unit)),
-        trail,
-      ).toEqual([]);
-    }
-    if (notice.includes("taken back")) {
-      expect(
-        [...this.laid].some((unit) => was.has(unit)),
-        trail,
-      ).toBe(true);
-    }
-    if (notice.includes("stays in the drawing")) {
+      // Taken back is the drawing before the wire, byte for byte; else nothing of the drawing changed.
+      const taken = notice.includes("taken back");
+      const expected = taken ? this.origin : drawing;
+      expect(JSON.stringify(after), trail).toBe(expected);
+      const reference = new Sheet(
+        DesignReader.read(new Json(JSON.parse(expected ?? drawing))),
+        this.hand.sheet.catalog,
+      );
+      expect(Drawing.nets(this.hand.sheet), trail).toEqual(Drawing.nets(reference));
+      expect(Drawing.nets(this.hand.sheet), trail).toEqual(taken ? Drawing.nets(reference) : nets);
+      // With pieces laid and nothing else done since, it is taken back.
+      expect(taken, trail).toBe(this.origin !== undefined && [...this.laid].some((unit) => was.has(unit)));
+      if (taken) {
+        this.laid.clear();
+      }
+    } else if (notice.includes("open at its end")) {
       expect(Drawing.looseEnds(this.hand.sheet).length, trail).toBeGreaterThan(0);
+    }
+    const changed = JSON.stringify(after) !== drawing;
+    const part = after.components.length > before.components.length;
+    if (changed && ofWire && !part && this.laid.size === 0) {
+      this.origin = drawing;
+    } else if (changed && (!ofWire || part)) {
+      this.origin = undefined;
     }
     // A wire's own actions add to what it laid; anything else only takes from it.
     if (["press", "corner", "laid", "onTerminal", "enter"].includes(name) && (held || this.holding())) {
@@ -236,6 +261,7 @@ class Walker {
         expect(notice, trail).toContain("stays in the drawing");
       }
       this.laid.clear();
+      this.origin = undefined;
     }
   }
 }

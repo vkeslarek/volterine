@@ -10,7 +10,7 @@ import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { PaletteView } from "../../src/model/PaletteView";
 import { Reachable } from "../../src/model/Reachable";
-import type { Sheet } from "../../src/model/Sheet";
+import { Sheet } from "../../src/model/Sheet";
 import { States } from "../../src/model/State";
 import { TOOLS } from "../../src/model/Tool";
 import { Viewport } from "../../src/model/Viewport";
@@ -111,13 +111,13 @@ describe("what the second verdict found", () => {
     expect(hand.said).toBe("alien does not join a made wire.");
   });
 
-  it("takes back what it says it takes back, a param changed meanwhile (F2b)", () => {
+  it("says that the wire stays when a param was changed meanwhile, and takes nothing (F2b)", () => {
     const hand = Wired.corner();
     hand.studio.editing.param("H1", "made", "1", false);
+    const before = JSON.stringify(hand.sheet.design);
     hand.take("alien");
-    expect(hand.wires).toEqual([]);
-    expect(hand.sheet.design.components[0]?.params).toMatchObject({ made: "1" });
-    expect(hand.said).toBe("alien does not join a made wire: the wire was taken back.");
+    expect(JSON.stringify(hand.sheet.design)).toBe(before);
+    expect(hand.said).toBe("alien does not join a made wire: the wire stays in the drawing, open at its end.");
   });
 
   it("says nothing of a wire that stays when there is none (F2c)", () => {
@@ -316,17 +316,28 @@ describe("every way of letting the wire go says that its pieces stay", () => {
     expect(hand.studio.store.tab()?.history.canRedo()).toBe(false);
   });
 
-  it("takes back the pieces alone after a converter's part, and Undo then takes that part", () => {
+  it("takes back the pieces laid after a converter's part, and leaves the part", () => {
     const hand = new Wired();
     hand.reachedAndClosed();
+    const placed = JSON.stringify(hand.sheet.design);
     hand.press([12, 6]);
     expect(hand.wires.length).toBeGreaterThan(0);
     hand.take("alien");
-    expect(hand.wires).toEqual([]);
-    expect(hand.parts).toEqual(["source", "wire"]);
+    expect(JSON.stringify(hand.sheet.design)).toBe(placed);
     expect(hand.said).toBe("alien does not join a made wire: the wire was taken back.");
     hand.studio.editing.undo();
     expect(hand.parts).toEqual(["source"]);
+  });
+
+  it("keeps the pieces laid before a converter's part", () => {
+    const hand = Wired.corner();
+    hand.take("wire");
+    hand.press([30, 10]);
+    hand.key("Escape");
+    const before = JSON.stringify(hand.sheet.design);
+    hand.take("alien");
+    expect(JSON.stringify(hand.sheet.design)).toBe(before);
+    expect(hand.said).toContain("the wire stays in the drawing");
   });
 });
 
@@ -344,5 +355,46 @@ describe("a name a part shares with a part reached through a converter", () => {
     const found = PaletteView.listed(apart).map((each) => each.part.title);
     expect(found.indexOf("Inverter")).toBeLessThan(found.indexOf("Inductor"));
     expect(found.slice(0, 2)).toEqual(["in", "Inverter"]);
+  });
+});
+
+describe("what the third verdict found", () => {
+  it("takes a wire back from a crossing without leaving the two nets joined (F3)", () => {
+    const sheet = Made.laid(["source", 0, 0], ["sink", 11, 16], ["source", 0, 8], ["sink", 12, 8]);
+    const crossed = new Sheet(
+      sheet.wired([
+        [3, 0, 7, 0],
+        [7, 0, 7, 16],
+        [7, 16, 14, 16],
+        [3, 8, 15, 8],
+      ]),
+      sheet.catalog,
+    );
+    const hand = new Wired(crossed);
+    const before = JSON.stringify(hand.sheet.design);
+    expect(Made.nets(hand.sheet)).toEqual(["H1.q K1.d", "H2.q K2.d"]);
+    hand.key("w");
+    hand.press([7, 8]);
+    hand.press([10, 12]);
+    expect(Made.nets(hand.sheet)).not.toEqual(["H1.q K1.d", "H2.q K2.d"]);
+    hand.take("alien");
+    expect(JSON.stringify(hand.sheet.design)).toBe(before);
+    expect(hand.said).toBe("alien does not join a made wire: the wire was taken back.");
+  });
+
+  it("keeps a part turned onto the wire on its net (F4)", () => {
+    const sheet = Made.laid(["wire", 6, 4]);
+    const grounded = new Sheet(sheet.grounded([9, 10]).design, sheet.catalog);
+    const hand = new Wired(new Sheet(grounded.wired([[9, 4, 9, 10]]), sheet.catalog));
+    hand.studio.editing.select(["component:R1"]);
+    hand.key("w");
+    hand.press([9, 10]);
+    hand.press([6, 7]);
+    hand.key("r");
+    const before = JSON.stringify(hand.sheet.design);
+    hand.take("alien");
+    expect(JSON.stringify(hand.sheet.design)).toBe(before);
+    expect(hand.said).toContain("does not join");
+    expect(hand.wires.length).toBeGreaterThan(0);
   });
 });

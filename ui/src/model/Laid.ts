@@ -13,24 +13,35 @@ import type { Tool } from "./Tool";
 /** What is said of a wire left open in the drawing of a project that is not named. */
 const STAYS = "The wire stays in the drawing";
 
+/** The drawing and its history as they were before the first piece of a wire. */
+export interface Origin {
+  readonly design: Design;
+  readonly history: History;
+}
+
+/** A drawing with its history, as a change of the wire finds and leaves them. */
+export type Step = Origin;
+
 /** The record of one wire in hand. */
 export class Laid {
   /** The unit pieces of wire, each as its two ends. */
   private readonly units: ReadonlySet<string>;
   /** The history as this wire last wrote it. */
   private readonly written: History | undefined;
+  /** Where taking the wire back returns to; nothing once anything else was done among or after its pieces. */
+  private readonly origin: Origin | undefined;
 
-  /** A record of `units`, last written to `written`. */
-  private constructor(units: ReadonlySet<string>, written: History | undefined) {
+  /** A record of `units`, last written to `written`, that began at `origin`. */
+  private constructor(units: ReadonlySet<string>, written: History | undefined, origin: Origin | undefined) {
     this.units = units;
     this.written = written;
+    this.origin = origin;
   }
 
   /** The record of a wire that has laid nothing. */
   public static nothing(): Laid {
-    return new Laid(new Set(), undefined);
+    return new Laid(new Set(), undefined, undefined);
   }
-
   /** The record the hand holds, with a wire drawn from somewhere or a part tied to one; nothing otherwise. */
   public static inHand(tool: Tool): Laid | undefined {
     if (tool.kind === "wire" && tool.from !== undefined) {
@@ -54,12 +65,36 @@ export class Laid {
     return history === this.written;
   }
 
-  /** The record after this wire changed `before` into `after`, leaving the history `history`. */
-  public adding(before: Design, after: Design, history: History): Laid {
-    const was = Laid.unitsOf(before.wires);
-    const is = Laid.unitsOf(after.wires);
-    const added = [...is].filter((unit) => !was.has(unit) || this.units.has(unit));
-    return new Laid(new Set(added), history);
+  /**
+   * The record after this wire changed the drawing from `was` to `is`. Pieces alone can be taken back; a part that
+   * comes with a change is none of the wire, so that pieces laid before it stay.
+   */
+  public adding(was: Step, is: Step): Laid {
+    const before = Laid.unitsOf(was.design.wires);
+    const units = [...Laid.unitsOf(is.design.wires)].filter((unit) => !before.has(unit) || this.units.has(unit));
+    return new Laid(new Set(units), is.history, this.originAfter(was, is));
+  }
+
+  /**
+   * Where taking back returns to after a change from `was` to `is`: the drawing before the first piece, for as long as
+   * every change since is a piece of this wire.
+   */
+  private originAfter(was: Step, is: Step): Origin | undefined {
+    if (is.design.components.length > was.design.components.length) {
+      return undefined;
+    }
+    if (this.units.size === 0) {
+      return was;
+    }
+    return this.continues(was.history) ? this.origin : undefined;
+  }
+
+  /**
+   * Where taking the wire back returns to, the history being `history`; nothing without a piece, or when anything else
+   * was done since the first one.
+   */
+  public restorable(history: History): Origin | undefined {
+    return this.units.size > 0 && this.continues(history) ? this.origin : undefined;
   }
 
   /** Whether every piece is still in the drawing. */
@@ -85,33 +120,6 @@ export class Laid {
   public leftOpen(before: Sheet, after: Sheet): boolean {
     const was = new Set(Laid.looseEnds(before));
     return this.open(after) || Laid.looseEnds(after).some((at) => !was.has(at));
-  }
-
-  /** The drawing of `sheet` without the pieces, and without nothing else. */
-  public without(sheet: Sheet): Design {
-    const wires = sheet.design.wires.flatMap((wire) => this.rest(wire));
-    return sheet.normal({ ...sheet.design, wires });
-  }
-
-  /** The stretches of `wire` that are none of this wire's pieces. */
-  private rest(wire: Segment): Segment[] {
-    const kept: [Point, Point][] = [];
-    for (const unit of Laid.unitsOf([wire])) {
-      if (this.units.has(unit)) {
-        continue;
-      }
-      const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = unit.split(",").map(Number);
-      const last = kept.at(-1);
-      if (last !== undefined && Geometry.same(last[1], [x1, y1])) {
-        last[1] = [x2, y2];
-      } else {
-        kept.push([
-          [x1, y1],
-          [x2, y2],
-        ]);
-      }
-    }
-    return kept.map(([from, to]) => Geometry.segment(from, to));
   }
 
   /** The pieces that the wires of `design` cover. */

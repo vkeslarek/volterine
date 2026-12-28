@@ -28,16 +28,6 @@ export class History {
     return new History([...this.past, previous].slice(-KEPT), []);
   }
 
-  /**
-   * The history with `present` as the drawing in view: a last step that now leads from `present` to itself, having come
-   * to nothing, is dropped. The settings of the runs are no part of a step.
-   */
-  public settled(present: Design): History {
-    const last = this.past.at(-1);
-    const nothing = last !== undefined && JSON.stringify({ ...last, run: present.run }) === JSON.stringify(present);
-    return nothing ? new History(this.past.slice(0, -1), this.future) : this;
-  }
-
   /** The design before `present`, and the history then; nothing at the start. */
   public undo(present: Design): { design: Design; history: History } | undefined {
     const design = this.past.at(-1);
