@@ -144,7 +144,7 @@ terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 | | | 4.10 Gain and both resistances; the note that it is DC when the gain is 0 (AR-32) | analyses: `a_transfer_function_gives_gain_and_resistances` |
 | | | 4.11 Derivatives and the change for 1 %, the largest first (AR-33) | analyses: `a_sensitivity_agrees_with_a_finite_difference` |
 | T20 | Periodic steady state | 4.12 One period as curves; a second try with a finer step; a failure in plain words (AR-34) | analyses: `a_periodic_rectifier_agrees_with_a_long_transient`, `a_periodic_failure_says_what_to_try` |
-| T21 | The run dialog | 4.13 A tick for each analysis; the ticked run in order and a fault of one stops none of the others (AR-26) | model `runner`, browser `analyses` |
+| T21 | The run dialog | 4.13 A tick for each analysis; the ticked run in order and a fault of one stops none of the others (AR-26) | browser `analyses` |
 | | | 4.14 Only the fields of design section 6, the rest under `More`; lists, never typed paths (AR-27, AR-28) | browser `analyses` |
 | T22 | What is shown | 4.15 Tables of noise shares, poles and zeros, transfer and sensitivity | browser `analyses` |
 | | | 4.16 Pole-zero map; Smith chart and polar plot with a readout of frequency, magnitude, angle and impedance; S in dB (AR-16, AR-31) | model `charts`, browser `analyses` |
