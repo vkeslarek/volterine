@@ -40,17 +40,13 @@ export function ReflectionChart(props: { summary: ResultSummary }) {
   const [pinned, setPinned] = useState<Spot | undefined>(undefined);
   const reflections = useMemo(
     () =>
-      summary.signals.flatMap((signal: Signal) => {
-        const port = Scattering.reflected(signal.name);
-        return port === undefined ? [] : [{ signal, port }];
-      }),
+      // In the order of the ports, as their impedances are.
+      summary.signals.filter((signal: Signal) => Scattering.reflected(signal.name) !== undefined),
     [summary],
   );
   useEffect(() => {
     let left = false;
-    const columns = reflections.flatMap(({ signal }) =>
-      signal.phase === undefined ? [] : [signal.column, signal.phase],
-    );
+    const columns = reflections.flatMap((signal) => (signal.phase === undefined ? [] : [signal.column, signal.phase]));
     void studio.results.rows(directory, summary, columns, 0, summary.rows).then((rows) => {
       if (left) {
         return;
@@ -58,13 +54,13 @@ export function ReflectionChart(props: { summary: ResultSummary }) {
       const none = new Float64Array();
       const [frequencies = none] = rows;
       setHeld(
-        reflections.map(({ signal, port }, place) => {
+        reflections.map((signal, place) => {
           const magnitudes = rows[1 + place * 2] ?? none;
           const degrees = rows[2 + place * 2] ?? none;
           const points = Array.from(magnitudes, (size, row) => Reflections.of(size, degrees[row] ?? 0));
           return {
             name: signal.name,
-            reference: summary.references[port] ?? 50,
+            reference: summary.references[place] ?? 50,
             points,
             magnitudes,
             degrees,

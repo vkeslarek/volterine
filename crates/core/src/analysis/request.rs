@@ -133,6 +133,10 @@ impl AnalysisRequest {
             .filter(|input| *input != NONE)
             .and_then(|input| forms.component(input))
             .map(|component| AnalysisRequest::path(component, catalog));
+        self.order.input_unit = Some(input)
+            .filter(|input| *input != NONE)
+            .and_then(|input| forms.component(input))
+            .and_then(|component| catalog.part(&component.part)?.signal.clone());
         self.order.output = forms.net_of(form.value("output"));
     }
 
@@ -148,6 +152,7 @@ impl AnalysisRequest {
                 .and_then(|text| Quantity::read(text))
                 .map_or(50.0, |read| read.value());
             self.order.z0.push(impedance);
+            self.order.port_numbers.push(port.number);
         }
     }
 

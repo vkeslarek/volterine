@@ -67,11 +67,13 @@ impl ResultTable {
     }
 
     /// The noise of each part over the band, the largest first, then the totals. `parts` give each the integral of
-    /// its power; `output` and `input` are roots of the integrals of all.
+    /// its power; `output` and `input` are roots of the integrals of all. The input is in `input_unit`; when that is not
+    /// a voltage, a last column says the unit of each row.
     pub fn noise<'name>(
         parts: impl Iterator<Item = (&'name str, f64)>,
         output: f64,
         input: Option<f64>,
+        input_unit: &str,
     ) -> ResultTable {
         let mut parts: Vec<(&str, f64)> = parts.collect();
         parts.sort_by(|left, right| right.1.total_cmp(&left.1));
@@ -85,7 +87,16 @@ impl ResultTable {
             |name: &str, value: f64| vec![TableValue::text(name), TableValue::number(value), TableValue::text("")];
         rows.push(total("Total at the output", output));
         rows.extend(input.map(|value| total("Total referred to the input", value)));
-        ResultTable::new(&[("Part", ""), ("Noise", "V rms"), ("Share of the output", "%")], rows)
+        let mut columns = vec![("Part", ""), ("Noise", "V rms"), ("Share of the output", "%")];
+        if input.is_some() && input_unit != "V" {
+            columns = vec![("Part", ""), ("Noise", ""), ("Share of the output", "%"), ("Unit", "")];
+            let last = rows.len().saturating_sub(1);
+            for (place, row) in rows.iter_mut().enumerate() {
+                let unit = if place == last { input_unit } else { "V" };
+                row.push(TableValue::text(format!("{unit} rms")));
+            }
+        }
+        ResultTable::new(&columns, rows)
     }
 
     /// Poles and zeros with their frequency and damping, from rows of kind, real and imaginary part in rad/s.

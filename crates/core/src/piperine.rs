@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use piperine_analog_solver::error::{AnalogError, RunError};
+use piperine_analog_solver::math::integration::Integrator;
 use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
     Advanced, CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
@@ -244,6 +245,12 @@ pub struct RunOrder {
     /// The reference impedance of each.
     #[serde(default)]
     pub z0: Vec<f64>,
+    /// The number the person gave each, which the names of the S parameters carry.
+    #[serde(default)]
+    pub port_numbers: Vec<u32>,
+    /// The unit of what the input source gives, `V` or `A`; none without one.
+    #[serde(default)]
+    pub input_unit: Option<String>,
     /// The signals to print.
     pub print: Vec<String>,
     /// Whether to keep what the design emits, to compare with the table.
@@ -492,9 +499,11 @@ struct NoisyPart {
 
 impl NoisyPart {
     /// The parts that `contributions` come from, each source added to the part it is inside.
-    fn of(contributions: &[NoiseContribution]) -> Vec<NoisyPart> {
+    fn of(contributions: &[NoiseContribution], frequencies: &[f64]) -> Vec<NoisyPart> {
         let mut parts: Vec<NoisyPart> = Vec::new();
         for contribution in contributions {
+            // By the rule the totals are integrated with, so that the parts add up to them.
+            let integrated = Integrator::power_law(frequencies, &contribution.psd);
             let inside = contribution
                 .element
                 .split_once('.')
@@ -506,12 +515,12 @@ impl NoisyPart {
                         .iter_mut()
                         .zip(&contribution.psd)
                         .for_each(|(sum, power)| *sum += power);
-                    part.integrated += contribution.integrated_squared;
+                    part.integrated += integrated;
                 }
                 None => parts.push(NoisyPart {
                     name: name.to_string(),
                     powers: contribution.psd.clone(),
-                    integrated: contribution.integrated_squared,
+                    integrated,
                 }),
             }
         }
@@ -840,11 +849,37 @@ impl Piperine {
         if transient {
             return Ok(RunOutput::without_rows(emitted));
         }
-        let output = Piperine::output(&table, emitted);
+        let mut output = Piperine::output(&table, emitted);
+        if order.analysis == "sp" {
+            Piperine::number_the_ports(&mut output, &order.port_numbers);
+        }
         if CURVES.contains(&order.analysis.as_str()) {
             return Ok(Piperine::sent(output, rows));
         }
         Ok(output)
+    }
+
+    /// Names each S parameter of `output` by the numbers of its ports; Piperine counts them from 1 in their order.
+    fn number_the_ports(output: &mut RunOutput, numbers: &[u32]) {
+        for column in &mut output.columns {
+            let renamed = |name: &str| Piperine::numbered(name, numbers).unwrap_or_else(|| name.to_string());
+            if let Some((signal, _)) = &mut column.named {
+                *signal = renamed(signal);
+            }
+        }
+    }
+
+    /// `S21`, or `S10_1`, with each place of a port replaced by its number.
+    fn numbered(name: &str, numbers: &[u32]) -> Option<String> {
+        let places = name.strip_prefix('S')?;
+        let (to, from) = places.split_once('_').or_else(|| places.split_at_checked(1))?;
+        let number = |place: &str| {
+            let place = place.parse::<usize>().ok()?.checked_sub(1)?;
+            numbers.get(place).copied()
+        };
+        let (to, from) = (number(to)?, number(from)?);
+        let between = if to > 9 || from > 9 { "_" } else { "" };
+        Some(format!("S{to}{between}{from}"))
     }
 
     /// The noise of the session, told for each part: Piperine's report adds the sources of all parts by their names, so
@@ -884,18 +919,29 @@ impl Piperine {
         let mut noise = solver.noise(options).map_err(|error| refused(error.to_string()))?;
         let result = noise.solve().map_err(|error| refused(error.to_string()))?;
         let roots = |powers: &[f64]| powers.iter().map(|power| power.sqrt()).collect::<Vec<_>>();
-        let parts = NoisyPart::of(result.contributions());
+        let parts = NoisyPart::of(result.contributions(), &result.frequencies);
         let mut curves = vec![("Output noise".to_string(), roots(&result.out_noise_squared))];
         if let Some(input) = &result.input_noise_squared {
             curves.push(("Input noise".to_string(), roots(input)));
         }
         curves.extend(parts.iter().map(|part| (part.name.clone(), roots(&part.powers))));
+        let input_unit = order.input_unit.as_deref().unwrap_or("V");
         let table = ResultTable::noise(
             parts.iter().map(|part| (part.name.as_str(), part.integrated)),
             result.output_total,
             result.input_total,
+            input_unit,
         );
-        Ok(Piperine::curves(&result.frequencies, curves, "V/\u{221a}Hz", table))
+        let density = |unit: &str| format!("{unit}/\u{221a}Hz");
+        let mut output = Piperine::curves(&result.frequencies, curves, &density("V"), table);
+        for column in &mut output.columns {
+            if let Some((signal, unit)) = &mut column.named
+                && signal == "Input noise"
+            {
+                *unit = density(input_unit);
+            }
+        }
+        Ok(output)
     }
 
     /// The number of frequencies of a sweep that has `decades` times its points of a decade in all.

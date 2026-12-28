@@ -8,7 +8,7 @@ const ENTRY = /^S(?:(\d)(\d)|(\d+)_(\d+))$/;
 
 /** S parameters. */
 export class Scattering {
-  /** The port, from 0, that the signal `name` is the reflection of; none for a transmission or another signal. */
+  /** The number, less 1, of the port that the signal `name` is the reflection of; none for any other signal. */
   public static reflected(name: string): number | undefined {
     const found = ENTRY.exec(name);
     if (found === null) {

@@ -358,6 +358,85 @@ fn a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source() {
     );
 }
 
+#[test]
+fn the_noise_referred_to_a_current_source_is_in_amperes() {
+    let drawing = Drawing::new()
+        .part("I1", "current-dc", [0, 0])
+        .set("I1", "acmag", "1")
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["I1.p", "R1.p"])
+        .net("gnd", &["I1.n", "R1.n"]);
+    let fields = [("from", "1k"), ("to", "2k")];
+    let (trial, summary) = Trial::ran(drawing, "R1.p", Analysis::Noise, &fields);
+    let density = (4.0 * BOLTZMANN * KELVIN / 1e3).sqrt();
+    let signals = summary["signals"].as_array().expect("signals");
+    let input = signals
+        .iter()
+        .find(|signal| signal["name"] == "Input noise")
+        .expect("the input");
+    assert_eq!(input["unit"], "A/\u{221a}Hz");
+    Near::relative(
+        trial.signal(&summary, "Input noise")[1][0],
+        density,
+        1e-5,
+        "the density",
+    );
+    let total = Trial::row(&summary, "Total referred to the input");
+    Near::relative(Trial::number(&total[1]), density * 1000f64.sqrt(), 1e-4, "over 1 kHz");
+    assert_eq!(total[3], "A rms");
+    assert_eq!(Trial::row(&summary, "Total at the output")[3], "V rms");
+}
+
+#[test]
+fn the_parts_of_the_noise_add_up_to_the_total() {
+    // A narrow resonance on a coarse sweep, where two rules of integration part ways.
+    let drawing = Drawing::new()
+        .part("V1", "voltage-ac", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .set("R1", "r", "10")
+        .part("L1", "inductor", [20, 0])
+        .set("L1", "l", "1m")
+        .part("C1", "capacitor", [30, 0])
+        .set("C1", "c", "1n")
+        .part("R2", "resistor", [40, 0])
+        .set("R2", "r", "100k")
+        .net("feed", &["V1.p", "R1.p"])
+        .net("mid", &["R1.n", "L1.p"])
+        .net("vo", &["L1.n", "C1.p", "R2.p"])
+        .net("gnd", &["V1.n", "C1.n", "R2.n"]);
+    let (_, summary) = Trial::ran(drawing, "C1.p", Analysis::Noise, &[]);
+    let total = Trial::number(&Trial::row(&summary, "Total at the output")[1]);
+    let parts = ["R1", "R2"].map(|part| Trial::number(&Trial::row(&summary, part)[1]));
+    let together = parts.iter().map(|noise| noise * noise).sum::<f64>().sqrt();
+    Near::relative(together, total, 1e-9, "the parts together");
+    let shares = ["R1", "R2"].map(|part| Trial::number(&Trial::row(&summary, part)[2]));
+    Near::relative(shares.iter().sum(), 100.0, 1e-9, "their shares");
+}
+
+#[test]
+fn s_parameters_carry_the_numbers_of_their_ports() {
+    let drawing = Drawing::new()
+        .part("P1", "port", [0, 0])
+        .set("P1", "number", "2")
+        .part("R1", "resistor", [10, 0])
+        .set("R1", "r", "50")
+        .part("P2", "port", [20, 0])
+        .set("P2", "number", "3")
+        .set("P2", "impedance", "75")
+        .part("R9", "resistor", [30, 0])
+        .net("a", &["P1.p", "R1.p"])
+        .net("b", &["R1.n", "P2.p"])
+        .net("gnd", &["R9.p", "R9.n"]);
+    let (trial, summary) = Trial::ran(drawing, "R1.p", Analysis::Sp, &[("from", "1k"), ("to", "2k")]);
+    let signals = summary["signals"].as_array().expect("signals");
+    let mut names: Vec<&str> = signals.iter().filter_map(|signal| signal["name"].as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["S22", "S23", "S32", "S33"]);
+    // Port 2 sees 50 + 75 ohm against its 50, port 3 sees 50 + 50 against its 75.
+    Near::relative(trial.signal(&summary, "S22")[1][0], 75.0 / 175.0, 1e-9, "S22");
+    Near::relative(trial.signal(&summary, "S33")[1][0], 25.0 / 175.0, 1e-9, "S33");
+}
+
 /// The circuits of the tests.
 struct Circuits;
 
