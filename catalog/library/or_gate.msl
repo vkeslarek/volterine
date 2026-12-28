@@ -1,0 +1,31 @@
+//! OR gate: high while any input is high.
+
+use crate::logic_terminals::{LogicInput, LogicOutput};
+
+/// OR gate: high while any input is high.
+pub module OrGate<const N: usize>(a: [Electrical; N], y: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5 where threshold > 0.0 && threshold < 1.0;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0 && hysteresis < 1.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal levels: [Bit; N];
+    signal upto: [Bit; N + 1];
+    signal result: Bit;
+    upto[0] = false;
+    for k in 0..N {
+        upto[k + 1] = upto[k] || levels[k];
+        let input = LogicInput(a[k], levels[k]) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    }
+    result = upto[N];
+    let output = LogicOutput(result, y) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+}

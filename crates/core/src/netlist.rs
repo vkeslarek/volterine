@@ -199,7 +199,7 @@ impl Netlist {
         let groups = Netlist::groups(design, &terminals);
         let mut netlist = Netlist::default();
         netlist.name_nets(design, &terminals, groups);
-        netlist.find_faults(design, &terminals);
+        netlist.find_faults(design, catalog, &terminals);
         netlist
     }
 
@@ -335,12 +335,13 @@ impl Netlist {
     }
 
     /// Terminals joined to nothing, no ground, and labels and probes on nothing.
-    fn find_faults(&mut self, design: &Design, terminals: &[Terminal]) {
+    fn find_faults(&mut self, design: &Design, catalog: &Catalog, terminals: &[Terminal]) {
         for net in &self.nets {
             if net.name == GROUND || net.terminals.len() > 1 {
                 continue;
             }
-            if let Some(terminal) = terminals.iter().find(|terminal| terminal.id == net.terminals[0]) {
+            let found = terminals.iter().find(|terminal| terminal.id == net.terminals[0]);
+            if let Some(terminal) = found.filter(|terminal| !Netlist::may_be_open(design, catalog, terminal)) {
                 let message = format!("{}: terminal `{}` is not connected", terminal.component, terminal.port);
                 self.issues
                     .push(Issue::element(&terminal.component, message).placed(terminal.at));
@@ -354,6 +355,14 @@ impl Netlist {
             self.issues.push(Issue::sheet("The design has no ground"));
         }
         self.find_loose_marks(design, terminals);
+    }
+
+    /// Whether the part of `terminal` may be left with nothing on it.
+    fn may_be_open(design: &Design, catalog: &Catalog, terminal: &Terminal) -> bool {
+        let part = design
+            .component(&terminal.component)
+            .and_then(|component| catalog.part(&component.part));
+        part.is_some_and(|part| part.may_be_open.contains(&terminal.port))
     }
 
     /// Whether a wire or a terminal is at `at`.

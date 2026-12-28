@@ -1,0 +1,37 @@
+//! Multiplexer 4 to 1: y is the input that s1 and s0 number.
+
+use crate::logic_terminals::{LogicInput, LogicOutput};
+
+/// Multiplexer 4 to 1: `y` is the input whose number `s1` and `s0` give, `s0` the low bit.
+pub module Multiplexer4(d0: Electrical, d1: Electrical, d2: Electrical, d3: Electrical, s0: Electrical, s1: Electrical, y: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5 where threshold > 0.0 && threshold < 1.0;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0 && hysteresis < 1.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal d0_level: Bit;
+    signal d1_level: Bit;
+    signal d2_level: Bit;
+    signal d3_level: Bit;
+    signal s0_level: Bit;
+    signal s1_level: Bit;
+    signal result: Bit;
+    result = (!s1_level && !s0_level && d0_level) || (!s1_level && s0_level && d1_level)
+        || (s1_level && !s0_level && d2_level) || (s1_level && s0_level && d3_level);
+    let d0_input = LogicInput(d0, d0_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let d1_input = LogicInput(d1, d1_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let d2_input = LogicInput(d2, d2_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let d3_input = LogicInput(d3, d3_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let s0_input = LogicInput(s0, s0_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let s1_input = LogicInput(s1, s1_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let output = LogicOutput(result, y) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+}

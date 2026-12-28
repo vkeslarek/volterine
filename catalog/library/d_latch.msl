@@ -1,0 +1,38 @@
+//! D latch: q follows d while enable is high and holds while it is low.
+
+use crate::logic_terminals::{LogicInput, LogicOutput};
+
+/// D latch: `q` follows `d` while `enable` is high and holds while it is low.
+pub module DLatch(d: Electrical, enable: Electrical, q: Electrical, q_bar: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5 where threshold > 0.0 && threshold < 1.0;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0 && hysteresis < 1.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal d_level: Bit;
+    signal enabled: Bit;
+    signal state: Bit = false;
+    let d_input = LogicInput(d, d_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let enable_input = LogicInput(enable, enabled) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    signal inverse: Bit;
+    inverse = !state;
+    let q_output = LogicOutput(state, q) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+    let q_bar_output = LogicOutput(inverse, q_bar) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+}
+
+digital for DLatch {
+    on d_level.changed() || enabled.changed() {
+        if enabled {
+            state <- d_level;
+        }
+    }
+}

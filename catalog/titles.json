@@ -159,5 +159,25 @@
       "dtemp": "Temperature above the run's (K)", "tnom": "Temperature of the given values (°C)",
       "noisy": "Adds noise"
     }
+  },
+  {
+    "modules": ["Comparator"],
+    "params": {"hysteresis": "Hysteresis (V)"}
+  },
+  {
+    "modules": ["Inverter", "SchmittInverter", "Buffer", "TriStateBuffer", "AndGate", "NandGate", "OrGate", "NorGate", "XorGate", "XnorGate", "DFlipFlop", "JkFlipFlop", "SrLatch", "DLatch", "Counter", "ShiftRegister", "Multiplexer2", "Multiplexer4", "Decoder", "FullAdder", "Comparator"],
+    "params": {"supply": "Supply voltage (V)", "threshold": "Threshold, part of supply", "hysteresis": "Hysteresis, part of supply", "input_resistance": "Input resistance (Ω)", "output_resistance": "Output resistance (Ω)", "delay": "Propagation delay (s)", "edge_time": "Rise and fall time (s)"}
+  },
+  {
+    "modules": ["TriStateBuffer"],
+    "params": {"off_resistance": "Resistance when off (Ω)"}
+  },
+  {
+    "modules": ["Transformer", "CentreTappedTransformer"],
+    "params": {"primary_inductance": "Primary inductance (H)", "turns_ratio": "Turns ratio, primary to secondary", "coupling": "Coupling coefficient", "primary_resistance": "Primary resistance (Ω)", "secondary_resistance": "Secondary resistance (Ω)"}
+  },
+  {
+    "modules": ["Port"],
+    "params": {"number": "Port number", "impedance": "Impedance (Ω)", "dc": "DC voltage (V)", "acmag": "AC magnitude (V)", "acphase": "AC phase (°)", "waveform": "Waveform"}
   }
 ]

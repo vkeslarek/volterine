@@ -1,0 +1,37 @@
+//! Decoder 2 to 4: the output that a1 and a0 number is high, the others low.
+
+use crate::logic_terminals::{LogicInput, LogicOutput};
+
+/// Decoder 2 to 4: the output whose number `a1` and `a0` give is high, the others low.
+pub module Decoder(a0: Electrical, a1: Electrical, y0: Electrical, y1: Electrical, y2: Electrical, y3: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5 where threshold > 0.0 && threshold < 1.0;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0 && hysteresis < 1.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal a0_level: Bit;
+    signal a1_level: Bit;
+    signal result0: Bit;
+    signal result1: Bit;
+    signal result2: Bit;
+    signal result3: Bit;
+    result0 = !a1_level && !a0_level;
+    result1 = !a1_level && a0_level;
+    result2 = a1_level && !a0_level;
+    result3 = a1_level && a0_level;
+    let a0_input = LogicInput(a0, a0_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let a1_input = LogicInput(a1, a1_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let output0 = LogicOutput(result0, y0) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+    let output1 = LogicOutput(result1, y1) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+    let output2 = LogicOutput(result2, y2) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+    let output3 = LogicOutput(result3, y3) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+}

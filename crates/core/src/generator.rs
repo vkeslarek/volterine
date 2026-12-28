@@ -7,6 +7,7 @@ use indexmap::IndexMap;
 use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
 use crate::issue::Issue;
+use crate::library::{CarriedFile, Library};
 use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
@@ -120,6 +121,8 @@ pub struct GeneratedSource {
     pub probe_signals: Vec<PrintSignal>,
     /// The signals of every net.
     pub net_signals: Vec<PrintSignal>,
+    /// The files of the library that the source uses, to be written beside it.
+    pub carried: Vec<CarriedFile>,
 }
 
 /// The nets of a design with the branches that current probes add.
@@ -179,6 +182,16 @@ impl Writing {
     /// Adds a line written for `element`.
     fn element_line(&mut self, element: &str, text: impl Into<String>) {
         self.lines.push((text.into(), Some(element.to_string())));
+    }
+
+    /// The `mod` lines of the carried files.
+    fn modules(&mut self, carried: &[CarriedFile]) {
+        for file in carried {
+            self.line(format!("mod {};", file.name));
+        }
+        if !carried.is_empty() {
+            self.line("");
+        }
     }
 
     /// The `use` lines.
@@ -420,7 +433,11 @@ impl<'catalog> Generator<'catalog> {
             .filter(|probe| probe.measures == Measures::Current)
             .filter_map(|probe| probe.terminal.clone())
             .map(|terminal| {
-                let mut name = format!("{}_sense", terminal.replace('.', "_"));
+                let stem: String = terminal
+                    .chars()
+                    .map(|each| if each.is_ascii_alphanumeric() { each } else { '_' })
+                    .collect();
+                let mut name = format!("{stem}_sense");
                 while taken.contains(name.as_str()) {
                     name.push('_');
                 }
@@ -441,9 +458,11 @@ impl<'catalog> Generator<'catalog> {
                 Some((component.name.as_str(), line))
             })
             .collect();
+        let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix("crate::")));
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
         writing.line("");
+        writing.modules(&carried);
         writing.imports(&imports);
         writing.line(format!("/// The design `{package}`."));
         writing.line("pub module Top() {");
@@ -454,7 +473,10 @@ impl<'catalog> Generator<'catalog> {
         writing.line("}");
         Generator::write_branches(&mut writing, design, wiring);
         Generator::write_emit(&mut writing, design, wiring);
-        writing.finish()
+        GeneratedSource {
+            carried,
+            ..writing.finish()
+        }
     }
 
     /// The declarations of the nets, then of the sense nets.
@@ -476,11 +498,7 @@ impl<'catalog> Generator<'catalog> {
         let part = self.catalog.part(&component.part)?;
         let module = self.catalog.module(&component.model)?;
         Generator::import(module, imports);
-        let nets: Vec<&str> = module
-            .ports
-            .iter()
-            .map(|port| Generator::port_net(&component.name, part, port, wiring))
-            .collect::<Option<_>>()?;
+        let (nets, lengths) = Generator::connections(&component.name, part, module, wiring)?;
         let written = self.written_params(component, part, module, imports)?;
         for param in module
             .params
@@ -503,7 +521,34 @@ impl<'catalog> Generator<'catalog> {
             format!(" {{ {} }}", params.join(", "))
         };
         let nets = nets.join(", ");
-        Some(format!("    let {} = {}({nets}){body};", component.name, module.name))
+        let generic = lengths.map_or_else(String::new, |length| format!("::<{length}>"));
+        Some(format!("    let {} = {}{generic}({nets}){body};", component.name, module.name))
+    }
+
+    /// What is written between the brackets of an instance, port by port, and the length of its array ports: an array
+    /// is written from the pins the part names `port[0]`, `port[1]`... in order, and that count is the module's `N`.
+    fn connections(
+        component: &str,
+        part: &Part,
+        module: &ModuleSpec,
+        wiring: &Wiring<'_>,
+    ) -> Option<(Vec<String>, Option<usize>)> {
+        let mut written = Vec::new();
+        let mut length = None;
+        for port in &module.ports {
+            if module.arrays.contains(port) {
+                let places: Vec<&str> = (0..)
+                    .map(|place| format!("{port}[{place}]"))
+                    .take_while(|pin| part.ports.contains(pin))
+                    .map(|pin| Generator::port_net(component, part, &pin, wiring))
+                    .collect::<Option<_>>()?;
+                length = Some(places.len());
+                written.push(format!("[{}]", places.join(", ")));
+            } else {
+                written.push(Generator::port_net(component, part, port, wiring)?.to_string());
+            }
+        }
+        Some((written, length))
     }
 
     /// The values written in an instance, by param: what the user set, what the part fixes and the waveform.

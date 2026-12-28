@@ -1,0 +1,66 @@
+//! The ends of every logic part of Volterine: a terminal read as a level, and a level driven onto a terminal.
+
+/// Reads a terminal as a level: it turns high above `threshold` of the supply and low below it, `hysteresis` apart.
+pub module LogicInput(a: Electrical, out level: Bit = false) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for LogicInput {
+    potential(over) +> v(a) - (threshold + hysteresis / 2.0) * supply;
+    potential(under) +> (threshold - hysteresis / 2.0) * supply - v(a);
+    i(a) +> v(a) / input_resistance;
+}
+
+digital for LogicInput {
+    on rises || falls {
+        level <- rises;
+    }
+}
+
+/// Drives a terminal to 0 or to the supply through `output_resistance`, `delay` after its level changes, over `edge_time`.
+pub module LogicOutput(in level: Bit, y: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n;
+}
+
+analog for LogicOutput {
+    let high = transition(if level { 1.0 } else { 0.0 }, delay, edge_time, edge_time);
+    i(y) +> (v(y) - high * supply) / output_resistance;
+}
+
+/// A [`LogicOutput`] that lets its terminal go while `enabled` is low: `off_resistance` to ground is what is left.
+pub module LogicSwitchedOutput(in level: Bit, in enabled: Bit, y: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n;
+    /// Resistance of the output to ground while it is not enabled [ohm].
+    off_resistance: f64 = 1G;
+}
+
+analog for LogicSwitchedOutput {
+    let high = transition(if level { 1.0 } else { 0.0 }, delay, edge_time, edge_time);
+    let open = transition(if enabled { 1.0 } else { 0.0 }, delay, edge_time, edge_time);
+    i(y) +> open * (v(y) - high * supply) / output_resistance + (1.0 - open) * v(y) / off_resistance;
+}

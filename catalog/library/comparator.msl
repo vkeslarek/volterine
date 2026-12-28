@@ -1,0 +1,47 @@
+//! The comparator of Volterine: two voltages in, a logic level out.
+
+use crate::logic_terminals::LogicOutput;
+
+/// Reads which of two voltages is the greater, `hysteresis` apart.
+pub module DifferenceInput(plus: Electrical, minus: Electrical, out level: Bit = false) {
+    /// Width of the input hysteresis [V].
+    hysteresis: f64 = 10m;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for DifferenceInput {
+    potential(over) +> v(plus, minus) - hysteresis / 2.0;
+    potential(under) +> -v(plus, minus) - hysteresis / 2.0;
+    i(plus) +> v(plus) / input_resistance;
+    i(minus) +> v(minus) / input_resistance;
+}
+
+digital for DifferenceInput {
+    on rises || falls {
+        level <- rises;
+    }
+}
+
+/// Comparator: high while `plus` is above `minus`.
+pub module Comparator(plus: Electrical, minus: Electrical, y: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Width of the input hysteresis [V].
+    hysteresis: f64 = 10m where hysteresis >= 0.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal level: Bit;
+    let input = DifferenceInput(plus, minus, level) { hysteresis: hysteresis, input_resistance: input_resistance };
+    let output = LogicOutput(level, y) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+}

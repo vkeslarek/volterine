@@ -1,0 +1,27 @@
+//! The numbered port of Volterine: a source behind its impedance, to be replaced by the analysis of S parameters.
+
+use std::spice::source::{VoltageSource, Waveform, no_waveform};
+
+/// A port. It opens when the run sets `port_measurement`, and the analysis takes its place.
+pub module Port<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) {
+    /// Number of the port, which orders the S parameters.
+    number: u32 = 1 where number > 0;
+    /// Impedance of the port [ohm].
+    impedance: f64 = 50.0 where impedance > 0.0;
+    /// The transient waveform of the source.
+    waveform: W = no_waveform {};
+    /// DC voltage of the source behind the impedance [V].
+    dc: Option<f64>;
+    /// Small-signal magnitude of the source [V].
+    acmag: Option<f64>;
+    /// Small-signal phase of the source [degrees].
+    acphase: Option<f64>;
+    signal inner: Electrical;
+    let source = VoltageSource(inner, n) { waveform: waveform, dc: dc, acmag: acmag, acphase: acphase };
+}
+
+analog<W> for Port<W> {
+    if simparam("port_measurement").is_none() {
+        i(p, inner) +> v(p, inner) / impedance;
+    }
+}

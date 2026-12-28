@@ -1,0 +1,41 @@
+//! Binary counter: counts each rise of the clock; a high reset clears it at once.
+
+use crate::logic_terminals::{LogicInput, LogicOutput};
+
+/// Binary counter of `N` bits: counts each rise of `clk`; a high `reset` clears it at once.
+pub module Counter<const N: usize>(clk: Electrical, reset: Electrical, q: [Electrical; N]) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5 where threshold > 0.0 && threshold < 1.0;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0 && hysteresis < 1.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal clk_level: Bit;
+    signal reset_level: Bit;
+    signal count: Bit<UInt<N>> = 0;
+    signal bits: [Bit; N];
+    let clk_input = LogicInput(clk, clk_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let reset_input = LogicInput(reset, reset_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    for k in 0..N {
+        bits[k] = (count >> k) & 1 == 1;
+        let output = LogicOutput(bits[k], q[k]) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+    }
+}
+
+digital<N> for Counter<N> {
+    on reset_level.changed() || clk_level.rise() {
+        if reset_level {
+            count <- 0;
+        } else if clk_level.rise() {
+            count <- count + 1;
+        }
+    }
+}

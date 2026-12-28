@@ -1,0 +1,44 @@
+//! JK flip-flop: at each rise of the clock j sets, k clears, both turn; a high reset clears it at once.
+
+use crate::logic_terminals::{LogicInput, LogicOutput};
+
+/// JK flip-flop: at each rise of `clk`, `j` sets, `k` clears and both together turn `q`; a high `reset` clears it at once.
+pub module JkFlipFlop(j: Electrical, clk: Electrical, k: Electrical, reset: Electrical, q: Electrical, q_bar: Electrical) {
+    /// Supply voltage [V].
+    supply: f64 = 5.0 where supply > 0.0;
+    /// Input threshold as a part of the supply.
+    threshold: f64 = 0.5 where threshold > 0.0 && threshold < 1.0;
+    /// Width of the input hysteresis as a part of the supply.
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0 && hysteresis < 1.0;
+    /// Input resistance [ohm].
+    input_resistance: f64 = 1G where input_resistance > 0.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Propagation delay [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 2n where edge_time > 0.0;
+    signal j_level: Bit;
+    signal clk_level: Bit;
+    signal k_level: Bit;
+    signal reset_level: Bit;
+    signal state: Bit = false;
+    let j_input = LogicInput(j, j_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let clk_input = LogicInput(clk, clk_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let k_input = LogicInput(k, k_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    let reset_input = LogicInput(reset, reset_level) { supply: supply, threshold: threshold, hysteresis: hysteresis, input_resistance: input_resistance };
+    signal inverse: Bit;
+    inverse = !state;
+    let q_output = LogicOutput(state, q) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+    let q_bar_output = LogicOutput(inverse, q_bar) { supply: supply, output_resistance: output_resistance, delay: delay, edge_time: edge_time };
+}
+
+digital for JkFlipFlop {
+    on reset_level.changed() || clk_level.rise() {
+        if reset_level {
+            state <- false;
+        } else if clk_level.rise() {
+            state <- (j_level && !state) || (!k_level && state);
+        }
+    }
+}

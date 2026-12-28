@@ -6,6 +6,7 @@ use crate::catalog::Catalog;
 use crate::design::Design;
 use crate::design_file::DesignFile;
 use crate::generator::{GeneratedSource, Generator};
+use crate::library::{CARRIED_HEADER, CarriedFile, Library};
 use crate::refusal::Refusal;
 
 /// The source of a project whose design is empty.
@@ -99,8 +100,24 @@ impl ProjectFolder {
         let package = self.package()?;
         let source = Generator::new(catalog).generate(design, &package);
         self.write("design.json", &DesignFile::write(design, Some(catalog))?)?;
+        for file in &source.carried {
+            self.write(&format!("src/{}.msl", file.name), &file.text)?;
+        }
         self.write("src/lib.msl", &source.text)?;
+        self.drop_carried(&source.carried)?;
         Ok(source)
+    }
+
+    /// Removes the files of the library that the design no longer uses; a file a person wrote is left alone.
+    fn drop_carried(&self, used: &[CarriedFile]) -> Result<(), Refusal> {
+        for name in Library::names().filter(|name| used.iter().all(|file| file.name != *name)) {
+            let path = self.directory.join(format!("src/{name}.msl"));
+            let ours = std::fs::read_to_string(&path).is_ok_and(|text| text.starts_with(CARRIED_HEADER));
+            if ours {
+                std::fs::remove_file(&path).map_err(|error| Refusal::file(&path, &error))?;
+            }
+        }
+        Ok(())
     }
 
     /// Writes a file of the project, whole or not at all.
