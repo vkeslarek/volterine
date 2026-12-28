@@ -4,25 +4,22 @@
 //! The server listens on 127.0.0.1 only. A call must carry the token printed at start and name this server as its host:
 //! any page open in the same browser could otherwise write files and start programs.
 
-use std::io::Read;
+mod http;
+
+use std::net::{Ipv4Addr, TcpListener};
 use std::sync::Arc;
 
 use include_dir::{Dir, include_dir};
 use serde_json::{Value, json};
-use tiny_http::{Header, Method, Request, Response};
 use volterine_core::application::Application;
+
+use crate::http::{Answer, Connection, Request};
 
 /// The built front end.
 static FRONT_END: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../ui/dist");
 
 /// The header that carries the token.
 pub const TOKEN_HEADER: &str = "X-Volterine-Token";
-
-/// The largest body a call may have.
-const LARGEST_CALL: u64 = 32 * 1024 * 1024;
-
-/// A response with its body in memory.
-type Answer = Response<std::io::Cursor<Vec<u8>>>;
 
 /// What every request is judged by.
 struct Door {
@@ -35,42 +32,29 @@ struct Door {
 }
 
 impl Door {
-    /// The value of the header `name`.
-    fn header<'request>(request: &'request Request, name: &'static str) -> Option<&'request str> {
-        let found = request.headers().iter().find(|header| header.field.equiv(name));
-        found.map(|header| header.value.as_str())
-    }
-
     /// The answer to one request.
-    fn answer(&self, request: &mut Request) -> Answer {
-        let named = Door::header(request, "Host").is_some_and(|host| self.hosts.iter().any(|ours| ours == host));
+    fn answer(&self, request: &Request) -> Answer {
+        let named = request
+            .header("Host")
+            .is_some_and(|host| self.hosts.iter().any(|ours| ours == host));
         if !named {
             return Door::refused(403, "this server is not that host");
         }
-        let path = request.url().split(['?', '#']).next().unwrap_or("/").to_string();
-        match (request.method(), path.as_str()) {
-            (Method::Post, "/call") => self.command(request, false),
-            (Method::Post, "/bytes") => self.command(request, true),
-            (Method::Get, _) => Door::file(&path),
+        let path = request.target.split(['?', '#']).next().unwrap_or("/");
+        match (request.method.as_str(), path) {
+            ("POST", "/call") => self.command(request, false),
+            ("POST", "/bytes") => self.command(request, true),
+            ("GET", _) => Door::file(path),
             _ => Door::refused(405, "not a method of this server"),
         }
     }
 
     /// Carries out the command in the body; `numbers` says which kind of answer it gives.
-    fn command(&self, request: &mut Request, numbers: bool) -> Answer {
-        if Door::header(request, TOKEN_HEADER) != Some(&self.token) {
+    fn command(&self, request: &Request, numbers: bool) -> Answer {
+        if request.header(TOKEN_HEADER) != Some(&self.token) {
             return Door::refused(403, "the token is missing or wrong: open the address printed at start");
         }
-        let mut body = String::new();
-        if request
-            .as_reader()
-            .take(LARGEST_CALL)
-            .read_to_string(&mut body)
-            .is_err()
-        {
-            return Door::refused(400, "the call is not text");
-        }
-        let Ok(mut call) = serde_json::from_str::<Value>(&body) else {
+        let Ok(mut call) = serde_json::from_slice::<Value>(&request.body) else {
             return Door::refused(400, "the call is not JSON");
         };
         let arguments = call["arguments"].take();
@@ -79,7 +63,7 @@ impl Door {
         };
         if numbers {
             return match self.application.bytes(name, arguments) {
-                Ok(answer) => Door::typed(200, answer, "application/octet-stream"),
+                Ok(body) => Door::typed(200, body, "application/octet-stream"),
                 Err(refusal) => Door::refused(400, &refusal.message),
             };
         }
@@ -128,21 +112,15 @@ impl Door {
     }
 
     /// A body of the type `kind`.
-    fn typed(status: u16, body: Vec<u8>, kind: &str) -> Answer {
-        let response = Response::from_data(body)
-            .with_status_code(status)
-            .with_chunked_threshold(usize::MAX);
-        match Header::from_bytes("Content-Type", kind) {
-            Ok(header) => response.with_header(header),
-            Err(()) => response,
-        }
+    fn typed(status: u16, body: Vec<u8>, kind: &'static str) -> Answer {
+        Answer { status, kind, body }
     }
 }
 
 /// The local server.
 pub struct Server {
     /// The listener.
-    listener: tiny_http::Server,
+    listener: TcpListener,
     /// What answers.
     door: Arc<Door>,
     /// The port it listens on.
@@ -152,8 +130,8 @@ pub struct Server {
 impl Server {
     /// Listens on 127.0.0.1 at `port`, 0 for a free one, for `application`.
     pub fn start(port: u16, application: Application) -> Result<Server, String> {
-        let listener = tiny_http::Server::http(("127.0.0.1", port)).map_err(|error| error.to_string())?;
-        let port = listener.server_addr().to_ip().ok_or("the server has no port")?.port();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|error| error.to_string())?;
+        let port = listener.local_addr().map_err(|error| error.to_string())?.port();
         let mut random = [0_u8; 24];
         getrandom::fill(&mut random).map_err(|error| error.to_string())?;
         let token = random.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -181,11 +159,16 @@ impl Server {
 
     /// Answers requests until the process ends.
     pub fn serve(&self) {
-        for mut request in self.listener.incoming_requests() {
+        for stream in self.listener.incoming().filter_map(Result::ok) {
             let door = Arc::clone(&self.door);
+            // A thread for each connection: a browser keeps few, and a long command holds only its own.
             std::thread::spawn(move || {
-                let answer = door.answer(&mut request);
-                let _sent = request.respond(answer);
+                let mut connection = Connection::over(stream);
+                while let Some(request) = connection.next() {
+                    if !connection.send(&door.answer(&request)) || request.closes() {
+                        break;
+                    }
+                }
             });
         }
     }
