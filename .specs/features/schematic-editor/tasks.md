@@ -100,7 +100,7 @@ T15 -> T16
 **Done when**:
 
 - [x] Every part of the table in design.md section 5 is there, with its symbol
-- [ ] Every name in the two files exists in the reflection; every module has a description for each param
+- [x] Every name in the two files exists in the reflection; every module has a description for each param
 - [x] The catalog is read in the background and `catalog` waits for it
 
 **Tests**: integration
@@ -454,5 +454,5 @@ Proof: run guards | test the_repository_keeps_its_rules ... ok
 **Dispatched:** none
 **Walked:** none
 
-Left open: T2, the description of every param is not asserted by a test; T15, the native window was opened and its start screen seen,
+Left open: T15, the native window was opened and its start screen seen,
 but nothing was clicked in it, so the folder dialog, the question on close and the low-pass run there are for the user.
