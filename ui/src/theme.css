@@ -388,8 +388,8 @@ button.part[aria-pressed="true"] {
 .symbol text {
   fill: var(--fg);
   font: 500 0.9px var(--font-mono);
+  /* No dominant-baseline: at fonts under a pixel of user units Chrome rounds its metrics away. */
   text-anchor: middle;
-  dominant-baseline: central;
 }
 
 .symbol text.label {
@@ -404,7 +404,6 @@ button.part[aria-pressed="true"] {
 .probe text {
   font: 500 0.95px var(--font-mono);
   text-anchor: start;
-  dominant-baseline: auto;
   fill: var(--fg);
 }
 
@@ -432,7 +431,15 @@ button.part[aria-pressed="true"] {
   fill: var(--accent);
 }
 
+.symbol text,
+.placed text,
+.label text,
+.probe text {
+  text-rendering: geometricPrecision;
+}
+
 .wire {
+  fill: none;
   stroke: var(--fg);
   stroke-width: 0.13;
   stroke-linecap: round;
@@ -788,4 +795,18 @@ progress {
   width: 100%;
   margin-top: var(--s3);
   font: 11px var(--font-mono);
+}
+
+.uplot .u-legend {
+  font: 12px var(--font-mono);
+  color: var(--muted);
+}
+
+.uplot .u-legend th {
+  font-weight: 400;
+}
+
+.uplot .u-legend .u-marker {
+  width: 12px;
+  height: 3px;
 }

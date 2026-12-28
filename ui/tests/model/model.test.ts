@@ -94,6 +94,9 @@ describe("the model", () => {
       [],
     );
     expect(crossed).toHaveLength(2);
+    expect(WireSet.crossings(crossed)).toEqual([[0, 0]]);
+    const level: [number, number, number, number] = [-4, 0, 4, 0];
+    expect(WireSet.stroke(level, [[0, 0]])).toContain("A0.4 0.4");
     const joined = WireSet.normal(
       [
         [-4, 0, 4, 0],
@@ -102,6 +105,7 @@ describe("the model", () => {
       [],
     );
     expect(joined).toHaveLength(3);
+    expect(WireSet.crossings(joined)).toEqual([]);
     expect(WireSet.dots(joined, [])).toEqual([[0, 0]]);
   });
 

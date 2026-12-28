@@ -36,7 +36,7 @@ export function SymbolStrokes(props: { shape: SymbolShape; orientation: Orientat
         return stroke.kind === "upright" ? (
           <path key={place} className="path" d={stroke.data} transform={`translate(${String(x)} ${String(y)})`} />
         ) : (
-          <text key={place} className={stroke.kind} x={x} y={y}>
+          <text key={place} className={stroke.kind} x={x} y={y} dy="0.35em">
             {stroke.text}
           </text>
         );

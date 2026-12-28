@@ -30,20 +30,36 @@ export class PlotOptions {
       scales: { x: PlotOptions.across(scale) },
       axes: [
         { ...axis, values: (_, splits) => short(splits) },
-        { ...axis, size: 62, label: plot.unit, labelSize: 16, values: (_, splits) => short(splits) },
+        {
+          ...axis,
+          size: 62,
+          label: plot.unit === "°" ? "phase (°)" : plot.unit,
+          labelSize: 16,
+          values: (_, splits) => short(splits),
+        },
       ],
       series: [
-        { label: `${scale.name} ${scale.unit}`.trim(), value: (_, value) => PlotOptions.shown(value, scale.unit) },
+        {
+          label: scale.unit === "" ? scale.name : `${scale.name} (${scale.unit})`,
+          value: (_, value) => PlotOptions.shown(value, scale.unit),
+        },
         ...plot.labels.map((label, place) => ({
           label,
-          stroke: color(TRACES[(plot.colors[place] ?? 0) % TRACES.length] ?? "--accent"),
+          stroke: color(PlotOptions.trace(plot, place)),
           width: 1.6,
           points: { show: false },
           value: (_: unknown, value: number | null) => PlotOptions.shown(value, plot.unit),
         })),
       ],
       cursor: { drag: { x: true, y: false } },
+      legend: { markers: { width: 0, fill: (_, place) => color(PlotOptions.trace(plot, place - 1)) } },
     };
+  }
+
+  /** The colour name of the trace at `place` of a plot; the scale, before the first, has the muted one. */
+  private static trace(plot: Plot, place: number): string {
+    const found = plot.colors[place];
+    return found === undefined ? "--muted" : (TRACES[found % TRACES.length] ?? "--accent");
   }
 
   /** The horizontal scale: uPlot's distribution 3 is the logarithmic one, an enum it exports only as a type. */

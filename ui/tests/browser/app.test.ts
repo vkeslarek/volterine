@@ -13,7 +13,9 @@ describe("the application in a browser", () => {
   });
   afterEach(async (context) => {
     if (context.task.result?.state === "fail") {
-      await bench.page.screenshot({ path: `/var/tmp/volterine/shots/fail-${context.task.name.slice(0, 20).replaceAll(" ", "-")}.png` });
+      await bench.page.screenshot({
+        path: `/var/tmp/volterine/shots/fail-${context.task.name.slice(0, 20).replaceAll(" ", "-")}.png`,
+      });
     }
   });
   beforeEach(async () => {

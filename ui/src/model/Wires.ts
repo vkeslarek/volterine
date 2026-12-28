@@ -2,6 +2,9 @@
 
 import { Geometry, type Point, type Segment } from "./Geometry";
 
+/** Half the width of the hop of a wire over another, in grid steps. */
+const HOP = 0.4;
+
 /** The straight wires of a sheet. */
 export class WireSet {
   /**
@@ -31,6 +34,33 @@ export class WireSet {
       count.set(key, { point, meet: (count.get(key)?.meet ?? 0) + 1 });
     }
     return [...count.values()].filter((entry) => entry.meet >= 3).map((entry) => entry.point);
+  }
+
+  /** The points where a level wire and an upright one cross without being joined: inside both. */
+  public static crossings(wires: readonly Segment[]): Point[] {
+    const uprights = wires.filter((wire) => WireSet.upright(wire));
+    const levels = wires.filter((wire) => !WireSet.upright(wire));
+    return levels.flatMap(([x1, y, x2]) =>
+      uprights.filter(([x, y1, , y2]) => x > x1 && x < x2 && y > y1 && y < y2).map(([x]): Point => [x, y]),
+    );
+  }
+
+  /** The stroke of a wire: a level one hops over each wire it crosses without joining. */
+  public static stroke(wire: Segment, crossings: readonly Point[]): string {
+    const [x1, y1, x2, y2] = wire;
+    const start = `M${String(x1)} ${String(y1)}`;
+    const end = `L${String(x2)} ${String(y2)}`;
+    if (WireSet.upright(wire)) {
+      return `${start}${end}`;
+    }
+    const hops = crossings
+      .filter(([x, y]) => y === y1 && x > x1 && x < x2)
+      .map(([x]) => x)
+      .sort((left, right) => left - right)
+      .map(
+        (x) => `L${String(x - HOP)} ${String(y1)}A${String(HOP)} ${String(HOP)} 0 0 1 ${String(x + HOP)} ${String(y1)}`,
+      );
+    return `${start}${hops.join("")}${end}`;
   }
 
   /** Whether a wire runs up and down. */
