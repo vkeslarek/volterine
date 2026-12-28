@@ -6,5 +6,7 @@
 
 pub mod application;
 
+pub mod catalog;
+pub mod design;
 pub mod piperine;
 pub mod refusal;

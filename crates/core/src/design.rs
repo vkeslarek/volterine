@@ -1,0 +1,225 @@
+//! The drawing as data: what `design.json` holds and the front end edits.
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+/// Params by name, each with its value as typed.
+pub type Params = IndexMap<String, String>;
+
+/// A drawing and the settings of its runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Design {
+    /// Always `volterine-design`.
+    pub format: String,
+    /// The version of the file format.
+    pub version: u32,
+    /// The parts on the sheet.
+    pub components: Vec<Component>,
+    /// Straight wires, each `x1, y1, x2, y2`.
+    pub wires: Vec<[i32; 4]>,
+    /// The places of the ground symbols.
+    pub grounds: Vec<[i32; 2]>,
+    /// Names of nets.
+    pub labels: Vec<Label>,
+    /// Quantities to read.
+    pub probes: Vec<Probe>,
+    /// The settings of the run dialog.
+    pub run: RunSettings,
+}
+
+impl Design {
+    /// The text of [`Design::format`].
+    pub const FORMAT: &'static str = "volterine-design";
+    /// The version this program writes and reads.
+    pub const VERSION: u32 = 1;
+
+    /// An empty drawing.
+    pub fn empty() -> Design {
+        Design {
+            format: Design::FORMAT.to_string(),
+            version: Design::VERSION,
+            components: Vec::new(),
+            wires: Vec::new(),
+            grounds: Vec::new(),
+            labels: Vec::new(),
+            probes: Vec::new(),
+            run: RunSettings::standard(),
+        }
+    }
+
+    /// The component named `name`.
+    pub fn component(&self, name: &str) -> Option<&Component> {
+        self.components.iter().find(|component| component.name == name)
+    }
+}
+
+/// One part on the sheet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Component {
+    /// The name of the instance, such as `R1`.
+    pub name: String,
+    /// The part of the palette.
+    pub part: String,
+    /// The module of Piperine that models it.
+    pub model: String,
+    /// Its place in grid steps.
+    pub at: [i32; 2],
+    /// Quarter turns clockwise, 0 to 3.
+    pub turn: u8,
+    /// Whether it is mirrored left to right, before the turn.
+    pub mirror: bool,
+    /// The params the user or the part set.
+    #[serde(default)]
+    pub params: Params,
+    /// The waveform of a source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waveform: Option<Waveform>,
+}
+
+/// The waveform of a source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Waveform {
+    /// The waveform module.
+    pub model: String,
+    /// Its params.
+    #[serde(default)]
+    pub params: Params,
+}
+
+/// A name given to the net at a point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Label {
+    /// The name of the net.
+    pub name: String,
+    /// The point labelled.
+    pub at: [i32; 2],
+}
+
+/// What a probe reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Measures {
+    /// The voltage of a net against ground.
+    Voltage,
+    /// The current into a terminal.
+    Current,
+}
+
+/// A quantity to read, with its name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Probe {
+    /// The name the result shows.
+    pub name: String,
+    /// What it reads.
+    pub measures: Measures,
+    /// The terminal of a current probe, such as `R1.p`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
+    /// The point of a voltage probe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[i32; 2]>,
+}
+
+/// The analysis the run dialog is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Analysis {
+    /// Operating point.
+    Op,
+    /// DC sweep.
+    Dc,
+    /// Small-signal sweep over frequency.
+    Ac,
+    /// Over time.
+    Transient,
+}
+
+impl Analysis {
+    /// The name the simulator knows the analysis by.
+    pub fn simulator_name(self) -> &'static str {
+        match self {
+            Analysis::Op => "op",
+            Analysis::Dc => "dc",
+            Analysis::Ac => "ac",
+            Analysis::Transient => "transient",
+        }
+    }
+}
+
+/// The settings of the run dialog, every value as typed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunSettings {
+    /// The analysis chosen.
+    pub analysis: Analysis,
+    /// Temperature in degrees Celsius.
+    pub temperature: String,
+    /// Settings of the transient.
+    pub transient: TransientSettings,
+    /// Settings of the AC sweep.
+    pub ac: AcSettings,
+    /// Settings of the DC sweep.
+    pub dc: DcSettings,
+}
+
+impl RunSettings {
+    /// The settings of a new project.
+    pub fn standard() -> RunSettings {
+        let text = str::to_string;
+        RunSettings {
+            analysis: Analysis::Op,
+            temperature: text("27"),
+            transient: TransientSettings { stop: text("1m") },
+            ac: AcSettings {
+                from: text("10"),
+                to: text("10M"),
+                per_decade: text("10"),
+            },
+            dc: DcSettings {
+                sweep: String::new(),
+                from: text("0"),
+                to: text("5"),
+                step: text("0.1"),
+            },
+        }
+    }
+}
+
+/// Settings of a transient.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TransientSettings {
+    /// The end time in seconds.
+    pub stop: String,
+}
+
+/// Settings of an AC sweep.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcSettings {
+    /// First frequency in hertz.
+    pub from: String,
+    /// Last frequency in hertz.
+    pub to: String,
+    /// Points per decade.
+    pub per_decade: String,
+}
+
+/// Settings of a DC sweep.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DcSettings {
+    /// The param swept, such as `V1.dc`; empty for the `dc` of the first source.
+    pub sweep: String,
+    /// First value.
+    pub from: String,
+    /// Last value.
+    pub to: String,
+    /// Increment.
+    pub step: String,
+}

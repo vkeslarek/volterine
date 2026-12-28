@@ -1,0 +1,7 @@
+The descriptions of models and params that Volterine shows are read at run time from the doc comments of Piperine's
+standard library `std::spice`, whose models are derived from ngspice:
+
+Copyright 1985 - 2018, Regents of the University of California and others.
+
+They are distributed under the modified BSD licence, reproduced in Piperine's `std/spice/NOTICE`
+(https://github.com/vkeslarek/piperine).
