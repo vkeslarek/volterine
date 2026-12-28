@@ -38,7 +38,7 @@ export function AllValues(props: { readout: DeviceReadout }) {
             }}
           />
           <ModelList title="Inside the series resistances" values={DeviceRows.found(inside, search)} />
-          <ModelList values={DeviceRows.found(all, search)} />
+          <ModelList title="Everything the model reports" values={DeviceRows.found(all, search)} />
         </>
       ) : null}
     </div>

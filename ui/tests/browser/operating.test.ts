@@ -11,6 +11,9 @@ import { Bench } from "./Bench";
 
 const bench = new Bench();
 
+/** The values of a part's model are read by a run of their own, which compiles the first time. */
+const MODEL_VALUES = { timeout: 90_000 };
+
 /** Drawings written into a project's file, and what the sheet says of them. */
 class Sheets {
   private static part(name: string, part: string, model: string, at: [number, number], params: object, turn = 1) {
@@ -189,7 +192,7 @@ describe("the operating point on the sheet", () => {
     await bench.click(10, 3);
     await expect.poll(() => panel.innerText()).toMatch(/Current\s+↓ 2 mA/);
     // The model's values are read once the part is looked at.
-    await expect.poll(() => panel.innerText()).toMatch(/Voltage across\s+6 V[\s\S]*Power\s+12 mW/);
+    await expect.poll(() => panel.innerText(), MODEL_VALUES).toMatch(/Voltage across\s+6 V[\s\S]*Power\s+12 mW/);
     expect(await Sheets.greyed()).toBe(0);
     await bench.enter(bench.field("Resistance (Ω)"), "8k");
     await expect.poll(() => Sheets.greyed()).toBe(1);
@@ -275,7 +278,7 @@ describe("the operating point on the sheet", () => {
     const panel = bench.page.locator(".device");
     await expect.poll(() => panel.innerText()).toMatch(/IC\s+[\d.]+ [µm]A/);
     expect(await panel.innerText()).toMatch(/VCE\s+[\d.]+ [m]?V/);
-    await expect.poll(() => panel.innerText()).toMatch(/Region\s+(saturation|active)/);
+    await expect.poll(() => panel.innerText(), MODEL_VALUES).toMatch(/Region\s+(saturation|active)/);
     await panel.getByRole("button", { name: /All values \(\d+\)/ }).click();
     await panel.getByLabel("Search values").fill("polarity_sign");
     await expect.poll(() => panel.locator(".more dd").allInnerTexts()).toEqual(["1"]);
