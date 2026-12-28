@@ -1,0 +1,53 @@
+import { useStudio } from "../hooks/useStudio";
+import { Answers, type Issue } from "../model/Answers";
+
+/** One fault of a run: in plain words, with a link to each part it names and the simulator's own words folded. */
+export function RunFault(props: { issue: Issue }) {
+  const studio = useStudio();
+  const { issue } = props;
+  const show = (names: readonly string[]) => {
+    studio.editing.show(names);
+    studio.store.set({ dialog: { kind: "none" } });
+  };
+  if (issue.parts.length === 0) {
+    return (
+      <button
+        type="button"
+        className="item fault-item"
+        onClick={() => {
+          if (issue.element !== undefined) {
+            show([issue.element]);
+          }
+        }}
+      >
+        {Answers.line(issue)}
+      </button>
+    );
+  }
+  return (
+    <div className="run-fault">
+      <p className="fault-item">{issue.message}</p>
+      <p>
+        Show{" "}
+        {issue.parts.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className="part-link"
+            onClick={() => {
+              show([name]);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </p>
+      {issue.detail === undefined ? null : (
+        <details>
+          <summary>What the simulator said</summary>
+          <p className="mono">{issue.detail}</p>
+        </details>
+      )}
+    </div>
+  );
+}

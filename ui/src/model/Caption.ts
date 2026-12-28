@@ -1,21 +1,50 @@
-/** The line of text under a component's name: the value that says most about it. */
+/** The line of text under a component's name: the values that matter most, with their units. */
 
-import type { Part } from "./Catalog";
-import type { Component } from "./Design";
+import type { Catalog } from "./Catalog";
+import type { Component, Params } from "./Design";
+
+/** A value's number and its SPICE suffix. */
+const VALUE = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([TGMkmunpfa])?$/;
 
 /** Captions of components. */
 export class Caption {
-  /** The value shown for `component`; empty when nothing was set. */
-  public static of(component: Component, part: Part): string {
+  /**
+   * The text under `component`: the model when it is not the part's own, then what the catalog says to show of its
+   * params, or of its waveform's when it has one.
+   */
+  public static of(component: Component, catalog: Catalog): string {
+    const part = catalog.part(component.part);
+    if (part === undefined) {
+      return "";
+    }
     const { waveform } = component;
-    if (waveform !== undefined) {
-      const values = Object.values(waveform.params).join(" ");
-      return `${waveform.model} ${values.length > 24 ? "" : values}`.trim();
+    const phrases = waveform === undefined ? part.caption : (catalog.data.waveforms.captions[waveform.model] ?? []);
+    const params = waveform === undefined ? component.params : waveform.params;
+    const model = component.model === part.models[0] ? [] : [component.model];
+    return [...model, ...phrases.flatMap((phrase) => Caption.phrase(phrase, params, part.signal ?? ""))]
+      .join(" ")
+      .replace(/,$/, "");
+  }
+
+  /** A phrase with its values put in; nothing when one of them is not set. */
+  private static phrase(phrase: string, params: Params, signal: string): string[] {
+    const holes = /\{(\w+):([^}]*)\}/g;
+    if ([...phrase.matchAll(holes)].some(([, name = ""]) => params[name] === undefined)) {
+      return [];
     }
-    const value = part.common.map((name) => component.params[name]).find((text) => text !== undefined);
-    if (value !== undefined) {
-      return value;
+    return [
+      phrase.replace(holes, (_, name: string, unit: string) => {
+        return Caption.value(params[name] ?? "", unit === "*" ? signal : unit);
+      }),
+    ];
+  }
+
+  /** `1k` in ohms as `1 kΩ`; a value without a unit, or that is no number, stays as written. */
+  private static value(text: string, unit: string): string {
+    const [, number, suffix = ""] = VALUE.exec(text) ?? [];
+    if (unit === "") {
+      return text;
     }
-    return part.models.length > 1 ? component.model : "";
+    return number === undefined ? `${text} ${unit}` : `${number} ${suffix === "u" ? "µ" : suffix}${unit}`;
   }
 }

@@ -5402,6 +5402,7 @@ name = "volterine-core"
 version = "0.1.0"
 dependencies = [
  "indexmap 2.14.0",
+ "piperine-analog-solver",
  "piperine-api",
  "piperine-language",
  "rustix",

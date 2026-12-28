@@ -339,3 +339,72 @@ impl Group {
             .collect()
     }
 }
+
+/// The faults of a run of `design`, which must fail.
+struct Faults;
+
+impl Faults {
+    fn of(drawing: Drawing) -> Value {
+        let answer = Project::of(&drawing.design).ran();
+        assert_eq!(answer["state"], "failed", "{answer}");
+        answer["issues"][0].clone()
+    }
+}
+
+#[test]
+fn a_loop_without_ground_is_said_in_plain_words_and_marks_its_parts_and_wires() {
+    // A grounded source and resistor, and apart from them V3 across R2 with no ground.
+    let drawing = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [0, 8])
+        .wire([-3, 0, -3, 8])
+        .wire([3, 0, 3, 8])
+        .ground([3, 8])
+        .part("V3", "voltage-dc", [20, 0])
+        .part("R2", "resistor", [20, 8])
+        .wire([17, 0, 17, 8])
+        .wire([23, 0, 23, 8]);
+    let issue = Faults::of(drawing);
+    let message = issue["message"].as_str().expect("a message");
+    assert!(message.starts_with("These cannot be found: "), "{issue}");
+    assert!(message.contains("R2.p") || message.contains("V3"), "{issue}");
+    let parts: Vec<&str> = issue["parts"]
+        .as_array()
+        .expect("parts")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        !parts.is_empty() && parts.iter().all(|part| ["V3", "R2"].contains(part)),
+        "{issue}"
+    );
+    assert!(issue["detail"].as_str().expect("detail").contains("E0503"), "{issue}");
+    for text in [message, issue["detail"].as_str().expect("detail")] {
+        assert!(!text.contains("Top.n"), "a made net name is shown: {issue}");
+    }
+}
+
+#[test]
+fn a_loop_of_voltage_sources_marks_both() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-sine", [0, 0])
+        .part("V4", "voltage-dc", [0, 8])
+        .wire([-3, 0, -3, 8])
+        .wire([3, 0, 3, 8])
+        .ground([3, 8]);
+    let issue = Faults::of(drawing);
+    let parts: Vec<&str> = issue["parts"]
+        .as_array()
+        .expect("parts")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(parts.contains(&"V1") && parts.contains(&"V4"), "{issue}");
+    assert!(
+        issue["message"]
+            .as_str()
+            .expect("a message")
+            .contains("the current of V"),
+        "{issue}"
+    );
+}

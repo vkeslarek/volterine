@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Connectivity } from "../../src/model/Connectivity";
 import type { Design, Probe } from "../../src/model/Design";
 import { Geometry, type Point, type Segment } from "../../src/model/Geometry";
+import { Intrusions, type Inlet } from "../../src/model/Intrusions";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms, type Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
@@ -226,6 +227,62 @@ describe("moving leaves the person's path alone", () => {
   });
 });
 
+describe("a voltage probe only looks, and a path keeps out of the parts", () => {
+  /** Two wires between parts, a voltage probe above the upper one at the end of its own lead. */
+  const probed = (): Design => {
+    const ends = Scene.held(Bench.sheet().design, [[-13, 0], 0], [[13, 0], 0], [[-13, 8], 0], [[13, 8], 0]);
+    const wired = Scene.wired(ends, [-10, 0, 10, 0], [-10, 8, 10, 8], [0, -4, 0, 0]);
+    return { ...wired, probes: [{ name: "probe1", measures: "voltage", at: [0, -4] }] };
+  };
+
+  it("a probe dropped on another net takes its measurement there, and the lead it hung from goes", () => {
+    const moved = Scene.moved(probed(), ["probe:probe1"], [4, 12]);
+    expect(moved?.probes[0]?.at).toEqual([4, 8]);
+    expect(Scene.wires(moved)).toEqual(Scene.list("-10,0,10,0", "-10,8,10,8"));
+    expect(Drawing.nets(Bench.sheet(moved))).toEqual(Drawing.nets(Bench.sheet(probed())));
+  });
+
+  /** Whether no wire runs through a part, or back from a terminal along its lead. */
+  const isClear = (design: Design | undefined): boolean => {
+    const sheet = Bench.sheet(design);
+    const bodies = new Intrusions(sheet.catalog, sheet.design.components);
+    const inlets = sheet.design.components.flatMap((component) =>
+      sheet.catalog.terminals(component).map((terminal): Inlet => {
+        const [across, down] = Geometry.between(terminal.at, component.at);
+        const inward: Point = Math.abs(down) > Math.abs(across) ? [0, Math.sign(down)] : [Math.sign(across), 0];
+        return { at: terminal.at, inward };
+      }),
+    );
+    return bodies.count(sheet.design.wires) === 0 && Intrusions.inward(sheet.design.wires, inlets) === 0;
+  };
+
+  it("a part wired on both sides, turned either way, gets wires that leave its terminals outwards", () => {
+    const ends = Scene.held(Bench.sheet().design, [[0, 0], 0], [[-14, 0], 0], [[14, 0], 0]);
+    const wired = Scene.wired(ends, [-11, 0, -3, 0], [3, 0, 11, 0]);
+    for (const quarters of [1, 3]) {
+      const turned = Scene.changed(wired, ["component:R1"], Transforms.turn([0, 0], quarters));
+      expect(turned).toBeDefined();
+      expect(isClear(turned)).toBe(true);
+    }
+  });
+
+  it("a three-terminal part flipped top to bottom gets no wire through itself", () => {
+    const parts = Bench.laid(Scene.held(Bench.sheet().design, [[2, -12], 1], [[2, 12], 1]), "three", [0, 0]);
+    const wired = Scene.wired(parts, [2, -9, 2, -3], [2, 3, 2, 9]);
+    const flipped = Scene.changed(wired, ["component:M1"], Transforms.flipDown([0, 0]));
+    expect(flipped).toBeDefined();
+    expect(isClear(flipped)).toBe(true);
+  });
+
+  it("a wire that stretching would run across a part bends elsewhere", () => {
+    const ends = Scene.held(Bench.sheet().design, [[-13, 0], 0], [[0, 6], 0], [[6, 10], 1]);
+    const wired = Scene.wired(ends, [-10, 0, -3, 0]);
+    const moved = Scene.moved(wired, ["component:R2"], [13, 0]);
+    expect(moved).toBeDefined();
+    expect(isClear(moved)).toBe(true);
+  });
+});
+
 /** Random drawings with marks, and random moves of random selections. */
 class Gamble {
   public static drawing(dice: Dice): Design {
@@ -294,12 +351,26 @@ class Gamble {
    * Whether nets parted, or were joined other than by what moved coming to lie on a terminal, mark or wire that stayed.
    * The joins a place shows are worked out here from the drawing before, apart from the code under test.
    */
+  /** The marks of the voltage probes that moved: they only look, so the net they read may change. */
+  public static lookers(before: Sheet, after: Sheet): Set<string> {
+    const first = before.design.grounds.length + before.design.labels.length;
+    const placed = before.design.probes.filter((probe) => probe.at !== undefined);
+    return new Set(
+      placed.flatMap((probe, place) => {
+        const now = after.design.probes.find((each) => each.name === probe.name)?.at;
+        const moved = probe.at !== undefined && now !== undefined && !Geometry.same(probe.at, now);
+        return probe.measures === "voltage" && moved ? [`mark ${String(first + place)}`] : [];
+      }),
+    );
+  }
+
   public static faults(before: Sheet, after: Sheet, keys: ReadonlySet<string>): string[] {
     const [was, is] = [Gamble.partition(before), Gamble.partition(after)];
     const faults: string[] = [];
+    const lookers = Gamble.lookers(before, after);
     for (const [one, net] of was) {
       for (const [other, second] of was) {
-        if (net === second && is.get(one) !== is.get(other)) {
+        if (!lookers.has(one) && !lookers.has(other) && net === second && is.get(one) !== is.get(other)) {
           faults.push(`parted ${one} ${other}`);
         }
       }
@@ -397,7 +468,7 @@ class Gamble {
    * The pieces that were lost though they neither end at what moved, nor meet a piece that does, nor hang together with
    * nothing that stays.
    */
-  public static lost(before: Sheet, after: Sheet, keys: ReadonlySet<string>): Segment[] {
+  public static lost(before: Sheet, after: Sheet, keys: ReadonlySet<string>, turned = false): Segment[] {
     const chosen = before.design.components.filter((component) => keys.has(Keys.component(component)));
     const anchors = new Set(
       [
@@ -414,7 +485,15 @@ class Gamble {
           .flatMap((piece) => Geometry.ends(piece).map((end) => Geometry.key(end))),
       );
     // The pieces at an anchor, and the neighbour at the far end of each, which a slide stretches or folds away.
-    const touched = beside(beside(anchors));
+    let touched = beside(beside(anchors));
+    // A turn or flip may draw a path again from the first joint: its corners, where only two pieces meet, go with it.
+    for (let size = 0; turned && size < touched.size;) {
+      size = touched.size;
+      const corners = [...touched].filter((key) => {
+        return pieces.filter((piece) => Geometry.ends(piece).some((end) => Geometry.key(end) === key)).length === 2;
+      });
+      touched = new Set([...touched, ...beside(new Set(corners))]);
+    }
     const kept = Gamble.covered(after.design.wires);
     const held = Gamble.held(before, pieces, anchors, keys);
     // A part laid in series takes the place of the wire between its terminals.
@@ -469,7 +548,7 @@ describe("random moves on random drawings", () => {
         } else {
           faults.push(...wrong.map((fault) => `seed ${String(seed)} step ${String(step)}: ${fault}`));
         }
-        for (const piece of Gamble.lost(sheet, after, keys)) {
+        for (const piece of Gamble.lost(sheet, after, keys, kind < 3)) {
           faults.push(`seed ${String(seed)} step ${String(step)} kind ${String(kind)}: lost ${piece.join()}`);
         }
         expect(Drawing.isSquare(edited.design)).toBe(true);

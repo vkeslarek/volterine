@@ -54,9 +54,9 @@ export class Sliding {
 
   /** Whether every terminal and mark is joined as before, and no wire came or went. */
   private keepsNets(after: Design): boolean {
-    const before = new Connectivity(this.sheet);
+    const before = Connectivity.of(this.sheet);
     const sheet = new Sheet(after, this.sheet.catalog);
-    const later = new Connectivity(sheet);
+    const later = Connectivity.of(sheet);
     const marks = sheet.markPoints();
     const pairs: [string, string][] = [
       ...this.sheet.terminals().map((terminal): [string, string] => {

@@ -41,6 +41,8 @@ export interface Part {
   readonly sets: Readonly<Record<string, readonly string[]>>;
   readonly starts: Params;
   readonly common: readonly string[];
+  /** What is written under its symbol: phrases with `{param:unit}`. */
+  readonly caption: readonly string[];
   readonly waveform: string | undefined;
   readonly waveformStarts: Params;
   readonly hasWaveform: boolean;
@@ -78,6 +80,8 @@ export interface Supply {
 export interface Waveforms {
   readonly models: readonly string[];
   readonly starts: Readonly<Record<string, Params>>;
+  /** What is written under a source that has each. */
+  readonly captions: Readonly<Record<string, readonly string[]>>;
 }
 
 /** A terminal of a placed part. */
@@ -102,6 +106,8 @@ export interface CatalogData {
 export class Catalog {
   /** What it holds. */
   public readonly data: CatalogData;
+  /** The terminals of each component already asked for. */
+  private readonly placed = new WeakMap<Component, readonly Terminal[]>();
   /** Parts by id. */
   private readonly byId: ReadonlyMap<string, Part>;
 
@@ -133,7 +139,17 @@ export class Catalog {
   }
 
   /** The terminals of a component, in the order of its symbol's pins. */
-  public terminals(component: Component): Terminal[] {
+  public terminals(component: Component): readonly Terminal[] {
+    let found = this.placed.get(component);
+    if (found === undefined) {
+      found = this.pinned(component);
+      this.placed.set(component, found);
+    }
+    return found;
+  }
+
+  /** The terminals of `component`, worked out. */
+  private pinned(component: Component): readonly Terminal[] {
     const part = this.part(component.part);
     const pins = this.symbolOf(component)?.pins ?? [];
     return pins.map((pin, place) => {
@@ -190,6 +206,7 @@ export class CatalogReader {
       waveforms: {
         models: waveforms.field("models").list((each) => each.text()),
         starts: waveforms.field("starts").record((each) => each.record((value) => value.text())),
+        captions: waveforms.field("captions").record((each) => each.list((value) => value.text())),
       },
       supplies: json.field("supplies").list((each) => ({
         title: each.field("title").text(),
@@ -219,6 +236,7 @@ export class CatalogReader {
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),
+      caption: json.field("caption").optional((each) => each.list((value) => value.text())) ?? [],
       waveform: json.field("waveform").optional((each) => each.text()),
       waveformStarts: CatalogReader.params(json.field("waveform_starts")),
       hasWaveform: json.field("has_waveform").boolean(),

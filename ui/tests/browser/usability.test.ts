@@ -5,18 +5,40 @@ import { join } from "node:path";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { Component, Design } from "../../src/model/Design";
 import { Bench } from "./Bench";
 
 const bench = new Bench();
 
 /** What the suite does with the hand, over the sheet as it is drawn now. */
 class Hand {
+  /** A new project holding `drawing`, opened again from the disk. */
+  public static async load(name: string, drawing: Partial<Design>): Promise<void> {
+    await bench.newProject(name);
+    bench.write(name, { ...(await bench.saved(name)), ...drawing });
+    await bench.page.getByRole("button", { name: `Close ${name}` }).click();
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/${name}`);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.locator(".symbol.placed").nth(1).waitFor();
+  }
+
+  /** A source standing upright with its middle at (`x`, 6). */
+  public static source(name: string, x: number): Component {
+    return {
+      name,
+      part: "voltage-dc",
+      model: "VoltageSource",
+      at: [x, 6],
+      turn: 1,
+      mirror: false,
+      params: { dc: "5" },
+    };
+  }
+
   /** The loop of the user's picture: a sine source at the left, a resistor on top, a ground at the lower right. */
   public static async loop(name: string): Promise<void> {
-    await bench.newProject(name);
-    const empty = await bench.saved(name);
-    bench.write(name, {
-      ...empty,
+    await Hand.load(name, {
       components: [
         { name: "R1", part: "resistor", model: "Resistor", at: [14, -2], turn: 0, mirror: false, params: { r: "1k" } },
         {
@@ -40,11 +62,6 @@ class Hand {
       ],
       grounds: [[26, 15]],
     });
-    await bench.page.getByRole("button", { name: `Close ${name}` }).click();
-    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
-    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/${name}`);
-    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
-    await bench.page.locator(".symbol.placed").nth(1).waitFor();
   }
 
   /** The page point of a grid point, whatever the zoom. */
@@ -265,5 +282,77 @@ describe("the hand on the sheet", () => {
   it("the web view's menu stays shut outside a field", async () => {
     expect(await Hand.stopped(".bar")).toBe(true);
     expect(await Hand.stopped(".search input")).toBe(false);
+  });
+
+  it("a failed run is said in plain words and shows the parts it names until the drawing changes", async () => {
+    await Hand.load("shorted", {
+      components: [Hand.source("V1", 0), Hand.source("V4", 10)],
+      wires: [
+        [0, 3, 10, 3],
+        [0, 9, 10, 9],
+      ],
+      grounds: [[0, 9]],
+    });
+    await bench.page.keyboard.press("F5");
+    await bench.run("Operating point");
+    const dialog = bench.page.getByRole("dialog");
+    const fault = dialog.locator(".run-fault");
+    expect(await fault.locator(".fault-item").innerText()).toContain("the current of V1; the current of V4");
+    expect(await fault.locator("details p").isVisible()).toBe(false);
+    await fault.getByText("What the simulator said").click();
+    expect(await fault.locator("details p").innerText()).toContain("E0503");
+    await fault.getByRole("button", { name: "V4" }).click();
+    expect(await bench.page.getByRole("dialog").count()).toBe(0);
+    expect(await bench.field("Name").inputValue()).toBe("V4");
+    expect(await bench.page.locator(".flagged rect").count()).toBe(2);
+    await bench.page.keyboard.press("Delete");
+    expect(await bench.page.locator(".flagged rect").count()).toBe(0);
+  });
+
+  it("a part of the circuit with no ground is marked with its wires, and no made-up net is named", async () => {
+    const resistor = (name: string, x: number): Component => {
+      return { ...Hand.source(name, x), part: "resistor", model: "Resistor", params: { r: "1k" } };
+    };
+    await Hand.load("floating", {
+      components: [Hand.source("V1", 0), resistor("R1", 8), Hand.source("V3", 20), resistor("R5", 30)],
+      wires: [
+        [0, 3, 8, 3],
+        [0, 9, 8, 9],
+        [20, 3, 30, 3],
+        [20, 9, 30, 9],
+      ],
+      grounds: [[0, 9]],
+    });
+    await bench.page.keyboard.press("F5");
+    await bench.run("Operating point");
+    const text = await bench.page.getByRole("dialog").innerText();
+    expect(text).toContain("These cannot be found");
+    expect(text).not.toMatch(/\bn\d\b/);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "V3" }).click();
+    expect(await bench.page.locator(".flagged rect").count()).toBe(2);
+    expect(await bench.page.locator(".flagged line").count()).toBe(2);
+    await bench.page.screenshot({ path: join(tmpdir(), "volterine-flagged.png") });
+  });
+
+  it("a caption says the values with their units, the same after two edits and a reopening", async () => {
+    await bench.newProject("caption");
+    await bench.place("Sine voltage", 4, 6);
+    await bench.place("Resistor", 14, 2);
+    const caption = (name: string) => bench.page.locator(`.symbol.placed[data-name="${name}"] .value`).textContent();
+    expect(await caption("V1")).toBe("1 V 1 kHz");
+    await Hand.click(4, 6);
+    await bench.enter(bench.field("Amplitude (V)"), "5");
+    await bench.enter(bench.field("Frequency (Hz)"), "2k");
+    await bench.enter(bench.field("Amplitude (V)"), "3");
+    expect(await caption("V1")).toBe("3 V 2 kHz");
+    expect(await caption("R1")).toBe("1 kΩ");
+    const saved = await bench.saved("caption");
+    expect(Object.keys(saved.components[1]?.waveform?.params ?? {})).toEqual(["vo", "va", "freq"]);
+    await bench.page.getByRole("button", { name: "Close caption" }).click();
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/caption`);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.locator(".symbol.placed").nth(1).waitFor();
+    expect(await caption("V1")).toBe("3 V 2 kHz");
   });
 });

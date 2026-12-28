@@ -111,3 +111,7 @@ named in the code). A finding is fixed in the code, not in the guard.
 - Conventional commits (`feat|fix|docs|test|refactor|build|chore`), one task to a commit, with the trailer
   `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>` (the model that wrote it).
 - Never `git stash`, never a forced push.
+- `main` always builds, passes its tests and is what the user runs. It changes only by the merge of a branch that passed
+  the gate (build, lint, every suite), with a merge commit (`git merge --no-ff`). No direct commit on `main`.
+- Work lives on `feature/<name>`, `fix/<name>` or `docs/<name>` from `main`, one branch for one feature of
+  `.specs/features/`, parallel work in its own worktree; it is deleted after the merge.

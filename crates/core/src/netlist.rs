@@ -29,10 +29,22 @@ pub struct Terminal {
 pub struct Net {
     /// Its name in the generated source.
     pub name: String,
+    /// Whether that name was made up, no label or ground giving it one: a person is never shown it.
+    pub made: bool,
     /// The ids of its terminals.
     pub terminals: Vec<String>,
     /// The places of its wires in the design.
     pub wires: Vec<usize>,
+}
+
+impl Net {
+    /// What the net is called to a person: its label, or else its first terminal.
+    pub fn called(&self) -> String {
+        match self.terminals.first() {
+            Some(terminal) if self.made => terminal.clone(),
+            _ => self.name.clone(),
+        }
+    }
 }
 
 /// The nets of a design.
@@ -264,6 +276,7 @@ impl Netlist {
             if group.terminals.is_empty() {
                 continue;
             }
+            let made = !group.grounded && labels.is_empty();
             let name = match (group.grounded, labels.first()) {
                 (true, _) => GROUND.to_string(),
                 (false, Some(label)) => label.name.clone(),
@@ -277,6 +290,7 @@ impl Netlist {
             };
             let net = Net {
                 name,
+                made,
                 terminals: group
                     .terminals
                     .iter()

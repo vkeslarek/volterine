@@ -68,11 +68,10 @@ impl SimulationWorker {
             Ok(job) => job,
             Err(error) => {
                 SimulationWorker::answer(&Answer::Failed {
-                    faults: vec![SimulationFault {
-                        stage: "host".to_string(),
-                        message: format!("the job was not understood: {error}"),
-                        line: None,
-                    }],
+                    faults: vec![SimulationFault::new(
+                        "host",
+                        format!("the job was not understood: {error}"),
+                    )],
                 });
                 return;
             }

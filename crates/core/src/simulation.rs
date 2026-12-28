@@ -112,14 +112,13 @@ impl Running {
         let lines: Vec<&str> = complaints.lines().rev().take(8).collect();
         let tail: Vec<&str> = lines.into_iter().rev().collect();
         self.take(Answer::Failed {
-            faults: vec![SimulationFault {
-                stage: "simulator".to_string(),
-                message: format!(
+            faults: vec![SimulationFault::new(
+                "simulator",
+                format!(
                     "The simulator stopped without an answer ({ended}).\n{}",
                     tail.join("\n")
                 ),
-                line: None,
-            }],
+            )],
         });
     }
 }

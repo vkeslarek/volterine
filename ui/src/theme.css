@@ -451,6 +451,18 @@ button.part[aria-pressed="true"] {
   stroke-width: max(0.18px, calc(1.5px / var(--scale, 16)));
 }
 
+.flagged line,
+.flagged rect {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: max(0.22px, calc(2px / var(--scale, 16)));
+  pointer-events: none;
+}
+
+.flagged rect {
+  stroke-dasharray: 0.5 0.3;
+}
+
 .joint {
   fill: var(--fg);
 }
@@ -649,6 +661,19 @@ button.item {
   text-align: left;
   white-space: normal;
   padding: var(--s1) var(--s2);
+}
+
+.run-fault p {
+  margin: var(--s1) 0;
+}
+
+.run-fault details p {
+  white-space: pre-wrap;
+}
+
+.part-link {
+  margin-right: var(--s2);
+  text-decoration: underline;
 }
 
 .fault-item {

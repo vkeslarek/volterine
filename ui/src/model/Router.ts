@@ -41,18 +41,19 @@ export class Router {
 
   /**
    * The points of a path from `from` to `to`: one corner when that way is clean, else the cheapest way around. `upright`
-   * puts the upright leg first. Nothing when every way would join another net.
+   * puts the upright leg first, and the path never starts with the step `barred`. Nothing when every way would join
+   * another net.
    */
-  public route(from: Point, to: Point, upright = false): Point[] | undefined {
+  public route(from: Point, to: Point, upright = false, barred?: Point): Point[] | undefined {
     if (Geometry.same(from, to)) {
       return [from];
     }
-    const clean = this.corner(from, to, upright);
+    const clean = this.corner(from, to, upright, barred);
     if (clean !== undefined) {
       return clean;
     }
     for (const margin of MARGINS) {
-      const found = this.search(from, to, Router.around(from, to, margin));
+      const found = this.search(from, to, Router.around(from, to, margin), barred);
       if (found !== undefined) {
         return found;
       }
@@ -64,13 +65,20 @@ export class Router {
    * The path of one corner at most from `from` to `to` that crosses no part and joins nothing, `uprightFirst` preferring
    * the upright leg first; nothing when neither corner is clean.
    */
-  public corner(from: Point, to: Point, uprightFirst: boolean): Point[] | undefined {
+  public corner(from: Point, to: Point, uprightFirst: boolean, barred?: Point): Point[] | undefined {
     const corners: Point[] = [
       [from[0], to[1]],
       [to[0], from[1]],
     ];
     const ordered = uprightFirst ? corners : corners.reverse();
-    const clean = ordered.map((corner) => [from, corner, to]).find((path) => this.isClean(path));
+    const starts = (corner: Point): boolean => {
+      const next = Geometry.same(corner, from) ? to : corner;
+      return barred === undefined || !Geometry.same(Router.step(from, next), barred);
+    };
+    const clean = ordered
+      .filter(starts)
+      .map((corner) => [from, corner, to])
+      .find((path) => this.isClean(path));
     return clean === undefined ? undefined : Router.simplified(clean);
   }
 
@@ -83,7 +91,7 @@ export class Router {
     }
     for (const [place, end] of path.slice(1).entries()) {
       const start = path[place] ?? end;
-      const step: Point = [Math.sign(end[0] - start[0]), Math.sign(end[1] - start[1])];
+      const step = Router.step(start, end);
       for (let point = start; !Geometry.same(point, end);) {
         point = Geometry.add(point, step);
         if (!Geometry.same(point, last) && !this.isFree(point, step, Geometry.same(point, end))) {
@@ -95,6 +103,11 @@ export class Router {
     return true;
   }
 
+  /** The one step that goes from `from` towards `to`. */
+  private static step(from: Point, to: Point): Point {
+    return [Math.sign(to[0] - from[0]), Math.sign(to[1] - from[1])];
+  }
+
   /** Whether a path may step onto `point` going `step`, and turn there when `turning`, at no extra cost. */
   private isFree(point: Point, step: Point, turning: boolean): boolean {
     const open = turning
@@ -104,7 +117,7 @@ export class Router {
   }
 
   /** The cheapest way inside `bounds`, by A*. */
-  private search(from: Point, to: Point, bounds: Box): Point[] | undefined {
+  private search(from: Point, to: Point, bounds: Box, barred?: Point): Point[] | undefined {
     const best = new Map<string, number>();
     const open = new Frontier<Reached>();
     open.add(0, { point: from, way: -1, cost: 0, before: undefined });
@@ -113,6 +126,9 @@ export class Router {
         return Router.path(reached);
       }
       for (const next of this.steps(reached, to, bounds)) {
+        if (reached.before === undefined && barred !== undefined && Geometry.same(WAYS[next.way] ?? to, barred)) {
+          continue;
+        }
         const key = `${Geometry.key(next.point)},${String(next.way)}`;
         if (next.cost < (best.get(key) ?? Number.POSITIVE_INFINITY)) {
           best.set(key, next.cost);

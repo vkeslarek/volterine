@@ -90,3 +90,27 @@ fn a_param_with_nothing_written_takes_the_first_phrase_of_its_doc() {
     );
     assert_eq!(title(""), expected("xq", ""));
 }
+
+#[test]
+fn every_caption_names_params_its_models_have() {
+    let catalog = Bench::catalog();
+    let params = |phrase: &str| -> Vec<String> {
+        phrase
+            .split('{')
+            .skip(1)
+            .filter_map(|rest| rest.split_once(':'))
+            .map(|(name, _)| name.to_string())
+            .collect()
+    };
+    let parts = catalog
+        .palette
+        .parts
+        .iter()
+        .map(|part| (&part.models[0], &part.caption));
+    for (model, caption) in parts.chain(&catalog.palette.waveforms.captions) {
+        let module = catalog.module(model).expect("a module");
+        for name in caption.iter().flat_map(|phrase| params(phrase)) {
+            assert!(module.param(&name).is_some(), "{model} has no {name}");
+        }
+    }
+}

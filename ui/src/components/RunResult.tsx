@@ -1,12 +1,11 @@
-import { useStudio } from "../hooks/useStudio";
-import { Answers, type JobStatus } from "../model/Answers";
+import type { JobStatus } from "../model/Answers";
 import { Plotting } from "../model/Plotting";
 import { PlotView } from "./PlotView";
 import { Readings } from "./Readings";
+import { RunFault } from "./RunFault";
 
 /** How a run goes and what came of it. */
 export function RunResult(props: { status: JobStatus; checked: boolean }) {
-  const studio = useStudio();
   const { status } = props;
   const { result } = status;
   const seconds = status.elapsed.toFixed(1);
@@ -20,19 +19,7 @@ export function RunResult(props: { status: JobStatus; checked: boolean }) {
       </p>
       {status.state === "running" ? <progress value={status.share} aria-label="Progress" /> : null}
       {status.issues.map((issue, place) => (
-        <button
-          key={place}
-          type="button"
-          className="item fault-item"
-          onClick={() => {
-            if (issue.element !== undefined) {
-              studio.editing.reveal(issue.element);
-              studio.store.set({ dialog: { kind: "none" } });
-            }
-          }}
-        >
-          {Answers.line(issue)}
-        </button>
+        <RunFault key={place} issue={issue} />
       ))}
       {result?.notes.map((note) => (
         <p key={note} className="note">

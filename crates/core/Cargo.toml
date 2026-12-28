@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }
 piperine-api = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
+piperine-analog-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
 piperine-language = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
 rustix = { version = "1", features = ["process"] }
 serde = { version = "1", features = ["derive"] }

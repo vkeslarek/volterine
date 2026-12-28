@@ -1,6 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
-import type { Issue, JobStatus, Net } from "./Answers";
+import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
 import type { Design } from "./Design";
@@ -11,6 +11,12 @@ import type { Selection } from "./Keys";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
 
+/** The faults of a failed run, with the drawing they speak of. */
+export interface Found {
+  readonly design: Design;
+  readonly issues: readonly Issue[];
+}
+
 /** One open project. */
 export interface Tab {
   readonly directory: string;
@@ -20,7 +26,8 @@ export interface Tab {
   readonly selection: Selection;
   readonly viewport: Viewport;
   readonly issues: readonly Issue[];
-  readonly nets: readonly Net[];
+  /** What the last run that failed named, on the drawing as it ran. */
+  readonly found: Found | undefined;
 }
 
 /** The dialog that is open. */
@@ -113,7 +120,7 @@ export class States {
       selection: new Set(),
       viewport,
       issues: [],
-      nets: [],
+      found: undefined,
     };
   }
 

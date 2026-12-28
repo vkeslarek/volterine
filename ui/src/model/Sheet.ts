@@ -33,8 +33,17 @@ export interface Edited {
   readonly keys: readonly string[];
 }
 
+/** What is read off one drawing, kept for as long as it lives. */
+interface Reading {
+  terminals?: readonly Terminal[];
+  pieces?: readonly Segment[];
+  connections?: readonly Connection[];
+}
+
 /** A sheet. */
 export class Sheet {
+  /** What has been read off each drawing. */
+  private static readonly readings = new WeakMap<Design, Reading>();
   /** The drawing. */
   public readonly design: Design;
   /** The parts. */
@@ -47,8 +56,27 @@ export class Sheet {
   }
 
   /** Every terminal of every component. */
-  public terminals(): Terminal[] {
-    return this.design.components.flatMap((component) => this.catalog.terminals(component));
+  public terminals(): readonly Terminal[] {
+    const reading = this.reading();
+    reading.terminals ??= this.design.components.flatMap((component) => this.catalog.terminals(component));
+    return reading.terminals;
+  }
+
+  /** The wires cut where a move may part them. */
+  public pieces(): readonly Segment[] {
+    const reading = this.reading();
+    reading.pieces ??= WireSet.normal(this.design.wires, this.cuts());
+    return reading.pieces;
+  }
+
+  /** What has been read off the drawing so far. */
+  private reading(): Reading {
+    let found = Sheet.readings.get(this.design);
+    if (found === undefined) {
+      found = {};
+      Sheet.readings.set(this.design, found);
+    }
+    return found;
   }
 
   /** `design` with its wires in normal form: cut at terminals, not at marks, which ride on the wire. */
@@ -142,7 +170,7 @@ export class Sheet {
 
   /** The path of a new wire from `from` to `to`, around the parts and off other nets; `upright` leg first. */
   public route(from: Point, to: Point, upright: boolean): Segment[] {
-    const nets = new Connectivity(this);
+    const nets = Connectivity.of(this);
     const joined = new Set([nets.netAt(from), nets.netAt(to)]);
     const own = nets.netAt(from);
     const named = (net: string): string => (joined.has(net) ? own : net);
@@ -255,7 +283,7 @@ export class Sheet {
 
   /** Whether a probe reads the voltage of the ground net, which is always nought. */
   public isOnGround(probe: Probe): boolean {
-    const nets = new Connectivity(this);
+    const nets = Connectivity.of(this);
     return probe.measures === "voltage" && probe.at !== undefined && nets.isGround(nets.netAt(probe.at));
   }
 
@@ -402,6 +430,29 @@ export class Sheet {
     return [...this.marks(), ...this.design.probes.flatMap((probe) => (probe.at === undefined ? [] : [probe.at]))];
   }
 
+  /**
+   * Where the wires of `design` are cut into pieces: at terminals, grounds and labels, which join what lies there, and
+   * at the voltage probes, but not at one on a mere crossing, which must join nothing.
+   */
+  public cuts(tips: readonly Point[] = []): Point[] {
+    const joining = [...this.terminals().map((terminal) => terminal.at), ...this.marks()];
+    const probes = this.design.probes.flatMap((probe) => (probe.at === undefined ? [] : [probe.at]));
+    return [...joining, ...[...probes, ...tips].filter((at) => !this.crosses(at))];
+  }
+
+  /** Whether `at` reads no one net: two wires only cross there, and no ground or label joins them. */
+  public isAmbiguous(at: Point): boolean {
+    const joining = [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
+    return this.crosses(at) && !joining.some((mark) => Geometry.same(mark, at));
+  }
+
+  /** Whether two wires cross at `at` without either ending there. */
+  private crosses(at: Point): boolean {
+    const through = this.design.wires.filter((wire) => Geometry.liesOn(wire, at));
+    const ends = through.some((wire) => Geometry.ends(wire).some((end) => Geometry.same(end, at)));
+    return !ends && through.some((wire) => wire[0] === wire[2]) && through.some((wire) => wire[1] === wire[3]);
+  }
+
   /** The points of the marks that `selection` holds. */
   public chosenMarks(selection: Selection): Point[] {
     return this.marksOf(selection, true);
@@ -425,7 +476,14 @@ export class Sheet {
   }
 
   /** Every terminal, mark and free wire end, once for each point, with whether something is joined there. */
-  public connections(): Connection[] {
+  public connections(): readonly Connection[] {
+    const reading = this.reading();
+    reading.connections ??= this.joined();
+    return reading.connections;
+  }
+
+  /** The connections, worked out. */
+  private joined(): Connection[] {
     const index = new SegmentIndex(this.design.wires);
     const count = new Map<string, number>();
     const pins = this.terminals().map((terminal) => terminal.at);

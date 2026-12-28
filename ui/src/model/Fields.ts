@@ -79,7 +79,7 @@ export class Fields {
     if (refused !== undefined) {
       return refused;
     }
-    const nets = new Connectivity(sheet);
+    const nets = Connectivity.of(sheet);
     const net = nets.netOfWire(wire);
     const { design } = sheet;
     const named = design.labels.filter((label) => nets.netAt(label.at) === net);

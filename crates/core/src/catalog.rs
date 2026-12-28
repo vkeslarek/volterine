@@ -42,6 +42,9 @@ pub struct Part {
     /// The values a placed part starts with.
     #[serde(default)]
     pub starts: Params,
+    /// What is written under the symbol: phrases with `{param:unit}`, each left out when its param is not set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caption: Vec<String>,
     /// Params shown first.
     #[serde(default)]
     pub common: Vec<String>,
@@ -75,6 +78,8 @@ pub struct Waveforms {
     pub models: Vec<String>,
     /// The values each starts with.
     pub starts: IndexMap<String, Params>,
+    /// What is written under a source that has each, as a part's caption; the unit `*` is the source's.
+    pub captions: IndexMap<String, Vec<String>>,
 }
 
 /// A supply symbol: a net label drawn as a bar.

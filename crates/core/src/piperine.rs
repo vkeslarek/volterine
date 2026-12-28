@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_api::{
     Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown, Table,
     TableCell,
@@ -105,6 +106,25 @@ pub struct SimulationFault {
     pub message: String,
     /// The line of `src/lib.msl`, from 1, when the fault has one.
     pub line: Option<usize>,
+    /// The code Piperine gives it, such as `E0503`.
+    #[serde(default)]
+    pub code: Option<String>,
+    /// What of the circuit it concerns, as Piperine names each: `node Top.n4 (Top.R2.p)`, `flow of Top.V1 (b0.flow)`.
+    #[serde(default)]
+    pub names: Vec<String>,
+}
+
+impl SimulationFault {
+    /// A fault that has its stage and its text alone.
+    pub fn new(stage: impl Into<String>, message: impl Into<String>) -> SimulationFault {
+        SimulationFault {
+            stage: stage.into(),
+            message: message.into(),
+            line: None,
+            code: None,
+            names: Vec::new(),
+        }
+    }
 }
 
 /// What a run is asked to do.
@@ -372,13 +392,8 @@ impl Piperine {
             ..RequestOverrides::default()
         };
         let request = project.request(Some("main"), &overrides).map_err(failed)?;
-        let settings = Settings::from_environment().map_err(|error| {
-            vec![SimulationFault {
-                stage: "host".to_string(),
-                message: error.to_string(),
-                line: None,
-            }]
-        })?;
+        let settings =
+            Settings::from_environment().map_err(|error| vec![SimulationFault::new("host", error.to_string())])?;
         let mut compiling = |_: &str| events(RunEvent::Compiling);
         let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
         events(RunEvent::Running);
@@ -439,14 +454,38 @@ impl Piperine {
         }
     }
 
+    /// The run error of the solver under a failure, which carries a code and the names of what it concerns.
+    fn run_error(failure: &Failure) -> Option<&RunError> {
+        if let Failure::Structure { cause, .. } = failure {
+            return Piperine::run_error(cause);
+        }
+        let Failure::Solver { error, .. } = failure else {
+            return None;
+        };
+        let mut error = error;
+        loop {
+            if let AnalogError::Run(run) = error {
+                return Some(run);
+            }
+            error = if let AnalogError::Scattering { cause, .. } = error {
+                cause
+            } else if let AnalogError::WithCause { cause, .. } = error {
+                cause.downcast_ref()?
+            } else {
+                return None;
+            };
+        }
+    }
+
     /// The faults of one failure.
     fn faults(failure: &Failure) -> Vec<SimulationFault> {
         let stage = failure.stage().to_string();
         let Failure::Diagnostics { design, found, .. } = failure else {
+            let found = Piperine::run_error(failure);
             return vec![SimulationFault {
-                stage,
-                message: failure.to_string(),
-                line: None,
+                code: found.map(|error| error.code.as_str().to_string()),
+                names: found.map(|error| error.names.clone()).unwrap_or_default(),
+                ..SimulationFault::new(stage, failure.to_string())
             }];
         };
         found
@@ -456,10 +495,11 @@ impl Piperine {
                 let start = found.diagnostic.primary.0.start;
                 let is_source = file.name().ends_with("lib.msl");
                 let line = is_source.then(|| file.text().bytes().take(start).filter(|byte| *byte == b'\n').count() + 1);
+                let code = found.diagnostic.code.to_string();
                 SimulationFault {
-                    stage: stage.clone(),
-                    message: format!("{} {}", found.diagnostic.code, found.diagnostic.message),
                     line,
+                    code: Some(code.clone()),
+                    ..SimulationFault::new(stage.clone(), format!("{code} {}", found.diagnostic.message))
                 }
             })
             .collect()

@@ -1,6 +1,5 @@
 /** What the sheet and the panel say of the nets: which are ground, what a net is called, what the keys do now. */
 
-import type { Net } from "./Answers";
 import { Connectivity } from "./Connectivity";
 import type { Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
@@ -17,7 +16,7 @@ export interface WireMark {
 
 /** What is known of the net of a selected wire. */
 export interface NetFacts {
-  /** The name its labels give, else the one the generated source gives it. */
+  /** The name its labels give; empty without one. */
   readonly name: string;
   readonly ground: boolean;
   readonly labelled: boolean;
@@ -35,7 +34,7 @@ export class Readout {
 
   /** Every wire with how it is drawn. */
   public static wires(sheet: Sheet, selection: Selection): WireMark[] {
-    const nets = new Connectivity(sheet);
+    const nets = Connectivity.of(sheet);
     const chosen = new Set(
       [...selection].flatMap((key) => {
         const wire = Keys.wireOf(key);
@@ -54,15 +53,14 @@ export class Readout {
     });
   }
 
-  /** The net of `wire`, with the name `analyzed` gives it when no label does. */
-  public static net(sheet: Sheet, wire: Segment, analyzed: readonly Net[]): NetFacts {
-    const nets = new Connectivity(sheet);
+  /** The net of `wire`: its name is that of its labels, and none without one. */
+  public static net(sheet: Sheet, wire: Segment): NetFacts {
+    const nets = Connectivity.of(sheet);
     const net = nets.netOfWire(wire);
     const terminals = nets.terminalsOf(net);
     const label = sheet.design.labels.find((each) => nets.netAt(each.at) === net);
     const ground = nets.isGround(net);
-    const given = analyzed.find((each) => each.terminals.some((id) => terminals.includes(id)))?.name ?? "";
-    const name = ground ? "gnd" : (label?.name ?? given);
+    const name = ground ? "gnd" : (label?.name ?? "");
     return { name, ground, labelled: label !== undefined, terminals };
   }
 
