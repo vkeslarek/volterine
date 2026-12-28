@@ -4,9 +4,10 @@ use crate::catalog::Catalog;
 use crate::design::{Analysis, Design, RecordChoice};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
-use crate::netlist::NaturalOrder;
+use crate::netlist::{GROUND, NaturalOrder, Netlist};
 use crate::piperine::RunOrder;
 use crate::quantity::Quantity;
+use crate::results::device_plan::{DevicePlan, PlannedDevice};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
 
@@ -115,14 +116,50 @@ impl RunPlan {
         if !issues.is_empty() {
             return Err(issues);
         }
+        let parts = match analysis {
+            Analysis::Op => RunPlan::parts(design, catalog, &mut order),
+            Analysis::Transient | Analysis::Ac | Analysis::Dc => DevicePlan::default(),
+        };
         let recording = Recording {
             signals: planned,
             scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
             circuit: RunPlan::circuit(design, catalog),
             notes: RunPlan::notes(design, analysis),
             disk_floor: DISK_FLOOR,
+            parts,
         };
         Ok(RunPlan { order, recording })
+    }
+
+    /// The parts an operating point reads, the current of each part of two terminals added to `order`; a model's
+    /// values are added when Piperine has named them.
+    fn parts(design: &Design, catalog: &Catalog, order: &mut RunOrder) -> DevicePlan {
+        let mut devices = Vec::with_capacity(design.components.len());
+        for component in &design.components {
+            let two = catalog
+                .part(&component.part)
+                .is_some_and(|part| part.ports.len() == 2 && part.ties.is_empty());
+            let current = two.then(|| {
+                order.print.push(format!("i({})", component.name));
+                order.print.len() - 1
+            });
+            devices.push(PlannedDevice {
+                id: component.identity().to_string(),
+                name: component.name.clone(),
+                model: component.model.clone(),
+                current,
+                values: Vec::new(),
+            });
+        }
+        let netlist = Netlist::of(design, catalog);
+        let mut grounded: Vec<String> = netlist
+            .terminal_nets
+            .iter()
+            .filter(|(_, net)| *net == GROUND)
+            .map(|(terminal, _)| design.lasting_terminal(terminal))
+            .collect();
+        grounded.sort();
+        DevicePlan { devices, grounded }
     }
 
     /// The order `analysis` of `design` would be given now, signals left out; none when its settings are not numbers.

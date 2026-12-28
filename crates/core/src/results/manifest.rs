@@ -112,6 +112,9 @@ pub struct Manifest {
     pub notes: Vec<String>,
     /// Seconds the run took.
     pub elapsed: f64,
+    /// Whether a later run of this analysis failed and gave nothing in its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub superseded: bool,
 }
 
 impl Manifest {
@@ -134,6 +137,7 @@ impl Manifest {
             readings: Vec::new(),
             notes: Vec::new(),
             elapsed: 0.0,
+            superseded: false,
         }
     }
 
@@ -162,6 +166,15 @@ impl Manifest {
             return Err(Refusal::new(message));
         }
         Ok(Some(manifest))
+    }
+
+    /// Notes in the result of `folder`, when there is one, that a later run failed.
+    pub fn supersede(folder: &Path) -> Result<(), Refusal> {
+        let Some(mut manifest) = Manifest::read(folder)? else {
+            return Ok(());
+        };
+        manifest.superseded = true;
+        manifest.write(folder)
     }
 
     /// Writes the manifest into `folder`, whole or not at all.

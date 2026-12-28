@@ -1,0 +1,236 @@
+[
+  {
+    "modules": ["Resistor", "SemiconductorResistor"],
+    "first": [
+      {"name": "power", "title": "Power", "unit": "W"}
+    ]
+  },
+  {
+    "modules": ["Capacitor", "SemiconductorCapacitor"],
+    "first": [
+      {"name": "q", "title": "Charge", "unit": "C"},
+      {"name": "capacitance", "title": "Capacitance", "unit": "F"}
+    ]
+  },
+  {
+    "modules": ["Inductor", "GeometricInductor"],
+    "first": [
+      {"name": "whole", "title": "Flux", "unit": "Wb"},
+      {"name": "inductance", "title": "Inductance", "unit": "H"}
+    ]
+  },
+  {
+    "modules": ["Diode", "GeometricDiode"],
+    "first": [
+      {"name": "vd", "title": "Junction voltage", "unit": "V"},
+      {"name": "id", "title": "Junction current", "unit": "A"},
+      {"name": "gd", "title": "Conductance", "unit": "S"}
+    ]
+  },
+  {
+    "modules": ["VoltageControlledSwitch", "CurrentControlledSwitch"],
+    "first": [
+      {"name": "conductance", "title": "Conductance", "unit": "S"}
+    ]
+  },
+  {
+    "modules": ["Bjt"],
+    "first": [
+      {"name": "ic", "title": "Collector current", "unit": "A"},
+      {"name": "ib", "title": "Base current", "unit": "A"},
+      {"name": "ie", "title": "Emitter current", "unit": "A"},
+      {"name": "vbe", "title": "Base-emitter voltage", "unit": "V", "value": "polarity_sign*base_emitter"},
+      {"name": "vce", "title": "Collector-emitter voltage", "unit": "V", "value": "polarity_sign*base_emitter - polarity_sign*base_collector"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "go", "title": "Output conductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "cut off", "when": ["base_emitter < 0.5", "base_collector < 0.5"]},
+      {"say": "reverse active", "when": ["base_emitter < 0.5"]},
+      {"say": "active", "when": ["base_collector < 0.4"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Vbic"],
+    "first": [
+      {"name": "ic", "title": "Collector current", "unit": "A"},
+      {"name": "ib", "title": "Base current", "unit": "A"},
+      {"name": "ie", "title": "Emitter current", "unit": "A"},
+      {"name": "vbe", "title": "Base-emitter voltage", "unit": "V", "value": "polarity_sign*vbe"},
+      {"name": "vce", "title": "Collector-emitter voltage", "unit": "V", "value": "polarity_sign*vbe - polarity_sign*vbc"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "go", "title": "Output conductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "cut off", "when": ["vbe < 0.5", "vbc < 0.5"]},
+      {"say": "reverse active", "when": ["vbe < 0.5"]},
+      {"say": "active", "when": ["vbc < 0.4"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Hicum2"],
+    "first": [
+      {"name": "ic", "title": "Collector current", "unit": "A", "value": "polarity_sign*ic_"},
+      {"name": "ib", "title": "Base current", "unit": "A", "value": "polarity_sign*ib"},
+      {"name": "ie", "title": "Emitter current", "unit": "A", "value": "polarity_sign*ie"},
+      {"name": "vbe", "title": "Base-emitter voltage", "unit": "V"},
+      {"name": "vce", "title": "Collector-emitter voltage", "unit": "V"},
+      {"name": "gm", "title": "Transconductance", "unit": "S", "value": "polarity_sign*gmi"}
+    ],
+    "region": [
+      {"say": "cut off", "when": ["polarity_sign*vbe < 0.5", "polarity_sign*vbc < 0.5"]},
+      {"say": "reverse active", "when": ["polarity_sign*vbe < 0.5"]},
+      {"say": "active", "when": ["polarity_sign*vbc < 0.4"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Hisim2"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*ids"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vds"},
+      {"name": "vbs", "title": "Bulk-source voltage", "unit": "V", "value": "polarity_sign*vbs"},
+      {"name": "von", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*von"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "reverse", "when": ["vds < -0.001"]},
+      {"say": "cut off", "when": ["vgs <= von"]},
+      {"say": "linear", "when": ["vds < vdsat"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Mos1", "Mos2", "Mos3", "Mos9"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vds"},
+      {"name": "vbs", "title": "Bulk-source voltage", "unit": "V", "value": "polarity_sign*vbs"},
+      {"name": "von", "title": "Threshold voltage", "unit": "V"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"},
+      {"name": "gmb", "title": "Body transconductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "reverse", "when": ["vds < -0.001"]},
+      {"say": "cut off", "when": ["vgs <= polarity_sign*von"]},
+      {"say": "linear", "when": ["vds < polarity_sign*vdsat"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Mos6"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vds"},
+      {"name": "vbs", "title": "Bulk-source voltage", "unit": "V", "value": "polarity_sign*vbs"},
+      {"name": "von", "title": "Threshold voltage", "unit": "V"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "reverse", "when": ["vds < -0.001"]},
+      {"say": "cut off", "when": ["vgs <= polarity_sign*von"]},
+      {"say": "linear", "when": ["vds < polarity_sign*vdsat"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Vdmos"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vds"},
+      {"name": "von", "title": "Threshold voltage", "unit": "V"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "cut off", "when": ["vgs <= polarity_sign*von"]},
+      {"say": "on"}
+    ]
+  },
+  {
+    "modules": ["Bsim3V0", "Bsim3V1", "Bsim3V32", "Bsim3"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vds"},
+      {"name": "vbs", "title": "Bulk-source voltage", "unit": "V", "value": "polarity_sign*vbs"},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "reverse", "when": ["vds < -0.001"]},
+      {"say": "cut off", "when": ["vgs <= vth"]},
+      {"say": "linear", "when": ["vds < vdsat"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vds"},
+      {"name": "vbs", "title": "Bulk-source voltage", "unit": "V", "value": "polarity_sign*vbs"},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "reverse", "when": ["vds < -0.001"]},
+      {"say": "cut off", "when": ["vgs <= vth"]},
+      {"say": "linear", "when": ["vds < vdsat"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Jfet"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "vgs", "title": "Gate-source voltage", "unit": "V", "value": "polarity_sign*vgs"},
+      {"name": "vds", "title": "Drain-source voltage", "unit": "V", "value": "polarity_sign*vgs - polarity_sign*vgd"},
+      {"name": "threshold", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*threshold"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"}
+    ],
+    "region": [
+      {"say": "cut off", "when": ["vgs <= threshold"]},
+      {"say": "linear", "when": ["threshold < vgd"]},
+      {"say": "saturation"}
+    ]
+  },
+  {
+    "modules": ["Jfet2"],
+    "first": [
+      {"name": "id", "title": "Drain current", "unit": "A", "value": "polarity_sign*id"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"}
+    ]
+  },
+  {
+    "modules": ["Mesfet"],
+    "first": [
+      {"name": "drain_current", "title": "Drain current", "unit": "A", "value": "polarity_sign*drain_current"},
+      {"name": "gm", "title": "Transconductance", "unit": "S"},
+      {"name": "gds", "title": "Output conductance", "unit": "S"}
+    ]
+  }
+]

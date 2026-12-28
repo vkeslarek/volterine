@@ -2,10 +2,12 @@
 //!
 //! A project keeps the last result of each analysis in `target/results/<analysis>/`: [`manifest::Manifest`] as
 //! `result.json` names the signals, [`column_writer::ColumnWriter`] writes one file of 64-bit numbers for each column, and
-//! [`store::ResultStore`] answers what of them a plot sees.
+//! [`store::ResultStore`] answers what of them a plot sees. An operating point has [`operating::OperatingFile`] too.
 
 pub mod column_writer;
+pub mod device_plan;
 pub mod manifest;
+pub mod operating;
 mod pyramid;
 pub mod reader;
 pub mod recording;
@@ -30,6 +32,11 @@ impl ResultFolder {
     /// The path of the manifest in `folder`.
     pub fn manifest(folder: &Path) -> PathBuf {
         folder.join("result.json")
+    }
+
+    /// The path of what an operating point gives of the parts, in `folder`.
+    pub fn operating(folder: &Path) -> PathBuf {
+        folder.join("operating.json")
     }
 
     /// The path of the scale of the rows in `folder`.

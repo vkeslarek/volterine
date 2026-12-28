@@ -13,12 +13,14 @@ use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
+use crate::model_readings::ModelReadings;
 use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::manifest::{Manifest, ResultState};
+use crate::results::operating::OperatingFile;
 use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
@@ -37,6 +39,8 @@ struct JobContext {
     run: Option<(PathBuf, String)>,
     /// What was refused before the job started.
     refused: Vec<Issue>,
+    /// The project whose operating point the job makes: its result is marked when the job fails.
+    operating: Option<PathBuf>,
 }
 
 /// The arguments of the commands.
@@ -55,6 +59,10 @@ struct Arguments {
     job: Option<u64>,
     /// The analysis to run, when it is not the one the settings of the design are on.
     analysis: Option<Analysis>,
+    /// The run of a result the page knows.
+    run: Option<String>,
+    /// The identity of a part.
+    part: Option<String>,
 }
 
 impl Arguments {
@@ -168,6 +176,8 @@ impl Application {
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
             "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
             "results" => self.list_results(arguments),
+            "operating_point" => Application::operating_point(arguments),
+            "device_values" => self.device_values(arguments),
             "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
             "toolchain" => Application::answer(&Toolchain::look()),
             "list_folders" => Application::list_folders(arguments.directory),
@@ -246,6 +256,48 @@ impl Application {
         Ok(json!({ "results": Application::answer(&found)? }))
     }
 
+    /// What the operating point of a project gives of its parts: the current of each and the terminals on ground.
+    fn operating_point(arguments: Arguments) -> Result<Value, Refusal> {
+        let file = Application::operating_file(arguments.directory, arguments.run)?;
+        let parts: Vec<Value> = file
+            .parts
+            .iter()
+            .map(|(id, part)| json!({ "id": id, "current": part.current }))
+            .collect();
+        Ok(json!({ "grounded": file.grounded, "parts": parts }))
+    }
+
+    /// The values of one part at the operating point of a project.
+    fn device_values(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let part = Arguments::need(arguments.part, "part")?;
+        let file = Application::operating_file(arguments.directory, arguments.run)?;
+        match file.parts.get(&part) {
+            Some(values) => Application::answer(&ModelReadings::written()?.readout(values)),
+            None => Ok(Value::Null),
+        }
+    }
+
+    /// The `operating.json` of the run `run` of the project at `directory`, its paths told from the project.
+    fn operating_file(directory: Option<String>, run: Option<String>) -> Result<OperatingFile, Refusal> {
+        let directory = Arguments::folder(directory, "directory")?;
+        let run = Arguments::need(run, "run")?;
+        let folder = ResultFolder::of(&directory, Analysis::Op.simulator_name());
+        OperatingFile::read(&folder, &run)
+            .map_err(|refusal| Refusal::new(ResultReader::within(&directory, &refusal.message)))
+    }
+
+    /// Marks the operating point of the project of job `number` as followed by a failure, once.
+    fn supersede(&self, number: u64) -> Result<(), Refusal> {
+        let asked = self
+            .contexts()
+            .get_mut(&number)
+            .and_then(|context| context.operating.take());
+        match asked {
+            Some(directory) => Manifest::supersede(&ResultFolder::of(&directory, Analysis::Op.simulator_name())),
+            None => Ok(()),
+        }
+    }
+
     /// The analyses that jobs are doing now in the project at `directory`.
     fn running(&self, directory: &Path) -> Vec<String> {
         let contexts = self.contexts();
@@ -303,8 +355,9 @@ impl Application {
             ..JobContext::default()
         };
         let mut plan = None;
-        if let Some(asked) = run.filter(|_| context.refused.is_empty()) {
-            let analysis = asked.unwrap_or(design.run.analysis);
+        let analysis = run.map(|asked| asked.unwrap_or(design.run.analysis));
+        context.operating = (analysis == Some(Analysis::Op)).then(|| directory.to_path_buf());
+        if let Some(analysis) = analysis.filter(|_| context.refused.is_empty()) {
             match RunPlan::of(&design, analysis, &source, catalog) {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
@@ -340,6 +393,7 @@ impl Application {
         let context = self.contexts().get(&number).cloned();
         let context = context.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
         if !context.refused.is_empty() {
+            self.supersede(number)?;
             return Ok(json!({
                 "state": JobState::Failed, "stage": "generating", "elapsed": 0, "share": null,
                 "issues": context.refused,
@@ -347,6 +401,9 @@ impl Application {
         }
         let status = self.simulation.status(number);
         let status = status.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
+        if status.state == JobState::Failed {
+            self.supersede(number)?;
+        }
         let issues: Vec<Issue> = match &context.design {
             Some(design) if !status.faults.is_empty() => {
                 let netlist = Netlist::of(design, self.catalog()?);

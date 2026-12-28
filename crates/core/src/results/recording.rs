@@ -1,6 +1,7 @@
 //! What a run records and how its rows become a result: the plan the application sends with a job, and the sink that
 //! writes the rows as Piperine makes them.
 
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
@@ -9,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
+use crate::results::device_plan::DevicePlan;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
+use crate::results::operating::OperatingFile;
 
 /// Rows between two looks at the room left on the disk.
 const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
@@ -48,6 +51,9 @@ pub struct Recording {
     pub notes: Vec<String>,
     /// The room to leave free on the disk, in bytes.
     pub disk_floor: u64,
+    /// The parts an operating point reads; empty for the other analyses.
+    #[serde(default)]
+    pub parts: DevicePlan,
 }
 
 /// The sink that writes one result.
@@ -160,7 +166,9 @@ impl ResultRecorder {
             self.writer = Some(self.start()?);
         }
         if let Some(output) = output {
-            self.manifest.readings = self.readings(output);
+            let numbers = ResultRecorder::numbers(output);
+            self.manifest.readings = self.readings(&numbers);
+            self.write_operating(&numbers)?;
         }
         if let Some(writer) = self.writer.as_mut() {
             let flushed = writer.flush();
@@ -176,17 +184,25 @@ impl ResultRecorder {
             .map_err(|refusal| SimulationFault::new("host", refusal.message))
     }
 
-    /// The values of an operating point, a reading for each signal.
-    fn readings(&self, output: &RunOutput) -> Vec<Reading> {
+    /// The number of each printed signal of an operating point, by its place in the order.
+    fn numbers(output: &RunOutput) -> HashMap<usize, f64> {
         let value = output
             .columns
             .iter()
             .position(|column| column.role == ColumnRole::Value);
-        let of_print = |print: usize| {
-            let row = output.row_prints.iter().position(|each| *each == Some(print))?;
-            let cell = output.rows.get(row)?.get(value?)?;
-            cell.number()
+        let Some(value) = value else {
+            return HashMap::new();
         };
+        output
+            .rows
+            .iter()
+            .zip(&output.row_prints)
+            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.number()?)))
+            .collect()
+    }
+
+    /// The values of an operating point, a reading for each signal.
+    fn readings(&self, numbers: &HashMap<usize, f64>) -> Vec<Reading> {
         if self.recording.scale.is_some() {
             return Vec::new();
         }
@@ -195,9 +211,23 @@ impl ResultRecorder {
             .iter()
             .map(|signal| Reading {
                 signal: ResultRecorder::entry(signal, 0, None),
-                value: of_print(signal.print),
+                value: numbers.get(&signal.print).copied(),
             })
             .collect()
+    }
+
+    /// Writes what an operating point gives of the parts.
+    fn write_operating(&self, numbers: &HashMap<usize, f64>) -> Result<(), SimulationFault> {
+        if self.recording.scale.is_some() {
+            return Ok(());
+        }
+        let file = OperatingFile {
+            run: self.manifest.run.clone(),
+            grounded: self.recording.parts.grounded.clone(),
+            parts: self.recording.parts.values(|print| numbers.get(&print).copied()),
+        };
+        file.write(&self.folder)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))
     }
 
     /// The entry of a planned signal whose values are in `column`.

@@ -122,9 +122,16 @@ impl SimulationWorker {
                 }
             }
         };
-        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
+        let (mut order, mut recording) = (order.clone(), recording.clone());
+        if !recording.parts.devices.is_empty() {
+            match Piperine::model_variables(&job.directory, &order) {
+                Ok(variables) => recording.parts.ask(&mut order, variables),
+                Err(faults) => return Answer::Failed { faults },
+            }
+        }
+        let mut recorder = ResultRecorder::new(&job.directory, &order, recording);
         let since = Instant::now();
-        let ran = Piperine::run(&job.directory, order, &mut events, &mut recorder);
+        let ran = Piperine::run(&job.directory, &order, &mut events, &mut recorder);
         let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
         match (ran, written) {
             (Err(faults), _) => Answer::Failed { faults },

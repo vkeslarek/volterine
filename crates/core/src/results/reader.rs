@@ -44,6 +44,8 @@ pub struct ResultSummary {
     pub stale: bool,
     /// Why the result cannot be read.
     pub gone: Option<String>,
+    /// Whether a later run of this analysis failed.
+    pub superseded: bool,
 }
 
 /// What a request for columns names.
@@ -119,7 +121,7 @@ impl ResultReader {
     }
 
     /// `message` with the paths under the project at `directory` told from it.
-    fn within(directory: &Path, message: &str) -> String {
+    pub(crate) fn within(directory: &Path, message: &str) -> String {
         let root = format!("{}{}", directory.display(), std::path::MAIN_SEPARATOR);
         message.replace(&root, "")
     }
@@ -157,6 +159,7 @@ impl ResultReader {
             elapsed: manifest.elapsed,
             stale: false,
             gone: None,
+            superseded: manifest.superseded,
         })
     }
 

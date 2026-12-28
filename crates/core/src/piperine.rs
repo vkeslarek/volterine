@@ -165,6 +165,19 @@ impl RunOrder {
     }
 }
 
+/// A value a model reports at an operating point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelVariable {
+    /// The instance it is of.
+    pub instance: String,
+    /// Its name in the model.
+    pub name: String,
+    /// How a run is asked to print it.
+    pub path: String,
+    /// What the model says of it.
+    pub about: String,
+}
+
 /// How far a run got.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunEvent {
@@ -431,6 +444,42 @@ impl Piperine {
                 Err(faults)
             }
         }
+    }
+
+    /// The numbers each instance of the top of the project at `directory` reports at an operating point.
+    #[expect(
+        clippy::result_large_err,
+        reason = "the signature of the closure that gives the settings is Piperine's"
+    )]
+    pub fn model_variables(directory: &Path, order: &RunOrder) -> Result<Vec<ModelVariable>, Vec<SimulationFault>> {
+        let failed = |failure: Failure| Piperine::faults(&failure);
+        let project = Project::at(directory).map_err(failed)?;
+        let bare = RunOrder {
+            print: Vec::new(),
+            ..order.clone()
+        };
+        let request = project
+            .request(Some("main"), &Piperine::overrides(&bare))
+            .map_err(failed)?;
+        let settings = || Settings::from_environment().map_err(|error| Failure::Backend(error.to_string()));
+        let (top, declared) = Session::describe(&project, &request, &settings).map_err(failed)?;
+        let prefix = format!("{top}.");
+        let numbers = ["f64", "i32", "u32", "i64", "u64", "usize"];
+        let variables = declared
+            .operating_point_variables
+            .into_iter()
+            .filter(|variable| numbers.contains(&variable.value_type.as_str()))
+            .filter_map(|variable| {
+                let (instance, name) = variable.path.strip_prefix(&prefix)?.split_once('.')?;
+                Some(ModelVariable {
+                    instance: instance.to_string(),
+                    name: name.to_string(),
+                    about: variable.docs.iter().map(|doc| doc.trim()).collect::<Vec<_>>().join(" "),
+                    path: variable.path,
+                })
+            })
+            .collect();
+        Ok(variables)
     }
 
     /// Where the rows Piperine would write to a file go: nowhere. Naming one is what makes it keep none.
