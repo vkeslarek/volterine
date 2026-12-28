@@ -179,37 +179,44 @@ impl<'drawing> WireCheck<'drawing> {
         }
     }
 
-    /// The fault of a net whose members do not join: what the two are, and what would join them.
+    /// The fault of a net whose members do not join: what the two are, and what would join them. The second is taken
+    /// from what a wire or a pin joins the first to, when something there makes the net what it is: a part that only a
+    /// ground or a name joins to it comes after, so that the two said are those the person put together.
     fn join_fault(&self, group: &Group) -> Option<Issue> {
         let net = self.net_type(group)?;
         let members: Vec<&Terminal> = group.terminals.iter().map(|place| &self.terminals[*place]).collect();
         let stranger = self.strangers(group, net).first().copied();
-        let strong = members.iter().find(|terminal| terminal.wire_type == net.id).copied();
         let marks = &self.catalog.wire_types.grounds_and_supplies;
-        let mark = if group.grounded {
+        let held = || members.iter().find(|terminal| terminal.wire_type != *marks).copied();
+        let offender = stranger.or_else(held)?;
+        let drawn = Netlist::groups(self.design, self.terminals, false);
+        let near = drawn.iter().find(|each| {
+            let mut places = each.terminals.iter();
+            places.any(|place| self.terminals[*place].id == offender.id)
+        })?;
+        let beside = near.terminals.iter().map(|place| &self.terminals[*place]);
+        let strong = stranger.and_then(|_| {
+            let close = beside
+                .filter(|terminal| terminal.wire_type == net.id)
+                .min_by_key(|terminal| &terminal.id);
+            let far = members.iter().find(|terminal| terminal.wire_type == net.id).copied();
+            close.or_else(|| far.filter(|_| !self.marked(near)))
+        });
+        let marked = if self.marked(near) { near } else { group };
+        let mark = if marked.grounded {
             "a ground symbol".to_string()
         } else {
-            format!("the supply `{}`", self.supply(group).unwrap_or_default())
+            format!("the supply `{}`", self.supply(marked).unwrap_or_default())
         };
-        let (first, second, offender) = match stranger {
-            Some(stranger) => {
-                let other = strong.map_or_else(
-                    || format!("{mark} is {}", self.title_of(marks)),
-                    |terminal| self.described(terminal),
-                );
-                (self.described(stranger), other, stranger)
-            }
-            None => {
-                let held = members.iter().find(|terminal| terminal.wire_type != *marks).copied()?;
-                (
-                    self.described(held),
-                    format!("{mark} is {}", self.title_of(marks)),
-                    held,
-                )
-            }
-        };
-        let way_out = self.way_out(offender, strong.map_or(marks.as_str(), |each| each.wire_type.as_str()));
-        let message = format!("{first} and {second}: a wire cannot join them{way_out}");
+        let second = strong.map_or_else(
+            || format!("{mark} is {}", self.title_of(marks)),
+            |terminal| self.described(terminal),
+        );
+        let way_out = self.way_out(offender, strong.map(|each| each.wire_type.as_str()));
+        let message = format!(
+            "{} and {second}: a wire cannot join them{way_out}",
+            self.described(offender)
+        );
         let mut issue = self.on_net(group, message);
         issue.at = Some(offender.at);
         issue.element = Some(offender.component.clone());
@@ -222,23 +229,20 @@ impl<'drawing> WireCheck<'drawing> {
         found.map_or_else(String::new, |each| each.title.to_lowercase())
     }
 
-    /// What joins `offender` to a net of the type `other`: the converter, or for a mark the constant.
-    fn way_out(&self, offender: &Terminal, other: &str) -> String {
+    /// What joins `offender` to a net held by a terminal of the type `other`, or by a ground or a supply when that is
+    /// none: the converter, or for a mark the constant.
+    fn way_out(&self, offender: &Terminal, other: Option<&str>) -> String {
         let types = &self.catalog.wire_types;
         let Some(own) = types.of(&offender.wire_type) else {
             return String::new();
         };
         let title = |part: &str| self.catalog.part(part).map(|found| found.title.clone());
-        if other == types.grounds_and_supplies
-            && !offender.drives
+        if other.is_none()
             && let Some(constant) = own.constant.as_deref().and_then(title)
-            && self
-                .terminals
-                .iter()
-                .all(|each| each.wire_type != other || each.id == offender.id)
         {
             return format!("; to hold it at a level use {constant}");
         }
+        let other = other.unwrap_or(&types.grounds_and_supplies);
         let converter = own.converters.get(other).and_then(|found| {
             let list = if offender.drives { &found.from } else { &found.to };
             list.first().and_then(|part| title(part))

@@ -175,3 +175,15 @@ fn a_third_type_joins_drives_and_refuses_as_its_data_say() {
     );
     assert!(!faults.iter().any(|fault| fault.contains("drives")), "{faults:?}");
 }
+
+#[test]
+fn a_ground_on_a_digital_wire_is_named_and_not_a_part_another_ground_joins_to_it() {
+    let drawing = Said::inverted()
+        .part("R1", "resistor", [40, 0])
+        .net("gnd", &["R1.n"])
+        .net("gnd", &["U1.y"]);
+    let faults = Said::of(&drawing);
+    let expected = "`U1.y` is a digital output and a ground symbol is electrical: a wire cannot join them; to hold it at \
+                    a level use Logic constant";
+    assert!(faults.iter().any(|fault| fault == expected), "{faults:?}");
+}
