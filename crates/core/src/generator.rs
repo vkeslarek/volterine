@@ -113,6 +113,8 @@ pub struct PrintSignal {
     pub probe: Option<String>,
     /// The stream that tells each change of it, for a net whose values may change between two steps.
     pub changes: Option<String>,
+    /// For a signal with no curve in a small-signal analysis, what its wire is called.
+    pub no_small_signal: Option<String>,
 }
 
 /// The generated source of a design.
@@ -171,6 +173,12 @@ impl Wiring<'_> {
     fn nature(&self, name: &str) -> String {
         let nature = self.kind_of(name).and_then(|found| found.natures.first());
         nature.cloned().unwrap_or_default()
+    }
+
+    /// What the wire of the net `name` is called, when a small-signal analysis gives it no curve.
+    fn held_in_small_signal(&self, name: &str) -> Option<String> {
+        let found = self.kind_of(name).filter(|found| !found.small_signal)?;
+        Some(found.title.to_lowercase())
     }
 
     /// The unit of what a net reads, and the stream of its changes when its type has one.
@@ -807,6 +815,10 @@ impl<'catalog> Generator<'catalog> {
                     terminals,
                     probe: Some(probe.identity().to_string()),
                     changes,
+                    no_small_signal: match probe.measures {
+                        Measures::Voltage => wiring.held_in_small_signal(wiring.netlist.probe_nets.get(&probe.name)?),
+                        Measures::Current => None,
+                    },
                 })
             })
             .collect()
@@ -827,6 +839,7 @@ impl<'catalog> Generator<'catalog> {
                     terminals: net.terminals.clone(),
                     probe: None,
                     changes,
+                    no_small_signal: wiring.held_in_small_signal(&net.name),
                 }
             })
             .collect()

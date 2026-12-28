@@ -27,6 +27,8 @@ export interface NetFacts {
   readonly ground: boolean;
   readonly labelled: boolean;
   readonly terminals: readonly string[];
+  /** The title of its type of wire; none for a net with nothing on it that has one. */
+  readonly type: string | undefined;
 }
 
 /** Readings of nets. */
@@ -81,7 +83,8 @@ export class Readout {
     const label = sheet.design.labels.find((each) => nets.netAt(each.at) === net);
     const ground = nets.isGround(net);
     const name = ground ? "gnd" : (label?.name ?? "");
-    return { name, ground, labelled: label !== undefined, terminals };
+    const type = NetTypes.of(sheet).ofWire(wire)?.title;
+    return { name, ground, labelled: label !== undefined, terminals, type };
   }
 
   /** What the keys and the pointer do now, short enough for one line of the smallest window. */

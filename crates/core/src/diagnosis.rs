@@ -3,7 +3,7 @@
 
 use crate::design::Design;
 use crate::issue::Issue;
-use crate::netlist::{Net, Netlist};
+use crate::netlist::{NaturalOrder, Net, Netlist};
 use crate::piperine::SimulationFault;
 
 /// What a path of the generated top starts with.
@@ -15,6 +15,9 @@ const SENTENCES: &[(&str, &str, &str)] = &[(
     "These cannot be found: ",
     ". Often a missing ground or a loop of voltage sources.",
 )];
+
+/// The codes of values that change without end at one instant.
+const RESTLESS: &[&str] = &["E0501", "E0506"];
 
 /// The plain sentence of each code of a join or a drive: the drawing is checked for these before a run, so one that
 /// comes from a run is said whole, on the element of its line.
@@ -74,7 +77,20 @@ impl<'a> Diagnosis<'a> {
             .filter(|_| !what.is_empty());
         let own = self.unnamed(&fault.message);
         let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
+        let restless = RESTLESS
+            .iter()
+            .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code));
         let (message, detail) = match (sentence, wiring) {
+            _ if restless && !named.parts.is_empty() => {
+                let mut parts = named.parts.clone();
+                parts.sort_by_key(|name| NaturalOrder::key(name));
+                let parts = parts.join(", ");
+                let message = format!(
+                    "{parts} keep changing without time passing. A loop needs a delay in one of its parts; with one, \
+                     run it as a transient, since such a loop has no resting state."
+                );
+                (message, Some(own))
+            }
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
             (None, Some((_, said))) => (said.to_string(), Some(own)),
             (None, None) => (own, None),

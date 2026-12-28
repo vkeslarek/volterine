@@ -231,7 +231,10 @@ impl RunSettings {
         RunSettings {
             analysis: Analysis::Op,
             temperature: text("27"),
-            transient: TransientSettings { stop: text("1m") },
+            transient: TransientSettings {
+                stop: text("1m"),
+                max_step: String::new(),
+            },
             ac: AcSettings {
                 from: text("10"),
                 to: text("10M"),
@@ -254,6 +257,9 @@ impl RunSettings {
 pub struct TransientSettings {
     /// The end time in seconds.
     pub stop: String,
+    /// The largest step in seconds; empty leaves it to the simulator.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub max_step: String,
 }
 
 /// Settings of an AC sweep.
