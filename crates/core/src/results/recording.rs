@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
+use crate::results::level_changes::LevelChanges;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
 
 /// Rows between two looks at the room left on the disk.
@@ -33,6 +34,9 @@ pub struct PlannedSignal {
     pub probe: Option<String>,
     /// The place of its printed signal in the order of the run.
     pub print: usize,
+    /// The stream that tells each change of it, for a value that may change between two rows.
+    #[serde(default)]
+    pub changes: Option<String>,
 }
 
 /// What to make of the rows of a run.
@@ -64,6 +68,8 @@ pub struct ResultRecorder {
     sources: Vec<ColumnSource>,
     /// The place of the scale in a row.
     scale: usize,
+    /// The changes between rows.
+    levels: LevelChanges,
     /// The first fault of writing.
     fault: Option<SimulationFault>,
 }
@@ -85,6 +91,7 @@ impl ResultRecorder {
             writer: None,
             sources: Vec::new(),
             scale: 0,
+            levels: LevelChanges::default(),
             fault: None,
         }
     }
@@ -124,6 +131,16 @@ impl ResultRecorder {
         free.f_bavail.saturating_mul(free.f_frsize) >= self.recording.disk_floor
     }
 
+    /// Writes the rows of the changes up to `values`, then `values`; answers whether the run may go on.
+    fn write_row(&mut self, values: &[f64]) -> Result<bool, SimulationFault> {
+        for row in self.levels.before(values, self.scale) {
+            if !self.write(&row)? {
+                return Ok(false);
+            }
+        }
+        self.write(values)
+    }
+
     /// Writes one row; answers whether the run may go on.
     fn write(&mut self, values: &[f64]) -> Result<bool, SimulationFault> {
         if self.writer.is_none() {
@@ -151,6 +168,9 @@ impl ResultRecorder {
     pub fn finish(mut self, output: Option<&RunOutput>, elapsed: f64) -> Result<(), SimulationFault> {
         if let Some(fault) = self.fault.take() {
             return Err(fault);
+        }
+        for row in self.levels.rest() {
+            self.write(&row)?;
         }
         let failed = output.is_none();
         if self.writer.is_none() {
@@ -236,6 +256,7 @@ impl RowSink for ResultRecorder {
         };
         self.sources.clear();
         self.manifest.signals.clear();
+        self.levels = LevelChanges::of(&self.recording.signals, |print| place(print, false), columns.len());
         for signal in &self.recording.signals {
             let Some(value) = place(signal.print, false) else {
                 continue;
@@ -252,7 +273,26 @@ impl RowSink for ResultRecorder {
     }
 
     fn row(&mut self, values: &[f64]) -> ControlFlow<()> {
-        match self.write(values) {
+        let written = self.write_row(values);
+        self.go_on(written)
+    }
+
+    fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()> {
+        let mut written = Ok(true);
+        for row in self.levels.take(time, stream, value) {
+            written = self.write(&row);
+            if !matches!(written, Ok(true)) {
+                break;
+            }
+        }
+        self.go_on(written)
+    }
+}
+
+impl ResultRecorder {
+    /// Whether a run may go on after a write that gave `written`; a fault is kept for the end.
+    fn go_on(&mut self, written: Result<bool, SimulationFault>) -> ControlFlow<()> {
+        match written {
             Ok(true) => ControlFlow::Continue(()),
             Ok(false) => ControlFlow::Break(()),
             Err(fault) => {

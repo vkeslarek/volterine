@@ -5,6 +5,7 @@
 //! [`store::ResultStore`] answers what of them a plot sees.
 
 pub mod column_writer;
+mod level_changes;
 pub mod manifest;
 mod pyramid;
 pub mod reader;

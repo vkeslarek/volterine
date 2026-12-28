@@ -1,7 +1,7 @@
 //! What the run of a design asks of Piperine, and what is to be made of its rows.
 
 use crate::catalog::Catalog;
-use crate::design::{Analysis, Design, RecordChoice};
+use crate::design::{Analysis, Design};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
 use crate::netlist::NaturalOrder;
@@ -9,9 +9,6 @@ use crate::piperine::RunOrder;
 use crate::quantity::Quantity;
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
-
-/// Nets up to which a run records every one.
-const MOST_NETS: usize = 32;
 
 /// The settings of one analysis read as numbers, with the faults met.
 struct Settings<'design> {
@@ -101,7 +98,7 @@ impl RunPlan {
             };
             planned.push(PlannedSignal {
                 name: signal.label,
-                unit: signal.unit.to_string(),
+                unit: signal.unit,
                 kind: signal.kind,
                 terminals: signal
                     .terminals
@@ -110,6 +107,7 @@ impl RunPlan {
                     .collect(),
                 probe: signal.probe,
                 print,
+                changes: signal.changes.filter(|_| analysis == Analysis::Transient),
             });
         }
         if !issues.is_empty() {
@@ -153,11 +151,7 @@ impl RunPlan {
 
     /// The nets and probes a run records; an operating point gives them all.
     fn signals(design: &Design, analysis: Analysis, source: &GeneratedSource) -> Vec<PrintSignal> {
-        let every = match design.run.record {
-            Some(RecordChoice::All) => true,
-            Some(RecordChoice::Probes) => false,
-            None => source.net_signals.len() <= MOST_NETS,
-        };
+        let every = design.records_every_net(source.net_signals.len());
         let mut signals = source.probe_signals.clone();
         if every || analysis == Analysis::Op {
             signals.extend(source.net_signals.iter().cloned());

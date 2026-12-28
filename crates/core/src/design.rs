@@ -3,6 +3,9 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+/// Nets up to which a run records every one, when the person does not say.
+const MOST_NETS: usize = 32;
+
 /// Params by name, each with its value as typed.
 pub type Params = IndexMap<String, String>;
 
@@ -45,6 +48,15 @@ impl Design {
             labels: Vec::new(),
             probes: Vec::new(),
             run: RunSettings::standard(),
+        }
+    }
+
+    /// Whether a run of a design with `nets` nets records them all.
+    pub fn records_every_net(&self, nets: usize) -> bool {
+        match self.run.record {
+            Some(RecordChoice::All) => true,
+            Some(RecordChoice::Probes) => false,
+            None => nets <= MOST_NETS,
         }
     }
 

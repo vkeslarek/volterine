@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod generator;
+mod logic;
 mod netlist;
 mod parts;
 mod project;
@@ -10,3 +11,4 @@ mod results;
 mod simulation;
 mod support;
 mod titles;
+mod types;

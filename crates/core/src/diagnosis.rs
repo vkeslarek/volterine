@@ -16,6 +16,22 @@ const SENTENCES: &[(&str, &str, &str)] = &[(
     ". Often a missing ground or a loop of voltage sources.",
 )];
 
+/// The plain sentence of each code of a join or a drive: the drawing is checked for these before a run, so one that
+/// comes from a run is said whole, on the element of its line.
+const WIRING: &[(&str, &str)] = &[
+    (
+        "E0187",
+        "A digital net here has no starting value: check that an output drives it.",
+    ),
+    ("E0220", "Two outputs drive one net: only one may."),
+    ("E0242", "Two outputs drive one signal net: only one may."),
+    (
+        "E0250",
+        "Terminals of different types are joined: a converter has to stand between them.",
+    ),
+    ("E0251", "Terminals of kinds that do not fit are joined."),
+];
+
 /// The faults of a run of one drawing.
 pub(crate) struct Diagnosis<'a> {
     /// The drawing that ran.
@@ -57,9 +73,11 @@ impl<'a> Diagnosis<'a> {
             .find(|(code, ..)| fault.code.as_deref() == Some(*code))
             .filter(|_| !what.is_empty());
         let own = self.unnamed(&fault.message);
-        let (message, detail) = match sentence {
-            Some((_, before, after)) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
-            None => (own, None),
+        let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
+        let (message, detail) = match (sentence, wiring) {
+            (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
+            (None, Some((_, said))) => (said.to_string(), Some(own)),
+            (None, None) => (own, None),
         };
         let mut wires: Vec<usize> = named.nets.iter().flat_map(|net| net.wires.iter().copied()).collect();
         wires.sort_unstable();
@@ -164,5 +182,30 @@ impl<'a> Diagnosis<'a> {
         }
         said.push_str(rest);
         said
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Diagnosis, WIRING};
+    use crate::design::Design;
+    use crate::netlist::Netlist;
+    use crate::piperine::SimulationFault;
+
+    #[test]
+    fn a_fault_of_wiring_is_said_in_plain_words_on_the_element_of_its_line() {
+        let (design, netlist) = (Design::empty(), Netlist::default());
+        let lines = [None, Some("U1".to_string())];
+        for (code, said) in WIRING {
+            let fault = SimulationFault {
+                code: Some((*code).to_string()),
+                line: Some(2),
+                ..SimulationFault::new("checking", "the words of the simulator")
+            };
+            let issue = Diagnosis::new(&design, &netlist, &lines).issue(&fault);
+            assert_eq!(issue.message, *said);
+            assert_eq!(issue.element.as_deref(), Some("U1"));
+            assert_eq!(issue.detail.as_deref(), Some("the words of the simulator"));
+        }
     }
 }

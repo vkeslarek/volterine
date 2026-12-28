@@ -9,7 +9,7 @@ use piperine_api::{
     CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown,
     Table, TableCell,
 };
-use piperine_language::pom::{Design, Reflect, ReflectedModule, ReflectedParam};
+use piperine_language::pom::{Declaration, Design, Direction, Reflect, ReflectedModule, ReflectedParam, ReflectedPort};
 
 use crate::library::Library;
 use crate::refusal::Refusal;
@@ -59,6 +59,29 @@ pub struct ParamSpec {
     pub variants: Vec<String>,
 }
 
+/// The way a value goes through a port that says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PortDirection {
+    /// Into the module.
+    In,
+    /// Out of the module.
+    Out,
+}
+
+/// One port of a module, as Piperine declares it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PortSpec {
+    /// Its name.
+    pub name: String,
+    /// The type it is written with, without the brackets of an array.
+    pub nature: String,
+    /// The way its value goes, when it says so.
+    pub direction: Option<PortDirection>,
+    /// Whether it is an array, whose length is the module's `N`.
+    pub array: bool,
+}
+
 /// One module of the standard library.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ModuleSpec {
@@ -67,12 +90,18 @@ pub struct ModuleSpec {
     /// The namespace to import it from, such as `std::spice::passive`, or `crate::port` for a carried one.
     pub namespace: String,
     /// Its ports in order.
-    pub ports: Vec<String>,
+    pub ports: Vec<PortSpec>,
     /// Its params in order.
     pub params: Vec<ParamSpec>,
 }
 
 impl ModuleSpec {
+    /// The port that a terminal named `name` stands for: `a` for both `a` and `a[1]`.
+    pub fn port(&self, name: &str) -> Option<&PortSpec> {
+        let base = name.split('[').next().unwrap_or(name);
+        self.ports.iter().find(|port| port.name == base)
+    }
+
     /// The param named `name`.
     pub fn param(&self, name: &str) -> Option<&ParamSpec> {
         self.params.iter().find(|param| param.name == name)
@@ -221,6 +250,10 @@ pub trait RowSink {
 
     /// One row, a number for each column; `NaN` where there is none. `Break` ends the run.
     fn row(&mut self, values: &[f64]) -> ControlFlow<()>;
+
+    /// A value that changed at `time`, which may fall between two rows, told before the rows after it. `stream` is
+    /// the name the source gave the change; `Break` ends the run.
+    fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()>;
 }
 
 /// What a run gave besides the rows handed to its sink.
@@ -276,6 +309,7 @@ struct Watch<'events, 'rows> {
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
+        self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
         }
@@ -307,6 +341,28 @@ impl RunSink for Watch<'_, '_> {
     }
 }
 
+impl Watch<'_, '_> {
+    /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
+    fn changed(&mut self, record: &Record) {
+        let (Some(time), [(name, value)]) = (record.time, record.fields.as_slice()) else {
+            return;
+        };
+        let level = match value {
+            RecordField::Bool(value) => f64::from(u8::from(*value)),
+            RecordField::Real(value) => *value,
+            RecordField::Integer(_)
+            | RecordField::Float(_)
+            | RecordField::Wide(_)
+            | RecordField::Text(_)
+            | RecordField::Variant(_)
+            | RecordField::Composite(_) => return,
+        };
+        if name == "value" && self.rows.change(time, &record.stream, level).is_break() {
+            self.cancel.cancel();
+        }
+    }
+}
+
 /// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
@@ -329,21 +385,11 @@ impl Piperine {
             )));
         }
         let library = design.std_crate();
-        let enums: Vec<EnumSpec> = library
-            .declarations()
+        let enums: Vec<EnumSpec> = Piperine::enums(library.declarations())
             .into_iter()
-            .filter_map(|declaration| {
-                let found = declaration.as_enum()?;
-                Some(EnumSpec {
-                    name: declaration.name()?.to_string(),
-                    namespace: Piperine::namespace(&declaration.qualified_name()),
-                    variants: found
-                        .variants()
-                        .iter()
-                        .filter_map(|variant| variant.name())
-                        .map(str::to_string)
-                        .collect(),
-                })
+            .map(|choice| EnumSpec {
+                namespace: Piperine::namespace(&choice.namespace),
+                ..choice
             })
             .collect();
         let names: HashSet<&str> = wanted.iter().map(|(_, name)| name.as_str()).collect();
@@ -357,7 +403,7 @@ impl Piperine {
     }
 
     /// Reflects the carried modules `wanted`, each as `(file of the library, name)`.
-    pub fn reflect_carried(wanted: &[(String, String)]) -> Result<Vec<ModuleSpec>, Refusal> {
+    pub fn reflect_carried(wanted: &[(String, String)]) -> Result<Reflection, Refusal> {
         let files = Library::files(wanted.iter().map(|(file, _)| file.as_str()));
         let root: String = files.iter().map(|file| format!("mod {};\n", file.name)).collect();
         let mut builder = Design::builder().source("lib.msl", root);
@@ -369,18 +415,52 @@ impl Piperine {
             let message = &found.diagnostic.message;
             return Err(Refusal::new(format!("A carried module does not read: {message}")));
         }
+        let enums: Vec<EnumSpec> = Piperine::enums(design.root_crate().declarations())
+            .into_iter()
+            .map(|choice| EnumSpec {
+                namespace: Piperine::carried_namespace(&choice.namespace),
+                ..choice
+            })
+            .collect();
         let modules = design.modules();
-        wanted
+        let modules = wanted
             .iter()
             .map(|(file, name)| {
                 let found = modules.iter().find(|module| module.name() == Some(name.as_str()));
                 let found = found.ok_or_else(|| Refusal::new(format!("The library has no module `{name}`")))?;
                 Ok(ModuleSpec {
                     namespace: format!("crate::{file}"),
-                    ..Piperine::module(*found, &[])
+                    ..Piperine::module(*found, &enums)
+                })
+            })
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        Ok(Reflection { modules, enums })
+    }
+
+    /// The enums among `declarations`, each with its namespace as Piperine qualifies it.
+    fn enums(declarations: Vec<Declaration<'_>>) -> Vec<EnumSpec> {
+        declarations
+            .into_iter()
+            .filter_map(|declaration| {
+                let found = declaration.as_enum()?;
+                Some(EnumSpec {
+                    name: declaration.name()?.to_string(),
+                    namespace: declaration.qualified_name(),
+                    variants: found
+                        .variants()
+                        .iter()
+                        .filter_map(|variant| variant.name())
+                        .map(str::to_string)
+                        .collect(),
                 })
             })
             .collect()
+    }
+
+    /// `crate::file` for a qualified name of a carried declaration, `file::Name`.
+    fn carried_namespace(qualified: &str) -> String {
+        let file = qualified.split("::").next().unwrap_or_default();
+        format!("crate::{file}")
     }
 
     /// `std::spice::x` for a qualified name under `spice::x`.
@@ -394,17 +474,27 @@ impl Piperine {
         ModuleSpec {
             name: module.name().unwrap_or_default().to_string(),
             namespace: Piperine::namespace(&module.qualified_name()),
-            ports: module
-                .ports()
-                .iter()
-                .filter_map(|port| port.name())
-                .map(str::to_string)
-                .collect(),
+            ports: module.ports().into_iter().map(Piperine::port).collect(),
             params: module
                 .params()
                 .into_iter()
                 .map(|param| Piperine::param(param, enums))
                 .collect(),
+        }
+    }
+
+    /// The spec of one reflected port.
+    fn port(port: ReflectedPort<'_>) -> PortSpec {
+        let written = port.value_type().text().to_string();
+        let element = written.strip_prefix('[').and_then(|inner| inner.split(';').next());
+        PortSpec {
+            name: port.name().unwrap_or_default().to_string(),
+            array: element.is_some(),
+            nature: element.map_or_else(|| written.clone(), str::to_string),
+            direction: port.direction().map(|direction| match direction {
+                Direction::In => PortDirection::In,
+                Direction::Out => PortDirection::Out,
+            }),
         }
     }
 
