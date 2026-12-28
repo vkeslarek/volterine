@@ -1,9 +1,10 @@
+import { useMemo } from "react";
+
 import { useStudio, useView } from "../hooks/useStudio";
 import { useSheetSurface } from "../hooks/useSheetSurface";
 import { Keys } from "../model/Keys";
-import { Moving, Transforms } from "../model/Moving";
 import { Screen } from "../model/Screen";
-import { Sheet } from "../model/Sheet";
+import { SheetPreview } from "../model/SheetPreview";
 import { States } from "../model/State";
 import { Grid } from "./Grid";
 import { Marks } from "./Marks";
@@ -21,22 +22,24 @@ export function SheetView() {
   const gesture = useView((state) => state.gesture);
   const onConnector = useView((state) => state.onConnector);
   const surface = useSheetSurface();
-  if (catalog === undefined || tab === undefined) {
+  const by = gesture?.kind === "move" ? gesture.by : undefined;
+  const design = tab?.design;
+  const chosen = tab?.selection;
+  const view = useMemo(
+    () =>
+      catalog === undefined || design === undefined || chosen === undefined
+        ? undefined
+        : SheetPreview.of(design, chosen, catalog, by),
+    [catalog, design, chosen, by],
+  );
+  if (view === undefined || tab === undefined || catalog === undefined) {
     return (
       <div className="sheet" ref={surface}>
         <Welcome />
       </div>
     );
   }
-  const drawn = new Sheet(tab.design, catalog);
-  const sheet =
-    gesture?.kind === "move"
-      ? new Sheet(new Moving(drawn, tab.selection, Transforms.shift(gesture.by)).apply().design, catalog)
-      : drawn;
-  const selection =
-    gesture?.kind === "move"
-      ? new Set(new Moving(drawn, tab.selection, Transforms.shift(gesture.by)).apply().keys)
-      : tab.selection;
+  const { sheet, selection } = view;
   const { viewport } = tab;
   const cursor = gesture?.kind === "pan" ? "pan" : onConnector && tool !== "place" ? "connect" : tool;
   return (

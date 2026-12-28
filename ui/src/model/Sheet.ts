@@ -185,14 +185,21 @@ export class Sheet {
     const candidates = [
       ...this.terminals().map((terminal) => terminal.at),
       ...this.design.wires.flatMap((wire) => Geometry.ends(wire)),
+      ...this.marks(),
     ];
     return candidates.find((candidate) => Math.hypot(candidate[0] - point[0], candidate[1] - point[1]) <= 0.5);
   }
 
-  /** Whether a wire that reaches `at` ends there: a terminal or a wire is at the point. */
+  /** The points of the grounds and labels. */
+  private marks(): Point[] {
+    return [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
+  }
+
+  /** Whether a wire that reaches `at` ends there: a terminal, a wire, a ground or a label is at the point. */
   public isJoint(at: Point): boolean {
     return (
       this.terminals().some((terminal) => Geometry.same(terminal.at, at)) ||
+      this.marks().some((mark) => Geometry.same(mark, at)) ||
       this.design.wires.some((wire) => Geometry.liesOn(wire, at))
     );
   }

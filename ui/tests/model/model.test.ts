@@ -155,6 +155,12 @@ describe("the model", () => {
     expect(studio.store.get().tool).toEqual({ kind: "wire", swapped: false });
   });
 
+  it("a wire ends on a ground", () => {
+    const sheet = Bench.sheet(Bench.sheet().grounded([4, 4]).design);
+    expect(sheet.isJoint([4, 4])).toBe(true);
+    expect(sheet.connectorAt([4.3, 4])).toEqual([4, 4]);
+  });
+
   it("a pasted part takes a new name and its probe follows", () => {
     const placed = Bench.sheet().place(three, [0, 0], STILL).design;
     const probed = Bench.sheet(placed).probed([-2, 0])?.design ?? placed;

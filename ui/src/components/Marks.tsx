@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import type { Label, Probe } from "../model/Design";
 import type { Point } from "../model/Geometry";
 import { Keys, type Selection } from "../model/Keys";
@@ -5,7 +7,7 @@ import type { Sheet } from "../model/Sheet";
 import { NetLabel } from "./NetLabel";
 
 /** The net labels and the probes. */
-export function Marks(props: { sheet: Sheet; selection: Selection }) {
+export const Marks = memo(function Marks(props: { sheet: Sheet; selection: Selection }) {
   const { sheet, selection } = props;
   const chosen = (key: string) => (selection.has(key) ? "selected" : "");
   return (
@@ -34,4 +36,4 @@ export function Marks(props: { sheet: Sheet; selection: Selection }) {
       })}
     </>
   );
-}
+});

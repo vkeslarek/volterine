@@ -11,7 +11,12 @@ export function useKeyboard(): void {
   const studio = useStudio();
   useEffect(() => {
     const listen = (event: KeyboardEvent): void => {
-      if (!Screen.isTyping(event) && studio.keyboard.press(Screen.stroke(event))) {
+      const global = Screen.isGlobal(event);
+      // Leaving the field hands over what was typed, so that it is saved too.
+      if (global && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      if ((global || !Screen.isTyping(event)) && studio.keyboard.press(Screen.stroke(event))) {
         event.preventDefault();
       }
     };

@@ -34,8 +34,16 @@ export class Studio {
     this.pointing = new Pointing(this.store, this.editing);
     this.projects = new Projects(this.store, backend, this.editing);
     this.runner = new Runner(this.store, backend, this.projects);
-    this.keyboard = new Keyboard(this.store, this.editing, this.pointing, () => {
-      void this.projects.save();
-    });
+    this.keyboard = new Keyboard(
+      this.store,
+      this.editing,
+      this.pointing,
+      () => {
+        void this.projects.save();
+      },
+      () => {
+        void this.runner.open();
+      },
+    );
   }
 }

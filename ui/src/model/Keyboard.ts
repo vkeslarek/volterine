@@ -19,8 +19,8 @@ export class Keyboard {
   /** Actions by stroke, written `control+shift+key`. */
   private readonly actions: ReadonlyMap<string, () => void>;
 
-  /** The keys of the editor; `save` writes the project. */
-  public constructor(store: Store, editing: Editing, pointing: Pointing, save: () => void) {
+  /** The keys of the editor; `save` writes the project and `run` opens the run dialog. */
+  public constructor(store: Store, editing: Editing, pointing: Pointing, save: () => void, run: () => void) {
     this.store = store;
     this.actions = new Map<string, () => void>([
       [
@@ -132,19 +132,24 @@ export class Keyboard {
         },
       ],
       ["control+s", save],
+      ["f5", run],
     ]);
   }
 
   /** Carries out a stroke; answers whether the editor took it. */
   public press(stroke: Stroke): boolean {
     const modifiers = `${stroke.control ? "control+" : ""}${stroke.shift && stroke.control ? "shift+" : ""}`;
-    const action = this.actions.get(`${modifiers}${stroke.key.toLowerCase()}`);
-    const blocked = this.store.get().dialog.kind !== "none";
-    if (action === undefined || blocked) {
-      return false;
+    const name = `${modifiers}${stroke.key.toLowerCase()}`;
+    const action = this.actions.get(name);
+    if (this.store.get().dialog.kind === "none") {
+      action?.();
+      return action !== undefined;
     }
-    action();
-    return true;
+    if (name === "escape") {
+      this.store.set({ dialog: { kind: "none" } });
+    }
+    // The browser's own reload and save must not take these from under a dialog.
+    return name === "f5" || name === "control+s";
   }
 
   /** Changes which leg of a route comes first. */

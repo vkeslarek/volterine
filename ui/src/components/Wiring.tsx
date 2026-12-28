@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { Geometry, type Segment } from "../model/Geometry";
 import { Keys, type Selection } from "../model/Keys";
 import type { Sheet } from "../model/Sheet";
@@ -5,7 +7,7 @@ import { WireSet } from "../model/Wires";
 import { SymbolStrokes } from "./SymbolStrokes";
 
 /** The wires, their joints, the grounds and the labels. */
-export function Wiring(props: { sheet: Sheet; selection: Selection }) {
+export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Selection }) {
   const { sheet, selection } = props;
   const { design, catalog } = sheet;
   const terminals = sheet.terminals().map((terminal) => terminal.at);
@@ -41,4 +43,4 @@ export function Wiring(props: { sheet: Sheet; selection: Selection }) {
           ))}
     </>
   );
-}
+});

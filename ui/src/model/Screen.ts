@@ -42,6 +42,11 @@ export class Screen {
     return field || (target.closest("button, summary") !== null && (event.key === " " || event.key === "Enter"));
   }
 
+  /** Whether a key does the same wherever it is typed: saving and running. */
+  public static isGlobal(event: KeyboardEvent): boolean {
+    return event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s");
+  }
+
   /** The zoom factor of one turn of the wheel. */
   public static zoomFactor(event: WheelEvent): number {
     const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;

@@ -1,0 +1,185 @@
+/** A server, a Chrome and a page of Volterine, and the gestures the tests make on it. */
+
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
+
+import { DesignReader, type Design } from "../../src/model/Design";
+import { Json } from "../../src/model/Json";
+
+/** The repository. */
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+
+/** One page of the application over a folder of its own. */
+export class Bench {
+  private server: ChildProcess | undefined;
+  private browser: Browser | undefined;
+  private opened: Page | undefined;
+  private address = "";
+  public readonly folder = mkdtempSync(join(tmpdir(), "volterine-browser-"));
+
+  public get page(): Page {
+    if (this.opened === undefined) {
+      throw new Error("no page is open");
+    }
+    return this.opened;
+  }
+
+  public async start(): Promise<void> {
+    execFileSync("cargo", ["build", "-q", "-p", "volterine-browser"], { cwd: ROOT, stdio: "inherit" });
+    const target = resolve(ROOT, process.env["CARGO_TARGET_DIR"] ?? "target");
+    const server = spawn(join(target, "debug", "volterine-browser"), [], { stdio: ["ignore", "pipe", "inherit"] });
+    this.server = server;
+    this.address = await new Promise<string>((found, failed) => {
+      server.stdout.on("data", (chunk: Buffer) => {
+        const address = /http:\S+/.exec(chunk.toString())?.[0];
+        if (address !== undefined) {
+          found(address);
+        }
+      });
+      server.on("exit", () => {
+        failed(new Error("the server ended before it printed its address"));
+      });
+    });
+    this.browser = await chromium.launch({ channel: "chrome" });
+  }
+
+  public async stop(): Promise<void> {
+    await this.browser?.close();
+    this.server?.kill();
+    rmSync(this.folder, { recursive: true, force: true });
+  }
+
+  /** A fresh page with the catalog read. */
+  public async open(colorScheme: "light" | "dark" = "light"): Promise<Page> {
+    await this.opened?.context().close();
+    const context = await this.browser?.newContext({ viewport: { width: 1360, height: 820 }, colorScheme });
+    this.opened = await context?.newPage();
+    await this.page.goto(this.address);
+    await this.part("Resistor").waitFor({ timeout: 120_000 });
+    return this.page;
+  }
+
+  public part(title: string): Locator {
+    return this.page.locator(".palette").getByRole("button", { name: title, exact: true });
+  }
+
+  /** Opens every group of the palette. */
+  public async unfold(): Promise<void> {
+    for (const group of await this.page.locator(".palette button.group").all()) {
+      if ((await group.getAttribute("aria-expanded")) === "false") {
+        await group.click();
+      }
+    }
+  }
+
+  public async newProject(name: string): Promise<void> {
+    await this.page.getByRole("button", { name: "New", exact: true }).click();
+    await this.page.getByPlaceholder("low_pass").fill(name);
+    await this.page.getByRole("textbox", { name: "Folder" }).fill(this.folder);
+    await this.page.getByRole("button", { name: "Create" }).click();
+    await this.page.getByRole("tab", { name }).waitFor();
+  }
+
+  /** The page point of a grid point, in the view a new project has. */
+  public async at(x: number, y: number): Promise<[number, number]> {
+    const box = await this.page.locator("svg.canvas").boundingBox();
+    return [(box?.x ?? 0) + 240 + x * 16, (box?.y ?? 0) + 200 + y * 16];
+  }
+
+  public async move(x: number, y: number): Promise<void> {
+    await this.page.mouse.move(...(await this.at(x, y)));
+  }
+
+  public async click(x: number, y: number): Promise<void> {
+    await this.page.mouse.click(...(await this.at(x, y)));
+  }
+
+  public async drag(from: [number, number], to: [number, number]): Promise<void> {
+    await this.move(...from);
+    await this.page.mouse.down();
+    await this.move(...to);
+    await this.page.mouse.up();
+  }
+
+  /** Lays one part with its middle at a grid point. */
+  public async place(title: string, x: number, y: number, turns = 0): Promise<void> {
+    await this.part(title).click();
+    await this.move(x, y);
+    for (let turn = 0; turn < turns; turn += 1) {
+      await this.page.keyboard.press("r");
+    }
+    await this.click(x, y);
+    await this.page.keyboard.press("Escape");
+  }
+
+  public field(name: string): Locator {
+    return this.page.locator(".properties").getByLabel(name, { exact: true });
+  }
+
+  public async enter(field: Locator, value: string): Promise<void> {
+    await field.fill(value);
+    await field.press("Enter");
+  }
+
+  /** Saves and reads `design.json` of a project. */
+  public async saved(name: string): Promise<Design> {
+    await this.page.keyboard.press("Control+s");
+    await this.page.getByRole("tab", { name }).locator(".dot").waitFor({ state: "detached" });
+    return DesignReader.read(new Json(JSON.parse(readFileSync(join(this.folder, name, "design.json"), "utf8"))));
+  }
+
+  /** Writes a design over a project's. */
+  public write(name: string, design: Design): void {
+    writeFileSync(join(this.folder, name, "design.json"), JSON.stringify(design));
+  }
+
+  /** The low-pass of the design document, drawn with the pointer. */
+  public async lowPass(): Promise<void> {
+    await this.place("DC voltage", 0, 6, 1);
+    await this.place("Resistor", 8, 0);
+    await this.place("Capacitor", 15, 6, 1);
+    await this.page.keyboard.press("g");
+    await this.click(0, 12);
+    await this.click(15, 12);
+    await this.page.keyboard.press("Escape");
+    await this.page.keyboard.press("w");
+    for (const [from, to] of [
+      [
+        [0, 3],
+        [5, 0],
+      ],
+      [
+        [11, 0],
+        [15, 3],
+      ],
+      [
+        [0, 9],
+        [0, 12],
+      ],
+      [
+        [15, 9],
+        [15, 12],
+      ],
+    ] as const) {
+      await this.click(from[0], from[1]);
+      await this.click(to[0], to[1]);
+    }
+    await this.page.keyboard.press("Escape");
+  }
+
+  /** Chooses an analysis in the open dialog, runs it and waits for its end. */
+  public async run(analysis: string): Promise<string> {
+    await this.page.getByRole("radio", { name: analysis }).click();
+    const dialog = this.page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Run", exact: true }).click();
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).waitFor({ state: "detached" });
+    const state = dialog.locator(".run-state.done, .run-state.failed");
+    await state.waitFor();
+    return state.innerText();
+  }
+}

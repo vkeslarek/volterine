@@ -1,10 +1,12 @@
+import { memo } from "react";
+
 import { Caption } from "../model/Caption";
 import type { Catalog } from "../model/Catalog";
 import type { Component } from "../model/Design";
 import { SymbolStrokes } from "./SymbolStrokes";
 
 /** One placed component: its symbol, name and main value. */
-export function PlacedPart(props: { catalog: Catalog; component: Component; state: string }) {
+export const PlacedPart = memo(function PlacedPart(props: { catalog: Catalog; component: Component; state: string }) {
   const { catalog, component } = props;
   const part = catalog.part(component.part);
   const shape = catalog.symbolOf(component);
@@ -27,4 +29,4 @@ export function PlacedPart(props: { catalog: Catalog; component: Component; stat
       </text>
     </g>
   );
-}
+});
