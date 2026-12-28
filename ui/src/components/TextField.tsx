@@ -3,7 +3,7 @@ import { useState } from "react";
 import { TextFields } from "../model/TextFields";
 import { FieldLabel } from "./FieldLabel";
 
-/** A field that keeps what is typed and hands it over on Enter or on leaving. */
+/** A field that keeps what is typed and hands it over on Enter, which leaves it, or on leaving. */
 export function TextField(props: {
   label: string;
   code?: string | undefined;
@@ -12,7 +12,7 @@ export function TextField(props: {
   placeholder?: string | undefined;
   hint?: string | undefined;
   fault?: string | undefined;
-  /** Whether it takes the keys as it appears, its text chosen, and gives them back on Enter. */
+  /** Whether it takes the keys as it appears, its text chosen. */
   taking?: boolean | undefined;
 }) {
   const [typed, setTyped] = useState<string>();
@@ -43,10 +43,8 @@ export function TextField(props: {
         onBlur={hand}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
-            hand();
-            if (props.taking === true) {
-              event.currentTarget.blur();
-            }
+            // The keys go back to the sheet, so that the next shortcut is not typed into the value.
+            event.currentTarget.blur();
           } else if (event.key === "Escape") {
             setTyped(undefined);
           }

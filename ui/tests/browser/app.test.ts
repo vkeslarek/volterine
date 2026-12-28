@@ -282,7 +282,11 @@ describe("the application in a browser", () => {
     await bench.page.getByRole("button", { name: /All parameters/ }).click();
     await bench.page.getByLabel("Search parameters").fill("magnitude");
     expect(await bench.field("AC magnitude (V)").isVisible()).toBe(true);
-    expect((await bench.saved("titles")).components[0]?.turn).toBe(1);
+    // Enter leaves the field: the next shortcut reaches the sheet and not the value.
+    await bench.enter(bench.field("DC voltage (V)"), "12");
+    await bench.page.keyboard.press("r");
+    const [battery] = (await bench.saved("titles")).components;
+    expect([battery?.params["dc"], battery?.turn]).toEqual(["12", 2]);
   });
 
   it("a constant curve is scaled around its value and the pointer reads it", async () => {
