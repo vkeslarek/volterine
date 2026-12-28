@@ -1433,7 +1433,13 @@ details.more summary {
 
 /* A terminal never smaller on the screen than its type asks, about its own middle. */
 rect.mark {
+  --grown: max(1, calc(var(--least, 0) / var(--scale, 16)));
   transform-box: fill-box;
   transform-origin: center;
-  transform: scale(max(1, calc(var(--least, 0) / var(--scale, 16))));
+  transform: scale(var(--grown));
+}
+
+/* The ring of an open one keeps its width as it grows, so that it never reads as filled. */
+rect.mark.terminal {
+  stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));
 }

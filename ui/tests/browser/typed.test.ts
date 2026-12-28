@@ -60,6 +60,48 @@ class Sight {
     await bench.page.keyboard.press("Escape");
   }
 
+  /** Pictures of the sheet at 100, 60 and 40 %, in colour and in grey. */
+  public static async fromFar(name: string): Promise<void> {
+    for (const percent of [100, 60, 40]) {
+      await Sight.zoomOut(percent);
+      await Sight.picture(`${name}-${String(percent)}`);
+      await bench.page.evaluate(() => (document.documentElement.style.filter = "grayscale(1)"));
+      await Sight.picture(`${name}-${String(percent)}-grey`);
+      await bench.page.evaluate(() => (document.documentElement.style.filter = ""));
+    }
+  }
+
+  /** The side on the screen, in pixels, of the smallest joined square terminal. */
+  public static smallestSquare(): Promise<number> {
+    return bench.page
+      .locator("svg.canvas rect.connected")
+      .evaluateAll((squares) => Math.min(...squares.map((square) => square.getBoundingClientRect().width)));
+  }
+
+  /** The notice of the status bar, taken away once read. */
+  public static async refusal(): Promise<string> {
+    const notice = bench.page.locator(".status .notice");
+    await notice.waitFor();
+    const said = await notice.innerText();
+    await notice.click();
+    return said;
+  }
+
+  /** A drag from one point of the grid to another. */
+  public static async drag(from: [number, number], to: [number, number]): Promise<void> {
+    await bench.move(...from);
+    await bench.page.mouse.down();
+    await bench.page.mouse.move(...(await bench.at(...to)), { steps: 8 });
+    await bench.page.mouse.up();
+  }
+
+  /** What is drawn: every wire, part and ground with its place, without the marks of a selection. */
+  public static async drawing(): Promise<string> {
+    const design = await bench.saved("joins");
+    const parts = design.components.map((each) => `${each.name}@${each.at.join()}`);
+    return JSON.stringify([parts, design.wires, design.grounds, design.probes.map((probe) => probe.terminal)]);
+  }
+
   /** Zooms out about the middle of the sheet until the status bar reads at most `percent`. */
   public static async zoomOut(percent: number): Promise<void> {
     await bench.page.locator("svg.canvas").hover();
@@ -68,7 +110,7 @@ class Sight {
       if (Number.parseInt(read, 10) <= percent) {
         return;
       }
-      await bench.page.mouse.wheel(0, 100);
+      await bench.page.mouse.wheel(0, 40);
     }
   }
 }
@@ -159,8 +201,9 @@ describe("typed wires", () => {
     const state = await bench.run("Transient");
     expect(state).not.toContain("failed");
     await Sight.picture("ran");
-    await Sight.zoomOut(60);
-    await Sight.picture("sixty");
+    await bench.results.getByRole("button", { name: "Close" }).click();
+    await Sight.fromFar("light");
+    expect(await Sight.smallestSquare()).toBeGreaterThanOrEqual(4.5);
   });
 
   it("refuses a current probe where no current flows", async () => {
@@ -181,7 +224,82 @@ describe("typed wires", () => {
     expect((await Sight.inks()).length).toBe(3);
     await Sight.picture("dark");
     expect(await Sight.contrast()).toBeGreaterThanOrEqual(4.5);
-    await Sight.zoomOut(60);
-    await Sight.picture("dark-sixty");
+    await Sight.fromFar("dark");
+  });
+
+  it("draws the other logic parts and the logic input", async () => {
+    await bench.open("light", 1500, 900);
+    await bench.newProject("others");
+    await bench.unfold();
+    await bench.place("Pulse voltage", 0, 6);
+    await bench.place("Logic input", 10, 3);
+    await bench.place("Buffer", 20, 3);
+    await bench.place("OR", 29, 4);
+    await bench.place("D flip-flop", 39, 5);
+    await bench.page.keyboard.press("g");
+    await bench.click(0, 12);
+    await bench.page.keyboard.press("Escape");
+    await Sight.wire([0, 3], [7, 3]);
+    await Sight.wire([0, 9], [0, 12]);
+    await Sight.wire([13, 3], [17, 3]);
+    await Sight.wire([23, 3], [26, 3]);
+    await Sight.wire([32, 4], [36, 3]);
+    // Every terminal left open here is said, once the check has caught up with the drawing.
+    await expect.poll(() => bench.page.locator(".status").innerText(), { timeout: 30_000 }).toContain("problems");
+    await Sight.picture("others");
+  });
+
+  it("refuses a wrong join by paste, move and slide, and drags keep the types", async () => {
+    await bench.open("light", 1500, 900);
+    await bench.newProject("joins");
+    await bench.unfold();
+    await bench.place("Clock", 0, 0);
+    await bench.place("Inverter (NOT)", 24, 0);
+    await bench.place("Resistor", 12, 8);
+    await bench.page.keyboard.press("g");
+    await bench.click(30, 8);
+    await bench.page.keyboard.press("Escape");
+    await Sight.wire([3, 0], [21, 0]);
+    const inks = await Sight.inks();
+    const before = await Sight.drawing();
+
+    await bench.click(12, 8);
+    await bench.page.keyboard.press("Control+c");
+    await bench.page.keyboard.press("Control+v");
+    await bench.click(12, 0);
+    expect(await Sight.refusal()).toContain("a wire cannot join them");
+    await bench.page.keyboard.press("Escape");
+    expect(await Sight.drawing()).toBe(before);
+
+    await Sight.drag([30, 9], [12, 1]);
+    expect(await Sight.refusal()).toContain("a wire cannot join them");
+    await bench.page.keyboard.press("Escape");
+    expect(await Sight.drawing()).toBe(before);
+
+    // In one jump, onto the resistor's terminals: the wire is not taken there.
+    await bench.move(16, 0);
+    await bench.page.mouse.down();
+    await bench.move(16, 8);
+    await bench.page.mouse.up();
+    await bench.page.keyboard.press("Escape");
+    expect(await Sight.drawing()).toBe(before);
+    await Sight.picture("refused-drags");
+
+    await Sight.drag([24, 0], [24, 4]);
+    await bench.page.keyboard.press("Escape");
+    expect(await Sight.drawing()).not.toBe(before);
+    expect(await Sight.inks()).toEqual(inks);
+  });
+
+  it("refuses a current probe dragged onto a digital terminal", async () => {
+    await bench.page.getByRole("button", { name: "Probe", exact: true }).click();
+    await bench.click(9, 8);
+    await bench.page.locator(".probe.current").waitFor();
+    await bench.page.keyboard.press("Escape");
+    const before = await Sight.drawing();
+    // The disc of a probe stands one step right of and above its point.
+    await Sight.drag([10, 6.75], [4, -1.25]);
+    expect(await Sight.refusal()).toContain("No current flows");
+    expect(await Sight.drawing()).toBe(before);
   });
 });
