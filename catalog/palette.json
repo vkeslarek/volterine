@@ -796,7 +796,7 @@
       "common": ["number", "impedance", "dc", "acmag", "acphase"]
     },
     {
-      "id": "clock",
+      "id": "clock", "rate_param": "frequency",
       "group": "Logic",
       "title": "Clock",
       "letter": "U",
@@ -865,7 +865,7 @@
       "common": ["delay"]
     },
     {
-      "id": "d-flip-flop", "memory": true,
+      "id": "d-flip-flop", "memory": true, "delay_param": "delay", "clock_port": "clk",
       "group": "Logic",
       "title": "D flip-flop",
       "letter": "U",

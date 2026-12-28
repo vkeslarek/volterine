@@ -6,6 +6,7 @@
 
 pub mod application;
 pub mod catalog;
+mod clock_pace;
 pub mod design;
 pub mod design_file;
 mod diagnosis;

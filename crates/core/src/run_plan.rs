@@ -1,10 +1,11 @@
 //! What the run of a design asks of Piperine, and what is to be made of its rows.
 
 use crate::catalog::Catalog;
-use crate::design::{Analysis, Design};
+use crate::clock_pace::ClockPace;
+use crate::design::{Analysis, Component, Design};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
-use crate::netlist::NaturalOrder;
+use crate::netlist::{NaturalOrder, Netlist};
 use crate::piperine::RunOrder;
 use crate::quantity::Quantity;
 use crate::results::manifest::{ScaleEntry, SignalKind};
@@ -122,7 +123,7 @@ impl RunPlan {
             signals: planned,
             scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
             circuit: RunPlan::circuit(design, catalog),
-            notes: RunPlan::notes(design, analysis, &held),
+            notes: RunPlan::notes(design, analysis, &held, catalog),
             disk_floor: DISK_FLOOR,
         };
         Ok(RunPlan { order, recording })
@@ -213,7 +214,7 @@ impl RunPlan {
     }
 
     /// What to tell with the result.
-    fn notes(design: &Design, analysis: Analysis, held: &[PrintSignal]) -> Vec<String> {
+    fn notes(design: &Design, analysis: Analysis, held: &[PrintSignal], catalog: &Catalog) -> Vec<String> {
         let stimulated = design
             .components
             .iter()
@@ -225,11 +226,36 @@ impl RunPlan {
                     .to_string(),
             );
         }
+        if analysis == Analysis::Transient {
+            notes.extend(ClockPace::new(design, &Netlist::of(design, catalog), catalog).note());
+        }
+        if analysis == Analysis::Dc {
+            notes.extend(RunPlan::without_delays(design, catalog));
+        }
         if analysis == Analysis::Ac && !stimulated {
             notes.push("No source has `acmag`: the small-signal stimulus is zero.".to_string());
         }
         notes.extend(RunPlan::without_curves(held));
         notes
+    }
+
+    /// The line that says what a DC sweep does with parts that keep a value.
+    fn without_delays(design: &Design, catalog: &Catalog) -> Option<String> {
+        let keeps = |component: &&Component| catalog.part(&component.part).is_some_and(|part| part.memory);
+        let mut names: Vec<&str> = design
+            .components
+            .iter()
+            .filter(keeps)
+            .map(|each| each.name.as_str())
+            .collect();
+        names.sort_by_key(|name| NaturalOrder::key(name));
+        let gate = if names.len() == 1 { "its clock" } else { "their clocks" };
+        (!names.is_empty()).then(|| {
+            format!(
+                "No delay acts in a DC sweep: {} may take a new value a step early when a gate stands in {gate}.",
+                names.join(", ")
+            )
+        })
     }
 
     /// Whether the largest step written leaves a transient fewer than 50 points.

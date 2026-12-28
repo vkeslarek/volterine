@@ -761,6 +761,16 @@ impl Loops {
         drawing
     }
 
+    /// What is told with the result of `design`.
+    fn notes(design: &Design) -> Vec<String> {
+        let folder = tempfile::tempdir().expect("a folder");
+        let application = Bench::application();
+        let directory = Bench::project(&application, folder.path(), "told", design);
+        let result = Bench::result(&application, &directory);
+        let notes = result["summary"]["notes"].as_array().expect("notes").iter();
+        notes.map(|note| note.as_str().expect("a note").to_string()).collect()
+    }
+
     /// The values at rest of `design`, when it has them.
     fn settled(mut design: Design) -> Option<BTreeMap<String, f64>> {
         design.run.analysis = Analysis::Op;
@@ -1021,4 +1031,58 @@ fn a_long_chain_with_no_loop_is_not_called_one() {
     );
     assert!(message.contains("There is no loop here"), "{message}");
     assert!(answer["issues"][0]["element"].is_string(), "{answer}");
+}
+
+#[test]
+fn a_sweep_of_parts_that_keep_a_value_says_that_no_delay_acts() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("X1", "logic-input", [10, 0])
+        .part("Z", "logic-constant", [0, 20])
+        .net("a", &["V1.p", "X1.a"])
+        .net("gnd", &["V1.n"])
+        .net("clk", &["X1.d"])
+        .voltage("Q", "X1.d");
+    let clocked = Drawing {
+        design: drawing.design.clone(),
+    }
+    .part("F", "d-flip-flop", [20, 0])
+    .net("clk", &["F.clk"])
+    .net("fd", &["F.q_bar", "F.d"])
+    .net("low", &["Z.q", "F.reset"]);
+    for (mut design, told) in [(drawing.design, false), (clocked.design, true)] {
+        design.run.analysis = Analysis::Dc;
+        design.run.dc.sweep = "V1.dc".to_string();
+        design.run.dc.step = "1".to_string();
+        let notes = Loops::notes(&design);
+        let said = "No delay acts in a DC sweep: F may take a new value a step early when a gate stands in its clock.";
+        assert_eq!(notes, if told { vec![said.to_string()] } else { Vec::new() });
+    }
+}
+
+#[test]
+fn a_flip_flop_too_slow_for_its_clock_is_told() {
+    let said = "F: its delay is not below half the period of its clock, so it may miss edges. Make the delay smaller.";
+    for (frequency, delay, told) in [
+        ("1G", "1n", true),
+        ("500M", "1n", true),
+        ("400M", "1n", false),
+        ("1G", "0.1n", false),
+    ] {
+        let drawing = Drawing::new()
+            .part("K", "clock", [0, 0])
+            .set("K", "frequency", frequency)
+            .part("B", "buffer", [10, 0])
+            .part("F", "d-flip-flop", [20, 0])
+            .set("F", "delay", delay)
+            .part("Z", "logic-constant", [0, 20])
+            .net("k", &["K.q", "B.a"])
+            .net("clk", &["B.y", "F.clk"])
+            .net("fd", &["F.q_bar", "F.d"])
+            .net("low", &["Z.q", "F.reset"])
+            .voltage("Q", "F.q");
+        let curves = Curves::of(drawing.design, "10n");
+        let expected = if told { vec![said.to_string()] } else { Vec::new() };
+        assert_eq!(curves.notes, expected, "{frequency} {delay}");
+    }
 }
