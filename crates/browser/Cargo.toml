@@ -1,0 +1,19 @@
+[package]
+name = "volterine-browser"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+getrandom = "0.3"
+include_dir = "0.7"
+serde_json = "1"
+tiny_http = "0.12"
+volterine-core = { path = "../core" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

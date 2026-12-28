@@ -5,7 +5,6 @@
 //! and run it with Piperine. [`application::Application`] is the one door the shells use.
 
 pub mod application;
-
 pub mod catalog;
 pub mod design;
 pub mod design_file;
@@ -16,6 +15,7 @@ pub mod piperine;
 pub mod project_folder;
 pub mod quantity;
 pub mod refusal;
+pub mod run_report;
 pub mod simulation;
 pub mod simulation_worker;
 pub mod toolchain;

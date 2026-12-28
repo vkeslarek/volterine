@@ -1,0 +1,189 @@
+//! The catalog and the generated source: the three designs, every part, and every fault on its element.
+
+use crate::support::{Bench, Drawing};
+use volterine_core::catalog::Catalog;
+use volterine_core::design_file::DesignFile;
+use volterine_core::generator::{GeneratedSource, Generator};
+use volterine_core::piperine::{ParamKind, Piperine};
+
+/// A source written to a project and checked by Piperine.
+struct Checked;
+
+impl Checked {
+    /// The faults Piperine finds in `source`.
+    fn faults(source: &GeneratedSource, package: &str) -> Vec<String> {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("src")).expect("a folder");
+        let manifest = format!(
+            "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\nanalysis = \"op\"\n"
+        );
+        std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
+        std::fs::write(folder.path().join("src/lib.msl"), &source.text).expect("written");
+        let found = Piperine::check(folder.path()).err().unwrap_or_default();
+        found
+            .into_iter()
+            .map(|fault| {
+                let element = fault.line.and_then(|line| source.line_elements.get(line - 1)?.clone());
+                format!("{}: {}", element.unwrap_or_default(), fault.message)
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn the_palette_names_what_piperine_has() {
+    let catalog: &Catalog = Bench::catalog();
+    for name in catalog.palette.namespaces.keys() {
+        assert!(catalog.module(name).is_some(), "Piperine has no `{name}`");
+    }
+    for part in &catalog.palette.parts {
+        let symbol = catalog.symbols.get(&part.symbol).expect("the symbol exists");
+        assert_eq!(symbol.pins.len(), part.ports.len(), "{}", part.id);
+        for model in &part.models {
+            let module = catalog.module(model).expect("the model exists");
+            for port in &module.ports {
+                assert!(
+                    part.ports.contains(port) || part.ties.contains_key(port),
+                    "{}: port `{port}` of {model} has no pin and no tie",
+                    part.id
+                );
+            }
+            for port in part.ports.iter().chain(part.ties.keys()) {
+                assert!(module.ports.contains(port), "{}: {model} has no port `{port}`", part.id);
+            }
+            for name in part.sets.keys() {
+                assert!(
+                    module.param(name).is_some(),
+                    "{}: {model} has no param `{name}`",
+                    part.id
+                );
+            }
+        }
+        let known = |name: &String| {
+            part.models
+                .iter()
+                .any(|model| catalog.module(model).is_some_and(|module| module.param(name).is_some()))
+        };
+        for name in part.starts.keys().chain(&part.common) {
+            assert!(known(name), "{}: no model has a param `{name}`", part.id);
+        }
+    }
+    for (name, params) in &catalog.palette.waveforms.starts {
+        let module = catalog.module(name).expect("the waveform exists");
+        for param in params.keys() {
+            assert!(module.param(param).is_some(), "{name} has no param `{param}`");
+        }
+    }
+    for supply in &catalog.palette.supplies {
+        assert!(catalog.symbols.contains_key(&supply.symbol));
+    }
+    let silent: Vec<String> = catalog
+        .modules
+        .values()
+        .flat_map(|module| module.params.iter().map(move |param| (module, param)))
+        .filter(|(_, param)| param.description.is_empty())
+        .map(|(module, param)| format!("{}.{}", module.name, param.name))
+        .collect();
+    assert_eq!(silent, Vec::<String>::new(), "every param has a description");
+    let waveform = catalog
+        .module("VoltageSource")
+        .and_then(|module| module.param("waveform"));
+    assert_eq!(waveform.map(|param| param.kind), Some(ParamKind::Waveform));
+}
+
+#[test]
+fn the_three_designs_give_their_sources() {
+    for name in ["low_pass", "amplifier", "inverter"] {
+        let design = DesignFile::read(&Bench::fixture(&format!("{name}.json"))).expect("a design");
+        let source = Generator::new(Bench::catalog()).generate(&design, name);
+        assert_eq!(source.issues, [], "{name}");
+        assert_eq!(source.text, Bench::fixture(&format!("{name}.msl")), "{name}");
+        assert_eq!(Checked::faults(&source, name), Vec::<String>::new(), "{name}");
+    }
+}
+
+#[test]
+fn every_part_with_each_model_passes_the_check() {
+    let catalog = Bench::catalog();
+    let mut drawing = Drawing::new();
+    let mut number = 0;
+    for part in &catalog.palette.parts {
+        for model in &part.models {
+            number += 1;
+            let name = format!("X{number}");
+            drawing = drawing.part_of(&name, &part.id, model, [number * 20, 0]);
+            let ids: Vec<String> = part.ports.iter().map(|port| format!("{name}.{port}")).collect();
+            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+            drawing = drawing.net("gnd", &ids);
+        }
+    }
+    for (place, waveform) in catalog.palette.waveforms.models.iter().enumerate() {
+        let name = format!("W{place}");
+        drawing = drawing
+            .part(&name, "voltage-dc", [place as i32 * 20, 40])
+            .net("gnd", &[&format!("{name}.p"), &format!("{name}.n")]);
+        let params = catalog.palette.waveforms.starts[waveform].clone();
+        let source = drawing.design.components.last_mut().expect("a source");
+        source.waveform = Some(volterine_core::design::Waveform {
+            model: waveform.clone(),
+            params,
+        });
+    }
+    let source = Generator::new(catalog).generate(&drawing.design, "all");
+    assert_eq!(source.issues, []);
+    assert_eq!(Checked::faults(&source, "all"), Vec::<String>::new());
+}
+
+#[test]
+fn each_fault_is_on_its_element() {
+    let generator = Generator::new(Bench::catalog());
+    let base = || {
+        Drawing::new()
+            .part("R1", "resistor", [0, 0])
+            .part("R2", "resistor", [20, 0])
+            .net("a", &["R1.p", "R2.p"])
+            .net("gnd", &["R1.n", "R2.n"])
+    };
+    let cases: [(Drawing, &str, &str); 7] = [
+        (base().set("R1", "r", "1meg"), "R1", "R1: `1meg` is not a value for `r`"),
+        (base().set("R1", "q", "3"), "R1", "R1: `Resistor` has no param `q`"),
+        (
+            base().voltage("on", "R1.p"),
+            "on",
+            "`on` is not a name MSL accepts: letters, digits and `_`, not a reserved word",
+        ),
+        (
+            base().voltage("x", "R1.p").voltage("x", "R2.p"),
+            "x",
+            "Two probes are named `x`",
+        ),
+        (
+            base().part("R1", "resistor", [40, 0]).net("gnd", &["R1.p", "R1.n"]),
+            "R1",
+            "Two parts are named `R1`",
+        ),
+        (base().current("i", "R9.p"), "i", "Probe `i` reads nothing"),
+        (
+            base()
+                .part("Resistor", "resistor", [40, 0])
+                .net("gnd", &["Resistor.p", "Resistor.n"]),
+            "Resistor",
+            "`Resistor` is not a name MSL accepts: letters, digits and `_`, not a reserved word",
+        ),
+    ];
+    for (drawing, element, message) in cases {
+        let source = generator.generate(&drawing.design, "faulty");
+        let found: Vec<(Option<&str>, &str)> = source
+            .issues
+            .iter()
+            .map(|issue| (issue.element.as_deref(), issue.message.as_str()))
+            .collect();
+        assert!(found.contains(&(Some(element), message)), "{found:?}");
+        assert!(source.text.contains("// Not generated: "), "{}", source.text);
+        assert!(!source.text.contains("module Top"));
+    }
+    let mut missing = base();
+    missing.design.components[0].params.clear();
+    let source = generator.generate(&missing.design, "faulty");
+    assert_eq!(source.issues[0].message, "R1: `r` is required");
+}
