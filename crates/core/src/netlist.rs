@@ -332,18 +332,29 @@ impl Netlist {
                     .push(Issue::element(&terminal.component, message).placed(terminal.at));
             }
         }
-        if design.grounds.is_empty() {
+        if !design
+            .grounds
+            .iter()
+            .any(|ground| Netlist::touches(design, terminals, *ground))
+        {
             self.issues.push(Issue::sheet("The design has no ground"));
         }
         self.find_loose_marks(design, terminals);
     }
 
-    /// Labels and probes that touch nothing.
+    /// Whether a wire or a terminal is at `at`.
+    fn touches(design: &Design, terminals: &[Terminal], at: [i32; 2]) -> bool {
+        design.wires.iter().any(|wire| Netlist::lies_on(*wire, at))
+            || terminals.iter().any(|terminal| terminal.at == at)
+    }
+
+    /// Grounds, labels and probes that touch nothing.
     fn find_loose_marks(&mut self, design: &Design, terminals: &[Terminal]) {
-        let touches = |at: [i32; 2]| {
-            design.wires.iter().any(|wire| Netlist::lies_on(*wire, at))
-                || terminals.iter().any(|terminal| terminal.at == at)
-        };
+        let touches = |at: [i32; 2]| Netlist::touches(design, terminals, at);
+        for ground in design.grounds.iter().filter(|ground| !touches(**ground)) {
+            self.issues
+                .push(Issue::sheet("Ground is on no wire or terminal").placed(*ground));
+        }
         for label in design.labels.iter().filter(|label| !touches(label.at)) {
             let message = format!("Label `{}` is on no wire or terminal", label.name);
             self.issues.push(Issue::element(&label.name, message).placed(label.at));

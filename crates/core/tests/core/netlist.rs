@@ -111,6 +111,12 @@ fn each_row_of_the_table_of_cases_is_a_fault_or_allowed() {
         at: [50, 50],
     });
     assert_eq!(Nets::faults(&loose), ["Label `far` is on no wire or terminal"]);
+    let mut adrift = base().net("b", &["R1.n", "R2.n"]);
+    adrift.design.grounds.push([60, 60]);
+    assert_eq!(
+        Nets::faults(&adrift),
+        ["The design has no ground", "Ground is on no wire or terminal"]
+    );
     let shorted = Drawing::new()
         .part("R1", "resistor", [0, 0])
         .net("gnd", &["R1.p", "R1.n"]);
