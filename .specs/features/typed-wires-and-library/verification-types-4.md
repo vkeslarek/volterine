@@ -20,7 +20,7 @@ did not measure the period, which was this verifier's miss.
 **F10. A latch with nothing pressed oscillates, and what it clocks counts.**
 1. Two push buttons at rest at 0 V, each into a Logic input; two NOR gates across each other (OR of delay 0, Inverter of 10 ns).
 2. The latch's output clocks a flip-flop that divides by two. Run 1.5 ms, the first button pressed at 1 ms.
-- Seen: both outputs of the latch start at 1 and change every 10 ns, **33 000 changes in the first 0.7 ms**; the flip-flop counts them. The
+- Seen: both outputs of the latch start at 1 and change every 10 ns, **33 000 changes in the first 0.33 ms**, as far as was read; the flip-flop counts them. The
   note says the gates hold their starting level, not that they oscillate.
 - Expected: it rests in one of its two states, and counts nothing. ngspice, two `d_nor` of 10 ns, inputs at 0: 5 V and 0 V,
   at rest for the whole run.
@@ -82,6 +82,10 @@ The picture of the plot says 540 points; the same circuit gives 572 now, so that
 3. A part named `PI` is refused at the run with a message on the placement of modules; other names taken by the language are told
    while drawing.
 4. The picture of 540 points.
+
+## A correction to verification 2
+
+The 1 Hz clock "for 1000 s, every edge there" was read to 940 s: the reader used here stops at 100 000 rows.
 
 ## Not judged
 
