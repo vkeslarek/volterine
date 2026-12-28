@@ -1,26 +1,215 @@
 <div align="center">
 
+<img src="assets/icon.svg" alt="" width="96"/>
+
 # Volterine
 
-### Draw the circuit. Get the code. Run it.
+### Draw a circuit. Run it. Read the curves. Keep the code.
 
-**Volterine** is a schematic editor for [Piperine](https://github.com/vkeslarek/piperine), the<br/>
-mixed-signal circuit simulator. You place parts on a grid and wire them;<br/>
-it writes the MSL source and runs the simulation.
+**Volterine** is a schematic editor for [Piperine](https://github.com/vkeslarek/piperine), a circuit simulator.<br/>
+You place parts on a grid and wire them; it simulates the circuit, plots what you probe,<br/>
+and leaves the circuit on disk as source code that Piperine runs without Volterine.
 
 </div>
 
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/editor-dark.png">
-  <img alt="A low-pass filter drawn in Volterine, with a voltage probe and the properties of the resistor" src="assets/editor-light.png">
+  <img src="assets/editor-light.png" alt="The Volterine window: the palette of parts at the left, a mains transformer with a rectifier, a capacitor and a load drawn on the sheet, the properties of the transformer at the right, and under the sheet the plot of the secondary voltage and of the output over 100 ms" width="900">
 </picture>
+</p>
+
+The picture is the whole window. On the sheet: 230 V mains (a 325 V, 50 Hz sine), a 20:1 transformer, a diode, 1000 µF
+and a 220 Ω load. The two blue circles are probes; their curves are in the plot under the sheet, from a 100 ms transient.
+The output settles between 14.49 V and 15.77 V: the numbers are read [further down](#a-mains-supply-and-its-ripple).
 
 > [!NOTE]
-> This is the first version. It has no release, and nothing in it has been reviewed or corrected yet.
+> Volterine is young. There is no release to download: you build it from source, on Linux. It runs four analyses and its
+> parts are the analog parts of SPICE. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> Every picture and number on this page comes from the program as it is on `main`.
+
+**Contents:** [Three circuits](#three-circuits) ·
+[What you can do](#what-you-can-do) ·
+[Plain files](#a-project-is-plain-files) ·
+[Build and start](#build-and-start) ·
+[Status](#status-and-what-comes-next)
+
+## Three circuits
+
+Each was drawn with the pointer on an empty sheet, and each number below was read in the program.
+
+### A low-pass filter and its Bode plot
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/low-pass-sheet-dark.png">
+  <img src="assets/low-pass-sheet-light.png" alt="An AC source of 1 V, a 1 kΩ resistor and a 100 nF capacitor to ground, with a probe named vout between them" width="400">
+</picture>
+</p>
+
+**Asked:** an AC analysis from 10 Hz to 1 MHz, 100 points per decade.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/low-pass-bode-dark.png">
+  <img src="assets/low-pass-bode-light.png" alt="Magnitude in decibels over phase in degrees, on a logarithmic frequency axis, with cursor A at 1.592 kHz and cursor B at 15.92 kHz and their readings in a column at the right" width="900">
+</picture>
+</p>
+
+**Answered:** magnitude and phase, one over the other. The corner of 1 kΩ and 100 nF is 1/(2πRC) = 1.592 kHz. Cursor A
+stands there and reads −3.01 dB and −45.00°. Cursor B, a decade higher, reads −20.04 dB and −84.29°. `A` and `B` on the
+keyboard put a cursor under the pointer; the column at the right also gives the distance between the two.
+
+### A mains supply and its ripple
+
+The circuit of the first picture: transformer, diode, capacitor, load.
+
+**Asked:** a transient of 100 ms.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/supply-plot-dark.png">
+  <img src="assets/supply-plot-light.png" alt="The secondary voltage as a sine of about 16 V and the output as a sawtooth near 15 V, with cursor A on a crest of the output at 65 ms and cursor B on the next trough at 83.7 ms" width="900">
+</picture>
+</p>
+
+**Answered:** the output's crest is 15.77 V (cursor A, at 65 ms) and its trough 14.49 V (cursor B, at 83.7 ms): a ripple
+of 1.281 V. A hand estimate agrees: the capacitor feeds 220 Ω alone for those 18.7 ms, and
+15.77 V · (1 − e<sup>−18.7 ms / 220 ms</sup>) is 1.285 V. The plot here takes the whole window (`F4`); `Esc` gives the
+sheet back.
+
+### A transistor stage and its transfer curve
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/nmos-stage-sheet-dark.png">
+  <img src="assets/nmos-stage-sheet-light.png" alt="An NMOS transistor with its source grounded, a 10 kΩ resistor from its drain to a 5 V supply, a source named Vin on its gate and a probe named vout on its drain" width="420">
+</picture>
+</p>
+
+**Asked:** a DC sweep of `Vin` from 0 V to 3 V in steps of 10 mV.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/nmos-stage-sweep-dark.png">
+  <img src="assets/nmos-stage-sweep-light.png" alt="The output voltage against the input voltage: flat at 5 V up to 0.7 V, then falling steeply, then flat near 0.2 V; a cursor at 1.374 V reads 2.501 V" width="900">
+</picture>
+</p>
+
+**Answered:** the output stays at 5 V until the input reaches the threshold of 0.7 V, then falls. The square law of the
+model (level 1, kp = 110 µA/V², W/L = 10) puts the output at half the supply for an input of 1.374 V; the cursor there
+reads 2.501 V. The same result as a table, one row for each step:
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/nmos-stage-table-dark.png">
+  <img src="assets/nmos-stage-table-light.png" alt="A table with the columns Vin.dc and vout, from 1.32 V and 2.886 V to 1.39 V and 2.381 V" width="900">
+</picture>
+</p>
+
+Rows are selected with the mouse and copied with `Ctrl`+`C`, tab-separated, for a spreadsheet:
+
+```text
+Vin.dc (V)	vout (V)
+1.32	2.885799971041999
+1.33	2.8170499717295003
+1.34	2.747199972427999
+```
+
+The model of the transistor is a choice in its properties. With BSIM4 in place of level 1, the same sheet ran with no
+other change. The first run of a large model compiles it and took 40 seconds here; later runs come from a cache.
+
+## What you can do
+
+- **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
+  before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
+  redo, copy, paste and duplicate work as elsewhere.
+- **Choose from 49 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+  sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
+  an ideal operational amplifier, controlled sources, switches and transmission lines. Search the palette by name or by
+  SPICE letter. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+- **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
+  values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
+- **Name things.** A label names a net, and the name is the net's name in the code. Ground and the supply symbols
+  (VCC, VDD, VEE, VSS) are always at hand above the properties.
+- **Probe.** A probe on a wire measures a voltage, on a terminal a current. Or hold `Ctrl` and click a net after a run
+  to see its curve without a probe.
+- **Run** an operating point, a DC sweep, an AC analysis or a transient. `F5` opens the settings; `Ctrl`+`Enter` runs
+  again without them.
+- **Read results** under the sheet or over the whole window: zoom with the wheel or a box, two cursors with their
+  difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
+  change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
+  still there when you open the project again.
+- **Be told what is wrong.** A drawing with a fault is not run: the fault is named on the status line (a terminal left
+  open, no ground, a name the language reserves) and marked on the sheet. `Check only` in the run dialog checks without
+  running.
+- **Work on several projects** in tabs, in light or dark colours.
+
+The keys are in [docs/keys.md](docs/keys.md).
+
+## A project is plain files
+
+```
+supply/
+├── Piperine.toml          the Piperine project
+├── design.json            the drawing: parts, wires, probes, run settings; readable, and friendly to git
+├── src/lib.msl            the circuit in MSL, Piperine's language, written again at each save
+├── src/transformer.msl    the module of a part that Piperine's library does not have, carried by Volterine
+└── target/results/        the last results, kept out of git
+```
+
+This is `src/lib.msl` of the mains supply above, as Volterine wrote it:
+
+```rust
+//! Generated by Volterine from `design.json`. A change made here is lost at the next save.
+
+mod transformer;
+
+use std::spice::diode::Diode;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, sine};
+
+/// The design `supply`.
+pub module Top() {
+    signal n1: Electrical;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    let C1 = Capacitor(n1, gnd) { c: 1000u };
+    let D1 = Diode(n2, n1);
+    let R1 = Resistor(n1, gnd) { r: 220.0 };
+    let T1 = crate::transformer::Transformer(n3, gnd, n2, gnd) { primary_inductance: 10.0, turns_ratio: 20.0, coupling: 0.999 };
+    let V1 = VoltageSource(n3, gnd) { waveform: sine { vo: 0.0, va: 325.0, freq: 50.0 } };
+}
+
+digital for Top {
+    on settle() {
+        emit("probe", vout: v(n1), vsec: v(n2));
+    }
+}
+```
+
+The folder is an ordinary Piperine project, so you can go on from the command line with
+[Piperine](https://github.com/vkeslarek/piperine) and without Volterine:
+
+```console
+$ piperine check
+ok: supply (2 crates, 1 runs)
+$ piperine run main --analysis transient --stop 0.1 --print-step 0.02
+time         Top.n1      Top.n2        Top.n3
+0.000000e0   0.000000e0  0.000000e0    -0.000000e0
+2.000000e-2  1.447572e1  -5.156088e-8  5.200603e-8
+4.000000e-2  1.474733e1  -1.077765e-7  1.707256e-7
+6.000000e-2  1.473257e1  -1.508380e-7  -2.373304e-7
+8.000000e-2  1.473955e1  -1.857928e-7  1.780951e-7
+1.000000e-1  1.473924e1  -2.510070e-7  -3.980102e-13
+```
+
+(The lines that `piperine run` prints before the table, the probe's records among them, are left out here.) `Top.n1` is
+the output: the same 14.7 V. The path goes one way: a drawing becomes code, and code does not become a drawing.
 
 ## Build and start
 
-You need Rust (`cargo`, `rustc`), a C compiler (`cc`) and Node 22 or newer. The desktop window also needs the
+You need Linux, Rust (`cargo`, `rustc`), a C compiler (`cc`) and Node 22 or newer. The desktop window also needs the
 [libraries Tauri asks for](https://tauri.app/start/prerequisites/); on Debian and Ubuntu:
 
 ```sh
@@ -34,66 +223,35 @@ git clone https://github.com/vkeslarek/volterine.git
 cd volterine
 (cd ui && npm ci && npm run build)    # the front end, which both programs embed
 cargo run -p volterine                # the desktop window
-cargo run -p volterine-browser        # or a local server: open the address it prints
-cargo run --release -p volterine -- measure   # the speed of the results area, in this window system; prints and ends
+cargo run -p volterine-browser        # or the same program in your browser: open the address it prints
 ```
 
-The first build compiles Piperine and takes around ten minutes and a few gigabytes. The first run of a circuit compiles
-its models and can take a minute with the large transistor models; later runs come from the cache.
+The first build compiles Piperine and takes around ten minutes and a few gigabytes. Rust and `cc` are also needed while
+the program runs: Piperine compiles each circuit to native code. The first run of a circuit takes some seconds, and up to
+a minute with the large transistor models; after that, runs come from a cache.
 
-## What it does
+## Status and what comes next
 
-- **Parts:** resistors, capacitors, inductors, transformers (also centre-tapped, with a core that does not saturate), numbered ports, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
-  BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
-  and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
-- **Logic:** clock, constant, buffer, inverter, AND and OR of 2 to 8 inputs, D flip-flop, and the two converters, logic
-  input (a voltage to a level) and logic output (a level to a voltage behind its resistance).
-- **Wire types:** a wire is electrical (black, round terminals) or digital (blue, square terminals), after the terminal it
-  starts at. A wire between the two is refused, with the converter that would join them; a net with no output, or with two,
-  is said while drawing, and a constant is offered for the first. A logic sheet needs no ground.
-- **Wiring:** click a terminal or a wire to start; `Space` swaps the two legs; a double click ends on a free point. Parts
-  keep their connections when moved, turned or flipped, and the path you gave the other wires stays; grounds, labels and
-  probes stretch their wire the same way. Dragging a wire tidies it; only deleting disconnects. A filled dot shows what is
-  joined, an open ring what is not.
-- **Turning:** a bar above Properties, keys and the right-click menu turn and flip, in hand or selected. Ground and the
-  supplies are always at hand under it. A double click on a part takes the keys to its value.
-- **Properties:** the common parameters first, every other one behind a search, by title and unit; model and waveform are choices.
-- **Probes:** on a wire for a voltage, on a terminal for a current, with a preview of which; name them. Drag a current
-  probe to another terminal.
-- **Run:** operating point, DC sweep, AC and transient; the dialog holds the settings only.
-- **Results:** under the sheet, or over the whole window. A probe's curve shows at once; `Ctrl`+click on a net looks without
-  a probe. Zoom, pan, two cursors, markers, Bode, and a table of every row. A result stays after the drawing changes,
-  marked, and is there when the project is opened again (`target/results/`, kept out of git).
-- **Projects:** several open in tabs.
+Volterine is at the start. Today:
 
-| Key | | Key | |
-| --- | --- | --- | --- |
-| `W` `G` `L` `P` | wire, ground, label, probe | wheel | zoom at the pointer |
-| `R` / `Shift` + `R` | turn right, left | middle button, `Ctrl` + drag | pan |
-| `X` / `Y` | flip top to bottom, left to right | `Ctrl` + `D`, `Del` | duplicate, delete |
-| `F` | fit | `F5`, `Ctrl` + `Enter` | run; run again |
-| `F4` / `Shift` + `F4` | results over the window; close and open | `A` `B` `M` over a plot | cursors, marker |
-| `Ctrl` + `C` `X` `V` `A` | copy, cut, paste, all | `Ctrl` + `Z` / `Shift` + `Z` | undo, redo |
+- There is no release and no installer, and it is built and run on Linux only.
+- Every wire is electrical. There are no logic gates and no control blocks.
+- The analyses are operating point, DC sweep, AC and transient. Noise and S parameters are not run; the numbered port
+  can already be placed, for the S-parameter analysis that is planned.
+- The operating point is a table of values in the results area, not numbers on the drawing.
+- No subcircuits, no symbols of your own, no library of real parts by number.
+- Results are not exported to a file: rows are copied from the table.
+- A design is not made from code.
 
-![The frequency response of the filter under its schematic](assets/run.png)
+Planned, in the order of the [roadmap](ROADMAP.md): the operating point read off the drawing; the other analyses
+(noise, S parameters and more) with measurements and export; wires with a type (electrical, digital, signal) and a
+library of logic, control and conversion blocks, to draw mixed-signal circuits; and a release to download. None of these
+is in the program yet.
 
-## A project is plain files
+## For developers
 
-```
-my-amplifier/
-├── Piperine.toml     the Piperine project
-├── design.json       the schematic, readable and friendly to git
-└── src/lib.msl       the MSL that Volterine generates, beside the modules of the parts it carries
-```
-
-The generated source is an ordinary Piperine project, so everything Piperine does from the command line works on it
-without Volterine. The path goes one way: a schematic becomes code, and code does not become a schematic.
-
-## What is missing
-
-Own symbols, subcircuits, S parameters, export of results, and opening a design from code.
-
-## Tests
+How the code is laid out, its rules and how to test it are in [CLAUDE.md](CLAUDE.md); the specification of each
+feature is under `.specs/features/`.
 
 ```sh
 cargo test --workspace                   # the core, the server and the repository's rules
