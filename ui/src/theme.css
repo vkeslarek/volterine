@@ -417,6 +417,10 @@ button.part[aria-pressed="true"] {
   text-anchor: middle;
 }
 
+.placed text.end {
+  text-anchor: end;
+}
+
 .symbol.selected line,
 .symbol.selected path,
 .symbol.selected circle {

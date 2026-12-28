@@ -90,9 +90,9 @@ class Ladder {
 
 /** What covers what on a sheet, worked out here apart from the program's own index. */
 class Covering {
-  private static text({ x, y, middle, text }: Line): Box {
+  private static text({ x, y, anchor, text }: Line): Box {
     const wide = text.length * 0.57;
-    const left = middle ? x - wide / 2 : x;
+    const left = x - { start: 0, middle: wide / 2, end: wide }[anchor];
     return [left, y - 0.7, left + wide, y + 0.1];
   }
 
@@ -332,5 +332,29 @@ describe("the sources at t = 0", () => {
     };
     expect(under("2.5")).toBe("2.5 V + 1 V 1 kHz");
     expect(under("0")).toBe("1 V 1 kHz");
+  });
+});
+
+describe("the captions of the parts", () => {
+  const [standing] = Ladder.of(1).components;
+  const component: Component = { ...(standing ?? Ladder.part("V1", [0, 6])), at: [0, 6], turn: 1 };
+  const under = (wires: Segment[]) => {
+    const design = { ...DesignReader.empty(), components: [component], wires };
+    return PartText.placed(ModelBench.sheet(design)).get(component.id);
+  };
+
+  it("stand right of an upright part, and left of it when a wire runs where they would be", () => {
+    expect(under([])?.name.anchor).toBe("start");
+    expect(under([[2, 0, 2, 12]])?.name.anchor).toBe("end");
+    expect(under([[2, 0, 2, 12]])?.name.x).toBeLessThan(0);
+  });
+
+  it("stay on the right when the left has no room either", () => {
+    expect(
+      under([
+        [2, 0, 2, 12],
+        [-2, 0, -2, 12],
+      ])?.name.anchor,
+    ).toBe("start");
   });
 });

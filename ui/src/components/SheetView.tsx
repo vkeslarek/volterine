@@ -13,6 +13,7 @@ import { HintLine } from "./HintLine";
 import { Marks } from "./Marks";
 import { Overlay } from "./Overlay";
 import { PlacedPart } from "./Parts";
+import { PartText } from "../model/PartText";
 import { ValueMarks } from "./ValueMarks";
 import { ValuesNote } from "./ValuesNote";
 import { ValueTip } from "./ValueTip";
@@ -89,6 +90,7 @@ export function SheetView() {
               key={component.name}
               catalog={catalog}
               component={component}
+              left={PartText.leftward(sheet, component.id)}
               state={selection.has(Keys.component(component)) ? "selected" : ""}
             />
           ))}
