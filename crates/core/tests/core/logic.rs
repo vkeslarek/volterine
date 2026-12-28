@@ -60,6 +60,18 @@ impl Curves {
         self.values(name)[row.saturating_sub(1)]
     }
 
+    /// Asserts that `name` changes every `half` of time and at no other moment, to a tenth of a nanosecond.
+    pub fn assert_turns(&self, name: &str, half: f64) {
+        let edges = self.edges(name);
+        assert!(edges.len() > 3, "{name}: {edges:?}");
+        for pair in edges.windows(2) {
+            assert!(
+                (pair[1].0 - pair[0].0 - half).abs() < 1e-10,
+                "{name}, {half}: {edges:?}"
+            );
+        }
+    }
+
     /// The times at which `name` crosses the middle between 0 and 1, and whether it rises there.
     pub fn edges(&self, name: &str) -> Vec<(f64, bool)> {
         let values = self.values(name);

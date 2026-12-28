@@ -189,9 +189,9 @@ pub struct RunOrder {
     pub print: Vec<String>,
     /// Whether to keep what the design emits, to compare with the table.
     pub keep_emitted: bool,
-    /// Flags of the source, such as `U1.looped`, that this run sets false; what is compiled is the same.
+    /// Flags of the source, such as `U1.looped`, that this run sets true; what is compiled is the same.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub released: Vec<String>,
+    pub held: Vec<String>,
 }
 
 impl RunOrder {
@@ -653,9 +653,9 @@ impl Piperine {
             per_decade: order.per_decade,
             print: order.print.clone(),
             params: order
-                .released
+                .held
                 .iter()
-                .map(|path| (path.clone(), HostValue::Bool(false)))
+                .map(|path| (path.clone(), HostValue::Bool(true)))
                 .collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),

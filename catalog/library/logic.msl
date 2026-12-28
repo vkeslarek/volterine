@@ -10,10 +10,9 @@ pub enum ClockEdge { Rising, Falling }
 pub enum ResetTiming { AtOnce, AtClock }
 
 /// The delay a digital part waits now. A gate reads it where it schedules its output, for the time is not known where an
-/// output is only defined.
-/// It acts in a transient only: an operating point and a sweep show the settled
-/// output. At time 0 a transient shows it too, and the delay counts from then on. Only a part on a closed loop of parts
-/// with no memory, which `looped` says, waits it from the start, for nothing there is settled.
+/// output is only defined. It acts in a transient only: an operating point and a sweep show the settled output. At time
+/// 0 a transient shows it too, and the delay counts from then on. Only a gate with `looped` waits it from the start: one
+/// such gate starts a closed loop that has no resting state, such as a ring of three inverters.
 fn timed(delay: f64, looped: bool) -> f64 {
     if analysis(Analysis::Transient) && (looped || now() > 0.0) { delay } else { 0.0 }
 }
@@ -73,7 +72,7 @@ pub module LogicConstant(out q: Bit) {
 pub module Buffer(in a: Bit, out y: Bit = false) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds its starting level until its delay has passed, to start the loop it is on.
     looped: bool = false;
     signal value: Bit;
     value = a;
@@ -89,7 +88,7 @@ digital for Buffer {
 pub module Inverter(in a: Bit, out y: Bit = true) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds its starting level until its delay has passed, to start the loop it is on.
     looped: bool = false;
     signal value: Bit;
     value = !a;
@@ -105,7 +104,7 @@ digital for Inverter {
 pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds its starting level until its delay has passed, to start the loop it is on.
     looped: bool = false;
     signal upto: [Bit; N + 1];
     upto[0] = true;
@@ -126,7 +125,7 @@ digital<N> for AndGate<N> {
 pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds its starting level until its delay has passed, to start the loop it is on.
     looped: bool = false;
     signal upto: [Bit; N + 1];
     upto[0] = false;

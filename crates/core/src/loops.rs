@@ -1,92 +1,135 @@
-//! The closed loops of parts with no memory in a drawing. At time 0 a part with a delay gives its settled output at
-//! once, except on such a loop that does not settle by itself: there the delay is what starts it.
+//! The ways of values through a drawing, and the closed loops of parts with no memory among them. A gate with a delay
+//! starts settled; a loop that cannot settle is started by one of its gates, which this file chooses.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design};
-use crate::netlist::{GROUND, Netlist, Terminal};
+use crate::netlist::{GROUND, NaturalOrder, Netlist};
+use crate::quantity::Quantity;
 use crate::wire_types::Drivers;
 
-/// A part with a delay on a closed loop.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Gate {
-    /// Its name.
-    pub part: String,
-    /// The param that tells it that it is on a loop.
-    pub told: String,
-}
-
-/// Parts that a value goes round, each reaching every other, at least one of them with a delay.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClosedLoop {
-    /// The names of its parts.
-    pub parts: BTreeSet<String>,
-    /// Those with a delay.
-    pub gates: Vec<Gate>,
-    /// The nets its parts drive.
+/// Where a value stops on its way: a part, or the nets of the analog circuit that parts join.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// The name of the part; empty for the analog circuit.
+    pub name: String,
+    /// What the part is, by its id in the palette.
+    pub kind: String,
+    /// Its delay [s].
+    pub delay: f64,
+    /// The flag that makes it hold its starting level, such as `U1.looped`, for a part with a delay that has one.
+    pub flag: Option<String>,
+    /// The nets it drives, or those the analog circuit is made of.
     pub nets: BTreeSet<String>,
-    /// The places, among the loops of the drawing, of those that a value of this one reaches.
-    pub feeds: BTreeSet<usize>,
+    /// The places its value goes to.
+    pub next: BTreeSet<usize>,
 }
 
-/// A node of the way values go.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Node<'drawing> {
-    /// A placed part.
-    Part(&'drawing str),
-    /// The nets of the analog circuit that are joined through parts, by the one that stands for them.
-    Island(&'drawing str),
+impl Place {
+    /// The place of `component` with no net and no way yet.
+    fn of(component: &Component, part: &Part, catalog: &Catalog) -> Place {
+        let delay = part.delay_param.as_deref().and_then(|param| {
+            let written = catalog.written_value(component, param)?;
+            Some(Quantity::read(&written)?.value())
+        });
+        let delay = delay.unwrap_or_default();
+        let flag = part.loop_param.as_ref().filter(|_| delay > 0.0);
+        Place {
+            name: component.name.clone(),
+            kind: part.id.clone(),
+            delay,
+            flag: flag.map(|param| format!("{}.{param}", component.name)),
+            ..Place::default()
+        }
+    }
 }
 
-/// The ways of a drawing: from each output to the inputs on its net, and through the analog circuit from the parts that
-/// drive it to the parts that read it.
-struct Ways<'drawing> {
-    /// The nets.
-    netlist: &'drawing Netlist,
+/// A placed part with the nets at its terminals.
+struct Placed<'drawing> {
+    /// The component.
+    component: &'drawing Component,
+    /// The part.
+    part: &'drawing Part,
+    /// The nets it reads levels from.
+    inputs: Vec<&'drawing str>,
+    /// The nets it drives.
+    outputs: Vec<&'drawing str>,
+    /// Its nets of the analog circuit.
+    analog: Vec<&'drawing str>,
+}
+
+impl<'drawing> Placed<'drawing> {
+    /// `component` with its nets in `netlist`; none when its part is unknown.
+    fn of(component: &'drawing Component, netlist: &'drawing Netlist, catalog: &'drawing Catalog) -> Option<Self> {
+        let mut placed = Placed {
+            component,
+            part: catalog.part(&component.part)?,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            analog: Vec::new(),
+        };
+        for terminal in Netlist::terminals(component, catalog) {
+            let Some(net) = netlist.terminal_nets.get(&terminal.id) else {
+                continue;
+            };
+            let found = catalog.wire_types.of(&terminal.wire_type);
+            let directed = found.is_some_and(|each| each.drivers == Drivers::One);
+            if terminal.drives {
+                placed.outputs.push(net);
+            } else if directed {
+                placed.inputs.push(net);
+            }
+            if !directed {
+                placed.analog.push(net);
+            }
+        }
+        Some(placed)
+    }
+}
+
+/// The nets of the analog circuit, joined where a part joins them.
+struct Islands<'drawing> {
     /// The nets that are held at a voltage and join nothing: the ground, the supplies and what ideal sources hold
     /// against them.
     held: BTreeSet<&'drawing str>,
-    /// The net that each analog net has been joined under.
+    /// The net that each net has been joined under.
     joined: BTreeMap<&'drawing str, &'drawing str>,
 }
 
-impl<'drawing> Ways<'drawing> {
-    /// The net of `terminal`, when it is one of the analog circuit that joins what is on it.
-    fn analog(&self, terminal: &Terminal, catalog: &Catalog) -> Option<&'drawing str> {
-        let found = catalog.wire_types.of(&terminal.wire_type)?;
-        let net = self.netlist.terminal_nets.get(&terminal.id)?.as_str();
-        (found.drivers == Drivers::Any && !self.held.contains(net)).then_some(net)
-    }
-
-    /// The net that stands for those joined with `net`.
-    fn island(&self, mut net: &'drawing str) -> &'drawing str {
-        while let Some(next) = self.joined.get(net) {
-            net = next;
+impl<'drawing> Islands<'drawing> {
+    /// The islands of `parts`, each with its analog nets.
+    fn of(parts: &[Placed<'drawing>], catalog: &'drawing Catalog) -> Islands<'drawing> {
+        let supplies = catalog.palette.supplies.iter().map(|each| each.label.as_str());
+        let mut islands = Islands {
+            held: supplies.chain([GROUND]).collect(),
+            joined: BTreeMap::new(),
+        };
+        let sources = parts.iter().filter(|each| each.part.holds_voltage);
+        islands.hold(&sources.map(|each| each.analog.as_slice()).collect::<Vec<_>>());
+        for part in parts {
+            let nets = &part.analog;
+            let free: Vec<&str> = nets.iter().copied().filter(|net| !islands.held.contains(net)).collect();
+            for pair in free.windows(2) {
+                let (one, other) = (islands.first(pair[0]), islands.first(pair[1]));
+                if one != other {
+                    islands.joined.insert(one, other);
+                }
+            }
         }
-        net
+        islands
     }
 
-    /// Adds to the held nets those that the parts of `placed` which hold a voltage join to them.
-    fn hold(&mut self, placed: &[(&Component, Vec<Terminal>)], catalog: &Catalog) {
-        let sources: Vec<Vec<&'drawing str>> = placed
-            .iter()
-            .filter(|(component, _)| catalog.part(&component.part).is_some_and(|part| part.holds_voltage))
-            .map(|(_, terminals)| {
-                let nets = terminals
-                    .iter()
-                    .filter_map(|each| self.netlist.terminal_nets.get(&each.id));
-                nets.map(String::as_str).collect()
-            })
-            .collect();
+    /// Adds to the held nets those that `sources`, which hold the voltage between their nets, join to them.
+    fn hold(&mut self, sources: &[&[&'drawing str]]) {
         let mut grew = true;
         while grew {
             grew = false;
-            for nets in &sources {
+            for nets in sources {
                 if nets.iter().any(|net| self.held.contains(net)) {
-                    for net in nets {
+                    for net in *nets {
                         grew |= self.held.insert(net);
                     }
                 }
@@ -94,157 +137,234 @@ impl<'drawing> Ways<'drawing> {
         }
     }
 
-    /// Joins the analog nets that one part is on.
-    fn join(&mut self, nets: &[&'drawing str]) {
-        for pair in nets.windows(2) {
-            let (one, other) = (self.island(pair[0]), self.island(pair[1]));
-            if one != other {
-                self.joined.insert(one, other);
-            }
+    /// The net that stands for those joined with `net`; none for a net that is held.
+    fn island(&self, net: &'drawing str) -> Option<&'drawing str> {
+        (!self.held.contains(net)).then(|| self.first(net))
+    }
+
+    /// The net that stands for those joined with `net`.
+    fn first(&self, mut net: &'drawing str) -> &'drawing str {
+        while let Some(next) = self.joined.get(net) {
+            net = next;
         }
+        net
     }
 }
 
-/// The finder of closed loops.
-pub(crate) struct Loops;
-
-/// Where a value of each node can get to.
-type Reach<'drawing> = BTreeMap<Node<'drawing>, BTreeSet<Node<'drawing>>>;
+/// The ways of the values of a drawing: from each output to the inputs on its net, and through the analog circuit from
+/// the parts that drive it to the parts that read it. A part that keeps a value passes nothing on.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Loops {
+    /// The places.
+    places: Vec<Place>,
+}
 
 impl Loops {
-    /// The closed loops of `design`, whose nets are `netlist`: of parts that a value leaves and comes back to through
-    /// parts with no memory. A part keeps its memory by its data in the palette; every other one passes values on.
-    pub(crate) fn of(design: &Design, netlist: &Netlist, catalog: &Catalog) -> Vec<ClosedLoop> {
-        let supplies = catalog.palette.supplies.iter().map(|each| each.label.as_str());
-        let mut ways = Ways {
-            netlist,
-            held: supplies.chain([GROUND]).collect(),
-            joined: BTreeMap::new(),
-        };
-        let placed: Vec<(&Component, Vec<Terminal>)> = design
-            .components
-            .iter()
-            .map(|component| (component, Netlist::terminals(component, catalog)))
-            .collect();
-        ways.hold(&placed, catalog);
-        for (_, terminals) in &placed {
-            let nets: Vec<&str> = terminals
-                .iter()
-                .filter_map(|terminal| ways.analog(terminal, catalog))
-                .collect();
-            ways.join(&nets);
+    /// The ways of `design`, whose nets are `netlist`.
+    pub(crate) fn of(design: &Design, netlist: &Netlist, catalog: &Catalog) -> Loops {
+        let placed = design.components.iter();
+        let placed: Vec<Placed<'_>> = placed.filter_map(|each| Placed::of(each, netlist, catalog)).collect();
+        let islands = Islands::of(&placed, catalog);
+        let mut loops = Loops::default();
+        let circuit = loops.circuit(&placed, &islands);
+        let mut readers: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut drivers: Vec<(usize, &str)> = Vec::new();
+        for each in &placed {
+            let place = loops.add(Place::of(each.component, each.part, catalog));
+            let around = each.analog.iter().filter_map(|net| islands.island(net));
+            loops.reach_circuit(place, each, &around.map(|island| circuit[island]).collect());
+            for net in &each.inputs {
+                readers.entry(net).or_default().push(place);
+            }
+            let driven = each.outputs.iter().filter(|_| !each.part.memory);
+            drivers.extend(driven.map(|net| (place, *net)));
         }
-        let next = Loops::next(&placed, &ways, catalog);
-        let reach: Reach<'_> = next.keys().map(|node| (*node, Loops::reach(*node, &next))).collect();
-        let (mut loops, starts): (Vec<ClosedLoop>, Vec<Node<'_>>) =
-            Loops::found(&placed, &reach, netlist, catalog).into_iter().unzip();
-        for (place, found) in loops.iter_mut().enumerate() {
-            let reached = reach.get(&starts[place]);
-            let fed = starts
-                .iter()
-                .enumerate()
-                .filter(|(other, start)| *other != place && reached.is_some_and(|reached| reached.contains(start)));
-            found.feeds = fed.map(|(other, _)| other).collect();
+        for (place, net) in drivers {
+            loops.places[place].next.extend(readers.get(net).into_iter().flatten());
         }
         loops
     }
 
-    /// Each loop that has a part with a delay, with one of its nodes.
-    fn found<'drawing>(
-        placed: &'drawing [(&'drawing Component, Vec<Terminal>)],
-        reach: &Reach<'drawing>,
-        netlist: &Netlist,
-        catalog: &Catalog,
-    ) -> Vec<(ClosedLoop, Node<'drawing>)> {
-        let mut grouped = BTreeSet::new();
+    /// Adds a place for each of `islands`, and gives where each is.
+    fn circuit<'drawing>(
+        &mut self,
+        placed: &[Placed<'drawing>],
+        islands: &Islands<'drawing>,
+    ) -> BTreeMap<&'drawing str, usize> {
+        let mut circuit = BTreeMap::new();
+        for net in placed.iter().flat_map(|each| &each.analog) {
+            if let Some(island) = islands.island(net) {
+                let place = *circuit.entry(island).or_insert_with(|| self.add(Place::default()));
+                self.places[place].nets.insert((*net).to_string());
+            }
+        }
+        circuit
+    }
+
+    /// Joins `placed`, which is at `place`, with the islands `around` it: it acts on them by the levels it reads, and
+    /// they on what it drives.
+    fn reach_circuit(&mut self, place: usize, placed: &Placed<'_>, around: &BTreeSet<usize>) {
+        if !placed.inputs.is_empty() && !placed.part.memory {
+            self.places[place].next.extend(around);
+        }
+        if !placed.outputs.is_empty() {
+            for island in around {
+                self.places[*island].next.insert(place);
+            }
+        }
+        let outputs = placed.outputs.iter().map(ToString::to_string);
+        self.places[place].nets.extend(outputs);
+    }
+
+    /// Adds a place and gives where it is.
+    fn add(&mut self, place: Place) -> usize {
+        self.places.push(place);
+        self.places.len() - 1
+    }
+
+    /// The place at `place`.
+    pub(crate) fn place(&self, place: usize) -> &Place {
+        &self.places[place]
+    }
+
+    /// The places whose part or one of whose nets is in `names`.
+    pub(crate) fn named(&self, names: &BTreeSet<&str>) -> BTreeSet<usize> {
+        let named = |place: &Place| {
+            names.contains(place.name.as_str()) || place.nets.iter().any(|net| names.contains(net.as_str()))
+        };
+        (0..self.places.len())
+            .filter(|each| named(&self.places[*each]))
+            .collect()
+    }
+
+    /// The closed loops once the places of `held` pass nothing on: each the places that all reach one another.
+    pub(crate) fn rounds(&self, held: &BTreeSet<usize>) -> Vec<BTreeSet<usize>> {
+        let free = (0..self.places.len()).filter(|place| !held.contains(place)).collect();
+        let left = self.turning(free);
+        let before = self.before(&left);
+        let mut seen = BTreeSet::<usize>::new();
         let mut found = Vec::new();
-        for (component, _) in placed {
-            let start = Node::Part(&component.name);
-            let back = |node: &Node<'_>| reach.get(node).is_some_and(|each| each.contains(&start));
-            if grouped.contains(&start) || !back(&start) {
+        for start in &left {
+            if seen.contains(start) {
                 continue;
             }
-            let members: BTreeSet<Node<'_>> = reach[&start].iter().copied().filter(back).collect();
-            grouped.extend(members.iter().copied());
-            let mut round = ClosedLoop::default();
-            for (component, terminals) in placed {
-                if !members.contains(&Node::Part(&component.name)) {
-                    continue;
-                }
-                round.parts.insert(component.name.clone());
-                let driven = terminals.iter().filter(|each| each.drives);
-                let driven = driven.filter_map(|each| netlist.terminal_nets.get(&each.id));
-                round.nets.extend(driven.cloned());
-                let told = catalog.part(&component.part).and_then(|part| part.loop_param.clone());
-                round.gates.extend(told.map(|told| Gate {
-                    part: component.name.clone(),
-                    told,
-                }));
-            }
-            if !round.gates.is_empty() {
-                found.push((round, start));
+            let ahead = Loops::reached(*start, |place| {
+                self.places[place]
+                    .next
+                    .iter()
+                    .copied()
+                    .filter(|each| left.contains(each))
+                    .collect()
+            });
+            let behind = Loops::reached(*start, |place| before[&place].clone());
+            let round: BTreeSet<usize> = ahead.intersection(&behind).copied().collect();
+            seen.extend(&round);
+            if !round.is_empty() {
+                found.push(round);
             }
         }
         found
     }
 
-    /// Where a value goes from each node.
-    fn next<'drawing>(
-        placed: &'drawing [(&'drawing Component, Vec<Terminal>)],
-        ways: &Ways<'drawing>,
-        catalog: &Catalog,
-    ) -> BTreeMap<Node<'drawing>, Vec<Node<'drawing>>> {
-        let directed = |terminal: &Terminal| {
-            let found = catalog.wire_types.of(&terminal.wire_type);
-            found.is_some_and(|each| each.drivers == Drivers::One)
+    /// The places a value of `round` gets to, those of `held` passing nothing on.
+    pub(crate) fn beyond(&self, round: &BTreeSet<usize>, held: &BTreeSet<usize>) -> BTreeSet<usize> {
+        let Some(start) = round.first() else {
+            return BTreeSet::new();
         };
-        let mut readers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (component, terminals) in placed {
-            for terminal in terminals.iter().filter(|each| directed(each) && !each.drives) {
-                if let Some(net) = ways.netlist.terminal_nets.get(&terminal.id) {
-                    readers.entry(net).or_default().push(&component.name);
-                }
-            }
-        }
-        let mut next: BTreeMap<Node<'drawing>, Vec<Node<'drawing>>> = BTreeMap::new();
-        for (component, terminals) in placed {
-            let part = Node::Part(&component.name);
-            let memory = catalog.part(&component.part).is_some_and(|found| found.memory);
-            let island = terminals.iter().find_map(|terminal| ways.analog(terminal, catalog));
-            let island = island.map(|net| Node::Island(ways.island(net)));
-            let takes = terminals.iter().any(|each| directed(each) && !each.drives);
-            if let Some(island) = island.filter(|_| takes && !memory) {
-                next.entry(part).or_default().push(island);
-            }
-            if let Some(island) = island.filter(|_| terminals.iter().any(|each| directed(each) && each.drives)) {
-                next.entry(island).or_default().push(part);
-            }
-            if memory {
-                continue;
-            }
-            for terminal in terminals.iter().filter(|each| each.drives) {
-                let net = ways.netlist.terminal_nets.get(&terminal.id);
-                let read = net.and_then(|net| readers.get(net.as_str()));
-                let read = read.into_iter().flatten().map(|name| Node::Part(name));
-                next.entry(part).or_default().extend(read);
-            }
-        }
-        next
+        Loops::reached(*start, |place| {
+            let passes = !held.contains(&place);
+            self.places[place].next.iter().copied().filter(|_| passes).collect()
+        })
     }
 
-    /// The nodes that a way from `start` leads to.
-    fn reach<'drawing>(
-        start: Node<'drawing>,
-        next: &BTreeMap<Node<'drawing>, Vec<Node<'drawing>>>,
-    ) -> BTreeSet<Node<'drawing>> {
-        let mut seen = BTreeSet::new();
-        let mut open = vec![start];
-        while let Some(node) = open.pop() {
-            for &each in next.get(&node).into_iter().flatten() {
-                if seen.insert(each) {
-                    open.push(each);
+    /// The gate of `round` to hold so that the loop starts: the one without which the fewest places are left going
+    /// round; of those, by what each is, its delay and what stands before and after it all along the loop. Only gates
+    /// alike in all of that, any of which would do, are told apart by their names.
+    pub(crate) fn starter(&self, round: &BTreeSet<usize>) -> Option<usize> {
+        let alike = self.ranks(round);
+        let gates = round.iter().copied().filter(|place| self.places[*place].flag.is_some());
+        gates.min_by_key(|gate| {
+            let rest = round.iter().copied().filter(|place| place != gate).collect();
+            (
+                self.turning(rest).len(),
+                alike[gate],
+                NaturalOrder::key(&self.places[*gate].name),
+            )
+        })
+    }
+
+    /// A number for each place of `round`, the same for places that are alike: first by what they are, then again and
+    /// again by the numbers of those before and after them, until that tells no more of them apart.
+    fn ranks(&self, round: &BTreeSet<usize>) -> BTreeMap<usize, usize> {
+        let before = self.before(round);
+        let mut ranks = Loops::numbered(round.iter().map(|place| {
+            let Place { kind, delay, .. } = &self.places[*place];
+            (*place, (kind.as_str(), delay.to_bits()))
+        }));
+        loop {
+            let sorted = |places: &mut dyn Iterator<Item = &usize>| {
+                let mut found: Vec<usize> = places.filter_map(|place| ranks.get(place)).copied().collect();
+                found.sort_unstable();
+                found
+            };
+            let finer = Loops::numbered(round.iter().map(|place| {
+                let after = sorted(&mut self.places[*place].next.iter());
+                (*place, (ranks[place], after, sorted(&mut before[place].iter())))
+            }));
+            if finer.values().max() == ranks.values().max() {
+                return ranks;
+            }
+            ranks = finer;
+        }
+    }
+
+    /// The place of each key among the different ones, in their order.
+    fn numbered<Key: Ord>(keys: impl Iterator<Item = (usize, Key)>) -> BTreeMap<usize, usize> {
+        let keys: Vec<(usize, Key)> = keys.collect();
+        let different: BTreeSet<&Key> = keys.iter().map(|(_, key)| key).collect();
+        let order: BTreeMap<&Key, usize> = different.into_iter().zip(0..).collect();
+        keys.iter().map(|(place, key)| (*place, order[key])).collect()
+    }
+
+    /// The places of `among` that go to each of them.
+    fn before(&self, among: &BTreeSet<usize>) -> BTreeMap<usize, Vec<usize>> {
+        let mut before: BTreeMap<usize, Vec<usize>> = among.iter().map(|place| (*place, Vec::new())).collect();
+        for place in among {
+            for next in &self.places[*place].next {
+                if let Some(found) = before.get_mut(next) {
+                    found.push(*place);
                 }
             }
+        }
+        before
+    }
+
+    /// What is left of `places` when those that nothing of them reaches, or that reach nothing of them, are taken away
+    /// for as long as there are any: nothing when no loop is among them.
+    fn turning(&self, mut places: BTreeSet<usize>) -> BTreeSet<usize> {
+        loop {
+            let reached: BTreeSet<usize> = places
+                .iter()
+                .flat_map(|place| self.places[*place].next.iter().copied())
+                .collect();
+            let left: BTreeSet<usize> = places
+                .iter()
+                .copied()
+                .filter(|place| reached.contains(place) && !self.places[*place].next.is_disjoint(&places))
+                .collect();
+            if left.len() == places.len() {
+                return left;
+            }
+            places = left;
+        }
+    }
+
+    /// The places that a way from `start` along `next` leads to.
+    fn reached(start: usize, next: impl Fn(usize) -> Vec<usize>) -> BTreeSet<usize> {
+        let mut seen = BTreeSet::new();
+        let mut open = vec![start];
+        while let Some(place) = open.pop() {
+            open.extend(next(place).into_iter().filter(|each| seen.insert(*each)));
         }
         seen
     }

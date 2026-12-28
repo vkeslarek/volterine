@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::loop_start::LoopStart;
-use crate::loops::ClosedLoop;
+use crate::loops::Loops;
 use crate::piperine::{Piperine, RunEvent, RunOrder, SimulationFault};
 use crate::results::recording::{Recording, ResultRecorder};
 
@@ -21,9 +21,9 @@ pub struct Job {
     pub directory: PathBuf,
     /// The run to do and what to record of it; none for a check.
     pub run: Option<(RunOrder, Recording)>,
-    /// The closed loops of a transient, of which those that do not settle are held at its start.
+    /// The ways of the values of a transient, whose closed loops may need a gate held to start.
     #[serde(default)]
-    pub loops: Vec<ClosedLoop>,
+    pub loops: Loops,
 }
 
 /// A line the worker answers.
@@ -131,7 +131,7 @@ impl SimulationWorker {
     }
 
     /// Runs the order. A transient first starts with no gate held, so that its operating point says whether the loops
-    /// settle; while it does not, and nothing is written yet, it is run again with the loops that do not settle held.
+    /// settle; while they do not, and nothing is written yet, it is run again with one more gate held of each at fault.
     fn run(job: &Job, order: &RunOrder, recording: &Recording, events: &mut dyn FnMut(RunEvent)) -> Answer {
         let mut start = LoopStart::new(&job.loops);
         loop {
@@ -140,7 +140,7 @@ impl SimulationWorker {
             let mut recorder = ResultRecorder::new(&job.directory, order, told);
             let since = Instant::now();
             let tried = RunOrder {
-                released: start.released(),
+                held: start.flags(),
                 ..order.clone()
             };
             let ran = Piperine::run(&job.directory, &tried, events, &mut recorder);
@@ -152,7 +152,9 @@ impl SimulationWorker {
             }
             let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
             return match (ran, written) {
-                (Err(faults), _) => Answer::Failed { faults },
+                (Err(faults), _) => Answer::Failed {
+                    faults: start.given_up().into_iter().chain(faults).collect(),
+                },
                 (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
                 (Ok(_), Ok(())) => Answer::Done,
             };

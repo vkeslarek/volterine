@@ -51,10 +51,19 @@ pub struct Part {
     /// it holds against a ground or a supply joins nothing that is on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holds_voltage: bool,
-    /// The param of its modules that tells a part with a delay that it is on a closed loop. The drawing sets it, so no
-    /// person sees it.
+    /// The param of its modules that makes a part with a delay hold its starting level, to start a loop that does not
+    /// settle. A run sets it, so no person sees it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loop_param: Option<String>,
+    /// The param that is its delay from input to output, for a part that acts on levels or edges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_param: Option<String>,
+    /// The port whose edges a part that keeps a value acts on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_port: Option<String>,
+    /// The param that is the frequency of the edges a part gives by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_param: Option<String>,
     /// Ports without a pin, each joined to another port or to `gnd`.
     #[serde(default)]
     pub ties: IndexMap<String, String>,
@@ -356,6 +365,12 @@ impl Catalog {
         let imported = self.modules.contains_key(name) && !self.palette.carried.contains_key(name);
         let choice = self.enums.get(name);
         imported || choice.is_some_and(|found| !found.namespace.starts_with("crate::"))
+    }
+
+    /// What the param `name` of `component` is: as typed, else the default of its model.
+    pub fn written_value(&self, component: &Component, name: &str) -> Option<String> {
+        let typed = component.params.get(name).cloned();
+        typed.or_else(|| self.module(&component.model)?.param(name)?.default.clone())
     }
 
     /// Puts `params` in the order `model` declares them.
