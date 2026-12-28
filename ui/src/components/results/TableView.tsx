@@ -17,7 +17,9 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
   const [first, setFirst] = useState(0);
   const [chosen, setChosen] = useState<readonly [number, number] | undefined>(undefined);
   const columns = useMemo(() => Table.columns(plot, summary), [plot, summary]);
-  const count = Math.ceil(height / ROW) + 1;
+  // The head takes a row, and only whole rows are shown: a table taller than its view would push its head away.
+  const body = Math.max(ROW, height - ROW);
+  const count = Math.floor(body / ROW);
   const page = useRows(summary, columns, first, count);
   const unit = summary.scale?.unit ?? "";
   const title = summary.scale?.name ?? "x";
@@ -32,7 +34,7 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
       const rows = Math.sign(event.deltaY) * Math.max(1, Math.round(Math.abs(event.deltaY) / 33));
       setFirst((current) => {
         const next = Math.max(0, Math.min(summary.rows - 1, current + rows));
-        element.scrollTop = Table.scrolled(next, element.clientHeight, summary.rows);
+        element.scrollTop = Table.scrolled(next, element.clientHeight - ROW, summary.rows);
         return next;
       });
     };
@@ -52,10 +54,10 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
       ref={holder}
       tabIndex={0}
       onScroll={(event) => {
-        const next = Table.first(event.currentTarget.scrollTop, height, summary.rows);
-        setFirst((current) =>
-          Math.abs(Table.scrolled(current, height, summary.rows) - event.currentTarget.scrollTop) < 1 ? current : next,
-        );
+        const top = event.currentTarget.scrollTop;
+        const next = Table.first(top, body, summary.rows);
+        // A scroll the wheel made is at its row already: rounding must not move it to another.
+        setFirst((current) => (Math.abs(Table.scrolled(current, body, summary.rows) - top) < 1 ? current : next));
       }}
       onKeyDown={(event) => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
@@ -65,7 +67,7 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
         }
       }}
     >
-      <div className="table-tall" style={{ height: Table.tall(summary.rows) }}>
+      <div className="table-tall" style={{ height: Table.tall(summary.rows) + ROW }}>
         <table className="readings">
           <thead>
             <tr>

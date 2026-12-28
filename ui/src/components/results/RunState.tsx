@@ -9,7 +9,7 @@ import { RunFault } from "../RunFault";
 export function RunState() {
   const studio = useStudio();
   const run = useView((state) => (state.run?.directory === state.active ? state.run : undefined));
-  if (run === undefined) {
+  if (run === undefined || RunWords.quiet(run)) {
     return null;
   }
   const busy = States.busy(run);

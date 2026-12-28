@@ -85,10 +85,12 @@ export class Bench {
     await this.page.getByRole("tab", { name }).waitFor();
   }
 
-  /** The page point of a grid point, in the view a new project has. */
+  /** The page point of a grid point, in the view the sheet has now. */
   public async at(x: number, y: number): Promise<[number, number]> {
     const box = await this.page.locator("svg.canvas").boundingBox();
-    return [(box?.x ?? 0) + 240 + x * 16, (box?.y ?? 0) + 200 + y * 16];
+    const view = (await this.page.locator("svg.canvas > g").first().getAttribute("transform")) ?? "";
+    const [across = 0, down = 0, step = 1] = (view.match(/-?[\d.]+/g) ?? []).map(Number);
+    return [(box?.x ?? 0) + across + x * step, (box?.y ?? 0) + down + y * step];
   }
 
   public async move(x: number, y: number): Promise<void> {
@@ -139,8 +141,8 @@ export class Bench {
   }
 
   /** The low-pass of the design document, drawn with the pointer. */
-  public async lowPass(): Promise<void> {
-    await this.place("DC voltage", 0, 6);
+  public async lowPass(source = "DC voltage"): Promise<void> {
+    await this.place(source, 0, 6);
     await this.place("Resistor", 8, 0);
     await this.place("Capacitor", 15, 6, 1);
     await this.page.keyboard.press("g");

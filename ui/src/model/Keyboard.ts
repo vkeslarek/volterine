@@ -96,8 +96,8 @@ export class Keyboard {
       [
         "escape",
         () => {
-          const { full } = store.get().results;
-          if (full && store.tab()?.selection.size === 0 && store.get().tool.kind === "select") {
+          // A whole window of results hides the sheet: there Esc gives the sheet back.
+          if (store.get().results.full) {
             results.area({ full: false });
           } else {
             pointing.cancel();

@@ -986,6 +986,12 @@ progress {
   text-overflow: ellipsis;
 }
 
+.results-head .run-state {
+  margin: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .results-empty {
   margin: var(--s4);
 }
@@ -1357,6 +1363,10 @@ progress {
 }
 
 .table-tall th {
+  height: 22px;
+  padding-top: 0;
+  padding-bottom: 0;
+  white-space: nowrap;
   background: var(--surface);
 }
 

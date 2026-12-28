@@ -11,7 +11,7 @@ import { PlotLayout, type Frame } from "./PlotLayout";
 import type { Projects } from "./Projects";
 import { ResultAnswers, type ResultAnalysis, type ResultSummary } from "./ResultAnswers";
 import { Sheet } from "./Sheet";
-import type { Area, ResultsView, Tab } from "./State";
+import { States, type Area, type ResultsView, type State, type Tab } from "./State";
 import type { Store } from "./Store";
 import { Table, type TableColumn } from "./Table";
 import type { Viewport } from "./Viewport";
@@ -42,6 +42,14 @@ export class Results {
     this.store = store;
     this.backend = backend;
     this.projects = projects;
+  }
+
+  /** Whether the area shows: opened, and with something of the project in view to say, or asked for whole. */
+  public static visible(state: State): boolean {
+    const tab = States.active(state);
+    const { open, full } = state.results;
+    const running = state.run?.directory === state.active;
+    return open && tab !== undefined && (full || running || tab.results.list.length > 0);
   }
 
   /** The result in view of a tab. */

@@ -33,6 +33,13 @@ impl Shell {
         std::thread::spawn(move || {
             let arguments = body["arguments"].take();
             let name = body["name"].as_str().unwrap_or_default();
+            // The end of a measure of speed: the figures are printed and the program ends.
+            if name == "measured"
+                && let Some(report) = shell.application.measured(&arguments)
+            {
+                println!("{report}");
+                std::process::exit(0);
+            }
             if command == "bytes" {
                 match shell.application.bytes(name, arguments) {
                     Ok(numbers) => resolver.resolve(Response::new(numbers)),
@@ -48,10 +55,15 @@ impl Shell {
         true
     }
 
-    /// Opens the window and waits for it to close.
-    fn run() -> Result<(), String> {
+    /// Opens the window and waits for it to close. With `measure`, the window measures the speed of the results area
+    /// on a result of that many rows, prints the figures and ends.
+    fn run(measure: Option<usize>) -> Result<(), String> {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
-        let application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
+        let mut application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
+        if let Some(rows) = measure {
+            println!("Writing a result of {rows} rows…");
+            application.measure(rows).map_err(|refusal| refusal.message)?;
+        }
         let shell = Arc::new(Shell { application });
         tauri::Builder::default()
             .plugin(tauri_plugin_dialog::init())
@@ -62,14 +74,24 @@ impl Shell {
 }
 
 fn main() -> ExitCode {
-    if std::env::args()
-        .nth(1)
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments
+        .first()
         .is_some_and(|argument| argument == SimulationWorker::ARGUMENT)
     {
         SimulationWorker::serve();
         return ExitCode::SUCCESS;
     }
-    match Shell::run() {
+    let measure = match arguments.first().map(String::as_str) {
+        Some("measure") => Some(
+            arguments
+                .get(1)
+                .and_then(|rows| rows.parse().ok())
+                .unwrap_or(10_000_000),
+        ),
+        _ => None,
+    };
+    match Shell::run(measure) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("volterine: {message}");

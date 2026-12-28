@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { Screen } from "../model/Screen";
 import { States } from "../model/State";
+import { SpeedRun } from "../plot/SpeedRun";
 import { useStudio, useView } from "./useStudio";
 
 /** Sends the window's keys to the editor. */
@@ -76,7 +77,7 @@ export function useAnalysis(): void {
 export function useStartUp(): void {
   const studio = useStudio();
   useEffect(() => {
-    void studio.projects.boot();
+    void studio.projects.boot().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
     return studio.backend.guardClosing(() => studio.projects.unsaved());
   }, [studio]);
 }

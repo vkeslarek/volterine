@@ -20,6 +20,7 @@ use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::run_plan::RunPlan;
+use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
 use crate::toolchain::Toolchain;
@@ -85,6 +86,8 @@ pub struct Application {
     results: ResultReader,
     /// The room a run leaves free on the disk, in bytes.
     disk_floor: u64,
+    /// The sample whose speed the window is to measure, when the program was started for that.
+    sample: Option<SpeedSample>,
 }
 
 impl Application {
@@ -102,6 +105,7 @@ impl Application {
             next_job: AtomicU64::new(1),
             results: ResultReader::default(),
             disk_floor: crate::results::recording::DISK_FLOOR,
+            sample: None,
         }
     }
 
@@ -113,6 +117,19 @@ impl Application {
     /// The jobs.
     pub fn simulation(&self) -> &Simulation {
         &self.simulation
+    }
+
+    /// Makes a sample of `rows` rows for the window to measure its speed on.
+    pub fn measure(&mut self, rows: usize) -> Result<(), Refusal> {
+        let sample = SpeedSample::make(rows, self.catalog()?)?;
+        self.sample = Some(sample);
+        Ok(())
+    }
+
+    /// Takes the figures the window measured: the text to print, when a measure was asked for.
+    pub fn measured(&self, figures: &Value) -> Option<String> {
+        let lines: Vec<String> = serde_json::from_value(figures["lines"].clone()).ok()?;
+        self.sample.as_ref().map(|sample| sample.report(&lines))
     }
 
     /// Sets the room in bytes that a run started from now leaves free on the disk.
@@ -145,6 +162,7 @@ impl Application {
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
             "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
             "results" => self.list_results(arguments),
+            "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
             "toolchain" => Application::answer(&Toolchain::look()),
             "list_folders" => Application::list_folders(arguments.directory),
             _ => Err(Refusal::new(format!("no command `{name}`"))),

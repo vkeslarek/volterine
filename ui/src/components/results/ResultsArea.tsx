@@ -2,6 +2,7 @@ import { useStudio, useView } from "../../hooks/useStudio";
 import { Results } from "../../model/Results";
 import { States } from "../../model/State";
 import { Divider } from "./Divider";
+import { NoResult } from "./NoResult";
 import { OperatingPoint } from "./OperatingPoint";
 import { PlotView } from "./PlotView";
 import { ResultNotes } from "./ResultNotes";
@@ -15,7 +16,8 @@ export function ResultsArea() {
   const studio = useStudio();
   const area = useView((state) => state.results);
   const tab = useView((state) => States.active(state));
-  if (!area.open || tab === undefined) {
+  const visible = useView((state) => Results.visible(state));
+  if (!visible || tab === undefined) {
     return null;
   }
   const summary = Results.shown(tab);
@@ -33,11 +35,7 @@ export function ResultsArea() {
       {area.full ? null : <Divider />}
       <ResultsHead tab={tab} />
       <RunState />
-      {summary === undefined ? (
-        <p className="hint results-empty">No result yet: press Ctrl+Enter, or Run in the bar above.</p>
-      ) : (
-        <ResultNotes summary={summary} />
-      )}
+      {summary === undefined ? <NoResult /> : <ResultNotes summary={summary} />}
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
       {readable && summary.analysis !== "op" && plot !== undefined ? (
         <div className="results-body">

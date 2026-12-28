@@ -7,6 +7,7 @@ import {
   useTheme,
 } from "../hooks/useOutside";
 import { useView } from "../hooks/useStudio";
+import { Results } from "../model/Results";
 import { Dialogs } from "./Dialogs";
 import { Palette } from "./Palette";
 import { Properties } from "./Properties";
@@ -24,7 +25,7 @@ export function App() {
   useTheme();
   useParentFolder();
   usePointerOutside();
-  const full = useView((state) => state.results.open && state.results.full);
+  const full = useView((state) => state.results.full && Results.visible(state));
   return (
     <div className={full ? "app full" : "app"}>
       <TopBar />

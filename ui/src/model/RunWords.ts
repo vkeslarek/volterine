@@ -33,15 +33,20 @@ export class RunWords {
     }
   }
 
+  /** Whether a run ended well with nothing more to say than that: its state goes into the head of the area. */
+  public static quiet(run: Run): boolean {
+    return !run.checking && run.status?.state === "done" && run.status.issues.length === 0;
+  }
+
   /** What a result holds, in one line: how far it goes, its points and its time. */
-  public static about(summary: ResultSummary): string {
+  public static about(summary: ResultSummary, timed: boolean): string {
     if (summary.analysis === "op") {
       return `${String(summary.readings.length)} values`;
     }
     const [, to] = summary.reach ?? [0, 0];
     const reach = Quantity.written(to, summary.scale?.unit ?? "");
     const points = `${summary.rows.toLocaleString("en-US")} points`;
-    const took = summary.elapsed > 0 ? `, ${summary.elapsed.toFixed(1)} s` : "";
+    const took = timed && summary.elapsed > 0 ? `, ${summary.elapsed.toFixed(1)} s` : "";
     return `${reach}, ${points}${took}`;
   }
 

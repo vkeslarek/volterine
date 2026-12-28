@@ -11,6 +11,9 @@ import { BarButton } from "../BarButton";
 export function ResultsHead(props: { tab: Tab }) {
   const studio = useStudio();
   const full = useView((state) => state.results.full);
+  const done = useView((state) =>
+    state.run?.directory === state.active && RunWords.quiet(state.run) ? RunWords.state(state.run) : undefined,
+  );
   const { tab } = props;
   const summary = Results.shown(tab);
   const plot = Results.plot(tab);
@@ -32,7 +35,14 @@ export function ResultsHead(props: { tab: Tab }) {
           </button>
         ))}
       </div>
-      <span className="results-about mono">{summary === undefined ? "" : RunWords.about(summary)}</span>
+      <span className="results-about mono">
+        {summary === undefined ? "" : RunWords.about(summary, done === undefined)}
+      </span>
+      {done === undefined ? null : (
+        <span className="run-state done" role="status">
+          {done}
+        </span>
+      )}
       <span className="spring" />
       {plots ? (
         <>

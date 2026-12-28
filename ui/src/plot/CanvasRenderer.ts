@@ -40,6 +40,17 @@ export class CanvasRenderer implements Renderer {
     for (const pane of picture.panes) {
       this.stroked(over, pane);
     }
+    this.tell(picture);
+  }
+
+  /** Says on the canvas how many curves it shows and over what range they were fetched: the measure of speed reads it. */
+  private tell(picture: Picture): void {
+    const curves = picture.panes.flatMap((pane) => pane.curves);
+    const [dense] = curves.flatMap((curve) => (curve.trace.kind === "columns" ? [curve.trace.span] : []));
+    const rows = curves.flatMap((curve) => (curve.trace.kind === "samples" ? [curve.trace.x] : []));
+    this.curves.dataset["curves"] = String(curves.length);
+    const span = dense === undefined ? [rows[0]?.[0], rows[0]?.length] : [dense.from, dense.to];
+    this.curves.dataset["span"] = span.join(" ");
   }
 
   /** A canvas sized for `picture`, emptied, whose units are CSS pixels. */
@@ -100,7 +111,8 @@ export class CanvasRenderer implements Renderer {
       context.fillText(tick.label, edge, box.top + (1 - tick.share) * box.height);
     }
     context.textBaseline = "bottom";
-    context.fillText(axis.title, edge, box.top - 3);
+    // Above the number of the top tick, which is centred on the frame's edge.
+    context.fillText(axis.title, edge, box.top - 8);
   }
 
   /** The pixel of a CSS colour. */

@@ -19,6 +19,7 @@ pub mod quantity;
 pub mod refusal;
 pub mod results;
 pub mod run_plan;
+pub mod sample_result;
 pub mod simulation;
 pub mod simulation_worker;
 pub mod toolchain;

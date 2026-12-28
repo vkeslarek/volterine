@@ -83,6 +83,13 @@ impl Door {
                 Err(refusal) => Door::refused(400, &refusal.message),
             };
         }
+        // The end of a measure of speed: the figures are printed for whoever started the server.
+        if name == "measured"
+            && let Some(report) = self.application.measured(&arguments)
+        {
+            println!("{report}\nmeasured");
+            return Door::json(200, &json!({}));
+        }
         match self.application.call(name, arguments) {
             Ok(value) => Door::json(200, &value),
             Err(refusal) => Door::refused(400, &refusal.message),
