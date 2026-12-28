@@ -29,7 +29,7 @@ export function Palette() {
   const hits = useMemo(() => (catalog === undefined ? [] : PaletteView.search(catalog, search)), [catalog, search]);
   const tools = useMemo(() => (catalog === undefined ? [] : PaletteView.tools(catalog, search)), [catalog, search]);
   const apart = PaletteView.apart(hits, wire);
-  const found = [...apart.joining, ...apart.others].flatMap((group) => group.found);
+  const found = PaletteView.listed(apart);
   const clear = () => {
     setSearch("");
     setMarked(0);
@@ -82,6 +82,7 @@ export function Palette() {
               {search === "" ? null : (
                 <SearchHits
                   catalog={catalog}
+                  search={search}
                   tools={tools}
                   apart={apart}
                   wire={wire}

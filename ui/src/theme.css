@@ -1636,6 +1636,12 @@ rect.mark.terminal {
   color: var(--muted);
 }
 
+.through {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.by-param > p,
 .apart > p {
   margin: var(--s4) var(--s1) 0;
   padding-top: var(--s2);

@@ -12,6 +12,7 @@ at their lower edge.
 | `Tab`, on an offered converter                 | the next converter that fits, when there is more than one                                      |
 | `Esc`, on an offered converter                 | back to the wire in hand                                                                       |
 | `/`                                            | the search of the palette; arrows choose, `Enter` takes, `Esc` leaves                          |
+| `*`, on a part of the palette                  | keeps it among the favourites, or takes it from them                                           |
 | `Space`, while wiring                          | swaps the two legs of the corner                                                               |
 | double click, while wiring                     | ends the wire on a free point                                                                  |
 | `G`                                            | ground                                                                                         |

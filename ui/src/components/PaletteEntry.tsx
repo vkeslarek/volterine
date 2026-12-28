@@ -14,6 +14,8 @@ export function PaletteEntry(props: {
   wire?: Reachable | undefined;
   why?: string | undefined;
   marked?: boolean;
+  /** Whether the wire in hand reaches it through a converter. */
+  through?: boolean | undefined;
   /** What the list it is in does once it is taken. */
   taken?: () => void;
 }) {
@@ -28,6 +30,7 @@ export function PaletteEntry(props: {
       help={part.help}
       why={props.why}
       marked={props.marked ?? false}
+      through={props.through ?? false}
       shape={shape}
       active={active}
       take={(pressed) => {

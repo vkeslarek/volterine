@@ -113,6 +113,14 @@ describe("the palette", () => {
     expect(found("resist", catalog)).toEqual(["Resistor", "Old resistor"]);
   });
 
+  it("sets a hit by a param's name apart, below every hit by a part's own names, so that Enter takes a name", () => {
+    const catalog = Shop.catalog([Shop.part("Vth0 meter", "Gates")]);
+    const apart = PaletteView.apart(PaletteView.search(catalog, "vth0"), undefined);
+    expect(apart.joining.flatMap((group) => group.found.map((each) => each.part.id))).toEqual(["Vth0 meter"]);
+    expect(apart.params.flatMap((group) => group.found)).toHaveLength(6);
+    expect(PaletteView.listed(apart)[0]?.part.id).toBe("Vth0 meter");
+  });
+
   it("answers at once with two hundred parts of a hundred params", () => {
     const params = Array.from({ length: 100 }, (_, each): [string, string] => [
       `p${String(each)}`,

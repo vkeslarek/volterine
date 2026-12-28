@@ -23,6 +23,8 @@ export function PartEntry(props: {
   why?: string | undefined;
   /** Whether Enter in the search takes it. */
   marked?: boolean;
+  /** Whether the wire in hand reaches it through a converter. */
+  through?: boolean;
 }) {
   const { title, star } = props;
   const seen = useInSight(props.marked === true);
@@ -38,6 +40,13 @@ export function PartEntry(props: {
         onPointerDown={() => {
           props.take(true);
         }}
+        onKeyDown={(event) => {
+          // The star is no stop of Tab: from the part, its own key stars it.
+          if (event.key === "*" && star !== undefined) {
+            event.preventDefault();
+            star.toggle();
+          }
+        }}
         onClick={(event) => {
           // A click of the pointer has taken it on the press; this one comes from a key.
           if (event.detail === 0) {
@@ -48,14 +57,20 @@ export function PartEntry(props: {
         {props.shape === undefined ? null : <SymbolGlyph shape={props.shape} />}
         <span>{title}</span>
         {props.why === undefined ? null : <small>{props.why}</small>}
+        {props.through === true ? (
+          <em className="through" title="Through a converter">
+            ⇄
+          </em>
+        ) : null}
       </button>
       {star === undefined ? null : (
         <button
           type="button"
           className="star"
+          tabIndex={-1}
           aria-label={`Favourite ${title}`}
           aria-pressed={star.starred}
-          title={star.starred ? "Take from the favourites" : "Keep in the favourites"}
+          title={star.starred ? "Take from the favourites (*)" : "Keep in the favourites (*)"}
           onClick={star.toggle}
         >
           <Star size={12} />

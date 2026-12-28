@@ -386,9 +386,9 @@ describe("a part the wire in hand cannot join", () => {
 
   it("takes the piece laid back out of the drawing and says so", () => {
     const hand = corner();
-    take(hand, "wire");
+    take(hand, "alien");
     expect(hand.sheet.design.wires).toEqual([]);
-    expect(hand.studio.store.get().notice).toBe("wire does not join a made wire: the wire was taken back.");
+    expect(hand.studio.store.get().notice).toBe("alien does not join a made wire: the wire was taken back.");
     expect(hand.studio.store.get().tool.kind).toBe("place");
   });
 
@@ -439,5 +439,44 @@ describe("an offer and the drawing it was made for", () => {
     const { tool } = hand.studio.store.get();
     expect(tool.kind === "wire" && tool.offer === undefined && tool.laid !== true).toBe(true);
     expect(hand.key("Enter")).toBe(false);
+  });
+});
+
+describe("a part the wire reaches through a converter", () => {
+  /** The wire from the source, one corner laid, and the plain part taken. */
+  const taken = (): Hand => {
+    const hand = new Hand(Made.laid(["source", 0, 0]));
+    hand.press(Made.at(hand.sheet, "H1.q"));
+    hand.press([12, 6]);
+    const part = hand.sheet.catalog.part("wire");
+    if (part === undefined) {
+      throw new Error("no wire");
+    }
+    const wire = new Reachable(hand.sheet, Made.at(hand.sheet, "H1.q"));
+    hand.studio.pointing.hold(PaletteView.taken(hand.studio.store.get().tool, part, wire));
+    return hand;
+  };
+
+  it("counts as joining in a search, and is marked so", () => {
+    const sheet = Made.laid(["source", 0, 0]);
+    const wire = new Reachable(sheet, Made.at(sheet, "H1.q"));
+    const apart = PaletteView.apart(PaletteView.search(sheet.catalog, "wire"), wire);
+    expect(apart.joining.flatMap((group) => group.found.map((each) => each.through))).toEqual([true]);
+    expect(apart.others).toEqual([]);
+  });
+
+  it("is laid where it is put down, with the converter offered on the way to it", () => {
+    const hand = taken();
+    hand.press([30, 10]);
+    const { tool, notice } = hand.studio.store.get();
+    expect(notice).toBeUndefined();
+    expect(tool.kind === "wire" && tool.offer !== undefined).toBe(true);
+    expect(hand.sheet.design.components.map((each) => each.part)).toEqual(["source", "wire"]);
+    expect(hand.key("Enter")).toBe(true);
+    const placed = hand.sheet.design.components.find((each) => each.part === "out")?.name ?? "";
+    expect(Made.nets(hand.sheet)).toEqual([`H1.q ${placed}.d`, `${placed}.y R1.p`]);
+    hand.studio.editing.undo();
+    expect(hand.sheet.design.components).toHaveLength(1);
+    expect(hand.sheet.design.wires).toEqual([]);
   });
 });

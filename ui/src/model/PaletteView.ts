@@ -15,6 +15,9 @@ const FEW = 24;
 /** What a part whose words are found apart ranks behind every part found by the phrase. */
 const SCATTERED = 10;
 
+/** The rank from which a part was found by the name of a param alone: behind every name of its own. */
+const BY_PARAM = 100;
+
 /** A group of the palette with the parts shown in it. */
 export interface Group {
   readonly name: string;
@@ -42,6 +45,10 @@ export interface Found {
   readonly part: Part;
   /** What of it matched, when the title does not show it. */
   readonly why: string | undefined;
+  /** Whether only the name of a param matched it, and nothing the part itself is called. */
+  readonly byParam: boolean;
+  /** Whether the wire in hand reaches it through a converter alone. */
+  readonly through?: boolean;
 }
 
 /** The parts a search found, group by group, the group of the best first. */
@@ -72,10 +79,15 @@ export interface Named {
   readonly symbol: string | undefined;
 }
 
-/** What a search found, those the wire in hand cannot join set apart. */
+/**
+ * What a search found, in the order shown: the parts named by it that the wire in hand can reach, those it cannot, and
+ * last, apart from both, those that only have a param of such a name.
+ */
 export interface Apart {
   readonly joining: readonly Hits[];
   readonly others: readonly Hits[];
+  readonly params: readonly Hits[];
+  readonly paramOthers: readonly Hits[];
 }
 
 /** Searching the palette and laying it out. */
@@ -142,21 +154,45 @@ export class PaletteView {
     const ranked = catalog.data.parts
       .flatMap((part) => {
         const hit = PaletteView.hit(catalog, part, wanted);
-        return hit === undefined ? [] : [{ part, ...hit }];
+        return hit === undefined ? [] : [{ part, ...hit, byParam: hit.rank >= BY_PARAM }];
       })
       .sort((left, right) => left.rank - right.rank);
     const names = [...new Set(ranked.map(({ part }) => part.group))];
     return names.map((name) => ({ name, found: ranked.filter(({ part }) => part.group === name) }));
   }
 
-  /** `hits` with the parts the wire in hand cannot join apart from those it can. */
+  /**
+   * `hits` set apart: by a part's own names or only by a param's, and by whether the wire in hand reaches it, directly
+   * or through a converter.
+   */
   public static apart(hits: readonly Hits[], wire: Reachable | undefined): Apart {
-    const only = (joined: boolean): Hits[] =>
-      hits.flatMap(({ name, found }) => {
-        const kept = found.filter(({ part }) => PaletteView.joins(wire, part) === joined);
+    const told = hits.map(({ name, found }) => ({
+      name,
+      found: found.map((each) => ({
+        ...each,
+        through: wire !== undefined && !PaletteView.joins(wire, each.part) && wire.through(each.part) !== undefined,
+      })),
+    }));
+    const only = (byParam: boolean, reached: boolean): Hits[] =>
+      told.flatMap(({ name, found }) => {
+        const kept = found.filter(
+          (each) => each.byParam === byParam && (each.through || PaletteView.joins(wire, each.part)) === reached,
+        );
         return kept.length === 0 ? [] : [{ name, found: kept }];
       });
-    return { joining: only(true), others: only(false) };
+    return {
+      joining: only(false, true),
+      others: only(false, false),
+      params: only(true, true),
+      paramOthers: only(true, false),
+    };
+  }
+
+  /** The parts of `apart` in the order shown, which the arrows walk and Enter takes from. */
+  public static listed(apart: Apart): Found[] {
+    return [apart.joining, apart.others, apart.params, apart.paramOthers].flatMap((hits) =>
+      hits.flatMap((group) => group.found),
+    );
   }
 
   /** The tools `search` names: each by the start of one of its words, three letters at least. */
@@ -205,6 +241,7 @@ export class PaletteView {
     if (hits.length < pieces.length) {
       return undefined;
     }
+    // One word found in a param's name alone makes the whole a hit by a param.
     return { rank: SCATTERED + Math.max(...hits.map((hit) => hit.rank)), why: undefined };
   }
 
@@ -232,11 +269,6 @@ export class PaletteView {
     if (named !== undefined) {
       return found(1, named);
     }
-    const inside = words.all.includes(wanted);
-    const exact = inside ? words.params.find((each) => each.name === wanted) : undefined;
-    if (exact !== undefined) {
-      return found(2, exact.short);
-    }
     if (begins(words.title)) {
       return found(3);
     }
@@ -254,10 +286,15 @@ export class PaletteView {
     if (words.other.some(holds)) {
       return found(7);
     }
+    const inside = words.all.includes(wanted);
+    const exact = inside ? words.params.find((each) => each.name === wanted) : undefined;
+    if (exact !== undefined) {
+      return found(BY_PARAM, exact.short);
+    }
     // Two letters are a name of the simulator in full, not a piece of every title.
     const param =
       inside && wanted.length > 2 ? words.params.find((each) => holds(each.title) || holds(each.name)) : undefined;
-    return param === undefined ? undefined : found(8, param.short);
+    return param === undefined ? undefined : found(BY_PARAM + 1, param.short);
   }
 
   /** The words of a part: those of the params of every model it can have among them. */
@@ -313,10 +350,12 @@ export class PaletteView {
   public static taken(tool: Tool, part: Part, wire: Reachable | undefined): Tool {
     const held: Tool = { kind: "place", part: part.id, turn: part.turn, mirror: false };
     const from: Point | undefined = tool.kind === "wire" ? tool.from : undefined;
-    const [port] = wire?.ports(part) ?? [];
+    const [direct] = wire?.ports(part) ?? [];
+    const port = direct ?? wire?.through(part);
     if (from === undefined || port === undefined || tool.kind !== "wire") {
       return held;
     }
-    return { ...held, tie: { from, port, laid: tool.laid === true, turned: false } };
+    const tie = { from, port, laid: tool.laid === true, turned: false };
+    return { ...held, tie: direct === undefined ? { ...tie, through: true } : tie };
   }
 }

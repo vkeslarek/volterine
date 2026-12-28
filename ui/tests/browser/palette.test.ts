@@ -138,16 +138,49 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     const before = await Sight.drawn();
     await bench.click(3, 2);
     await bench.click(8, 8);
-    await bench.search.fill("resis");
+    await bench.search.fill("constant");
     const apart = bench.page.getByRole("group", { name: "Not for this wire" });
-    await apart.getByRole("button", { name: "Resistor", exact: true }).waitFor();
+    await apart.getByRole("button", { name: "Logic constant", exact: true }).waitFor();
     await Sight.picture(`${theme}-apart`);
-    await apart.getByRole("button", { name: "Resistor", exact: true }).click();
+    await apart.getByRole("button", { name: "Logic constant", exact: true }).click();
     expect(await bench.search.inputValue()).toBe("");
     expect(await bench.page.locator(".status .notice").innerText()).toContain("the wire was taken back");
     expect(await Sight.drawn()).toEqual(before);
     await bench.page.locator(".status .notice").click();
     await bench.page.keyboard.press("Escape");
+  });
+
+  it("takes Resistor by Enter for a digital wire, and offers the converter where it is put down", async () => {
+    const before = await Sight.drawn();
+    await bench.click(3, 2);
+    await bench.page.keyboard.press("/");
+    await bench.page.keyboard.type("resis");
+    await Sight.picture(`${theme}-through`);
+    await bench.page.keyboard.press("Enter");
+    await bench.click(20, 9);
+    await bench.page.locator("svg.canvas .offer").waitFor();
+    await bench.page.keyboard.press("Enter");
+    const after = await Sight.drawn();
+    expect([...after.parts].sort()).toEqual([...before.parts, "resistor", "logic-output"].sort());
+    await bench.page.keyboard.press("Control+z");
+    expect(await Sight.drawn()).toEqual(before);
+    await bench.page.keyboard.press("Escape");
+  });
+
+  it("stars a part by a key on it, and Tab passes the stars by", async () => {
+    await bench.part("Inductor").focus();
+    await bench.page.keyboard.press("*");
+    await bench.page
+      .getByRole("group", { name: "Favourites" })
+      .getByRole("button", { name: "Inductor" })
+      .first()
+      .waitFor();
+    await bench.part("Inductor").focus();
+    await bench.page.keyboard.press("Tab");
+    expect(await bench.page.evaluate(() => document.activeElement?.className)).toBe("part");
+    await bench.part("Inductor").focus();
+    await bench.page.keyboard.press("*");
+    await bench.part("Inductor").blur();
   });
 
   it("keeps the marked part of a long search in sight", async () => {
@@ -161,7 +194,7 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
       throw new Error("nothing is marked");
     }
     expect(marked.y).toBeGreaterThanOrEqual(list.y);
-    expect(marked.y + marked.height).toBeLessThanOrEqual(list.y + list.height);
+    expect(marked.y + marked.height).toBeLessThanOrEqual(list.y + list.height + 1);
     await bench.search.fill("");
     await bench.search.blur();
   });

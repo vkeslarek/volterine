@@ -1,6 +1,7 @@
 /** What the pointer does on the sheet: pan, zoom, place, route, select and drag. */
 
 import { Connectivity } from "./Connectivity";
+import type { Component } from "./Design";
 import type { Editing } from "./Editing";
 import { Fields } from "./Fields";
 import { Geometry, type Point, type Segment } from "./Geometry";
@@ -458,6 +459,10 @@ export class Pointing {
   private tied(sheet: Sheet, tool: Extract<Tool, { kind: "place" }>, tie: Tie, at: Point): void {
     const part = sheet.catalog.part(tool.part);
     const component = part === undefined ? undefined : Tying.component(sheet, part, tie, at, tool);
+    if (tie.through === true && component !== undefined) {
+      this.reached(sheet, component, tie);
+      return;
+    }
     const edited = component === undefined ? undefined : Tying.placed(sheet, component, tie);
     if (edited === undefined) {
       this.store.set({ notice: "Not there: it would join or part nets." });
@@ -466,6 +471,23 @@ export class Pointing {
     this.store.set({ notice: undefined, tool: TOOLS.select });
     this.editing.change(edited.design, edited.keys, tie.laid);
     this.remember(tool.part);
+  }
+
+  /** Lays a part the wire reaches through a converter and offers it, as a wire ended on the terminal would. */
+  private reached(sheet: Sheet, component: Component, tie: Tie): void {
+    const laid = Tying.laid(sheet, component, tie);
+    if (laid === undefined || !this.editing.change(laid.edited.design, laid.edited.keys, tie.laid)) {
+      this.store.set({ notice: "Not there: it would join or part nets." });
+      return;
+    }
+    this.remember(component.part);
+    // The wire stays in hand, its step the part's: the converter and its wires are one Undo with it.
+    const wire = { kind: "wire", from: tie.from, swapped: false, once: true, laid: true } as const;
+    this.store.set({ tool: wire, notice: undefined });
+    const now = this.store.sheet();
+    if (now !== undefined) {
+      this.offered(now, wire, tie.from, laid.end);
+    }
   }
 
   /** Keeps a part that was placed among the last ones. */

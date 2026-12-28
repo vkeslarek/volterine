@@ -18,6 +18,8 @@ export interface Tie {
   readonly laid: boolean;
   /** Whether the person has turned or flipped the part, which then keeps how it lies. */
   readonly turned: boolean;
+  /** Whether the wire reaches the terminal through a converter, offered once the part lies. */
+  readonly through?: boolean;
 }
 
 /** The part as it lies with its terminal on the pointer. */
@@ -46,6 +48,17 @@ export class Tying {
     // The terminal faces the wire along the longer way to where it comes from.
     const faces = laid.find(({ offset }) => (level ? offset[0] * across : offset[1] * down) > 0);
     return (faces ?? laid[0])?.component;
+  }
+
+  /** The part laid, not yet wired, with the point of its terminal; nothing when the nets would not stay as they were. */
+  public static laid(sheet: Sheet, component: Component, tie: Tie): { edited: Edited; end: Point } | undefined {
+    const { catalog, design } = sheet;
+    const terminal = catalog.terminals(component).find((each) => each.port === tie.port);
+    const added = new Sheet({ ...design, components: [...design.components, component] }, catalog);
+    if (terminal === undefined || !Resizing.keeps(sheet, added)) {
+      return undefined;
+    }
+    return { edited: { design: added.design, keys: [Keys.component(component)] }, end: terminal.at };
   }
 
   /** The part laid and the wire ended on its terminal; nothing when the nets would not stay as they were. */

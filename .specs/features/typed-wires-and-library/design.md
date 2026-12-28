@@ -472,11 +472,17 @@ real part); mechanical and hydraulic networks; RAM and processors; a state chart
   type's colour and terminal shape, so the palette teaches the legend. Bipolar, MOSFET, JFET, power and SOI MOSFET fold
   under "Transistors". A group opens in place; one stays open.
 - Search runs over every group at once: title, other names from data ("flip-flop" finds "D flip-flop", "limit" finds
-  Saturation, "inverter" finds NOT), param titles and the simulator's names. Enter places the first.
+  Saturation, "inverter" finds NOT), param titles and the simulator's names. Enter places the first. A hit by the name of a param ranks below every hit by
+  a part's own names, stands apart ("Has a parameter named ...") and is never what Enter takes while a hit by name
+  exists.
 - A star on a part makes it a favourite; favourites and the eight last placed are a strip at the top. They belong to
   the person, not the project, and are kept with the app's settings.
 - While a wire is in hand the palette lists only parts with a terminal that the wire can join, directly first, through
-  a converter never. A part taken from it is placed with that terminal on the wire's end: draw, pick, done.
+  a converter never. A part taken from it is placed with that terminal on the wire's end: draw, pick, done. A search is
+  wider than the list: a part the wire reaches through a converter counts as joining there, marked with the converters'
+  sign, so that `resis` and Enter take the Resistor for a digital wire. Where it is put down the part lies and the
+  converter is offered, as when the wire is drawn to its terminal; one Undo takes part, converter and wires. The groups,
+  the favourites and the last placed stay with the parts that join directly, which keeps them short.
 
 ## 8. Code
 

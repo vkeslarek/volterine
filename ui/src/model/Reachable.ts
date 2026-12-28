@@ -78,6 +78,16 @@ export class Reachable {
 
   /** What a part offers the wire directly: the ports of its starting model that join it, the best first. */
   public ports(part: Part): string[] {
+    return this.found(part, "joins");
+  }
+
+  /** The port of a part the wire reaches through a converter; none for a wire of a ground or a supply. */
+  public through(part: Part): string | undefined {
+    return this.marked(this.net) ? undefined : this.found(part, "converts")[0];
+  }
+
+  /** The ports of a part's starting model that the wire may reach as `kind` says, the best first. */
+  private found(part: Part, kind: Verdict["kind"]): string[] {
     const { catalog } = this.sheet;
     const module = catalog.module(part.models[0] ?? "");
     const found = part.ports.flatMap((port) => {
@@ -90,7 +100,7 @@ export class Reachable {
       const verdict = Reachable.between(this.sheet, this.side, { type, driven });
       // A repeated port is joined at its first terminal.
       const name = part.repeats?.array === port ? `${port}[0]` : port;
-      return verdict.kind === "joins" ? [{ name, driven }] : [];
+      return verdict.kind === kind ? [{ name, driven }] : [];
     });
     // A wire with no output on it takes an output first; one that has it takes an input.
     const wanted = this.side?.driven !== true;
