@@ -77,9 +77,7 @@ impl<'a> Diagnosis<'a> {
             .filter(|_| !what.is_empty());
         let own = self.unnamed(&fault.message);
         let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
-        let restless = RESTLESS
-            .iter()
-            .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code));
+        let restless = Diagnosis::is_restless(fault);
         let (message, detail) = match (sentence, wiring) {
             _ if restless && !named.parts.is_empty() => {
                 let mut parts = named.parts.clone();
@@ -112,8 +110,15 @@ impl<'a> Diagnosis<'a> {
         }
     }
 
+    /// Whether `fault` is of values that change without end at one instant.
+    pub(crate) fn is_restless(fault: &SimulationFault) -> bool {
+        RESTLESS
+            .iter()
+            .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code))
+    }
+
     /// The paths under the top that `text` holds, each as its first name and what follows.
-    fn paths(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    pub(crate) fn paths(text: &str) -> impl Iterator<Item = (&str, &str)> {
         text.split(TOP).skip(1).map(|rest| {
             let end = rest
                 .find(|each: char| !each.is_ascii_alphanumeric() && each != '_' && each != '.')

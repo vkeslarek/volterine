@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_api::{
-    CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown,
-    Table, TableCell,
+    CancelToken, Failure, HostValue, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
+    Settings, Shown, Table, TableCell,
 };
 use piperine_language::pom::{Declaration, Design, Direction, Reflect, ReflectedModule, ReflectedParam, ReflectedPort};
 
@@ -184,6 +184,9 @@ pub struct RunOrder {
     pub print: Vec<String>,
     /// Whether to keep what the design emits, to compare with the table.
     pub keep_emitted: bool,
+    /// Flags of the source, such as `U1.looped`, that this run sets false; what is compiled is the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub released: Vec<String>,
 }
 
 impl RunOrder {
@@ -618,6 +621,11 @@ impl Piperine {
             step: order.step,
             per_decade: order.per_decade,
             print: order.print.clone(),
+            params: order
+                .released
+                .iter()
+                .map(|path| (path.clone(), HostValue::Bool(false)))
+                .collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()

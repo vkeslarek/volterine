@@ -96,6 +96,11 @@ impl ResultRecorder {
         }
     }
 
+    /// Whether a row has been written.
+    pub fn has_rows(&self) -> bool {
+        self.writer.is_some()
+    }
+
     /// A fault of writing as Piperine's faults are given.
     fn disk_fault(&self, error: impl std::fmt::Display) -> SimulationFault {
         let message = format!("the result cannot be written in `{}`: {error}", self.folder.display());

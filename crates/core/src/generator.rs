@@ -8,7 +8,7 @@ use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
 use crate::issue::Issue;
 use crate::library::{CarriedFile, Library};
-use crate::loops::Loops;
+use crate::loops::{ClosedLoop, Loops};
 use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
@@ -133,6 +133,8 @@ pub struct GeneratedSource {
     pub net_signals: Vec<PrintSignal>,
     /// The files of the library that the source uses, to be written beside it.
     pub carried: Vec<CarriedFile>,
+    /// The closed loops, whose gates the source tells so.
+    pub loops: Vec<ClosedLoop>,
 }
 
 /// What the stream of the changes of a net is named after.
@@ -144,8 +146,8 @@ struct Wiring<'design> {
     netlist: &'design Netlist,
     /// The types of their wires.
     types: &'design WireTypes,
-    /// The parts on closed loops.
-    loops: BTreeSet<String>,
+    /// The parts with a delay on closed loops.
+    looped: BTreeSet<String>,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
 }
@@ -288,15 +290,18 @@ impl<'catalog> Generator<'catalog> {
         if !issues.is_empty() {
             return Generator::stub(issues);
         }
+        let loops = Loops::of(design, &netlist, self.catalog);
+        let gates = loops.iter().flat_map(|each| &each.gates);
         let wiring = Wiring {
             senses: Generator::senses(design, &netlist),
-            loops: Loops::of(design, &netlist, self.catalog),
+            looped: gates.map(|gate| gate.part.clone()).collect(),
             netlist: &netlist,
             types: &self.catalog.wire_types,
         };
         let mut source = self.write(design, package, &wiring);
         source.probe_signals = Generator::probe_signals(design, &wiring);
         source.net_signals = Generator::net_signals(&wiring);
+        source.loops = loops;
         source
     }
 
@@ -586,7 +591,7 @@ impl<'catalog> Generator<'catalog> {
         if let Some(told) = part
             .loop_param
             .as_ref()
-            .filter(|_| wiring.loops.contains(&component.name))
+            .filter(|_| wiring.looped.contains(&component.name))
         {
             params.push(format!("{told}: true"));
         }

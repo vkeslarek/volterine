@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::loop_start::LoopStart;
+use crate::loops::ClosedLoop;
 use crate::piperine::{Piperine, RunEvent, RunOrder, SimulationFault};
 use crate::results::recording::{Recording, ResultRecorder};
 
@@ -19,6 +21,9 @@ pub struct Job {
     pub directory: PathBuf,
     /// The run to do and what to record of it; none for a check.
     pub run: Option<(RunOrder, Recording)>,
+    /// The closed loops of a transient, of which those that do not settle are held at its start.
+    #[serde(default)]
+    pub loops: Vec<ClosedLoop>,
 }
 
 /// A line the worker answers.
@@ -122,14 +127,35 @@ impl SimulationWorker {
                 }
             }
         };
-        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
-        let since = Instant::now();
-        let ran = Piperine::run(&job.directory, order, &mut events, &mut recorder);
-        let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
-        match (ran, written) {
-            (Err(faults), _) => Answer::Failed { faults },
-            (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
-            (Ok(_), Ok(())) => Answer::Done,
+        SimulationWorker::run(job, order, recording, &mut events)
+    }
+
+    /// Runs the order. A transient first starts with no gate held, so that its operating point says whether the loops
+    /// settle; while it does not, and nothing is written yet, it is run again with the loops that do not settle held.
+    fn run(job: &Job, order: &RunOrder, recording: &Recording, events: &mut dyn FnMut(RunEvent)) -> Answer {
+        let mut start = LoopStart::new(&job.loops);
+        loop {
+            let mut told = recording.clone();
+            told.notes.extend(start.note());
+            let mut recorder = ResultRecorder::new(&job.directory, order, told);
+            let since = Instant::now();
+            let tried = RunOrder {
+                released: start.released(),
+                ..order.clone()
+            };
+            let ran = Piperine::run(&job.directory, &tried, events, &mut recorder);
+            if let Err(faults) = &ran
+                && !recorder.has_rows()
+                && start.hold(faults)
+            {
+                continue;
+            }
+            let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
+            return match (ran, written) {
+                (Err(faults), _) => Answer::Failed { faults },
+                (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
+                (Ok(_), Ok(())) => Answer::Done,
+            };
         }
     }
 }

@@ -46,6 +46,10 @@ pub struct Part {
     /// Whether what the part gives waits for an edge and not only for what is on its inputs: no loop goes through it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub memory: bool,
+    /// Whether the part holds the voltage between its terminals whatever is on them, as an ideal source does: a net
+    /// it holds against a ground or a supply joins nothing that is on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds_voltage: bool,
     /// The param of its modules that tells a part with a delay that it is on a closed loop. The drawing sets it, so no
     /// person sees it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
