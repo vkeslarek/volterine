@@ -17,16 +17,23 @@ export const PlacedPart = memo(function PlacedPart(props: { catalog: Catalog; co
   const across = right - left >= bottom - top;
   const x = across ? (left + right) / 2 : right + 0.3;
   const y = across ? top - 0.35 : (top + bottom) / 2 - 0.15;
-  const value = Caption.of(component, catalog);
+  const lines = Caption.lines(component, catalog);
   return (
     <g className={`symbol placed ${props.state}`} data-name={component.name}>
       <SymbolStrokes shape={shape} orientation={component} at={component.at} />
       <text className={across ? "name middle" : "name"} x={x} y={y}>
         {component.name}
       </text>
-      <text className={across ? "value middle" : "value"} x={x} y={across ? bottom + 1 : y + 1.1}>
-        {value}
-      </text>
+      {lines.map((line, place) => (
+        <text
+          key={place}
+          className={across ? "value middle" : "value"}
+          x={x}
+          y={(across ? bottom + 1 : y + 1.1) + place * 1.1}
+        >
+          {line}
+        </text>
+      ))}
     </g>
   );
 });

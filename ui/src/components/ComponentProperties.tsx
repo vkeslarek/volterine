@@ -27,6 +27,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
   return (
     <>
       <p className="kind">{part.title}</p>
+      {part.help === undefined ? null : <p className="hint">{part.help}</p>}
       <TextField
         label="Name"
         value={component.name}

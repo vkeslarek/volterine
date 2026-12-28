@@ -20,6 +20,7 @@ export function PartList(props: { catalog: Catalog; groups: readonly Group[]; se
             <PartEntry
               key={part.id}
               title={part.title}
+              help={part.help}
               shape={catalog.symbol(part.symbol)}
               active={tool.kind === "place" && tool.part === part.id}
               take={() => {

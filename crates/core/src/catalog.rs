@@ -33,6 +33,12 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// Ports that may be left with nothing on them, such as an output nobody reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub may_be_open: Vec<String>,
+    /// A param that numbers the parts that share it: a placed one takes the lowest number free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub numbered: Option<String>,
     /// Ports without a pin, each joined to another port or to `gnd`.
     #[serde(default)]
     pub ties: IndexMap<String, String>,
@@ -45,6 +51,12 @@ pub struct Part {
     /// What is written under the symbol: phrases with `{param:unit}`, each left out when its param is not set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caption: Vec<String>,
+    /// Whether each phrase of the caption has its own line.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stacked: bool,
+    /// What a person should know of the part that its title does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
     /// Params shown first.
     #[serde(default)]
     pub common: Vec<String>,
@@ -102,6 +114,8 @@ pub struct Palette {
     pub groups: Vec<String>,
     /// The namespace under `std::spice` of every module named.
     pub namespaces: IndexMap<String, String>,
+    /// The file of the carried library that holds each module Piperine's standard library lacks.
+    pub carried: IndexMap<String, String>,
     /// The waveforms.
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.
@@ -158,7 +172,13 @@ impl Catalog {
             .iter()
             .map(|(name, namespace)| (namespace.clone(), name.clone()))
             .collect();
-        let Reflection { modules, enums } = Piperine::reflect(&wanted)?;
+        let Reflection { mut modules, enums } = Piperine::reflect(&wanted)?;
+        let carried: Vec<(String, String)> = palette
+            .carried
+            .iter()
+            .map(|(name, file)| (file.clone(), name.clone()))
+            .collect();
+        modules.extend(Piperine::reflect_carried(&carried)?);
         let mut modules: BTreeMap<String, ModuleSpec> = modules
             .into_iter()
             .map(|module| (module.name.clone(), module))
@@ -192,9 +212,10 @@ impl Catalog {
         self.modules.get(name)
     }
 
-    /// Whether `name` is taken by something the generated source may import.
+    /// Whether `name` is taken by something the generated source may import. A carried module is never imported.
     pub fn is_taken(&self, name: &str) -> bool {
-        self.modules.contains_key(name) || self.enums.contains_key(name)
+        let imported = self.modules.contains_key(name) && !self.palette.carried.contains_key(name);
+        imported || self.enums.contains_key(name)
     }
 
     /// Puts `params` in the order `model` declares them.

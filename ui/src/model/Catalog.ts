@@ -38,11 +38,17 @@ export interface Part {
   readonly symbol: string;
   readonly models: readonly string[];
   readonly ports: readonly string[];
+  /** A param that numbers the parts that share it. */
+  readonly numbered: string | undefined;
   readonly sets: Readonly<Record<string, readonly string[]>>;
   readonly starts: Params;
   readonly common: readonly string[];
   /** What is written under its symbol: phrases with `{param:unit}`. */
   readonly caption: readonly string[];
+  /** Whether each phrase of the caption has its own line. */
+  readonly stacked: boolean;
+  /** What a person should know of the part that its title does not say. */
+  readonly help: string | undefined;
   readonly waveform: string | undefined;
   readonly waveformStarts: Params;
   readonly hasWaveform: boolean;
@@ -233,10 +239,13 @@ export class CatalogReader {
       symbol: json.field("symbol").text(),
       models: texts("models"),
       ports: texts("ports"),
+      numbered: json.field("numbered").optional((each) => each.text()),
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),
       caption: json.field("caption").optional((each) => each.list((value) => value.text())) ?? [],
+      stacked: json.field("stacked").optional((each) => each.boolean()) ?? false,
+      help: json.field("help").optional((each) => each.text()),
       waveform: json.field("waveform").optional((each) => each.text()),
       waveformStarts: CatalogReader.params(json.field("waveform_starts")),
       hasWaveform: json.field("has_waveform").boolean(),

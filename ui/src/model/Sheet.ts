@@ -7,6 +7,7 @@ import { Geometry, type Box, type Orientation, type Point, type Segment } from "
 import { Identity } from "./Identity";
 import { Keys, type Selection } from "./Keys";
 import { Names } from "./Names";
+import { Numbering } from "./Numbering";
 import { Obstacles } from "./Obstacles";
 import { Path } from "./Path";
 import { Pruning } from "./Pruning";
@@ -125,7 +126,7 @@ export class Sheet {
       at,
       turn: orientation.turn,
       mirror: orientation.mirror,
-      params: this.catalog.startingParams(part, model),
+      params: Numbering.numbered(part, this.catalog.startingParams(part, model), this.design.components, this.catalog),
       ...(waveform === undefined ? {} : { waveform }),
     };
   }
