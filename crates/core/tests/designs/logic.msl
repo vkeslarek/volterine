@@ -2,17 +2,15 @@
 
 mod logic;
 
-use crate::logic::{Clock, ClockEdge, DFlipFlop, LogicConstant, LogicLevel, ResetTiming};
-
 /// The design `logic`.
 pub module Top() {
     signal back: Bit;
     signal n1: Bit;
     signal n2: Bit;
     signal n3: Bit;
-    let F = DFlipFlop(back, n1, n2, n3, back) { edge: ClockEdge::Rising, reset_at: ResetTiming::AtOnce, delay: 0.0 };
-    let H = LogicConstant(n2) { level: LogicLevel::Low };
-    let K = Clock(n1) { frequency: 1k, duty: 50.0, delay: 0.0, starts: LogicLevel::Low };
+    let F = crate::logic::DFlipFlop(back, n1, n2, n3, back) { edge: crate::logic::ClockEdge::Rising, reset_at: crate::logic::ResetTiming::AtOnce, delay: 0.0 };
+    let H = crate::logic::LogicConstant(n2) { level: crate::logic::LogicLevel::Low };
+    let K = crate::logic::Clock(n1) { frequency: 1k, duty: 50.0, delay: 0.0, starts: crate::logic::LogicLevel::Low };
 }
 
 digital for Top {

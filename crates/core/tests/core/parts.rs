@@ -237,9 +237,9 @@ fn a_used_module_is_written_beside_the_source() {
     assert_eq!(ran.sources(), ["lib.msl", "transformer.msl"]);
     let source = std::fs::read_to_string(Path::new(&ran.directory).join("src/lib.msl")).expect("the source");
     assert!(source.contains("\nmod transformer;\n"), "{source}");
-    assert!(source.contains("use crate::transformer::Transformer;"), "{source}");
+    assert!(!source.contains("use crate::"), "{source}");
     assert!(
-        source.contains("let T1 = Transformer(drive, gnd, s, gnd) {"),
+        source.contains("let T1 = crate::transformer::Transformer(drive, gnd, s, gnd) {"),
         "{source}"
     );
     assert_eq!(Piperine::check(Path::new(&ran.directory)).err(), None);
@@ -320,21 +320,45 @@ fn a_transformer_passes_a_sine_in_a_transient() {
 }
 
 #[test]
-fn a_floating_secondary_gives_no_silent_value() {
-    let drawing = Drawing::new()
-        .part("V1", "voltage-ac", [0, 0])
-        .part("T1", "transformer", [10, 0])
-        .part("R1", "resistor", [20, 0])
-        .net("drive", &["V1.p", "T1.p1"])
-        .net("gnd", &["V1.n", "T1.n1"])
-        .net("top", &["T1.p2", "R1.p"])
-        .net("bottom", &["T1.n2", "R1.n"]);
-    let answer = Ran::of(&drawing.design).answer();
-    assert_eq!(answer["state"], "failed", "{answer}");
-    let element = answer["issues"][0]["element"].as_str().expect("an element");
-    assert!(["T1", "R1"].contains(&element), "{answer}");
-    let parts = answer["issues"][0]["parts"].as_array().expect("parts");
-    assert!(parts.contains(&json!("T1")), "{answer}");
+fn a_floating_secondary_gives_the_voltage_across_it_or_is_refused() {
+    let mut answered = 0;
+    for load in [10.0, 33.0, 100.0, 470.0, 1000.0] {
+        let drawing = Drawing::new()
+            .part("V1", "voltage-ac", [0, 0])
+            .part("T1", "transformer", [10, 0])
+            .part("R1", "resistor", [20, 0])
+            .set("R1", "r", &load.to_string())
+            .net("drive", &["V1.p", "T1.p1"])
+            .net("gnd", &["V1.n", "T1.n1"])
+            .net("top", &["T1.p2", "R1.p"])
+            .net("bottom", &["T1.n2", "R1.n"])
+            .voltage("upper", "R1.p")
+            .voltage("lower", "R1.n");
+        let ran = Ran::of(&Circuit::sweep(drawing));
+        let answer = ran.answer();
+        // Which loads are refused hangs on rounding in the pinned Piperine: see the departure in the spec.
+        if answer["state"] == "failed" {
+            let element = answer["issues"][0]["element"].as_str().expect("an element");
+            assert!(["T1", "R1"].contains(&element), "{answer}");
+            continue;
+        }
+        answered += 1;
+        let result = ran.result();
+        let windings = Windings::of(10.0, 0.999, load);
+        let across = Ran::phasors(&result, "upper")
+            .into_iter()
+            .zip(Ran::phasors(&result, "lower"));
+        for (frequency, (upper, lower)) in Ran::scale(&result).into_iter().zip(across) {
+            let got = upper.plus(Phasor::new(-lower.real, -lower.imaginary));
+            let wanted = windings.out(frequency);
+            let off = got.plus(Phasor::new(-wanted.real, -wanted.imaginary)).magnitude();
+            assert!(
+                off <= 1e-3 * wanted.magnitude(),
+                "{load} Ω at {frequency} Hz: {got:?}, expected {wanted:?}"
+            );
+        }
+    }
+    assert!(answered > 0);
 }
 
 #[test]
@@ -460,4 +484,215 @@ fn a_fault_inside_a_carried_module_is_on_the_part() {
     assert_eq!(answer["issues"][0]["element"], "T1", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a message");
     assert!(message.contains("turns_ratio"), "{message}");
+}
+
+/// A file of a project's `src/`.
+struct Source<'ran> {
+    /// The project.
+    ran: &'ran Ran,
+    /// The file's name.
+    name: &'static str,
+}
+
+impl Source<'_> {
+    /// Its text; none when there is no file.
+    fn read(&self) -> Option<String> {
+        std::fs::read_to_string(Path::new(&self.ran.directory).join("src").join(self.name)).ok()
+    }
+
+    /// Writes `text` in it.
+    fn write(&self, text: &str) {
+        std::fs::write(Path::new(&self.ran.directory).join("src").join(self.name), text).expect("written");
+    }
+
+    /// Holds that the save says the file is in the way and leaves it `text`.
+    fn is_in_the_way(&self, design: &Design, text: &str) {
+        let arguments = json!({ "directory": self.ran.directory, "design": design });
+        let saved = Bench::call(&self.ran.application, "save_project", arguments);
+        let message = saved["issues"][0]["message"].as_str().expect("a fault");
+        assert!(message.contains("`src/transformer.msl`"), "{message}");
+        assert!(message.contains("move the file elsewhere or rename it"), "{message}");
+        assert_eq!(self.read().as_deref(), Some(text));
+        let answer = self.ran.answer();
+        assert_eq!(answer["state"], "failed", "{answer}");
+        assert_eq!(self.read().as_deref(), Some(text));
+    }
+
+    /// The text Volterine writes for the transformer's module, and the same as a person changed it: with the header,
+    /// without it, and each with the line ends of Windows.
+    fn changed(written: &str) -> Vec<String> {
+        let (header, body) = written.split_once('\n').expect("a header");
+        let edited = format!("{written}// Saturation, one day.\n");
+        let bare = body.to_string();
+        let own = "// Mine.\n".to_string();
+        let beheaded = format!("{}\n{body}", header.replace("Volterine", "me"));
+        let mut all = vec![own, edited, bare, beheaded];
+        let windows: Vec<String> = all.iter().map(|text| text.replace('\n', "\r\n")).collect();
+        all.extend(windows);
+        all
+    }
+}
+
+#[test]
+fn a_file_volterine_did_not_write_is_never_written_over_nor_removed() {
+    let plain = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["V1.p", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"])
+        .design;
+    let wound = Circuit::loaded("10", "0.999", false).design;
+    let ran = Ran::of(&wound);
+    let file = Source {
+        ran: &ran,
+        name: "transformer.msl",
+    };
+    let written = file.read().expect("written");
+
+    for text in Source::changed(&written) {
+        // The file first, then the part.
+        ran.save(&plain);
+        file.write(&text);
+        file.is_in_the_way(&wound, &text);
+        ran.save(&plain);
+        assert_eq!(file.read(), Some(text.clone()));
+
+        // The part first, then the change, then the part removed.
+        std::fs::remove_file(Path::new(&ran.directory).join("src/transformer.msl")).expect("removed");
+        ran.save(&wound);
+        assert_eq!(file.read(), Some(written.clone()));
+        file.write(&text);
+        file.is_in_the_way(&wound, &text);
+        ran.save(&plain);
+        assert_eq!(file.read(), Some(text.clone()));
+    }
+}
+
+#[test]
+fn a_file_with_the_line_ends_of_windows_is_still_volterines() {
+    let plain = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["V1.p", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"])
+        .design;
+    let wound = Circuit::loaded("10", "0.999", false).design;
+    let ran = Ran::of(&wound);
+    let file = Source {
+        ran: &ran,
+        name: "transformer.msl",
+    };
+    let written = file.read().expect("written");
+    let windows = written.replace('\n', "\r\n");
+
+    file.write(&windows);
+    ran.save(&wound);
+    assert_eq!(file.read(), Some(written));
+    file.write(&windows);
+    ran.save(&plain);
+    assert_eq!(file.read(), None);
+}
+
+/// A sheet with every logic part and both converters, but for the nets the caller names.
+fn logic() -> Drawing {
+    Drawing::new()
+        .part("K1", "clock", [0, 0])
+        .part("H1", "logic-constant", [0, 10])
+        .part("B1", "buffer", [10, 0])
+        .part("N1", "inverter", [10, 10])
+        .part("G1", "and", [20, 0])
+        .part("O1", "or", [20, 10])
+        .part("F1", "d-flip-flop", [30, 0])
+        .part("X1", "logic-output", [40, 0])
+        .part("R1", "resistor", [50, 0])
+        .part("I1", "logic-input", [60, 0])
+        .net(
+            "level",
+            &["H1.q", "B1.a", "N1.a", "G1.a[1]", "O1.a[0]", "O1.a[1]", "F1.reset"],
+        )
+        .net("back", &["F1.q_bar", "F1.d"])
+        .net("edge", &["B1.y", "F1.clk"])
+        .net("set", &["N1.y", "X1.d"])
+        .net("gnd", &["R1.n", "I1.a"])
+}
+
+#[test]
+fn no_name_of_a_carried_module_is_taken_from_the_drawing() {
+    let catalog = Bench::catalog();
+    let carried = &catalog.palette.carried;
+    assert!(!carried.is_empty());
+    // Every carried module and file, and every enum a carried file declares.
+    let enums = catalog
+        .enums
+        .values()
+        .filter(|choice| choice.namespace.starts_with("crate::"));
+    let names: std::collections::BTreeSet<&str> = carried
+        .iter()
+        .flat_map(|(module, file)| [module.as_str(), file.as_str()])
+        .chain(enums.map(|choice| choice.name.as_str()))
+        .collect();
+    for name in [
+        "LogicLevel",
+        "ClockEdge",
+        "ResetTiming",
+        "Clock",
+        "LogicOutput",
+        "logic",
+        "converters",
+    ] {
+        assert!(names.contains(name), "{names:?}");
+    }
+    // Every carried part on one sheet, and on it all the names at once, so that one check covers each kind of use.
+    let every = || {
+        logic()
+            .part("T1", "transformer", [0, 30])
+            .part("T2", "transformer-tapped", [20, 30])
+            .part("P1", "port", [40, 30])
+            .net("drive", &["P1.p", "T1.p1", "T2.p1"])
+            .net("gnd", &["T1.n1", "T2.n1", "T2.tap", "T1.n2"])
+            .net("u", &["T1.p2", "T2.p2", "T2.n2", "X1.y", "R1.p"])
+            .net("k", &["K1.q", "G1.a[0]"])
+    };
+    let mut plain = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["V1.p", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"]);
+    let (mut nets, mut digital, mut parts, mut probes) = (every(), every(), every(), every());
+    for (place, name) in (0_i32..).zip(&names) {
+        let (load, gate, at) = (format!("L{place}"), format!("M{place}"), 60 + 10 * place);
+        // Two resistors side by side on a net of this name.
+        let two = |drawing: Drawing| {
+            drawing
+                .part(&load, "resistor", [0, at])
+                .part(&gate, "resistor", [20, at])
+                .net(name, &[&format!("{load}.p"), &format!("{gate}.p")])
+                .net("gnd", &[&format!("{load}.n"), &format!("{gate}.n")])
+        };
+        plain = two(plain);
+        nets = two(nets);
+        digital = digital
+            .part(&load, "logic-constant", [0, at])
+            .part(&gate, "buffer", [20, at])
+            .net(name, &[&format!("{load}.q"), &format!("{gate}.a")]);
+        parts = parts
+            .part(name, "resistor", [0, at])
+            .net("u", &[&format!("{name}.p")])
+            .net("gnd", &[&format!("{name}.n")]);
+        probes = probes.voltage(name, "R1.p");
+    }
+    let drawings = [
+        ("without carried parts", plain),
+        ("electrical nets", nets),
+        ("digital nets", digital),
+        ("parts", parts),
+        ("probes", probes),
+    ];
+    for (kind, drawing) in drawings {
+        let ran = Ran::of(&drawing.design);
+        let arguments = json!({ "directory": ran.directory, "design": drawing.design });
+        let saved = Bench::call(&ran.application, "save_project", arguments);
+        assert_eq!(saved["issues"], json!([]), "{kind}");
+        assert_eq!(Piperine::check(Path::new(&ran.directory)).err(), None, "{kind}");
+    }
 }

@@ -47,17 +47,17 @@ process stayed at 54 MB from 0.27 to 1.5 million rows.
 ## Later deliveries
 
 2. Operating point on the sheet and in Properties (AR-22 to AR-25).
-3. Transformer and port (AR-35, AR-36, AR-38 to AR-40). The logic parts were withdrawn by the user on 2026-12-28 and are
-   deliveries 1 and 3 of `.specs/features/typed-wires-and-library/` (approved).
+3. Transformer and port (AR-35, AR-36, AR-38 to AR-40): below. The logic parts were withdrawn by the user on 2026-12-28 and
+   are deliveries 1 and 3 of `.specs/features/typed-wires-and-library/` (approved).
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34).
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
 6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
 
 ## Delivery 3: carried modules, transformers and the numbered port
 
-The logic parts of design.md section 7 (AR-37, AR-40) **moved to a new feature** (user, 2026-12-28): wires get types, logic
-parts get digital terminals and converters join the two sides. What had been written with electrical terminals is on the
-branch `feature/logic-parts-electrical`, unfinished.
+The logic parts of design.md section 7 (AR-37) **moved to a new feature**, `typed-wires-and-library` (user, 2026-12-28): wires
+get types, logic parts get digital terminals and converters join the two sides. What had been written with electrical
+terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 
 `parts` is `crates/core/tests/core/parts.rs`. Each number is one behaviour and its test.
 
@@ -65,14 +65,18 @@ branch `feature/logic-parts-electrical`, unfinished.
 | --- | --- | --- | --- |
 | T8 | Carried MSL: `catalog/library/`, `Library`, reflection, written into the project | D3-1 A design that places a carried part writes its file to `src/` with a `mod` line, and Piperine checks and runs the folder (AR-38) | parts: `a_used_module_is_written_beside_the_source` |
 | | | D3-2 Only the files used are written; one no longer used is removed, a file a person wrote under that name is left | parts: `only_used_modules_are_written_and_a_persons_file_is_kept` |
+| | | D3-14 A file is Volterine's only if its content is what Volterine wrote, by the digest in its first line: any other under a carried name, changed with or without the header, in either order with the part, is neither written over nor removed, and the save names it and says what to do, without generating the source | parts: `a_file_volterine_did_not_write_is_never_written_over_nor_removed` |
+| | | D3-15 The line ends of Windows do not make a file of Volterine's another's | parts: `a_file_with_the_line_ends_of_windows_is_still_volterines` |
+| | | D3-16 A net, part or probe may bear the name of a carried module or of its file, with or without carried parts: a carried module is named by its whole path and never imported | parts: `no_name_of_a_carried_module_is_taken_from_the_drawing` |
 | | | D3-3 A design with no carried part gives the source it gave before and no other file | generator: `the_three_designs_give_their_sources`; parts: same as D3-2 |
 | T9 | Transformer (AR-35) | D3-4 Into a load in AC, the secondary voltage is that of two coupled windings at turns ratios 0.5, 2 and 10 | parts: `a_transformer_gives_the_voltage_of_two_coupled_windings` |
 | | | D3-5 Reversing the secondary reverses the phase | parts: `reversing_the_secondary_reverses_the_phase` |
 | | | D3-6 A coupling below 1 gives less, by the same formula | parts: `a_loose_coupling_gives_less` |
 | | | D3-7 In a transient a sine gives a sine of that amplitude | parts: `a_transformer_passes_a_sine_in_a_transient` |
-| | | D3-8 A secondary with no path to ground gives no number: the run fails and names the part, or the value is the one the circuit fixes | parts: `a_floating_secondary_gives_no_silent_value` |
+| | | D3-8 A secondary with no path to ground: the run fails and names the part, or is answered with the right voltage across the load; its ends to ground then mean nothing (spec, Departures) | parts: `a_floating_secondary_gives_the_voltage_across_it_or_is_refused` |
 | T10 | Centre tap | D3-9 Each half gives half the secondary voltage, opposite about a grounded tap; the tap may be left open | parts: `a_centre_tap_halves_the_secondary` |
 | T11 | Numbered port (AR-36, the part alone: S parameters are delivery 4) | D3-10 In the operating point, AC and transient it is a source behind its impedance, and a load | parts: `a_port_is_a_source_behind_its_impedance` |
 | | | D3-11 Placed ports are numbered in order, a freed number is given again, a pasted one takes a new one | model: `numbering.test.ts` |
-| T12 | Faults in a carried module (AR-39) | D3-12 A `where` of a carried module that is false is on the part; a fault naming something inside it names the part | parts: `a_fault_inside_a_carried_module_is_on_the_part` |
+| T12 | Faults in a carried module (AR-39, AR-40) | D3-12 A `where` of a carried module that is false is on the part; a fault naming something inside it names the part | parts: `a_fault_inside_a_carried_module_is_on_the_part` |
+| T14 | What is said | D3-17 The transformer says in its help that its core does not saturate; a port's number is under it; a transformer's caption is two short lines | browser: `transformer.test.ts` |
 | T13 | Use in the app | D3-13 From the palette, a half-bridge with a transformer is drawn and run; the port places, turns and flips | browser: `transformer.test.ts` |

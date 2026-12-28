@@ -2,7 +2,8 @@
 
 use std::spice::passive::{Inductor, MutualInductor, Resistor};
 
-/// Transformer of two windings; the dotted ends are `p1` and `p2`.
+/// Transformer of two windings; the dotted ends are `p1` and `p2`. The core does not saturate, and a winding is
+/// turned by swapping its ends, never by a negative coupling.
 pub module Transformer(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
     /// Inductance of the primary [H].
     primary_inductance: f64 = 10m where primary_inductance > 0.0;

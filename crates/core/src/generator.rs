@@ -89,7 +89,11 @@ const KEYWORDS: &[&str] = &[
     "Top",
 ];
 
-/// The imports of a source: names by namespace.
+/// How the namespace of a carried module begins. Such a module is named by its whole path where it is used, and never
+/// imported, so that no name of the drawing can meet it.
+const CARRIED: &str = "crate::";
+
+/// The modules of a source: names by namespace.
 type Imports = BTreeMap<String, BTreeSet<String>>;
 
 /// A signal the run prints.
@@ -226,7 +230,8 @@ impl Writing {
 
     /// The `use` lines.
     fn imports(&mut self, imports: &Imports) {
-        for (namespace, names) in imports {
+        let written = imports.iter().filter(|(namespace, _)| !namespace.starts_with(CARRIED));
+        for (namespace, names) in written.clone() {
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let list = match names.as_slice() {
                 [only] => (*only).to_string(),
@@ -234,7 +239,7 @@ impl Writing {
             };
             self.line(format!("use {namespace}::{list};"));
         }
-        if !imports.is_empty() {
+        if written.count() > 0 {
             self.line("");
         }
     }
@@ -284,7 +289,7 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The source of a design with faults.
-    fn stub(issues: Vec<Issue>) -> GeneratedSource {
+    pub(crate) fn stub(issues: Vec<Issue>) -> GeneratedSource {
         let count = issues.len();
         let noun = if count == 1 { "problem" } else { "problems" };
         GeneratedSource {
@@ -400,7 +405,7 @@ impl<'catalog> Generator<'catalog> {
         for (name, value) in params {
             match module.param(name) {
                 None => faults.push(format!("`{}` has no param `{name}`", module.name)),
-                Some(param) if Generator::value(param, value).is_none() => {
+                Some(param) if self.value(param, value).is_none() => {
                     faults.push(format!("`{value}` is not a value for `{name}`"));
                 }
                 Some(_) => {}
@@ -415,13 +420,13 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The MSL of the text a user typed for `param`; none when it is no value of its type.
-    fn value(param: &ParamSpec, text: &str) -> Option<String> {
+    fn value(&self, param: &ParamSpec, text: &str) -> Option<String> {
         let text = text.trim();
         match param.kind {
             ParamKind::Real => Quantity::read(text).map(|quantity| quantity.msl()),
             ParamKind::Integer => text.parse::<u64>().ok().map(|number| number.to_string()),
             ParamKind::Boolean => matches!(text, "true" | "false").then(|| text.to_string()),
-            ParamKind::Choice => Generator::variant(param, text),
+            ParamKind::Choice => self.variant(param, text),
             ParamKind::Points => Generator::points(text),
             ParamKind::Waveform | ParamKind::Unsupported => None,
         }
@@ -436,14 +441,23 @@ impl<'catalog> Generator<'catalog> {
             .unwrap_or(written)
     }
 
-    /// `Enum::Variant` for a variant of the param's enum.
-    fn variant(param: &ParamSpec, text: &str) -> Option<String> {
+    /// `Enum::Variant` for a variant of the param's enum; an enum of a carried file is named by its whole path, as its
+    /// modules are.
+    fn variant(&self, param: &ParamSpec, text: &str) -> Option<String> {
         let variant = text.rsplit("::").next()?;
+        let name = Generator::base_type(param);
+        let carried = self
+            .catalog
+            .enums
+            .get(name)
+            .map(|choice| choice.namespace.as_str())
+            .filter(|namespace| namespace.starts_with(CARRIED));
+        let path = carried.map_or_else(String::new, |namespace| format!("{namespace}::"));
         param
             .variants
             .iter()
             .any(|known| known == variant)
-            .then(|| format!("{}::{variant}", Generator::base_type(param)))
+            .then(|| format!("{path}{name}::{variant}"))
     }
 
     /// `[(t, v), ...]` for `t v, t v, ...`.
@@ -498,7 +512,7 @@ impl<'catalog> Generator<'catalog> {
                 Some((component.name.as_str(), line))
             })
             .collect();
-        let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix("crate::")));
+        let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix(CARRIED)));
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
         writing.line("");
@@ -563,10 +577,11 @@ impl<'catalog> Generator<'catalog> {
             format!(" {{ {} }}", params.join(", "))
         };
         let nets = nets.join(", ");
+        let written = Generator::written_name(module);
         let generic = length.map_or_else(String::new, |length| format!("::<{length}>"));
         Some(format!(
-            "    let {} = {}{generic}({nets}){body};",
-            component.name, module.name
+            "    let {} = {written}{generic}({nets}){body};",
+            component.name
         ))
     }
 
@@ -617,11 +632,11 @@ impl<'catalog> Generator<'catalog> {
             .filter(|(name, _)| counted != Some(name.as_str()))
         {
             let param = module.param(name)?;
-            written.insert(param.name.as_str(), Generator::value(param, value)?);
+            written.insert(param.name.as_str(), self.value(param, value)?);
         }
         for (name, choices) in &part.sets {
             if let Some(param) = module.param(name) {
-                let value = choices.iter().find_map(|choice| Generator::value(param, choice))?;
+                let value = choices.iter().find_map(|choice| self.value(param, choice))?;
                 written.insert(param.name.as_str(), value);
             }
         }
@@ -657,10 +672,19 @@ impl<'catalog> Generator<'catalog> {
             .filter_map(|param| {
                 let text = params.get(&param.name)?;
                 self.import_choice(param, imports);
-                Some(format!("{}: {}", param.name, Generator::value(param, text)?))
+                Some(format!("{}: {}", param.name, self.value(param, text)?))
             })
             .collect();
         Some(format!("{model} {{ {} }}", fields.join(", ")))
+    }
+
+    /// What a source calls `module`.
+    fn written_name(module: &ModuleSpec) -> String {
+        if module.namespace.starts_with(CARRIED) {
+            format!("{}::{}", module.namespace, module.name)
+        } else {
+            module.name.clone()
+        }
     }
 
     /// Imports a module.

@@ -55,6 +55,12 @@ pub struct Part {
     /// What is written under the symbol: phrases with `{param:unit}`, each left out when its param is not set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caption: Vec<String>,
+    /// Whether each phrase of the caption has its own line.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stacked: bool,
+    /// What a person should know of the part that its title does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
     /// Params shown first.
     #[serde(default)]
     pub common: Vec<String>,
@@ -311,9 +317,11 @@ impl Catalog {
         self.modules.get(name)
     }
 
-    /// Whether `name` is taken by something the generated source may import.
+    /// Whether `name` is taken by something the generated source may import. What is carried is never imported.
     pub fn is_taken(&self, name: &str) -> bool {
-        self.modules.contains_key(name) || self.enums.contains_key(name)
+        let imported = self.modules.contains_key(name) && !self.palette.carried.contains_key(name);
+        let choice = self.enums.get(name);
+        imported || choice.is_some_and(|found| !found.namespace.starts_with("crate::"))
     }
 
     /// Puts `params` in the order `model` declares them.

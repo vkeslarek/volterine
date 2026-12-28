@@ -109,6 +109,17 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 47. IF a result file is missing or damaged (of any kind, its length not the one the rows give) THEN the plot SHALL say that the result is gone, name the file and offer to run, and the project SHALL open (AR-47)
 48. IF `plots.json` is not valid or newer THEN the app SHALL name the fault, open the project with an empty board and leave the file until the person saves a board (AR-48)
 
+## Departures
+
+- **A floating secondary may be answered** (verification of delivery 3, F1). A transformer's secondary with no path to
+  ground has no voltage to ground, only across its ends. The Piperine that Volterine pins looks for an exact zero pivot, so
+  rounding decides: some loads are refused, naming the part, and others are answered, where the voltage across the load is
+  right and the voltage of each end to ground means nothing. The same holds for any floating loop of older parts. The cure
+  is to move the pin to a Piperine that finds it from the structure (`E0503: no path to gnd`, a warning of `check` and an
+  error of `run`). Volterine builds no electrical check of its own (the user's decision).
+- **A negative coupling is refused.** A transformer's coupling is above 0 and at most 1. The design allowed a negative one;
+  the dots say which way a winding goes, and swapping its ends turns it.
+
 ## Sources
 
 - The user, 2026-12-27: "Noise, S parameters etc., the new analyses, I would do in the next feature. [...] As for results, it needs a good optimisation: several types of plots, cursors, zoom, arithmetic with the curves, export, Smith chart, polar, table, operating point voltages, all of it goes in the first. [...] I would leave several types of plots ready so that Monte Carlo and optimisation can be viewed, but Monte Carlo goes in the other feature. [...] Some parts must be there: the transformer, logic gates and some digital circuits." (translated)

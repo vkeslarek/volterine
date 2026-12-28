@@ -3,6 +3,7 @@
 use std::spice::passive::{Inductor, MutualInductor, Resistor};
 
 /// Transformer with a centre tap; `turns_ratio` counts the whole secondary, and the dotted ends are `p1`, `p2` and `tap`.
+/// The core does not saturate.
 pub module CentreTappedTransformer(p1: Electrical, n1: Electrical, p2: Electrical, tap: Electrical, n2: Electrical) {
     /// Inductance of the primary [H].
     primary_inductance: f64 = 10m where primary_inductance > 0.0;
