@@ -100,6 +100,8 @@ pub struct WireType {
     pub probe: ProbeKind,
     /// How a run keeps its values.
     pub records: Records,
+    /// Whether a small-signal analysis gives its nets a curve; else they are held at the operating point.
+    pub small_signal: bool,
     /// The part that holds an undriven net of this type at a value, if there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constant: Option<String>,

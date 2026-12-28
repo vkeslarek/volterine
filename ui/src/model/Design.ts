@@ -61,7 +61,8 @@ export type RecordChoice = (typeof RECORDS)[number];
 export interface RunSettings {
   readonly analysis: Analysis;
   readonly temperature: string;
-  readonly transient: { readonly stop: string };
+  /** `max_step` is the largest step of the simulator; absent or empty leaves it to the simulator. */
+  readonly transient: { readonly stop: string; readonly max_step?: string };
   readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
   readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
   readonly record?: RecordChoice;
@@ -176,11 +177,12 @@ export class DesignReader {
     const ac = json.field("ac");
     const dc = json.field("dc");
     const record = json.field("record").optional((value) => value.choice(RECORDS));
+    const max_step = transient.field("max_step").optional((value) => value.text());
     return {
       ...(record === undefined ? {} : { record }),
       analysis: json.field("analysis").choice(ANALYSES),
       temperature: texts(json, "temperature"),
-      transient: { stop: texts(transient, "stop") },
+      transient: { stop: texts(transient, "stop"), ...(max_step === undefined ? {} : { max_step }) },
       ac: { from: texts(ac, "from"), to: texts(ac, "to"), per_decade: texts(ac, "per_decade") },
       dc: { sweep: texts(dc, "sweep"), from: texts(dc, "from"), to: texts(dc, "to"), step: texts(dc, "step") },
     };

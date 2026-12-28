@@ -167,6 +167,9 @@ pub struct RunOrder {
     pub temperature: Option<f64>,
     /// End of a transient.
     pub stop: Option<f64>,
+    /// The largest step of a transient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_step: Option<f64>,
     /// The param of a DC sweep, such as `V1.dc`.
     pub sweep: Option<String>,
     /// Start of a sweep.
@@ -350,12 +353,11 @@ impl Watch<'_, '_> {
         let level = match value {
             RecordField::Bool(value) => f64::from(u8::from(*value)),
             RecordField::Real(value) => *value,
-            RecordField::Integer(_)
-            | RecordField::Float(_)
-            | RecordField::Wide(_)
-            | RecordField::Text(_)
-            | RecordField::Variant(_)
-            | RecordField::Composite(_) => return,
+            RecordField::Integer(value) => Piperine::number(&TableCell::Integer(*value)),
+            RecordField::Wide(value) => value.nearest_f64(),
+            RecordField::Float(_) | RecordField::Text(_) | RecordField::Variant(_) | RecordField::Composite(_) => {
+                return;
+            }
         };
         if name == "value" && self.rows.change(time, &record.stream, level).is_break() {
             self.cancel.cancel();
@@ -609,6 +611,7 @@ impl Piperine {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
             stop: order.stop,
+            max_step: order.max_step,
             sweep: order.sweep.clone(),
             from: order.from,
             to: order.to,
@@ -765,5 +768,57 @@ impl Piperine {
                 }
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ops::ControlFlow;
+
+    use super::{OutputColumn, Piperine, RowSink, RunOrder};
+
+    /// What keeps the changes a run tells.
+    #[derive(Default)]
+    struct Told(Vec<(String, f64)>);
+
+    impl RowSink for Told {
+        fn columns(&mut self, _: &[OutputColumn]) {}
+
+        fn row(&mut self, _: &[f64]) -> ControlFlow<()> {
+            ControlFlow::Continue(())
+        }
+
+        fn change(&mut self, _: f64, stream: &str, value: f64) -> ControlFlow<()> {
+            self.0.push((stream.to_string(), value));
+            ControlFlow::Continue(())
+        }
+    }
+
+    #[test]
+    fn a_change_of_a_net_wider_than_one_bit_is_told() {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("src")).expect("a folder");
+        let manifest = "[package]\nname = \"wide\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\n\
+                        analysis = \"transient\"\nstop = 3e-6\n";
+        std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
+        let source = "module Count(in clk: Bit, out q: Bit<UInt<4>> = 0, out wide: Bit<UInt<80>> = 0) {}\n\
+                      digital for Count { on clk.rise() { q <- q + 1; wide <- wide + 1; } }\n\
+                      module Ticks(out q: Bit = false) { let t = every(1u, 1u); }\n\
+                      digital for Ticks { on t { q <- !q; } }\n\
+                      pub module Top() { signal c: Bit; signal n: Bit<UInt<4>>; signal w: Bit<UInt<80>>;\n\
+                      let k = Ticks(c); let u = Count(c, n, w); }\n\
+                      digital for Top { on n.changed() { emit(\"level_n\", value: n); }\n\
+                      on w.changed() { emit(\"level_w\", value: w); } }\n";
+        std::fs::write(folder.path().join("src/lib.msl"), source).expect("written");
+        let order = RunOrder {
+            analysis: "transient".to_string(),
+            stop: Some(3e-6),
+            ..RunOrder::default()
+        };
+        let mut told = Told::default();
+        Piperine::run(folder.path(), &order, &mut |_| {}, &mut told).expect("it runs");
+        for stream in ["level_n", "level_w"] {
+            assert!(told.0.contains(&(stream.to_string(), 1.0)), "{stream}: {:?}", told.0);
+        }
     }
 }
