@@ -74,6 +74,12 @@ Simulink; tried with `zi_nd` and a `Bit<f64>` inside.
 param of the part ("Bits"). A wire takes the width of its output. Splitter, joiner and bit select change widths. A signal
 does not carry a vector.
 
+**Opening and closing a bus** (the user, 2026-12-28). The splitter and the joiner work by groups, so that a bus of 16 opens into 16 wires,
+into two buses of 8, or into any widths that add up to it, and closes the same way; the groups are set by small steps on the part (one bit
+each, halves, bytes, own), not only by typing. Each terminal says its bits (`0`, `7:4`), low bits first. A group count that does not
+add up is told on the part. Both are offered on the spot: a wire of one bit drawn to a bus, or between two widths, brings the right one
+with its groups filled in, and a bus dropped on the terminals of several single inputs opens onto them.
+
 **The rule of a net's type**, the same for every type and read from data: each type has a rank; a net takes the highest
 rank among its terminals; the terminals of a net must all be in the `joins` of that type, else the join is refused (TW-07).
 Electrical ranks above signal, so a mixed net is electrical.
@@ -291,8 +297,8 @@ file" with From table (delivery 7).
 | Priority encoder | a1..aN D; y Dn, valid D | Inputs (4) | form | 3 |
 | Adder, Subtractor (2) | a, b Dn, carry in D; sum Dn, carry out D | Bits (4) | form | 3 |
 | Magnitude comparator | a, b Dn; equal, less, greater D | Bits (4), Signed (no) | form | 3 |
-| Bus splitter | bus Dn; b0..b(n−1) D | Bits | run (one bit) | 3 |
-| Bus joiner | b0..b(n−1) D; bus Dn | Bits | form | 3 |
+| Bus splitter | bus Dn; one output for each group | Bits, Groups (one bit each; `8, 8` or `4, 1, 3`, low bits first) | run (one bit) | 3 |
+| Bus joiner | one input for each group; bus Dn | Bits, Groups (as the splitter) | form | 3 |
 | Bit select | bus Dn; y Dm | From bit, To bit | run | 3 |
 | Clock | q D | Frequency (1 kHz), Duty (50 %), Delay (0 s), Starts (low) | run | 1 |
 | Logic constant | q D | Level (low, high) | form | 1 |
