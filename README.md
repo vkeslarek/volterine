@@ -10,19 +10,55 @@ it writes the MSL source and runs the simulation.
 
 </div>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/editor-dark.png">
+  <img alt="A low-pass filter drawn in Volterine, with a voltage probe and the properties of the resistor" src="assets/editor-light.png">
+</picture>
+
 > [!NOTE]
-> Volterine is at its very beginning. This page describes the first version, which is being
-> written now. There is no release yet.
+> This is the first version. It has no release, and nothing in it has been reviewed or corrected yet.
 
-## The first version
+## Build and start
 
-- **A palette of SPICE components:** resistors, capacitors, sources, diodes, transistors and the
-  other models of Piperine's `std::spice`. Drag a part to the sheet, or click it and click the grid.
-- **Wiring that snaps:** start a wire at any terminal. Parts, wires and labels stay on the grid.
-- **A properties panel:** select a part and change its parameters.
-- **Probes:** drop one on a node or a terminal, name it, and its voltage or current is recorded.
-- **A run dialog:** choose the analysis, run it, and read the result in the same place.
-- **Several designs open** at the same time.
+You need Rust (`cargo`, `rustc`), a C compiler (`cc`) and Node 22 or newer. The desktop window also needs the
+[libraries Tauri asks for](https://tauri.app/start/prerequisites/); on Debian and Ubuntu:
+
+```sh
+sudo apt install build-essential libwebkit2gtk-4.1-dev libssl-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev
+```
+
+Then:
+
+```sh
+git clone https://github.com/vkeslarek/volterine.git
+cd volterine
+(cd ui && npm ci && npm run build)    # the front end, which both programs embed
+cargo run -p volterine                # the desktop window
+cargo run -p volterine-browser        # or a local server: open the address it prints
+```
+
+The first build compiles Piperine and takes around ten minutes and a few gigabytes. The first run of a circuit compiles
+its models and can take a minute with the large transistor models; later runs come from the cache.
+
+## What it does
+
+- **Parts:** resistors, capacitors, inductors, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
+  BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
+  and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
+- **Wiring:** start at a terminal; `Space` swaps the two legs; a double click ends a wire on a free point.
+- **Properties:** the common parameters first, every other one behind a search; model and waveform are choices.
+- **Probes:** on a wire for a voltage, on a terminal for a current; name them.
+- **Run:** operating point, DC sweep, AC and transient in one dialog, with tables and plots.
+- **Projects:** several open in tabs.
+
+| Key | | Key | |
+| --- | --- | --- | --- |
+| `W` `G` `L` `P` | wire, ground, label, probe | wheel | zoom at the pointer |
+| `R` / `M` | rotate, mirror | middle button, `Ctrl` + drag | pan |
+| `F` | fit | `F5` | run |
+| `Ctrl` + `C` `X` `V` `A` | copy, cut, paste, all | `Ctrl` + `Z` / `Shift` + `Z` | undo, redo |
+
+![The run dialog with the frequency response of the filter](assets/run.png)
 
 ## A project is plain files
 
@@ -30,20 +66,24 @@ it writes the MSL source and runs the simulation.
 my-amplifier/
 ├── Piperine.toml     the Piperine project
 ├── design.json       the schematic, readable and friendly to git
-└── src/              the MSL that Volterine generates
+└── src/lib.msl       the MSL that Volterine generates
 ```
 
-The generated source is an ordinary Piperine project, so everything Piperine does from the command
-line works on it without Volterine. The path goes one way for now: a schematic becomes code, and
-code does not become a schematic.
+The generated source is an ordinary Piperine project, so everything Piperine does from the command line works on it
+without Volterine. The path goes one way: a schematic becomes code, and code does not become a schematic.
 
-## Built with
+## What is missing
 
-[React](https://react.dev) for the editor, and Rust with [Tauri](https://tauri.app) for the window,
-the files and the simulator. Piperine is inside, as a library: there is nothing else of it to install. It
-compiles each circuit to native code, so a run needs a C compiler (`cc`) and `rustc`; without a `rustc`,
-Piperine downloads one the first time.
+Own symbols, subcircuits, transformers, export of results, and opening a design from code.
+
+## Tests
+
+```sh
+cargo test --workspace                   # the core, the server and the repository's rules
+(cd ui && npm run lint && npm test)      # the front end's rules and model
+(cd ui && npm run test:browser)          # the application in an installed Chrome
+```
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The catalog's notices are in [catalog/NOTICE](catalog/NOTICE).

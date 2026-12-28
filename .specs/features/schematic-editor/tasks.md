@@ -82,9 +82,9 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] `Cargo.lock` starts as a copy of Piperine's at the pinned revision; the build is green
-- [ ] `Piperine` checks a project, runs it for the four analyses and gives typed columns, issues with file and line, and progress; nothing of `piperine_*` is in its public signatures
-- [ ] The low-pass source of design.md, as a fixture, meets SE-30
+- [x] `Cargo.lock` starts as a copy of Piperine's at the pinned revision; the build is green
+- [x] `Piperine` checks a project, runs it for the four analyses and gives typed columns, issues with file and line, and progress; nothing of `piperine_*` is in its public signatures
+- [x] The low-pass source of design.md, as a fixture, meets SE-30
 
 **Tests**: integration
 **Gate**: build
@@ -99,9 +99,9 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] Every part of the table in design.md section 5 is there, with its symbol
+- [x] Every part of the table in design.md section 5 is there, with its symbol
 - [ ] Every name in the two files exists in the reflection; every module has a description for each param
-- [ ] The catalog is read in the background and `catalog` waits for it
+- [x] The catalog is read in the background and `catalog` waits for it
 
 **Tests**: integration
 **Gate**: quick
@@ -116,9 +116,9 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] The example of design.md section 3 reads and writes back byte for byte
-- [ ] A file of version 2, an unknown field and a broken JSON are refused by name
-- [ ] An existing folder is never written into by create
+- [x] The example of design.md section 3 reads and writes back byte for byte
+- [x] A file of version 2, an unknown field and a broken JSON are refused by name
+- [x] An existing folder is never written into by create
 
 **Tests**: integration
 **Gate**: quick
@@ -133,7 +133,7 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] One test for each row of the table of cases in design.md section 2
+- [x] One test for each row of the table of cases in design.md section 2
 
 **Tests**: integration
 **Gate**: quick
@@ -148,9 +148,9 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] The three designs give the three sources of design.md
-- [ ] Every part of the palette, with each of its models, is generated and accepted by Piperine's check
-- [ ] A design with problems gives the stub; each line of a source knows its element
+- [x] The three designs give the three sources of design.md
+- [x] Every part of the palette, with each of its models, is generated and accepted by Piperine's check
+- [x] A design with problems gives the stub; each line of a source knows its element
 
 **Tests**: integration
 **Gate**: quick
@@ -165,10 +165,10 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] Stage, elapsed time and share are reported
-- [ ] Cancel during a compile leaves no process of the group after one second
-- [ ] A killed worker is a failure with a message, and the next run works
-- [ ] The emitted probes equal the shown ones
+- [x] Stage, elapsed time and share are reported
+- [x] Cancel during a compile leaves no process of the group after one second
+- [x] A killed worker is a failure with a message, and the next run works
+- [x] The emitted probes equal the shown ones
 
 **Tests**: integration
 **Gate**: quick
@@ -183,8 +183,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] Every command of design.md section 1 answers through `POST /call`
-- [ ] No token, a wrong token and another `Host` are each a 403
+- [x] Every command of design.md section 1 answers through `POST /call`
+- [x] No token, a wrong token and another `Host` are each a 403
 
 **Tests**: integration
 **Gate**: quick
@@ -199,8 +199,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] `Sheet`, `WireSet`, `Transform`, `History`, `Viewport`, `WireRoute`, each with its tests, without React
-- [ ] The example of design.md goes through the reader and comes back equal
+- [x] `Sheet`, `WireSet`, `Transform`, `History`, `Viewport`, `WireRoute`, each with its tests, without React
+- [x] The example of design.md goes through the reader and comes back equal
 
 **Tests**: unit
 **Gate**: quick
@@ -215,9 +215,9 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] The layout of design.md section 7, light and dark
-- [ ] New, Open and Save work against the browser shell, with the dot and the question before closing
-- [ ] The browser test creates a project and finds a part by its letter
+- [x] The layout of design.md section 7, light and dark
+- [x] New, Open and Save work against the browser shell, with the dot and the question before closing
+- [x] The browser test creates a project and finds a part by its letter
 
 **Tests**: browser
 **Gate**: quick
@@ -232,8 +232,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] The keys are R M F, Delete, Ctrl+A C X V Z, Ctrl+Shift+Z, Escape, and do nothing while a field has the focus
-- [ ] The browser test places by click and by drag, turns, moves and undoes
+- [x] The keys are R M F, Delete, Ctrl+A C X V Z, Ctrl+Shift+Z, Escape, and do nothing while a field has the focus
+- [x] The browser test places by click and by drag, turns, moves and undoes
 
 **Tests**: browser
 **Gate**: quick
@@ -248,8 +248,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] The keys are W wire, G ground, L label, P probe
-- [ ] The faults of `analyze` are drawn on their elements and listed in the status bar
+- [x] The keys are W wire, G ground, L label, P probe
+- [x] The faults of `analyze` are drawn on their elements and listed in the status bar
 
 **Tests**: browser
 **Gate**: quick
@@ -264,8 +264,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] BSIM4 with its 921 params opens and searches without a visible wait
-- [ ] One entry in a field is one change to undo
+- [x] BSIM4 with its 921 params opens and searches without a visible wait
+- [x] One entry in a field is one change to undo
 
 **Tests**: browser
 **Gate**: quick
@@ -280,8 +280,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] The browser test runs all four analyses of the low-pass and reads a value of each
-- [ ] A failure is shown in the dialog and on its element
+- [x] The browser test runs all four analyses of the low-pass and reads a value of each
+- [x] A failure is shown in the dialog and on its element
 
 **Tests**: browser
 **Gate**: quick
@@ -296,8 +296,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] New project, place, wire, set a param, probe, save, reopen, run, read the result, by pointer and keys alone
-- [ ] A sheet of 500 parts pans and zooms at 30 frames per second or more
+- [x] New project, place, wire, set a param, probe, save, reopen, run, read the result, by pointer and keys alone
+- [x] A sheet of 500 parts pans and zooms at 30 frames per second or more
 
 **Tests**: browser
 **Gate**: full
@@ -314,7 +314,7 @@ T15 -> T16
 
 - [ ] `cargo run -p volterine` opens the window; folders are chosen in the system's dialog; closing with unsaved work asks
 - [ ] The low-pass is drawn and run in it by hand, and SE-34 is looked at there
-- [ ] The CI workflow installs the Tauri libraries
+- [x] The CI workflow installs the Tauri libraries
 
 **Tests**: none
 **Gate**: build
@@ -329,8 +329,8 @@ T15 -> T16
 
 **Done when**:
 
-- [ ] A screenshot of the real app, and the commands to build and start it, in place of the note that there is no version yet
-- [ ] What must be installed: Rust, a C compiler, Node, the Tauri libraries, by the name of the packages
+- [x] A screenshot of the real app, and the commands to build and start it, in place of the note that there is no version yet
+- [x] What must be installed: Rust, a C compiler, Node, the Tauri libraries, by the name of the packages
 
 **Tests**: none
 **Gate**: build
@@ -453,3 +453,6 @@ Proof: run guards | test the_repository_keeps_its_rules ... ok
 **Settled mid-build:** none
 **Dispatched:** none
 **Walked:** none
+
+Left open: T2, the description of every param is not asserted by a test; T15, the native window was opened and its start screen seen,
+but nothing was clicked in it, so the folder dialog, the question on close and the low-pass run there are for the user.

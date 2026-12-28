@@ -84,13 +84,53 @@ The user's first.
 - **Date**: 2026-12-27
 - **Status**: active
 
+### AD-011
+- **Decision**: The palette holds the usual symbols, beyond the design's first table: named diodes, sources by their mark, an ideal amplifier, supply bars, depletion types; no transformer.
+- **Reason**: The user: the usual symbols must all be there; own symbols not yet. A transformer needs a part of three instances.
+- **Trade-off**: none
+- **Scope**: `catalog/`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-012
+- **Decision**: The browser shell has a command `list_folders`, for choosing a folder where the system has no chooser.
+- **Reason**: A page cannot open the system's folder dialog.
+- **Trade-off**: none
+- **Scope**: `Application`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-013
+- **Decision**: The desktop shell answers `call` through `invoke_handler`, not through `#[tauri::command]`.
+- **Reason**: That attribute asks for a free function, which the repository's rules refuse.
+- **Trade-off**: none
+- **Scope**: `crates/desktop`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-014
+- **Decision**: The ESLint rule `no-extraneous-class` is off.
+- **Reason**: It contradicts the rule of owners, which asks for classes of static methods.
+- **Trade-off**: none
+- **Scope**: `ui/eslint.config.js`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-015
+- **Decision**: A level wire that crosses an upright one without joining it hops over it.
+- **Reason**: A crossing without a dot must be evident.
+- **Trade-off**: none
+- **Scope**: `WireSet.stroke`
+- **Date**: 2026-12-27
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
-- **Phase / Task**: not started
-- **Completed**: none
+- **Phase / Task**: T1 to T16 implemented
+- **Completed**: T1 to T16
 - **In-progress**: none
-- **Next step**: the user reads `spec.md` and `tasks.md`; then T1
-- **Blockers**: the approvals of `spec.md` and `tasks.md` are the user's
+- **Next step**: the independent verification; the user's own test of the application
+- **Blockers**: none
 - **Uncommitted files**: none
 - **Branch**: main

@@ -141,7 +141,7 @@ Unknown fields and later versions are refused. Values are kept as typed. The low
   "components": [
     {"name": "C1", "part": "capacitor", "model": "Capacitor", "at": [12, 0], "turn": 1, "mirror": false, "params": {"c": "1n"}},
     {"name": "R1", "part": "resistor", "model": "Resistor", "at": [6, -3], "turn": 0, "mirror": false, "params": {"r": "1k"}},
-    {"name": "V1", "part": "voltage-source", "model": "VoltageSource", "at": [0, 0], "turn": 1, "mirror": false, "params": {"acmag": "1"}, "waveform": {"model": "pulse", "params": {"v1": "0", "v2": "1", "td": "1u", "tr": "1n", "tf": "1n", "pw": "5u", "per": "10u"}}}
+    {"name": "V1", "part": "voltage-pulse", "model": "VoltageSource", "at": [0, 0], "turn": 1, "mirror": false, "params": {"acmag": "1"}, "waveform": {"model": "pulse", "params": {"v1": "0", "v2": "1", "td": "1u", "tr": "1n", "tf": "1n", "pw": "5u", "per": "10u"}}}
   ],
   "wires": [
     [0, -3, 3, -3],
@@ -341,18 +341,25 @@ models" and a save waits:
 
 A test requires every name in both files to exist in the reflection, so a new Piperine cannot drift from them.
 
-| Group | Parts | Models | Symbol pins |
+| Group | Parts (part id, letter) | Models | Symbol pins |
 | --- | --- | --- | --- |
-| Passive | resistor R, capacitor C, inductor L | Resistor, SemiconductorResistor; Capacitor, SemiconductorCapacitor; Inductor, GeometricInductor | `(-3,0)`, `(3,0)` |
-| Sources | voltage V, current I; the same two placed as pulse and as sine | VoltageSource, CurrentSource | `(-3,0)`, `(3,0)` |
-| Controlled | E, G, F, H; switches S, W | Voltage/CurrentControlled…Source; Voltage/CurrentControlledSwitch | out `(3,-2)`, `(3,2)`; control `(-3,-2)`, `(-3,2)` |
+| Passive | resistor, resistor-iec (the box), capacitor, capacitor-polarised, inductor | Resistor, SemiconductorResistor; Capacitor, SemiconductorCapacitor; Inductor, GeometricInductor | `(-3,0)`, `(3,0)` |
+| Sources | voltage-dc, battery, voltage-ac (small signal), voltage-pulse, voltage-sine; current-dc, current-pulse, current-sine | VoltageSource, CurrentSource | `(-3,0)`, `(3,0)` |
+| Diodes | diode, diode-zener (`bv 5.1`), diode-schottky (`is 100n`), diode-led (`is 1e-18, n 2`), diode-varactor (`cjo 100p, mj 0.8`) | Diode, GeometricDiode | `(-3,0)`, `(3,0)` |
+| Bipolar | npn, pnp (Q); port `s` tied to `gnd` | Bjt, Vbic, Hicum2 | c `(2,-3)`, b `(-2,0)`, e `(2,3)`; PNP upside down |
+| MOSFET | nmos, pmos, bulk tied to source; with four terminals; depletion (negative `vto` for N) in both | Mos1, Mos2, Mos3, Mos6, Mos9, BSIM and HiSIM (depletion: Mos1 to 3) | d `(2,-3)`, g `(-2,0)`, s `(2,3)`, b `(4,0)`; P types upside down |
+| JFET and MESFET | N, P JFET (J); N, P MESFET (Z) | Jfet, Jfet2; Mesfet, Mesa, Hfet1, Hfet2 | as the MOSFET with three |
+| Amplifiers | opamp, ideal: a voltage-controlled source of gain 100k, output return tied to `gnd` | VoltageControlledVoltageSource | out `(3,0)`, `+` `(-3,1)`, `-` `(-3,-1)` |
+| Controlled | E, G, F, H; switches S, W | Voltage/CurrentControlled...Source; Voltage/CurrentControlledSwitch | out `(3,-2)`, `(3,2)`; control `(-3,-2)`, `(-3,2)` |
+| Power MOSFET | N, P, with the body diode | Vdmos | as the MOSFET with three |
+| SOI MOSFET | N, P | Bsim3SoiPd, Bsim3SoiFd, Bsim3SoiDd, Bsim4Soi | as the MOSFET with four, `e` for `b` |
 | Lines | lossless T, lossy O; uniform RC U | LosslessTransmissionLine, LossyTransmissionLine; UniformRcLine | `(-4,-1)`, `(-4,1)`, `(4,-1)`, `(4,1)`; `(-3,0)`, `(3,0)`, `(0,2)` |
-| Diode | diode D | Diode, GeometricDiode | `(-3,0)`, `(3,0)` |
-| Bipolar | NPN, PNP Q | Bjt, Vbic, Hicum2; port `s` tied to `gnd` | c `(2,-3)`, b `(-2,0)`, e `(2,3)`; PNP upside down |
-| MOSFET | NMOS, PMOS M, bulk tied to source; the same two with four terminals | Mos1, Mos2, Mos3, Mos6, Mos9, Bsim1, Bsim2, Bsim3V0, Bsim3V1, Bsim3V32, Bsim3, Bsim4V5, Bsim4V6, Bsim4V7, Bsim4, Hisim2, HisimHv1, HisimHv2 | d `(2,-3)`, g `(-2,0)`, s `(2,3)`, b `(4,0)`; PMOS upside down |
-| Power MOSFET | N, P M | Vdmos | as the MOSFET with three |
-| JFET, MESFET | N, P J; N, P Z | Jfet, Jfet2; Mesfet, Mesa, Hfet1, Hfet2 | as the MOSFET with three |
-| SOI | N, P M | Bsim3SoiPd, Bsim3SoiFd, Bsim3SoiDd, Bsim4Soi | as the MOSFET with four, `e` for `b` |
+
+The palette also has ground and the supplies VCC, VDD, VEE and VSS, which are net labels drawn as bars.
+
+`model_starts` in `palette.json` gives the values a model cannot run without (Bsim1 `tox`, the semiconductor resistor's `rsh l w`,
+HiSIM HV `l`). A transformer is missing: `std::spice::passive::MutualInductor` takes the `link` of two inductor instances, and a part
+of the palette is one instance, so it needs a part that expands into three.
 
 All 51 models were placed in one module and accepted by `piperine check`. That took 72 s, nearly all in the largest ones: a check
 is a job, never a wait. `starts`: 1k, 1n, 1u, 5 V, gain 1, and for a level-1 MOS `l 1u, w 10u, vto ±0.7, kp 110u / 50u`.
