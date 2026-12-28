@@ -17,10 +17,13 @@ impl Refusal {
 
     /// The refusal of a file that could not be read or written.
     pub fn file(path: &std::path::Path, error: &std::io::Error) -> Refusal {
-        let said = match error.kind() {
-            std::io::ErrorKind::NotFound => "the file is not there".to_string(),
-            std::io::ErrorKind::PermissionDenied => "you are not allowed to open it".to_string(),
-            _ => error.to_string(),
+        let kind = error.kind();
+        let said = if kind == std::io::ErrorKind::NotFound {
+            "the file is not there".to_string()
+        } else if kind == std::io::ErrorKind::PermissionDenied {
+            "you are not allowed to open it".to_string()
+        } else {
+            error.to_string()
         };
         Refusal::new(format!("`{}`: {said}", path.display()))
     }
