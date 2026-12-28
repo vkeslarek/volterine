@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { Fragment } from "../../src/model/Clipboard";
+import { DesignReader } from "../../src/model/Design";
 import { Geometry, type Point } from "../../src/model/Geometry";
 import { History } from "../../src/model/History";
+import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms } from "../../src/model/Moving";
 import { Quantity } from "../../src/model/Quantity";
@@ -175,6 +179,12 @@ describe("the model", () => {
     expect(pasted?.components.map((each) => each.name)).toEqual(["M1", "M2"]);
     expect(pasted?.probes.map((each) => each.terminal)).toEqual(["M1.g", "M2.g"]);
     expect(new Sheet(pasted ?? probed, catalog).terminals()).toHaveLength(6);
+  });
+
+  it("the example design is read and written back equal", () => {
+    const file = new URL("../../../crates/core/tests/designs/low_pass.json", import.meta.url);
+    const text: unknown = JSON.parse(readFileSync(file, "utf8"));
+    expect(DesignReader.read(new Json(text))).toEqual(text);
   });
 
   it("values are numbers with a suffix of MSL", () => {

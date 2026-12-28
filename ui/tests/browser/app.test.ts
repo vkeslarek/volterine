@@ -191,6 +191,32 @@ describe("the application in a browser", () => {
     expect([design.run.analysis, design.run.transient.stop, design.run.temperature]).toEqual(["transient", "2m", "50"]);
   });
 
+  it("a project is turned, undone, saved, closed and reopened, and a failure is shown", async () => {
+    await bench.newProject("again");
+    await bench.place("Resistor", 5, 0);
+    await bench.click(5, 0);
+    await bench.page.keyboard.press("r");
+    expect((await bench.saved("again")).components[0]?.turn).toBe(1);
+    await bench.page.keyboard.press("Control+z");
+    expect((await bench.saved("again")).components[0]?.turn).toBe(0);
+    await bench.enter(bench.field("r"), "4.7k");
+    await bench.page.getByRole("button", { name: "Close again" }).click();
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Save and close" }).click();
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/again`);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("tab", { name: "again" }).waitFor();
+    expect((await bench.saved("again")).components[0]?.params["r"]).toBe("4.7k");
+    await bench.page.keyboard.press("F5");
+    expect(await bench.run("Operating point")).toContain("Failed");
+    await bench.page
+      .getByRole("dialog")
+      .getByRole("button", { name: /not connected/ })
+      .first()
+      .click();
+    expect(await bench.field("name").inputValue()).toBe("R1");
+  });
+
   it("the theme follows the system and the button", async () => {
     const background = () => bench.page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const button = () => bench.page.getByRole("button", { name: /Colours/ });

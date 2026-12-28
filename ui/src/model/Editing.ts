@@ -6,7 +6,8 @@ import { Fields } from "./Fields";
 import type { Point } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { Moving, Transforms, type Transform } from "./Moving";
-import type { Edited, Sheet } from "./Sheet";
+import type { History } from "./History";
+import { Sheet, type Edited } from "./Sheet";
 import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
 import { Viewport } from "./Viewport";
@@ -54,19 +55,25 @@ export class Editing {
   /** Back one change. */
   public undo(): void {
     const tab = this.store.tab();
-    const step = tab?.history.undo(tab.design);
-    if (step !== undefined) {
-      this.store.update({ ...step, selection: new Set() });
-    }
+    this.restore(tab?.history.undo(tab.design));
   }
 
   /** Forward one change. */
   public redo(): void {
     const tab = this.store.tab();
-    const step = tab?.history.redo(tab.design);
-    if (step !== undefined) {
-      this.store.update({ ...step, selection: new Set() });
+    this.restore(tab?.history.redo(tab.design));
+  }
+
+  /** Takes a step of the history, keeping selected what is still there. */
+  private restore(step: ReturnType<History["undo"]>): void {
+    const { catalog } = this.store.get();
+    const tab = this.store.tab();
+    if (step === undefined || tab === undefined || catalog === undefined) {
+      return;
     }
+    const present = new Set(new Sheet(step.design, catalog).keys());
+    const selection = new Set([...tab.selection].filter((key) => present.has(key)));
+    this.store.update({ ...step, selection });
   }
 
   /** Removes what is selected. */
