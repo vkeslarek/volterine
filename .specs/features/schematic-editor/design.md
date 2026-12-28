@@ -17,7 +17,7 @@ core:  DesignFile -> Netlist -> Generator -> ProjectFolder            (the drawi
 | `crates/core` (`volterine-core`) | everything but the window: file, netlist, catalog, generator, project, jobs | no Tauri, no HTTP |
 | `crates/core/src/piperine.rs` | type `Piperine`, the only code that names a `piperine_*` crate | Piperine |
 | `crates/desktop` (`volterine`) | the window, the folder dialog, one Tauri command `call` | core, Tauri |
-| `crates/browser` (`volterine-browser`) | the same `call` as `POST /call`, and the built front end | core, `tiny_http` |
+| `crates/browser` (`volterine-browser`) | the same `call` as `POST /call`, and the built front end | core |
 | `crates/guards` (tests only) | the rules a linter does not see | the sources as text |
 | `catalog/` | `palette.json`, `symbols.json`, written by hand | data |
 | `ui/` | `src/model` (no React), `src/components`, `src/hooks`, `src/backend`, `src/theme.css` | the commands only |

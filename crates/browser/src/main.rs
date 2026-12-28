@@ -15,14 +15,22 @@ fn main() -> ExitCode {
         SimulationWorker::serve();
         return ExitCode::SUCCESS;
     }
+    let mut measure = None;
     let port = match arguments.as_slice() {
         [] => Ok(0),
         [flag, port] if flag == "--port" => port.parse().map_err(|_| "the port is not a number".to_string()),
-        _ => Err("usage: volterine-browser [--port N]".to_string()),
+        [word, rows] if word == "measure" => {
+            measure = rows.parse::<usize>().ok();
+            Ok(0)
+        }
+        _ => Err("usage: volterine-browser [--port N | measure ROWS]".to_string()),
     };
     let started = port.and_then(|port| {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
-        let application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
+        let mut application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
+        if let Some(rows) = measure {
+            application.measure(rows).map_err(|refusal| refusal.message)?;
+        }
         Server::start(port, application)
     });
     match started {

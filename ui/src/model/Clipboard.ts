@@ -3,6 +3,7 @@
 import { Joins } from "./Connectivity";
 import type { Component, Design } from "./Design";
 import { Geometry, type Point, type Segment } from "./Geometry";
+import { Identity } from "./Identity";
 import { Keys, type Selection } from "./Keys";
 import { Names } from "./Names";
 import { Sheet, type Edited } from "./Sheet";
@@ -90,17 +91,18 @@ export class Fragment {
       const name = Names.next(letter, taken);
       taken.push(name);
       renamed.set(component.name, name);
-      return { ...component, name };
+      return { ...component, id: Identity.fresh(), name };
     });
     const probeNames = sheet.design.probes.map((probe) => probe.name);
     const probes = placed.probes.map((probe) => {
       const name = probeNames.includes(probe.name) ? Names.next("probe", probeNames) : probe.name;
       probeNames.push(name);
+      const id = Identity.fresh();
       if (probe.terminal === undefined) {
-        return { ...probe, name };
+        return { ...probe, id, name };
       }
       const [owner = "", port = ""] = probe.terminal.split(".");
-      return { ...probe, name, terminal: `${renamed.get(owner) ?? owner}.${port}` };
+      return { ...probe, id, name, terminal: `${renamed.get(owner) ?? owner}.${port}` };
     });
     const design = sheet.design;
     const merged: Design = {

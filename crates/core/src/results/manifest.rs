@@ -1,0 +1,176 @@
+//! `result.json`: what the columns of a result are, and how the run that made them ended.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::piperine::RunOrder;
+use crate::refusal::Refusal;
+use crate::results::ResultFolder;
+
+/// The text of [`Manifest::format`].
+const FORMAT: &str = "volterine-result";
+/// The version this program writes and reads.
+const VERSION: u32 = 1;
+
+/// Where the run of a result is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResultState {
+    /// Rows are still coming.
+    Running,
+    /// All rows are there.
+    Done,
+    /// Ended before its end by the user; what came stays.
+    Stopped,
+    /// Ended because the disk was nearly full.
+    Disk,
+    /// The analysis failed after some rows.
+    Failed,
+}
+
+/// What a signal is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SignalKind {
+    /// The voltage of a net.
+    Net,
+    /// The voltage a probe reads.
+    Voltage,
+    /// The current a probe reads.
+    Current,
+}
+
+/// One signal of a result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SignalEntry {
+    /// What it is called: a net's label or first terminal, or a probe's name.
+    pub name: String,
+    /// `V` or `A`.
+    pub unit: String,
+    /// What it is of.
+    pub kind: SignalKind,
+    /// The terminals of the net it was on, or the one a current was read at, each as `identity of the part.port`.
+    pub terminals: Vec<String>,
+    /// The identity of the probe that reads it; none for a net.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<String>,
+    /// The column of its values, or of its magnitudes in an AC sweep.
+    pub column: usize,
+    /// The column of its phase in degrees, in an AC sweep.
+    pub phase: Option<usize>,
+    /// The column of its phase without jumps, in an AC sweep.
+    pub unwrapped: Option<usize>,
+}
+
+/// One value of an operating point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reading {
+    /// The signal.
+    pub signal: SignalEntry,
+    /// Its value; absent when it is not finite.
+    pub value: Option<f64>,
+}
+
+/// The scale the rows stand on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScaleEntry {
+    /// `time`, `frequency` or the swept param.
+    pub name: String,
+    /// Its unit, empty when unknown.
+    pub unit: String,
+    /// Whether it is drawn logarithmic.
+    pub logarithmic: bool,
+}
+
+/// What `result.json` holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Manifest {
+    /// Always `volterine-result`.
+    pub format: String,
+    /// The version of the format.
+    pub version: u32,
+    /// Tells one run from another: a request names it, so that it never reads another run's columns.
+    pub run: String,
+    /// `op`, `dc`, `ac` or `transient`.
+    pub analysis: String,
+    /// Where the run is.
+    pub state: ResultState,
+    /// What the run was asked, signals left out.
+    pub order: RunOrder,
+    /// The source of the circuit that ran, probes left out: a drawing that gives another one has changed.
+    pub circuit: String,
+    /// The rows of each column; 0 while they are still coming.
+    pub rows: usize,
+    /// The scale; none for an operating point.
+    pub scale: Option<ScaleEntry>,
+    /// The signals, in the order they are listed.
+    pub signals: Vec<SignalEntry>,
+    /// The values of an operating point.
+    pub readings: Vec<Reading>,
+    /// Things to tell the user.
+    pub notes: Vec<String>,
+    /// Seconds the run took.
+    pub elapsed: f64,
+}
+
+impl Manifest {
+    /// A manifest of a run that just began.
+    pub fn new(analysis: &str, order: RunOrder, circuit: String) -> Manifest {
+        let run = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos());
+        Manifest {
+            format: FORMAT.to_string(),
+            version: VERSION,
+            run: format!("{run:x}"),
+            analysis: analysis.to_string(),
+            state: ResultState::Running,
+            order,
+            circuit,
+            rows: 0,
+            scale: None,
+            signals: Vec::new(),
+            readings: Vec::new(),
+            notes: Vec::new(),
+            elapsed: 0.0,
+        }
+    }
+
+    /// How many columns its signals name.
+    pub fn columns(&self) -> usize {
+        self.signals
+            .iter()
+            .flat_map(|signal| [Some(signal.column), signal.phase, signal.unwrapped])
+            .flatten()
+            .map(|column| column + 1)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Reads the manifest of `folder`; none when there is no result there.
+    pub fn read(folder: &Path) -> Result<Option<Manifest>, Refusal> {
+        let path = ResultFolder::manifest(folder);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let text = std::fs::read_to_string(&path).map_err(|error| Refusal::file(&path, &error))?;
+        let manifest: Manifest = serde_json::from_str(&text)
+            .map_err(|error| Refusal::new(format!("`{}` is damaged: {error}", path.display())))?;
+        if manifest.format != FORMAT || manifest.version > VERSION {
+            let message = format!("`{}` was written by another Volterine", path.display());
+            return Err(Refusal::new(message));
+        }
+        Ok(Some(manifest))
+    }
+
+    /// Writes the manifest into `folder`, whole or not at all.
+    pub fn write(&self, folder: &Path) -> Result<(), Refusal> {
+        let path = ResultFolder::manifest(folder);
+        let failed = |error: std::io::Error| Refusal::file(&path, &error);
+        let text = serde_json::to_string(self).map_err(|error| Refusal::new(error.to_string()))?;
+        let partial = folder.join("result.json.partial");
+        std::fs::write(&partial, text).map_err(failed)?;
+        std::fs::rename(&partial, &path).map_err(failed)
+    }
+}

@@ -10,6 +10,7 @@ export function StatusBar() {
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
   const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
+  const open = useView((state) => state.results.open);
   const [first] = tab?.issues ?? [];
   const count = tab?.issues.length ?? 0;
   return (
@@ -48,10 +49,21 @@ export function StatusBar() {
           title="Show the run"
           onClick={() => {
             studio.projects.activate(running);
-            studio.store.set({ dialog: { kind: "run" } });
+            studio.results.area({ open: true });
           }}
         >
           Running {States.title(running)}…
+        </button>
+      )}
+      {tab === undefined || open || tab.results.list.length === 0 ? null : (
+        <button
+          type="button"
+          title="Show the results (Shift+F4)"
+          onClick={() => {
+            studio.results.area({ open: true });
+          }}
+        >
+          Results
         </button>
       )}
       {pointer === undefined ? null : (

@@ -1,6 +1,7 @@
 //! Checks and runs in the child process: results held to formulas, faults on their elements, cancel and crash.
 
 use std::f64::consts::PI;
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -8,10 +9,26 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design};
 use volterine_core::design_file::DesignFile;
 use volterine_core::generator::Generator;
-use volterine_core::piperine::{OutputCell, Piperine, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
 use volterine_core::toolchain::Toolchain;
 
 use crate::support::{Bench, Drawing};
+
+/// The rows of a run, kept.
+#[derive(Default)]
+struct Kept {
+    /// The rows.
+    rows: Vec<Vec<f64>>,
+}
+
+impl RowSink for Kept {
+    fn columns(&mut self, _: &[OutputColumn]) {}
+
+    fn row(&mut self, values: &[f64]) -> ControlFlow<()> {
+        self.rows.push(values.to_vec());
+        ControlFlow::Continue(())
+    }
+}
 
 /// A project made for one test, with the application that runs it.
 struct Project {
@@ -144,13 +161,14 @@ fn the_emitted_probes_equal_the_shown_ones() {
         keep_emitted: true,
         ..RunOrder::default()
     };
-    let output = Piperine::run(directory.as_ref(), &order, &mut |_| {}).expect("the run");
-    assert!(output.rows.len() > 20);
-    assert_eq!(output.emitted.len(), output.rows.len());
-    for (row, fields) in output.rows.iter().zip(&output.emitted) {
+    let mut kept = Kept::default();
+    let output = Piperine::run(directory.as_ref(), &order, &mut |_| {}, &mut kept).expect("the run");
+    assert!(kept.rows.len() > 20);
+    assert_eq!(output.emitted.len(), kept.rows.len());
+    for (row, fields) in kept.rows.iter().zip(&output.emitted) {
         let names: Vec<&str> = fields.iter().map(|field| field.0.as_str()).collect();
         assert_eq!(names, ["charging", "filtered"]);
-        let shown: Vec<OutputCell> = fields.iter().map(|field| OutputCell::Number(field.1)).collect();
+        let shown: Vec<f64> = fields.iter().map(|field| field.1).collect();
         assert_eq!(row[1..], shown[..]);
     }
 }

@@ -1,12 +1,13 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
 
 use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_api::{
-    Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown, Table,
-    TableCell,
+    CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown,
+    Table, TableCell,
 };
 use piperine_language::pom::{Design, Reflect, ReflectedModule, ReflectedParam};
 
@@ -152,6 +153,18 @@ pub struct RunOrder {
     pub keep_emitted: bool,
 }
 
+impl RunOrder {
+    /// Whether `other` asks the same analysis with the same settings, whatever signals each prints.
+    pub fn same_settings(&self, other: &RunOrder) -> bool {
+        let bare = |order: &RunOrder| RunOrder {
+            print: Vec::new(),
+            keep_emitted: false,
+            ..order.clone()
+        };
+        bare(self) == bare(other)
+    }
+}
+
 /// How far a run got.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum RunEvent {
@@ -200,12 +213,21 @@ pub enum OutputCell {
     Absent,
 }
 
-/// The table of a run.
+/// What takes the rows of a sweep or a transient as they are made.
+pub trait RowSink {
+    /// The columns of the rows that follow, the scale first.
+    fn columns(&mut self, columns: &[OutputColumn]);
+
+    /// One row, a number for each column; `NaN` where there is none. `Break` ends the run.
+    fn row(&mut self, values: &[f64]) -> ControlFlow<()>;
+}
+
+/// What a run gave besides the rows handed to its sink.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RunOutput {
     /// The columns.
     pub columns: Vec<OutputColumn>,
-    /// The rows.
+    /// The rows of an operating point; those of the other analyses went to the sink.
     pub rows: Vec<Vec<OutputCell>>,
     /// In an operating point, the printed signal of each row.
     pub row_prints: Vec<Option<usize>>,
@@ -213,17 +235,45 @@ pub struct RunOutput {
     pub emitted: Vec<Vec<(String, f64)>>,
 }
 
+impl OutputCell {
+    /// The number of the cell, when it holds one.
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            OutputCell::Number(value) => Some(*value),
+            OutputCell::Text(_) | OutputCell::Absent => None,
+        }
+    }
+}
+
+impl RunOutput {
+    /// The answer of a run whose rows all went to its sink.
+    fn without_rows(emitted: Vec<Vec<(String, f64)>>) -> RunOutput {
+        RunOutput {
+            columns: Vec::new(),
+            rows: Vec::new(),
+            row_prints: Vec::new(),
+            emitted,
+        }
+    }
+}
+
 /// What watches a run of Piperine.
-struct Watch<'events> {
+struct Watch<'events, 'rows> {
     /// Where events go.
     events: &'events mut dyn FnMut(RunEvent),
+    /// Where the rows of a transient go.
+    rows: &'rows mut dyn RowSink,
+    /// The row being handed over.
+    row: Vec<f64>,
+    /// Asks the run to stop.
+    cancel: CancelToken,
     /// The records kept.
     emitted: Vec<Vec<(String, f64)>>,
     /// Whether records are kept.
     keep: bool,
 }
 
-impl RunSink for Watch<'_> {
+impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
         if !self.keep || record.stream != "probe" {
             return;
@@ -241,12 +291,24 @@ impl RunSink for Watch<'_> {
         self.emitted.push(record.fields.iter().filter_map(real).collect());
     }
 
+    fn row(&mut self, cells: &[TableCell]) {
+        self.row.clear();
+        self.row.extend(cells.iter().map(Piperine::number));
+        if self.rows.row(&self.row).is_break() {
+            self.cancel.cancel();
+        }
+    }
+
     fn progress(&mut self, progress: &Progress) {
         if progress.stop > 0.0 {
             (self.events)(RunEvent::Share((progress.at.time / progress.stop).clamp(0.0, 1.0)));
         }
     }
 }
+
+/// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
+/// leaves the room on the disk and Cancel as what ends a long run.
+const MOST_STEPS: u32 = 100_000_000;
 
 /// Piperine, used as a library.
 pub struct Piperine;
@@ -371,15 +433,61 @@ impl Piperine {
         }
     }
 
-    /// Runs `order` on the run `main` of the project at `directory`.
+    /// Where the rows Piperine would write to a file go: nowhere. Naming one is what makes it keep none.
+    fn nowhere() -> PathBuf {
+        PathBuf::from(if cfg!(windows) { "NUL" } else { "/dev/null" })
+    }
+
+    /// Runs `order` on the run `main` of the project at `directory`. The rows of a transient reach `rows` as they are
+    /// made and are not kept; those of a sweep reach it when the sweep ends; an operating point is in the answer.
     pub fn run(
         directory: &Path,
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
+        rows: &mut dyn RowSink,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let failed = |failure: Failure| Piperine::faults(&failure);
         let project = Project::at(directory).map_err(failed)?;
-        let overrides = RequestOverrides {
+        let transient = order.analysis == "transient";
+        let overrides = Piperine::overrides(order);
+        let mut request = project.request(Some("main"), &overrides).map_err(failed)?;
+        let cancel = CancelToken::new();
+        request.options.cancel = Some(cancel.clone());
+        let settings =
+            Settings::from_environment().map_err(|error| vec![SimulationFault::new("host", error.to_string())])?;
+        let mut compiling = |_: &str| events(RunEvent::Compiling);
+        let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
+        events(RunEvent::Running);
+        if transient {
+            rows.columns(&Piperine::transient_columns(&order.print));
+        }
+        let mut watch = Watch {
+            events,
+            rows,
+            row: Vec::new(),
+            cancel,
+            emitted: Vec::new(),
+            keep: order.keep_emitted,
+        };
+        let ran = session.run(&mut watch);
+        let Watch {
+            rows, cancel, emitted, ..
+        } = watch;
+        let table = match ran {
+            Ok(table) => table,
+            Err(_) if cancel.is_cancelled() => return Ok(RunOutput::without_rows(emitted)),
+            Err(failure) => return Err(failed(failure)),
+        };
+        if transient {
+            return Ok(RunOutput::without_rows(emitted));
+        }
+        Ok(Piperine::hand_over(order, &table, emitted, rows))
+    }
+
+    /// What Piperine is asked for `order`.
+    fn overrides(order: &RunOrder) -> RequestOverrides {
+        let transient = order.analysis == "transient";
+        RequestOverrides {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
             stop: order.stop,
@@ -389,21 +497,57 @@ impl Piperine {
             step: order.step,
             per_decade: order.per_decade,
             print: order.print.clone(),
+            table_file: transient.then(Piperine::nowhere),
+            max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()
+        }
+    }
+
+    /// The answer of a run that gave its whole table: the rows of a sweep go to `rows`, those of an operating point
+    /// stay in the answer.
+    fn hand_over(
+        order: &RunOrder,
+        table: &Table,
+        emitted: Vec<Vec<(String, f64)>>,
+        rows: &mut dyn RowSink,
+    ) -> RunOutput {
+        let mut output = Piperine::output(table, emitted);
+        if order.analysis != "op" {
+            rows.columns(&output.columns);
+            for row in &table.rows {
+                let values: Vec<f64> = row.iter().map(Piperine::number).collect();
+                if rows.row(&values).is_break() {
+                    break;
+                }
+            }
+            output.rows.clear();
+            output.row_prints.clear();
+        }
+        output
+    }
+
+    /// The columns of the rows of a transient that prints `print`: the time, then each signal.
+    fn transient_columns(print: &[String]) -> Vec<OutputColumn> {
+        let time = OutputColumn {
+            name: "time".to_string(),
+            role: ColumnRole::Scale,
+            print: None,
         };
-        let request = project.request(Some("main"), &overrides).map_err(failed)?;
-        let settings =
-            Settings::from_environment().map_err(|error| vec![SimulationFault::new("host", error.to_string())])?;
-        let mut compiling = |_: &str| events(RunEvent::Compiling);
-        let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
-        events(RunEvent::Running);
-        let mut watch = Watch {
-            events,
-            emitted: Vec::new(),
-            keep: order.keep_emitted,
-        };
-        let table = session.run(&mut watch).map_err(failed)?;
-        Ok(Piperine::output(&table, watch.emitted))
+        let signals = print.iter().enumerate().map(|(place, name)| OutputColumn {
+            name: name.clone(),
+            role: ColumnRole::Value,
+            print: Some(place),
+        });
+        std::iter::once(time).chain(signals).collect()
+    }
+
+    /// The number of one value; `NaN` for what is none.
+    fn number(cell: &TableCell) -> f64 {
+        match Piperine::cell(cell) {
+            OutputCell::Number(value) => value,
+            OutputCell::Text(text) => text.parse().unwrap_or(f64::NAN),
+            OutputCell::Absent => f64::NAN,
+        }
     }
 
     /// Our copy of a table of Piperine.

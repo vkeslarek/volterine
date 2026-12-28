@@ -69,12 +69,83 @@ impl Bench {
         }
     }
 
-    /// Runs the saved design of `directory`, which must end well, and gives the result.
+    /// Runs the saved design of `directory`, which must end well, and reads its result back from the files.
     pub fn result(application: &Application, directory: &str) -> Value {
         let start = Bench::call(application, "start_run", json!({ "directory": directory }));
         let answer = Bench::finish(application, &start);
         assert_eq!(answer["state"], "done", "{answer}");
-        answer["result"].clone()
+        let analysis = start["analysis"].as_str().expect("an analysis");
+        Bench::read(application, directory, analysis)
+    }
+
+    /// The design saved in `directory`.
+    pub fn design(application: &Application, directory: &str) -> Value {
+        Bench::call(application, "open_project", json!({ "directory": directory }))["design"].clone()
+    }
+
+    /// The summary of the result of `analysis`, told against the saved design.
+    pub fn summary(application: &Application, directory: &str, analysis: &str) -> Value {
+        let design = Bench::design(application, directory);
+        let arguments = json!({ "directory": directory, "design": design });
+        let listed = Bench::call(application, "results", arguments);
+        let results = listed["results"].as_array().expect("results");
+        let found = results.iter().find(|result| result["analysis"] == analysis);
+        found.unwrap_or_else(|| panic!("no {analysis} in {listed}")).clone()
+    }
+
+    /// The numbers a `bytes` command answers.
+    pub fn numbers(application: &Application, command: &str, arguments: Value) -> Vec<f64> {
+        let bytes = application
+            .bytes(command, arguments)
+            .expect("the command is carried out");
+        let (chunks, _) = bytes.as_chunks::<8>();
+        chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect()
+    }
+
+    /// Every row of the columns of a result: the scale, then each column.
+    pub fn columns(application: &Application, directory: &str, summary: &Value, columns: &[u64]) -> Vec<Vec<f64>> {
+        let arguments = json!({
+            "directory": directory, "analysis": summary["analysis"], "run": summary["run"], "columns": columns,
+            "first": 0, "count": 100_000,
+        });
+        let answer = Bench::numbers(application, "table", arguments);
+        let rows = answer[0] as usize;
+        assert_eq!(Value::from(rows), summary["rows"], "every row is read");
+        (0..=columns.len())
+            .map(|column| answer[1 + column * rows..1 + (column + 1) * rows].to_vec())
+            .collect()
+    }
+
+    /// A result as its scale, its traces (an AC sweep's in decibels and degrees) and its readings.
+    pub fn read(application: &Application, directory: &str, analysis: &str) -> Value {
+        let summary = Bench::summary(application, directory, analysis);
+        let readings: Vec<Value> = summary["readings"]
+            .as_array()
+            .expect("readings")
+            .iter()
+            .map(|reading| {
+                let signal = &reading["signal"];
+                json!({ "name": signal["name"], "unit": signal["unit"], "value": reading["value"] })
+            })
+            .collect();
+        let mut traces = Vec::new();
+        let mut scale = Vec::new();
+        for signal in summary["signals"].as_array().expect("signals") {
+            if analysis == "op" {
+                continue;
+            }
+            let mut wanted = vec![signal["column"].as_u64().expect("a column")];
+            wanted.extend(signal["phase"].as_u64());
+            let mut columns = Bench::columns(application, directory, &summary, &wanted);
+            scale = columns.remove(0);
+            let mut values = columns.remove(0);
+            let degrees = columns.pop();
+            if degrees.is_some() {
+                values = values.into_iter().map(|value| 20.0 * value.log10()).collect();
+            }
+            traces.push(json!({ "name": signal["name"], "values": values, "degrees": degrees }));
+        }
+        json!({ "scale": { "values": scale }, "traces": traces, "readings": readings, "summary": summary })
     }
 }
 
@@ -120,6 +191,7 @@ impl Drawing {
             }
         });
         self.design.components.push(Component {
+            id: String::new(),
             name: name.to_string(),
             part: part.to_string(),
             model: model.to_string(),
@@ -189,6 +261,7 @@ impl Drawing {
     pub fn voltage(mut self, name: &str, id: &str) -> Drawing {
         let at = self.terminal(id).at;
         self.design.probes.push(Probe {
+            id: String::new(),
             name: name.to_string(),
             measures: Measures::Voltage,
             terminal: None,
@@ -200,6 +273,7 @@ impl Drawing {
     /// Probes the current into a terminal.
     pub fn current(mut self, name: &str, id: &str) -> Drawing {
         self.design.probes.push(Probe {
+            id: String::new(),
             name: name.to_string(),
             measures: Measures::Current,
             terminal: Some(id.to_string()),

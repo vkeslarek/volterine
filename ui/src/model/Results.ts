@@ -1,0 +1,417 @@
+/** The results of the projects: asking for them, the plot of each analysis, and the drawing's way to a curve. */
+
+import { Traces, type Trace } from "../plot/Trace";
+import type { Backend } from "./Backend";
+import { Connectivity } from "./Connectivity";
+import { Curves, type CurveName } from "./Curve";
+import type { Probe } from "./Design";
+import { Subjects } from "./Subjects";
+import type { Point } from "./Geometry";
+import { Plot, type PlotState } from "./Plot";
+import { PlotLayout, type Frame } from "./PlotLayout";
+import type { Projects } from "./Projects";
+import { ResultAnswers, type ResultAnalysis, type ResultSummary } from "./ResultAnswers";
+import { Sheet } from "./Sheet";
+import { States, type Area, type ResultsView, type State, type Tab } from "./State";
+import type { Store } from "./Store";
+import { Table, type TableColumn } from "./Table";
+import type { Viewport } from "./Viewport";
+import { Reach } from "./Reach";
+
+/** The least height of the area, and of the sheet over it. */
+const LEAST = 150;
+
+/** A request for the results of a project under way, and the one to make after it. */
+interface Asked {
+  done: Promise<void>;
+  again: Promise<void> | undefined;
+}
+
+/** The results of the open projects. */
+export class Results {
+  /** Where the state is. */
+  private readonly store: Store;
+  /** The core. */
+  private readonly backend: Backend;
+  /** For showing refusals. */
+  private readonly projects: Projects;
+  /** The requests of the results under way, by project: a later one is made when it ends. */
+  private readonly asking = new Map<string, Asked>();
+
+  /** The results over the state in `store`. */
+  public constructor(store: Store, backend: Backend, projects: Projects) {
+    this.store = store;
+    this.backend = backend;
+    this.projects = projects;
+  }
+
+  /** Whether the area shows: opened, and with something of the project in view to say, or asked for whole. */
+  public static visible(state: State): boolean {
+    const tab = States.active(state);
+    const { open, full } = state.results;
+    const running = state.run?.directory === state.active;
+    return open && tab !== undefined && (full || running || tab.results.list.length > 0);
+  }
+
+  /** The result in view of a tab. */
+  public static shown(tab: Tab | undefined): ResultSummary | undefined {
+    return tab?.results.list.find((each) => each.analysis === tab.results.shown);
+  }
+
+  /**
+   * The key of the selected element whose curve "Plot" gives and takes: the only one selected, a wire or a part of two
+   * terminals, while the area shows a plot.
+   */
+  public static plottable(state: State): string | undefined {
+    const tab = States.active(state);
+    const plots = Results.visible(state) && Results.plot(tab) !== undefined && Results.shown(tab)?.analysis !== "op";
+    const [key = "", other] = tab?.selection ?? [];
+    const kind = key.split(":")[0];
+    return plots && other === undefined && (kind === "wire" || kind === "component") ? key : undefined;
+  }
+
+  /** Puts the curve of the selected element in the plot, or takes it out. */
+  public plotSelected(): void {
+    const key = Results.plottable(this.store.get());
+    const sheet = this.store.sheet();
+    if (key !== undefined && sheet !== undefined) {
+      this.plotElement(sheet, key);
+    }
+  }
+
+  /** The plot of the result in view. */
+  public static plot(tab: Tab | undefined): PlotState | undefined {
+    const shown = tab?.results.shown;
+    return shown === undefined ? undefined : tab?.results.plots[shown];
+  }
+
+  /** Asks what results the project of `directory` has, told against its drawing now. */
+  public async refresh(directory = this.store.get().active): Promise<void> {
+    const under = this.asking.get(directory);
+    if (under !== undefined) {
+      // What changed since it was asked is asked again, once, when it ends.
+      under.again ??= under.done.then(() => this.refresh(directory));
+      return under.again;
+    }
+    const asked: Asked = { done: Promise.resolve(), again: undefined };
+    this.asking.set(directory, asked);
+    asked.done = this.ask(directory).finally(() => {
+      this.asking.delete(directory);
+    });
+    return asked.done;
+  }
+
+  /**
+   * Shows the result of `analysis` in the project of `directory`: what the person chose, or what the run they started
+   * gives, once.
+   */
+  public show(analysis: ResultAnalysis, directory = this.store.get().active): void {
+    this.view({ shown: analysis }, directory);
+  }
+
+  /** Changes the plot in view. */
+  public change(change: (plot: PlotState) => PlotState): void {
+    const tab = this.store.tab();
+    const shown = tab?.results.shown;
+    const plot = Results.plot(tab);
+    if (shown !== undefined && plot !== undefined && tab !== undefined) {
+      this.view({ plots: { ...tab.results.plots, [shown]: change(plot) } });
+    }
+  }
+
+  /** Opens, closes or widens the area. */
+  public area(changes: Partial<Area>): void {
+    this.store.set({ results: { ...this.store.get().results, ...changes } });
+  }
+
+  /** Gives the area the whole window, or gives it back; a closed area opens so. */
+  public toggleFull(): void {
+    const { open, full } = this.store.get().results;
+    this.area({ open: true, full: !open || !full });
+  }
+
+  /** Closes the area, or opens it again. */
+  public toggleOpen(): void {
+    const { open } = this.store.get().results;
+    this.area({ open: !open, full: false });
+  }
+
+  /** Drags the divider to `height` pixels for the area, in a window whose sheet and area have `room` together. */
+  public resize(height: number, room: number): void {
+    this.area({ height: Math.round(Math.max(LEAST, Math.min(room - LEAST, height))) });
+  }
+
+  /**
+   * Gives probes just placed their curves in every plot of the project, shown or not: the one in view has them at once
+   * and the others at their next look.
+   */
+  public probed(probes: readonly Probe[]): void {
+    const tab = this.store.tab();
+    const subjects = new Subjects(this.store.sheet());
+    if (tab === undefined) {
+      return;
+    }
+    const plots = Object.fromEntries(
+      Object.entries(tab.results.plots).map(([analysis, plot]) => {
+        const next = probes.reduce((left, probe) => Plot.probed(left, Subjects.probe(probe), subjects), plot);
+        return [analysis, next];
+      }),
+    );
+    this.view({ plots });
+  }
+
+  /**
+   * Puts the curve of what is at a point of the plane in the plot, or takes it out: a current of a terminal or a part
+   * with two terminals, else the voltage of a net. Answers whether there was something there.
+   */
+  public plotAt(viewport: Viewport, world: Point): boolean {
+    const sheet = this.store.sheet();
+    if (sheet === undefined || !this.store.get().results.open) {
+      return false;
+    }
+    const terminal = sheet.terminalNear(world, Reach.connector(viewport));
+    if (terminal !== undefined) {
+      this.plotTerminals([terminal.id], `the terminal ${terminal.id}`);
+      return true;
+    }
+    const hit = sheet.elementAt(world, Reach.wire(viewport));
+    if (hit === undefined) {
+      return false;
+    }
+    return this.plotElement(sheet, hit);
+  }
+
+  /** As [`Results.plotAt`], for a selected element by its key: a wire or a part. */
+  public plotElement(sheet: Sheet, key: string): boolean {
+    const [kind = "", rest = ""] = key.split(":");
+    if (kind === "wire") {
+      const name = Results.netOfWire(sheet, key);
+      if (name !== undefined) {
+        this.switch(name);
+      }
+      return name !== undefined;
+    }
+    if (kind === "component") {
+      const terminals = sheet.terminals().filter((terminal) => terminal.id.startsWith(`${rest}.`));
+      if (terminals.length !== 2) {
+        this.tell(`${rest}: a current is shown of a part with two terminals, or of a terminal that has a probe.`);
+        return true;
+      }
+      this.plotTerminals(
+        terminals.map((terminal) => terminal.id),
+        rest,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  /** Puts the curve `name` in the plot, or takes it out. */
+  public toggle(name: CurveName): void {
+    this.change((plot) => Plot.toggled(plot, name));
+  }
+
+  /** As [`Results.toggle`] from the drawing, where every curve of the quantity pressed goes. */
+  private switch(name: CurveName): void {
+    const subjects = new Subjects(this.store.sheet());
+    this.change((plot) => Plot.switched(plot, name, subjects));
+  }
+
+  /** The traces of `columns` of the result `summary` over `frames`, from `from` to `to` in `pixels` columns. */
+  public async window(
+    directory: string,
+    summary: ResultSummary,
+    frames: readonly Frame[],
+    span: { from: number; to: number; logarithmic: boolean },
+    pixels: number,
+  ): Promise<Map<number, Trace>> {
+    const columns = PlotLayout.columns(frames);
+    if (columns.length === 0 || summary.rows === 0) {
+      return new Map();
+    }
+    const asked = {
+      directory,
+      analysis: summary.analysis,
+      run: summary.run,
+      columns,
+      from: span.from,
+      to: span.to,
+      pixels,
+      logarithmic: span.logarithmic,
+    };
+    const numbers = await this.read(directory, summary, () => this.backend.bytes("window", asked));
+    if (numbers === undefined) {
+      return new Map();
+    }
+    const traces = Traces.read(numbers, columns.length, span);
+    return new Map(columns.map((column, place) => [column, traces[place] ?? Results.nothing()]));
+  }
+
+  /** The values of `columns` at `at`. */
+  public async values(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    at: number,
+  ): Promise<number[]> {
+    if (columns.length === 0) {
+      return [];
+    }
+    const logarithmic = summary.scale?.logarithmic ?? false;
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, from: at, logarithmic };
+    const ask = async () => ResultAnswers.values(await this.backend.call("values", request));
+    return (await this.read(directory, summary, ask)) ?? [];
+  }
+
+  /** The rows from `first` of `columns`: the scale, then each column. */
+  public async rows(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    first: number,
+    count: number,
+  ): Promise<Float64Array[]> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, first, count };
+    const numbers = await this.read(directory, summary, () => this.backend.bytes("table", request));
+    if (numbers === undefined) {
+      return [];
+    }
+    const rows = numbers[0] ?? 0;
+    return Array.from({ length: columns.length + 1 }, (_, column) =>
+      numbers.subarray(1 + column * rows, 1 + (column + 1) * rows),
+    );
+  }
+
+  /** The rows chosen after a press on `row`; with `extending`, up to it from where the choice began. */
+  public choose(
+    chosen: readonly [number, number] | undefined,
+    row: number,
+    extending: boolean,
+  ): readonly [number, number] {
+    return extending && chosen !== undefined ? [chosen[0], row] : [row, row];
+  }
+
+  /** Whether `row` is among those chosen. */
+  public isChosen(chosen: readonly [number, number] | undefined, row: number): boolean {
+    return chosen !== undefined && row >= Math.min(...chosen) && row <= Math.max(...chosen);
+  }
+
+  /** Puts the chosen rows on the clipboard, at full precision. */
+  public async copyRows(
+    summary: ResultSummary,
+    columns: readonly TableColumn[],
+    chosen: readonly [number, number],
+  ): Promise<void> {
+    const first = Math.min(...chosen);
+    const count = Math.max(...chosen) - first + 1;
+    await this.projects.attempt(async () => {
+      const asked = columns.map((column) => column.column);
+      const rows = await this.rows(this.store.get().active, summary, asked, first, count);
+      const scale = `${summary.scale?.name ?? "x"} (${summary.scale?.unit ?? ""})`;
+      await navigator.clipboard.writeText(Table.copied(scale, columns, rows));
+      const copied = rows[0]?.length ?? 0;
+      this.tell(
+        copied < count
+          ? `Copied the first ${String(copied)} of ${String(count)} rows.`
+          : `Copied ${String(copied)} rows.`,
+      );
+    });
+  }
+
+  /**
+   * What `ask` answers about the result `summary`. A refusal asks for the results again: when the result has been
+   * replaced or cannot be read, the area says that itself and there is no answer.
+   */
+  private async read<Answer>(
+    directory: string,
+    summary: ResultSummary,
+    ask: () => Promise<Answer>,
+  ): Promise<Answer | undefined> {
+    try {
+      return await ask();
+    } catch (error) {
+      await this.refresh(directory);
+      const tab = this.store.get().tabs.find((each) => each.directory === directory);
+      const now = tab?.results.list.find((each) => each.analysis === summary.analysis);
+      if (now?.run !== summary.run || now.gone !== undefined) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  /** A trace with nothing in it. */
+  private static nothing(): Trace {
+    return { kind: "samples", x: new Float64Array(), y: new Float64Array() };
+  }
+
+  /** The choice of the net of a selected wire. */
+  private static netOfWire(sheet: Sheet, key: string): CurveName | undefined {
+    const [, numbers = ""] = key.split(":");
+    const [x = 0, y = 0] = numbers.split(",").map(Number);
+    return new Subjects(sheet).net(Connectivity.of(sheet).netAt([x, y]));
+  }
+
+  /** The current of the first of `terminals` that the result in view recorded, in or out of the plot. */
+  private plotTerminals(terminals: readonly string[], what: string): void {
+    const subjects = new Subjects(this.store.sheet());
+    const lasting = terminals.map((id) => subjects.identified(id));
+    const signals = Results.shown(this.store.tab())?.signals ?? [];
+    const current = signals.find(
+      (signal) => signal.kind === "current" && lasting.some((id) => signal.terminals.includes(id)),
+    );
+    const [terminal] = current?.terminals ?? [];
+    if (terminal === undefined) {
+      this.tell(`No current of ${what} was recorded: put a current probe on it and run again.`);
+    } else {
+      this.switch(subjects.terminal(terminal));
+    }
+  }
+
+  /** Shows a sentence in the status line. */
+  private tell(notice: string): void {
+    this.store.set({ notice });
+  }
+
+  /** Changes the results of the tab in view. */
+  private view(changes: Partial<ResultsView>, directory = this.store.get().active): void {
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    if (tab !== undefined) {
+      this.store.update({ results: { ...tab.results, ...changes } }, directory);
+    }
+  }
+
+  /** One request for the results of a project. */
+  private async ask(directory: string): Promise<void> {
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    if (tab === undefined) {
+      return;
+    }
+    await this.projects.attempt(async () => {
+      const answer = await this.backend.call("results", { directory, design: tab.design });
+      this.take(directory, ResultAnswers.list(answer));
+    });
+  }
+
+  /** Takes in the results of a project: each one without a plot gets one, and one is put in view. */
+  private take(directory: string, list: ResultSummary[]): void {
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    if (tab === undefined) {
+      return;
+    }
+    const plots = { ...tab.results.plots };
+    for (const summary of list) {
+      if (plots[summary.analysis] === undefined && summary.signals.length > 0) {
+        plots[summary.analysis] = Plot.of(Curves.first(summary.signals));
+      }
+    }
+    // A look at the results never changes what is in view: it only chooses when nothing has been.
+    const asked = list.find((each) => each.analysis === tab.design.run.analysis);
+    const first = tab.results.shown === undefined && list.length > 0;
+    const shown = tab.results.shown ?? (asked ?? list.at(-1))?.analysis;
+    this.view({ list, shown, plots }, directory);
+    if (first && this.store.get().active === directory) {
+      this.area({ open: true });
+    }
+  }
+}

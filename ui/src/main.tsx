@@ -5,7 +5,6 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
-import "uplot/dist/uPlot.min.css";
 import "./theme.css";
 
 import { StrictMode } from "react";

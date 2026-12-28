@@ -14,6 +14,8 @@ export interface Waveform {
 
 /** One part on the sheet. */
 export interface Component {
+  /** What tells it from every other part, whatever its name. */
+  readonly id: string;
   readonly name: string;
   readonly part: string;
   readonly model: string;
@@ -35,6 +37,8 @@ export type Measures = "voltage" | "current";
 
 /** A quantity to read, with its name. */
 export interface Probe {
+  /** As [`Component.id`]. */
+  readonly id: string;
   readonly name: string;
   readonly measures: Measures;
   readonly terminal?: string;
@@ -47,6 +51,12 @@ export const ANALYSES = ["op", "dc", "ac", "transient"] as const;
 /** One analysis. */
 export type Analysis = (typeof ANALYSES)[number];
 
+/** What a run records, when the person says; without a choice, every net up to 32 and the probes alone above. */
+export const RECORDS = ["all", "probes"] as const;
+
+/** One choice of what to record. */
+export type RecordChoice = (typeof RECORDS)[number];
+
 /** The settings of the run dialog, every value as typed. */
 export interface RunSettings {
   readonly analysis: Analysis;
@@ -54,6 +64,7 @@ export interface RunSettings {
   readonly transient: { readonly stop: string };
   readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
   readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
+  readonly record?: RecordChoice;
 }
 
 /** A drawing and the settings of its runs. */
@@ -125,8 +136,10 @@ export class DesignReader {
       model: each.field("model").text(),
       params: DesignReader.params(each.field("params")),
     }));
+    const name = json.field("name").text();
     return {
-      name: json.field("name").text(),
+      id: json.field("id").text(),
+      name,
       part: json.field("part").text(),
       model: json.field("model").text(),
       at: DesignReader.point(json.field("at")),
@@ -146,8 +159,10 @@ export class DesignReader {
   private static probe(json: Json): Probe {
     const terminal = json.field("terminal").optional((each) => each.text());
     const at = json.field("at").optional((each) => DesignReader.point(each));
+    const name = json.field("name").text();
     return {
-      name: json.field("name").text(),
+      id: json.field("id").text(),
+      name,
       measures: json.field("measures").choice(["voltage", "current"]),
       ...(terminal === undefined ? {} : { terminal }),
       ...(at === undefined ? {} : { at }),
@@ -160,7 +175,9 @@ export class DesignReader {
     const transient = json.field("transient");
     const ac = json.field("ac");
     const dc = json.field("dc");
+    const record = json.field("record").optional((value) => value.choice(RECORDS));
     return {
+      ...(record === undefined ? {} : { record }),
       analysis: json.field("analysis").choice(ANALYSES),
       temperature: texts(json, "temperature"),
       transient: { stop: texts(transient, "stop") },

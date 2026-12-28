@@ -6,10 +6,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
-use crate::piperine::{RunOutput, SimulationFault};
+use crate::piperine::SimulationFault;
 use crate::refusal::Refusal;
 use crate::simulation_worker::{Answer, Job, MARK};
 use crate::toolchain::Toolchain;
@@ -39,10 +39,6 @@ pub struct JobStatus {
     pub elapsed: f64,
     /// Share done of a transient.
     pub share: Option<f64>,
-    /// The table of a run that ended well.
-    pub output: Option<Arc<RunOutput>>,
-    /// Whether rows were left out of it.
-    pub thinned: bool,
     /// What a failed job found.
     pub faults: Vec<SimulationFault>,
 }
@@ -57,12 +53,21 @@ struct Running {
     status: Mutex<JobStatus>,
     /// When it started.
     started: Instant,
+    /// Whether the process is gone: it writes no more.
+    gone: (Mutex<bool>, Condvar),
 }
 
 impl Running {
     /// The status, also after a panic of a reader thread.
     fn status(&self) -> MutexGuard<'_, JobStatus> {
         self.status.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits until the process is gone, or gives up after `patience`.
+    fn wait_gone(&self, patience: Duration) {
+        let (gone, told) = &self.gone;
+        let gone = gone.lock().unwrap_or_else(PoisonError::into_inner);
+        drop(told.wait_timeout_while(gone, patience, |gone| !*gone));
     }
 
     /// Takes an answer of the child.
@@ -74,9 +79,7 @@ impl Running {
         match answer {
             Answer::Stage { stage } => status.stage = stage,
             Answer::Share { share } => status.share = Some(share),
-            Answer::Done { output, thinned } => {
-                status.output = output.map(Arc::new);
-                status.thinned = thinned;
+            Answer::Done => {
                 status.state = JobState::Done;
                 status.elapsed = self.started.elapsed().as_secs_f64();
             }
@@ -108,6 +111,8 @@ impl Running {
         let ended = child
             .wait()
             .map_or_else(|error| error.to_string(), |status| status.to_string());
+        *self.gone.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.gone.1.notify_all();
         let complaints = complaints.and_then(|reader| reader.join().ok()).unwrap_or_default();
         let lines: Vec<&str> = complaints.lines().rev().take(8).collect();
         let tail: Vec<&str> = lines.into_iter().rev().collect();
@@ -182,11 +187,10 @@ impl Simulation {
                 stage: "starting".to_string(),
                 elapsed: 0.0,
                 share: None,
-                output: None,
-                thinned: false,
                 faults: Vec::new(),
             }),
             started: Instant::now(),
+            gone: (Mutex::new(false), Condvar::new()),
         });
         self.jobs().insert(number, Arc::clone(&running));
         std::thread::spawn(move || running.follow(child));
@@ -208,7 +212,7 @@ impl Simulation {
         self.jobs().get(&number).map(|running| running.group)
     }
 
-    /// Ends the job `number` and everything it started.
+    /// Ends the job `number` and everything it started; returns once its process writes no more.
     pub fn cancel(&self, number: u64) {
         let Some(running) = self.jobs().get(&number).cloned() else {
             return;
@@ -228,6 +232,7 @@ impl Simulation {
             let _killed = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         }
         running.input.lock().unwrap_or_else(PoisonError::into_inner).take();
+        running.wait_gone(Duration::from_secs(5));
     }
 }
 

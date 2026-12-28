@@ -117,13 +117,13 @@ export class Fields {
     }
     let changed: Probe;
     if (probe.measures === "current") {
-      changed = { name: probe.name, measures: "voltage", at };
+      changed = { id: probe.id, name: probe.name, measures: "voltage", at };
     } else {
       const terminal = sheet.terminals().find((candidate) => Geometry.same(candidate.at, at));
       if (terminal === undefined) {
         return undefined;
       }
-      changed = { name: probe.name, measures: "current", terminal: terminal.id };
+      changed = { id: probe.id, name: probe.name, measures: "current", terminal: terminal.id };
     }
     const probes = sheet.design.probes.map((other) => (other === probe ? changed : other));
     return { design: { ...sheet.design, probes }, keys: [Keys.probe(changed)] };
@@ -132,6 +132,7 @@ export class Fields {
   /** A component with the waveform `model`, or none when it is empty. */
   public static withWaveform(sheet: Sheet, component: Component, model: string): Component {
     const without: Component = {
+      id: component.id,
       name: component.name,
       part: component.part,
       model: component.model,

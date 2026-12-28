@@ -28,11 +28,12 @@ class Desk {
         return Promise.resolve(new Json(name === "save_project" ? { issues: [] } : { job: this.calls.length }));
       },
       chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
       guardClosing: () => () => undefined,
     });
     const view = new Viewport(zoom, 0, 0);
     this.studio.store.set({ catalog: Bench.catalog(), tabs: [States.tab("/p", design, view)], active: "/p" });
-    this.pointing = new Pointing(this.studio.store, this.studio.editing, () => this.time);
+    this.pointing = new Pointing(this.studio.store, this.studio.editing, this.studio.results, () => this.time);
   }
 
   public get design(): Design {
@@ -91,12 +92,13 @@ class Circuit {
 
 describe("a drag", () => {
   it("starts after four pixels, so a click with a tremor moves nothing", () => {
-    const desk = new Desk(Circuit.make());
+    const made = Circuit.make();
+    const desk = new Desk(made);
     const press = desk.screen(10.49, 10.49);
     desk.pointing.down({ screen: press, button: 0, control: false, shift: false });
     desk.pointing.move([press[0] + 3, press[1]]);
     desk.pointing.up([press[0] + 3, press[1]]);
-    expect(desk.design).toEqual(Circuit.make());
+    expect(desk.design).toEqual(made);
   });
 
   it("that comes back to where it was pressed leaves the drawing and the history as they were", () => {
@@ -163,12 +165,13 @@ describe("a drag", () => {
   });
 
   it("is dropped by Esc and by a button that goes up elsewhere", () => {
-    const desk = new Desk(Circuit.make());
+    const made = Circuit.make();
+    const desk = new Desk(made);
     desk.down(10, 10);
     desk.move(10, 4);
     desk.pointing.cancel();
     desk.up(10, 4);
-    expect(desk.design).toEqual(Circuit.make());
+    expect(desk.design).toEqual(made);
     desk.studio.store.set({ tool: { kind: "place", part: "two", turn: 0, mirror: false }, dragging: true });
     desk.pointing.release();
     expect(desk.studio.store.get().dragging).toBe(false);
@@ -302,12 +305,13 @@ describe("runs", () => {
   it("are one at a time: a second, or the closing of the tab, ends the first", async () => {
     const desk = new Desk(Circuit.make());
     desk.studio.store.set({
-      run: { directory: "/p", job: 7, status: undefined },
+      run: { directory: "/p", checking: false, analysis: undefined, job: 7, status: undefined },
     });
     await desk.studio.runner.cancel();
-    expect(desk.calls).toEqual(["cancel_job"]);
+    // A cancelled run is followed by asking what results it left.
+    expect(desk.calls).toEqual(["cancel_job", "results"]);
     desk.studio.projects.close("/p", true);
-    expect(desk.calls).toEqual(["cancel_job", "cancel_job"]);
+    expect(desk.calls).toEqual(["cancel_job", "results", "cancel_job"]);
     expect(desk.studio.store.get().run).toBeUndefined();
   });
 });

@@ -2,6 +2,8 @@
 
 use crate::support::Bench;
 use serde_json::json;
+use volterine_core::design::Design;
+use volterine_core::design_file::DesignFile;
 
 #[test]
 fn a_new_project_holds_four_files() {
@@ -78,4 +80,120 @@ fn a_second_save_changes_no_byte() {
     );
     assert_eq!((read("design.json"), read("src/lib.msl")), first);
     assert_eq!(read("Piperine.toml"), manifest.into_bytes());
+}
+
+/// A drawing as a hand may leave its file.
+struct HandEdited;
+
+impl HandEdited {
+    /// A drawing whose elements carry the identities given, as a file edited by hand may.
+    fn of(parts: &[(&str, Option<&str>)], probes: &[(&str, Option<&str>)]) -> serde_json::Value {
+        let element = |mut value: serde_json::Value, id: &Option<&str>| {
+            if let Some(id) = id {
+                value["id"] = json!(id);
+            }
+            value
+        };
+        let components: Vec<_> = parts
+            .iter()
+            .enumerate()
+            .map(|(place, (name, id))| {
+                let part = json!({ "name": name, "part": "resistor", "model": "Resistor", "at": [8 * place, 0],
+                                   "turn": 0, "mirror": false, "params": {} });
+                element(part, id)
+            })
+            .collect();
+        let probes: Vec<_> = probes
+            .iter()
+            .map(|(name, id)| element(json!({ "name": name, "measures": "voltage", "at": [0, 0] }), id))
+            .collect();
+        let mut design = serde_json::to_value(Design::empty()).expect("a design");
+        design["components"] = json!(components);
+        design["probes"] = json!(probes);
+        design
+    }
+
+    /// The identity of each element of the design in `text`, by kind and name.
+    fn identities(text: &str) -> std::collections::BTreeMap<String, String> {
+        let design = DesignFile::read(text).expect("a design");
+        let parts = design
+            .components
+            .iter()
+            .map(|part| (format!("part {}", part.name), part.id.clone()));
+        let probes = design
+            .probes
+            .iter()
+            .map(|probe| (format!("probe {}", probe.name), probe.id.clone()));
+        parts.chain(probes).collect()
+    }
+}
+
+#[test]
+fn an_identity_that_is_missing_or_taken_twice_is_given_anew_at_the_reading() {
+    let parts = [
+        ("R1", Some("kept")),
+        ("R2", Some("twice")),
+        ("R3", Some("twice")),
+        ("R4", None),
+        ("R5", Some("")),
+        ("R6", Some("a.b")),
+        ("R7", Some("shared")),
+    ];
+    let probes = [("v", Some("shared")), ("R4", None), ("w", Some("R5"))];
+    let found = HandEdited::identities(&HandEdited::of(&parts, &probes).to_string());
+    let distinct: std::collections::BTreeSet<&String> = found.values().collect();
+    assert_eq!(distinct.len(), found.len(), "{found:?}");
+    assert!(
+        found.values().all(|id| !id.is_empty() && !id.contains('.')),
+        "{found:?}"
+    );
+    assert_eq!(found["part R1"], "kept");
+    assert_eq!(
+        found["part R4"], "R4",
+        "a file written before identities keeps its names"
+    );
+    assert_eq!(found["probe w"], "R5", "what the file says is not taken from it");
+    // Whose a recorded signal of a repeated identity was cannot be told: no element keeps it.
+    for lost in ["twice", "shared", "a.b"] {
+        assert!(found.values().all(|id| id != lost), "{lost}: {found:?}");
+    }
+    let turned: Vec<_> = parts.iter().rev().copied().collect();
+    let again = HandEdited::identities(&HandEdited::of(&turned, &probes).to_string());
+    for name in ["part R2", "part R3", "part R7", "probe v"] {
+        assert_eq!(
+            again[name], found[name],
+            "the order of the file decides nothing for {name}"
+        );
+    }
+}
+
+#[test]
+fn the_identities_given_at_an_opening_are_written_at_the_next_save() {
+    let application = Bench::application();
+    let parent = tempfile::tempdir().expect("a folder");
+    let arguments = json!({ "parent": parent.path(), "name": "twins" });
+    Bench::call(&application, "create_project", arguments);
+    let directory = parent.path().join("twins");
+    let text = HandEdited::of(&[("R1", Some("x")), ("R2", Some("x"))], &[("v", Some("x"))]).to_string();
+    std::fs::write(directory.join("design.json"), text).expect("the file is edited");
+    let opened = Bench::call(&application, "open_project", json!({ "directory": directory }));
+    let save = json!({ "directory": directory, "design": opened["design"] });
+    Bench::call(&application, "save_project", save);
+    let written = std::fs::read_to_string(directory.join("design.json")).expect("the file");
+    let written: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+    let ids = [
+        &written["components"][0],
+        &written["components"][1],
+        &written["probes"][0],
+    ]
+    .map(|each| &each["id"]);
+    assert_eq!(
+        ids,
+        [
+            &opened["design"]["components"][0]["id"],
+            &opened["design"]["components"][1]["id"],
+            &opened["design"]["probes"][0]["id"]
+        ]
+    );
+    assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2], "{ids:?}");
 }

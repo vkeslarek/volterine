@@ -1,0 +1,78 @@
+/** What the head of the results says of the analyses, the run and the results. */
+
+import { Quantity } from "./Quantity";
+import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
+import type { Run } from "./State";
+
+/** The name of each analysis. */
+export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
+  op: "Operating point",
+  dc: "DC sweep",
+  ac: "AC",
+  transient: "Transient",
+};
+
+/** Sentences about runs and results. */
+export class RunWords {
+  /** How a run goes, in one line. */
+  public static state(run: Run): string {
+    const { status } = run;
+    if (status === undefined) {
+      return "starting…";
+    }
+    const seconds = `${status.elapsed.toFixed(1)} s`;
+    switch (status.state) {
+      case "running":
+        return `${status.stage || "starting"}… ${seconds}`;
+      case "done":
+        return `${run.checking ? "Checked, no problems" : "Done"} in ${seconds}`;
+      case "failed":
+        return "Failed";
+      case "cancelled":
+        return "Cancelled";
+    }
+  }
+
+  /**
+   * Whether a run ended with nothing more to say than how: its state goes into the head of the area. A cancelled run
+   * is such: its result says where it stopped.
+   */
+  public static quiet(run: Run): boolean {
+    const state = run.status?.state;
+    return !run.checking && (state === "done" || state === "cancelled") && run.status?.issues.length === 0;
+  }
+
+  /** What a result holds, in one line: how far it goes, its points and its time. */
+  public static about(summary: ResultSummary, timed: boolean): string {
+    // A result that is gone has nothing to count: the notice beside says why.
+    if (summary.gone !== undefined) {
+      return "";
+    }
+    if (summary.analysis === "op") {
+      return `${String(summary.readings.length)} values`;
+    }
+    const [, to] = summary.reach ?? [0, 0];
+    const reach = Quantity.written(to, summary.scale?.unit ?? "");
+    const points = `${summary.rows.toLocaleString("en-US")} points`;
+    const took = timed && summary.elapsed > 0 ? `, ${summary.elapsed.toFixed(1)} s` : "";
+    return `${reach}, ${points}${took}`;
+  }
+
+  /** Why a result that did not end well is as it is; nothing for one that did. */
+  public static ending(summary: ResultSummary): string | undefined {
+    const [, to] = summary.reach ?? [0, 0];
+    const at = Quantity.written(to, summary.scale?.unit ?? "");
+    switch (summary.state) {
+      case "stopped":
+        return `Stopped at ${at}: what came is kept.`;
+      case "disk":
+        return `Stopped at ${at}: less than 2 GB would be left on the disk.`;
+      case "failed":
+        return `The analysis failed at ${at}: what came is kept.`;
+      case "running":
+      case "done":
+      case undefined:
+        return undefined;
+    }
+  }
+}

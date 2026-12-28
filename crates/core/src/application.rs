@@ -11,15 +11,18 @@ use serde_json::{Value, json};
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
-use crate::generator::{GeneratedSource, Generator, PrintSignal};
+use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
-use crate::netlist::{NaturalOrder, Netlist};
-use crate::piperine::RunOrder;
+use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
-use crate::quantity::Quantity;
 use crate::refusal::Refusal;
-use crate::run_report::RunReport;
-use crate::simulation::{JobState, JobStatus, Simulation};
+use crate::results::ResultFolder;
+use crate::results::column_writer::ColumnWriter;
+use crate::results::manifest::{Manifest, ResultState};
+use crate::results::reader::{ColumnQuery, ResultReader};
+use crate::run_plan::RunPlan;
+use crate::sample_result::SpeedSample;
+use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
 use crate::toolchain::Toolchain;
 
@@ -30,13 +33,9 @@ struct JobContext {
     design: Option<Design>,
     /// The source that was run.
     source: GeneratedSource,
-    /// The signals printed, in order.
-    signals: Vec<PrintSignal>,
-    /// The param swept.
-    sweep: String,
-    /// What to tell the user with the result.
-    notes: Vec<String>,
-    /// Faults of the drawing that kept the job from starting.
+    /// The project and the analysis of a run.
+    run: Option<(PathBuf, String)>,
+    /// What was refused before the job started.
     refused: Vec<Issue>,
 }
 
@@ -54,6 +53,8 @@ struct Arguments {
     design: Option<Design>,
     /// A job.
     job: Option<u64>,
+    /// The analysis to run, when it is not the one the settings of the design are on.
+    analysis: Option<Analysis>,
 }
 
 impl Arguments {
@@ -84,6 +85,12 @@ pub struct Application {
     contexts: Mutex<HashMap<u64, JobContext>>,
     /// The number of the next job.
     next_job: AtomicU64,
+    /// The results being read.
+    results: ResultReader,
+    /// The room a run leaves free on the disk, in bytes.
+    disk_floor: u64,
+    /// The sample whose speed the window is to measure, when the program was started for that.
+    sample: Option<SpeedSample>,
 }
 
 impl Application {
@@ -99,6 +106,9 @@ impl Application {
             simulation: Simulation::new(worker, arguments),
             contexts: Mutex::default(),
             next_job: AtomicU64::new(1),
+            results: ResultReader::default(),
+            disk_floor: crate::results::recording::DISK_FLOOR,
+            sample: None,
         }
     }
 
@@ -112,6 +122,24 @@ impl Application {
         &self.simulation
     }
 
+    /// Makes a sample of `rows` rows for the window to measure its speed on.
+    pub fn measure(&mut self, rows: usize) -> Result<(), Refusal> {
+        let sample = SpeedSample::make(rows, self.catalog()?)?;
+        self.sample = Some(sample);
+        Ok(())
+    }
+
+    /// Takes the figures the window measured: the text to print, when a measure was asked for.
+    pub fn measured(&self, figures: &Value) -> Option<String> {
+        let lines: Vec<String> = serde_json::from_value(figures["lines"].clone()).ok()?;
+        self.sample.as_ref().map(|sample| sample.report(&lines))
+    }
+
+    /// Sets the room in bytes that a run started from now leaves free on the disk.
+    pub fn set_disk_floor(&mut self, bytes: u64) {
+        self.disk_floor = bytes;
+    }
+
     /// The jobs, to change how they are started.
     pub fn simulation_mut(&mut self) -> &mut Simulation {
         &mut self.simulation
@@ -120,6 +148,10 @@ impl Application {
     /// Carries out the command `name`.
     pub fn call(&self, name: &str, arguments: Value) -> Result<Value, Refusal> {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
+        if name == "values" {
+            let values = self.results.values(&Application::query(name, arguments)?)?;
+            return Application::answer(&values);
+        }
         let arguments: Arguments =
             serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))?;
         match name {
@@ -128,13 +160,15 @@ impl Application {
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
-            "start_check" => self.start(&Arguments::folder(arguments.directory, "directory")?, false),
-            "start_run" => self.start(&Arguments::folder(arguments.directory, "directory")?, true),
+            "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
+            "start_run" => self.start_run(
+                &Arguments::folder(arguments.directory, "directory")?,
+                arguments.analysis,
+            ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
-            "cancel_job" => {
-                self.simulation.cancel(Arguments::need(arguments.job, "job")?);
-                Ok(json!({}))
-            }
+            "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
+            "results" => self.list_results(arguments),
+            "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
             "toolchain" => Application::answer(&Toolchain::look()),
             "list_folders" => Application::list_folders(arguments.directory),
             _ => Err(Refusal::new(format!("no command `{name}`"))),
@@ -186,8 +220,80 @@ impl Application {
         Ok(json!({ "issues": source.issues, "nets": netlist.nets }))
     }
 
-    /// Starts a check, or the run `design.run` asks for, of the saved design.
-    fn start(&self, directory: &Path, run: bool) -> Result<Value, Refusal> {
+    /// The arguments of a command about columns.
+    fn query(name: &str, arguments: Value) -> Result<ColumnQuery, Refusal> {
+        serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))
+    }
+
+    /// Carries out a command whose answer is numbers: little-endian, eight bytes each.
+    pub fn bytes(&self, name: &str, arguments: Value) -> Result<Vec<u8>, Refusal> {
+        let query = Application::query(name, arguments)?;
+        let numbers = match name {
+            "window" => self.results.window(&query)?,
+            "table" => self.results.table(&query)?,
+            _ => return Err(Refusal::new(format!("no command `{name}`"))),
+        };
+        Ok(numbers.into_iter().flat_map(f64::to_le_bytes).collect())
+    }
+
+    /// The results of a project, told against its design.
+    fn list_results(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let directory = Arguments::folder(arguments.directory, "directory")?;
+        let design = Arguments::need(arguments.design, "design")?;
+        let found = self
+            .results
+            .list(&directory, &design, self.catalog()?, &self.running(&directory));
+        Ok(json!({ "results": Application::answer(&found)? }))
+    }
+
+    /// The analyses that jobs are doing now in the project at `directory`.
+    fn running(&self, directory: &Path) -> Vec<String> {
+        let contexts = self.contexts();
+        let mut running = Vec::new();
+        for (number, context) in contexts.iter() {
+            let Some((project, analysis)) = &context.run else {
+                continue;
+            };
+            let status = self.simulation.status(*number);
+            let alive = status.is_some_and(|status| status.state == JobState::Running);
+            if alive && project == directory {
+                running.push(analysis.clone());
+            }
+        }
+        running
+    }
+
+    /// Ends a job; a run keeps the rows that came.
+    fn cancel_job(&self, number: u64) -> Result<Value, Refusal> {
+        let context = self.contexts().get(&number).cloned();
+        let running = self
+            .simulation
+            .status(number)
+            .is_some_and(|status| status.state == JobState::Running);
+        self.simulation.cancel(number);
+        if let Some((directory, analysis)) = context.and_then(|context| context.run).filter(|_| running) {
+            let folder = ResultFolder::of(&directory, &analysis);
+            if let Some(manifest) = Manifest::read(&folder)?
+                && manifest.state == ResultState::Running
+            {
+                ColumnWriter::settle(&folder, manifest)?;
+            }
+        }
+        Ok(json!({}))
+    }
+
+    /// Starts a check of the saved design.
+    fn start_check(&self, directory: &Path) -> Result<Value, Refusal> {
+        self.start(directory, None)
+    }
+
+    /// Starts a run of `analysis` of the saved design, or of the one `design.run` is on.
+    fn start_run(&self, directory: &Path, analysis: Option<Analysis>) -> Result<Value, Refusal> {
+        self.start(directory, Some(analysis))
+    }
+
+    /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
+    fn start(&self, directory: &Path, run: Option<Option<Analysis>>) -> Result<Value, Refusal> {
         let folder = ProjectFolder::at(directory);
         let catalog = self.catalog()?;
         let design = folder.read()?;
@@ -196,25 +302,32 @@ impl Application {
             refused: source.issues.clone(),
             ..JobContext::default()
         };
-        let mut order = None;
-        if run && context.refused.is_empty() {
-            match Application::order(&design, &source, catalog, &mut context) {
-                Ok(made) => order = Some(made),
+        let mut plan = None;
+        if let Some(asked) = run.filter(|_| context.refused.is_empty()) {
+            let analysis = asked.unwrap_or(design.run.analysis);
+            match RunPlan::of(&design, analysis, &source, catalog) {
+                Ok(mut made) => {
+                    made.recording.disk_floor = self.disk_floor;
+                    context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
+                    plan = Some((made.order, made.recording));
+                }
                 Err(issues) => context.refused = issues,
             }
         }
         let number = self.next_job.fetch_add(1, Ordering::Relaxed);
-        if context.refused.is_empty() {
-            let job = Job {
-                directory: directory.to_path_buf(),
-                order,
-            };
-            self.simulation.start(number, &job)?;
-        }
+        let analysis = context.run.as_ref().map(|(_, analysis)| analysis.clone());
+        let refused = !context.refused.is_empty();
         context.design = Some(design);
         context.source = source;
         self.contexts().insert(number, context);
-        Ok(json!({ "job": number }))
+        if !refused {
+            let job = Job {
+                directory: directory.to_path_buf(),
+                run: plan,
+            };
+            self.simulation.start(number, &job)?;
+        }
+        Ok(json!({ "job": number, "analysis": analysis }))
     }
 
     /// The contexts of the jobs.
@@ -222,105 +335,14 @@ impl Application {
         self.contexts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The run that the settings of `design` ask for.
-    fn order(
-        design: &Design,
-        source: &GeneratedSource,
-        catalog: &Catalog,
-        context: &mut JobContext,
-    ) -> Result<RunOrder, Vec<Issue>> {
-        let settings = &design.run;
-        let mut issues = Vec::new();
-        let mut number = |text: &str, name: &str| {
-            let value = Quantity::read(text).map(|quantity| quantity.value());
-            if value.is_none() {
-                issues.push(Issue::sheet(format!("Run setting `{name}`: `{text}` is not a number")));
-            }
-            value
-        };
-        let mut order = RunOrder {
-            analysis: settings.analysis.simulator_name().to_string(),
-            temperature: number(&settings.temperature, "temperature"),
-            ..RunOrder::default()
-        };
-        match settings.analysis {
-            Analysis::Op => {}
-            Analysis::Transient => order.stop = number(&settings.transient.stop, "stop"),
-            Analysis::Ac => {
-                order.from = number(&settings.ac.from, "from");
-                order.to = number(&settings.ac.to, "to");
-                order.per_decade = number(&settings.ac.per_decade, "points per decade").map(Application::count);
-                if !design
-                    .components
-                    .iter()
-                    .any(|component| component.params.contains_key("acmag"))
-                {
-                    context
-                        .notes
-                        .push("No source has `acmag`: the small-signal stimulus is zero.".to_string());
-                }
-            }
-            Analysis::Dc => {
-                order.from = number(&settings.dc.from, "from");
-                order.to = number(&settings.dc.to, "to");
-                order.step = number(&settings.dc.step, "step");
-                order.sweep = Application::sweep(design, catalog);
-                context.sweep = order.sweep.clone().unwrap_or_default();
-                if order.sweep.is_none() {
-                    issues.push(Issue::sheet("A DC sweep needs a source to sweep"));
-                }
-            }
-        }
-        context.signals = Application::signals(settings.analysis, source);
-        order.print = context.signals.iter().map(|signal| signal.signal.clone()).collect();
-        if order.print.is_empty() {
-            issues.push(Issue::sheet("The design has no net to show"));
-        }
-        if issues.is_empty() { Ok(order) } else { Err(issues) }
-    }
-
-    /// The points of a decade as a whole number.
-    fn count(value: f64) -> u32 {
-        let rounded = value.round().clamp(0.0, 1e6);
-        format!("{rounded:.0}").parse().unwrap_or_default()
-    }
-
-    /// The param of a DC sweep: the chosen one, else the `dc` of the first source.
-    fn sweep(design: &Design, catalog: &Catalog) -> Option<String> {
-        if !design.run.dc.sweep.trim().is_empty() {
-            return Some(design.run.dc.sweep.trim().to_string());
-        }
-        let mut sources: Vec<&str> = design
-            .components
-            .iter()
-            .filter(|component| catalog.part(&component.part).is_some_and(|part| part.has_waveform))
-            .map(|component| component.name.as_str())
-            .collect();
-        sources.sort_by_key(|name| NaturalOrder::key(name));
-        sources.first().map(|name| format!("{name}.dc"))
-    }
-
-    /// The probes; without probes, every net; an operating point, both.
-    fn signals(analysis: Analysis, source: &GeneratedSource) -> Vec<PrintSignal> {
-        let mut signals = source.probe_signals.clone();
-        if signals.is_empty() || analysis == Analysis::Op {
-            let nets = source
-                .net_signals
-                .iter()
-                .filter(|net| !signals.iter().any(|shown| shown.signal == net.signal));
-            signals.extend(nets.cloned().collect::<Vec<_>>());
-        }
-        signals
-    }
-
-    /// Where a job is, with its result or its faults.
+    /// Where a job is, with its faults.
     fn poll_job(&self, number: u64) -> Result<Value, Refusal> {
         let context = self.contexts().get(&number).cloned();
         let context = context.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
         if !context.refused.is_empty() {
             return Ok(json!({
                 "state": JobState::Failed, "stage": "generating", "elapsed": 0, "share": null,
-                "result": null, "issues": context.refused,
+                "issues": context.refused,
             }));
         }
         let status = self.simulation.status(number);
@@ -335,22 +357,8 @@ impl Application {
         };
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
-            "result": Application::report(&status, &context), "issues": issues,
+            "issues": issues,
         }))
-    }
-
-    /// The report of a job that ran.
-    fn report(status: &JobStatus, context: &JobContext) -> Option<RunReport> {
-        let output = status.output.as_ref()?;
-        let analysis = context.design.as_ref()?.run.analysis;
-        let mut report = RunReport::new(analysis, &context.sweep, &context.signals, output);
-        report.notes.clone_from(&context.notes);
-        if status.thinned {
-            report
-                .notes
-                .push("The result has more than 100 000 points: only some are shown.".to_string());
-        }
-        Some(report)
     }
 
     /// The folders in `directory`, the home folder when none is given, for choosing one in a browser.

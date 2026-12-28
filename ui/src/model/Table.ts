@@ -1,0 +1,79 @@
+/** The rows of a result as a table shows them: its columns, which rows are in view and what a copy holds. */
+
+import type { PlotState } from "./Plot";
+import { Legend } from "./Legend";
+import type { ResultSummary } from "./ResultAnswers";
+import type { Subjects } from "./Subjects";
+import { CursorFacts } from "./Readings";
+import { PlotLayout, type PaneKind } from "./PlotLayout";
+
+/** The height of a row, in CSS pixels; the theme draws rows to it. */
+export const ROW = 22;
+/** The tallest the scrolled content is: browsers bound it, and a longer table is scrolled in proportion. */
+const TALLEST = 8_000_000;
+
+/** One column after the scale. */
+export interface TableColumn {
+  readonly title: string;
+  readonly unit: string;
+  readonly column: number;
+  readonly kind: PaneKind;
+}
+
+/** Laying out a table. */
+export class Table {
+  /** A column for each curve of the plot that the result has; magnitude and phase in an AC sweep. */
+  public static columns(plot: PlotState, summary: ResultSummary, subjects: Subjects): TableColumn[] {
+    return Legend.entries(plot.curves, summary.signals, subjects).flatMap((entry): TableColumn[] => {
+      const { signal } = entry;
+      if (signal === undefined) {
+        return [];
+      }
+      if (signal.phase === undefined) {
+        return [{ title: entry.name, unit: signal.unit, column: signal.column, kind: "curves" }];
+      }
+      const phase = (plot.wrapped ? signal.phase : signal.unwrapped) ?? signal.phase;
+      return [
+        { title: entry.name, unit: "dB", column: signal.column, kind: "magnitude" as const },
+        { title: entry.name, unit: "°", column: phase, kind: "phase" as const },
+      ];
+    });
+  }
+
+  /** The height of the scrolled content of `rows` rows. */
+  public static tall(rows: number): number {
+    return Math.min(TALLEST, rows * ROW);
+  }
+
+  /** The first row in view when `scrolled` pixels are above a window `high` pixels high over `rows` rows. */
+  public static first(scrolled: number, high: number, rows: number): number {
+    const room = Table.tall(rows) - high;
+    const last = Math.max(0, rows - Math.floor(high / ROW));
+    return room <= 0 ? 0 : Math.round(Math.min(1, Math.max(0, scrolled / room)) * last);
+  }
+
+  /** How far to scroll to have the row `first` at the top. */
+  public static scrolled(first: number, high: number, rows: number): number {
+    const last = Math.max(1, rows - Math.floor(high / ROW));
+    return (Math.min(first, last) / last) * Math.max(0, Table.tall(rows) - high);
+  }
+
+  /** A cell as written on the screen. */
+  public static cell(value: number, unit: string, kind: PaneKind): string {
+    return CursorFacts.written(PlotLayout.shown(kind, value), unit);
+  }
+
+  /** The text of a copy: a head, then a row for each, every number at full precision, divided by tabs. */
+  public static copied(scale: string, columns: readonly TableColumn[], rows: readonly Float64Array[]): string {
+    const head = [scale, ...columns.map((column) => `${column.title} (${column.unit})`)];
+    const [x = new Float64Array(), ...values] = rows;
+    const lines = Array.from(x, (at, place) => {
+      const cells = columns.map((column, each) => {
+        const value = PlotLayout.shown(column.kind, values[each]?.[place] ?? Number.NaN);
+        return value === -Infinity ? "-inf" : String(value);
+      });
+      return [String(at), ...cells].join("\t");
+    });
+    return [head.join("\t"), ...lines].join("\n");
+  }
+}

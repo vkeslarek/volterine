@@ -2,7 +2,8 @@
 
 import { DesignReader, type Design } from "./Design";
 import type { Point } from "./Geometry";
-import { Json } from "./Json";
+import type { Json } from "./Json";
+import { RESULT_ANALYSES, type ResultAnalysis } from "./ResultAnswers";
 
 /** One fault, and where it is shown. */
 export interface Issue {
@@ -22,37 +23,6 @@ export interface Project {
   readonly design: Design;
 }
 
-/** The scale of a sweep. */
-export interface Scale {
-  readonly name: string;
-  readonly unit: string;
-  readonly logarithmic: boolean;
-  readonly values: readonly number[];
-}
-
-/** One signal over the scale. */
-export interface Trace {
-  readonly name: string;
-  readonly unit: string;
-  readonly values: readonly (number | null)[];
-  readonly degrees: readonly (number | null)[] | undefined;
-}
-
-/** One value of an operating point. */
-export interface Reading {
-  readonly name: string;
-  readonly unit: string;
-  readonly value: number | undefined;
-}
-
-/** What a run shows. */
-export interface RunReport {
-  readonly scale: Scale | undefined;
-  readonly traces: readonly Trace[];
-  readonly readings: readonly Reading[];
-  readonly notes: readonly string[];
-}
-
 /** Where a job is. */
 export const JOB_STATES = ["running", "done", "failed", "cancelled"] as const;
 
@@ -62,7 +32,6 @@ export interface JobStatus {
   readonly stage: string;
   readonly elapsed: number;
   readonly share: number | undefined;
-  readonly result: RunReport | undefined;
   readonly issues: readonly Issue[];
 }
 
@@ -85,9 +54,10 @@ export class Answers {
     return json.field("issues").list((each) => Answers.issue(each));
   }
 
-  /** The number of a job. */
-  public static job(json: Json): number {
-    return json.field("job").number();
+  /** A job just started: its number, and the analysis it runs when it is a run. */
+  public static job(json: Json): { readonly job: number; readonly analysis: ResultAnalysis | undefined } {
+    const analysis = json.field("analysis").optional((name) => name.choice(RESULT_ANALYSES));
+    return { job: json.field("job").number(), analysis };
   }
 
   /** Where a job is. */
@@ -97,7 +67,6 @@ export class Answers {
       stage: json.field("stage").text(),
       elapsed: json.field("elapsed").number(),
       share: json.field("share").optional((share) => share.number()),
-      result: json.field("result").optional((result) => Answers.report(result)),
       issues: Answers.issues(json),
     };
   }
@@ -134,31 +103,6 @@ export class Answers {
       parts: json.field("parts").optional((parts) => parts.list((part) => part.text())) ?? [],
       wires: json.field("wires").optional((wires) => wires.list((wire) => wire.number())) ?? [],
       detail: json.field("detail").optional((detail) => detail.text()),
-    };
-  }
-
-  /** The report of a run. */
-  private static report(json: Json): RunReport {
-    const numbers = (list: Json): (number | null)[] => list.list((each) => (each.isEmpty() ? null : each.number()));
-    return {
-      scale: json.field("scale").optional((scale) => ({
-        name: scale.field("name").text(),
-        unit: scale.field("unit").text(),
-        logarithmic: scale.field("logarithmic").boolean(),
-        values: scale.field("values").list((value) => value.number()),
-      })),
-      traces: json.field("traces").list((trace) => ({
-        name: trace.field("name").text(),
-        unit: trace.field("unit").text(),
-        values: numbers(trace.field("values")),
-        degrees: trace.field("degrees").optional(numbers),
-      })),
-      readings: json.field("readings").list((reading) => ({
-        name: reading.field("name").text(),
-        unit: reading.field("unit").text(),
-        value: reading.field("value").optional((value) => value.number()),
-      })),
-      notes: json.field("notes").list((note) => note.text()),
     };
   }
 }

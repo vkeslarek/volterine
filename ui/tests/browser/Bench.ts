@@ -20,6 +20,7 @@ export class Bench {
   private browser: Browser | undefined;
   private opened: Page | undefined;
   private address = "";
+  private readonly printed: string[] = [];
   public readonly folder = mkdtempSync(join(tmpdir(), "volterine-browser-"));
 
   public get page(): Page {
@@ -29,13 +30,27 @@ export class Bench {
     return this.opened;
   }
 
-  public async start(): Promise<void> {
-    execFileSync("cargo", ["build", "-q", "-p", "volterine-browser"], { cwd: ROOT, stdio: "inherit" });
+  /** The server's own process. */
+  public get process(): number {
+    return this.server?.pid ?? 0;
+  }
+
+  /** What the server has printed. */
+  public get output(): string {
+    return this.printed.join("");
+  }
+
+  /** Builds and starts the server, optimised for a measure, with `args`, and a Chrome. */
+  public async start(release = false, args: readonly string[] = []): Promise<void> {
+    const build = ["build", "-q", "-p", "volterine-browser", ...(release ? ["--release"] : [])];
+    execFileSync("cargo", build, { cwd: ROOT, stdio: "inherit" });
     const target = resolve(ROOT, process.env["CARGO_TARGET_DIR"] ?? "target");
-    const server = spawn(join(target, "debug", "volterine-browser"), [], { stdio: ["ignore", "pipe", "inherit"] });
+    const program = join(target, release ? "release" : "debug", "volterine-browser");
+    const server = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"] });
     this.server = server;
     this.address = await new Promise<string>((found, failed) => {
       server.stdout.on("data", (chunk: Buffer) => {
+        this.printed.push(chunk.toString());
         const address = /http:\S+/.exec(chunk.toString())?.[0];
         if (address !== undefined) {
           found(address);
@@ -85,10 +100,12 @@ export class Bench {
     await this.page.getByRole("tab", { name }).waitFor();
   }
 
-  /** The page point of a grid point, in the view a new project has. */
+  /** The page point of a grid point, in the view the sheet has now. */
   public async at(x: number, y: number): Promise<[number, number]> {
     const box = await this.page.locator("svg.canvas").boundingBox();
-    return [(box?.x ?? 0) + 240 + x * 16, (box?.y ?? 0) + 200 + y * 16];
+    const view = (await this.page.locator("svg.canvas > g").first().getAttribute("transform")) ?? "";
+    const [across = 0, down = 0, step = 1] = (view.match(/-?[\d.]+/g) ?? []).map(Number);
+    return [(box?.x ?? 0) + across + x * step, (box?.y ?? 0) + down + y * step];
   }
 
   public async move(x: number, y: number): Promise<void> {
@@ -139,8 +156,8 @@ export class Bench {
   }
 
   /** The low-pass of the design document, drawn with the pointer. */
-  public async lowPass(): Promise<void> {
-    await this.place("DC voltage", 0, 6);
+  public async lowPass(source = "DC voltage"): Promise<void> {
+    await this.place(source, 0, 6);
     await this.place("Resistor", 8, 0);
     await this.place("Capacitor", 15, 6, 1);
     await this.page.keyboard.press("g");
@@ -172,13 +189,25 @@ export class Bench {
     await this.page.keyboard.press("Escape");
   }
 
-  /** Chooses an analysis in the open dialog, runs it and waits for its end. */
+  /** The results area. */
+  public get results(): Locator {
+    return this.page.locator(".results");
+  }
+
+  /** Chooses an analysis in the dialog, opened if it is not, runs it and waits for its end. */
   public async run(analysis: string): Promise<string> {
+    if ((await this.page.getByRole("dialog").count()) === 0) {
+      await this.page.keyboard.press("F5");
+    }
     await this.page.getByRole("radio", { name: analysis }).click();
-    const dialog = this.page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Run", exact: true }).click();
-    await dialog.getByRole("button", { name: "Cancel", exact: true }).waitFor({ state: "detached" });
-    const state = dialog.locator(".run-state.done, .run-state.failed");
+    await this.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
+    await this.page.getByRole("dialog").waitFor({ state: "detached" });
+    return this.ended();
+  }
+
+  /** Waits for the run under way to end, and answers its state. */
+  public async ended(): Promise<string> {
+    const state = this.results.locator(".run-state.done, .run-state.failed");
     await state.waitFor();
     return state.innerText();
   }

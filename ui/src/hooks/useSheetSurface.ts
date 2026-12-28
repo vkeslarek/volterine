@@ -20,8 +20,15 @@ export function useSheetSurface(): RefObject<HTMLDivElement | null> {
       studio.pointing.zoom(point, Screen.zoomFactor(event));
     };
     element.addEventListener("wheel", wheel, { passive: false });
+    let before = 0;
     const sizes = new ResizeObserver(() => {
-      studio.store.set({ area: [element.clientWidth, element.clientHeight] });
+      const height = element.clientHeight;
+      studio.store.set({ area: [element.clientWidth, height] });
+      // Results opening under the sheet must not hide what is drawn; a sheet of no height is the whole window of them.
+      if (height > 0 && height < before) {
+        studio.editing.uncover(height);
+      }
+      before = height;
     });
     sizes.observe(element);
     return () => {

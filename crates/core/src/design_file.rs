@@ -5,13 +5,14 @@ use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::design::Design;
+use crate::identities::Identities;
 use crate::refusal::Refusal;
 
 /// The reader and writer of `design.json`.
 pub struct DesignFile;
 
 impl DesignFile {
-    /// Reads the text of a file, refusing what is not a design of this version.
+    /// Reads the text of a file, refusing what is not a design of this version; each element has an identity of its own.
     pub fn read(text: &str) -> Result<Design, Refusal> {
         let broken = |error: serde_json::Error| Refusal::new(format!("`design.json` is not valid: {error}"));
         let value: Value = serde_json::from_str(text).map_err(broken)?;
@@ -25,7 +26,9 @@ impl DesignFile {
                 "`design.json` was written by a newer Volterine: it is left as it is",
             ));
         }
-        serde_json::from_str(text).map_err(broken)
+        let mut design: Design = serde_json::from_str(text).map_err(broken)?;
+        Identities::give(&mut design);
+        Ok(design)
     }
 
     /// The text of `design`: elements sorted, params in the order of the catalog; a design with no component needs none.

@@ -177,7 +177,7 @@ b {
   display: grid;
   grid-template:
     "bar bar bar" 48px "palette centre properties" minmax(0, 1fr)
-    "status status status" 28px / 236px minmax(0, 1fr) 272px;
+    "results results results" auto "status status status" 28px / 236px minmax(0, 1fr) 272px;
   height: 100%;
 }
 
@@ -796,7 +796,8 @@ button.item {
   border-color: transparent;
 }
 
-.segmented button[aria-checked="true"] {
+.segmented button[aria-checked="true"],
+.segmented button[aria-selected="true"] {
   background: var(--surface);
   border-color: var(--line);
   font-weight: 600;
@@ -859,26 +860,6 @@ progress {
 
 .readings th:last-child {
   text-align: right;
-}
-
-.plot {
-  width: 100%;
-  margin-top: var(--s3);
-  font: 11px var(--font-mono);
-}
-
-.uplot .u-legend {
-  font: 12px var(--font-mono);
-  color: var(--muted);
-}
-
-.uplot .u-legend th {
-  font-weight: 400;
-}
-
-.uplot .u-legend .u-marker {
-  width: 12px;
-  height: 3px;
 }
 
 .canvas.cursor-slide {
@@ -950,16 +931,488 @@ progress {
     0 0 3px var(--bg);
 }
 
+/* The results area. */
+
+.results {
+  grid-area: results;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  /* A window made smaller must still show some sheet. */
+  max-height: calc(100vh - 226px);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.app.full .results {
+  grid-area: 2 / 1 / 4 / 4;
+  max-height: none;
+  z-index: 4;
+  border-top: 0;
+}
+
+.divider-line {
+  position: absolute;
+  z-index: 2;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 7px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.divider-line:hover,
+.divider-line:focus-visible {
+  background: linear-gradient(transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+  outline: 0;
+}
+
+.results-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--line);
+  min-height: 36px;
+}
+
+.results-about {
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.results-head .run-state {
+  margin: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.results-empty {
+  margin: var(--s4);
+}
+
+.run-strip,
+.result-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  font-size: 12px;
+}
+
+.run-strip .run-state {
+  margin: 0;
+}
+
+.run-strip progress {
+  width: 160px;
+}
+
+.run-strip .hint {
+  margin: 0;
+}
+
+.run-faults {
+  width: 100%;
+  max-height: 120px;
+  overflow: auto;
+  user-select: text;
+}
+
+.run-faults:empty {
+  display: none;
+}
+
+.result-notes {
+  color: var(--muted);
+}
+
+.result-notes.stale,
+.result-notes[role="alert"] {
+  color: var(--warn);
+  background: var(--accent-soft);
+}
+
+.results-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.signals {
+  width: 180px;
+  flex: none;
+  overflow: auto;
+  padding: var(--s2);
+  border-right: 1px solid var(--line);
+}
+
+.signals input {
+  width: 100%;
+}
+
+.signals h3 {
+  margin: var(--s2) 0 var(--s1);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.signal {
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  padding: 2px var(--s1);
+}
+
+.signal .name {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.signal .unit {
+  color: var(--muted);
+}
+
+.signal[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: currentColor;
+}
+
+.swatch.off {
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.trace-0 {
+  color: var(--accent);
+  fill: var(--accent);
+}
+
+.trace-1 {
+  color: var(--ana);
+  fill: var(--ana);
+}
+
+.trace-2 {
+  color: var(--dig);
+  fill: var(--dig);
+}
+
+.trace-3 {
+  color: var(--warn);
+  fill: var(--warn);
+}
+
+.trace-4 {
+  color: var(--trace-5);
+  fill: var(--trace-5);
+}
+
+.trace-5 {
+  color: var(--trace-6);
+  fill: var(--trace-6);
+}
+
+.plot-column {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  list-style: none;
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  min-height: 30px;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.legend li.missing {
+  color: var(--muted);
+}
+
+.legend em {
+  font-size: 12px;
+}
+
+.legend label {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.legend .tool {
+  padding: 2px;
+}
+
+.plot-row {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.plot-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.plot-area canvas,
+.plot-surface,
+.plot-surface svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plot-surface svg {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.plot-surface svg.cursor-pan {
+  cursor: grabbing;
+}
+
+.mark line {
+  stroke: var(--fg);
+  stroke-width: 1;
+}
+
+.mark.marker line {
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
+}
+
+.mark text {
+  fill: var(--fg);
+  font: 600 11px var(--font-mono);
+}
+
+.mark circle {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.rubber {
+  fill: var(--accent-soft);
+  fill-opacity: 0.4;
+  stroke: var(--accent);
+}
+
 .plot-tip {
   position: absolute;
-  top: 0;
-  left: 0;
+  z-index: 3;
+  margin: 0;
+  /* Beside the pointer, on the side that has the room. */
+  transform: translate(14px, -50%);
   padding: var(--s1) var(--s2);
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
   font-family: var(--font-mono);
   font-size: 11px;
-  white-space: pre;
   pointer-events: none;
+}
+
+.plot-tip.leftward {
+  transform: translate(calc(-100% - 14px), -50%);
+}
+
+.plot-hint {
+  margin: 0;
+  padding: 2px var(--s3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.readout {
+  flex: none;
+  width: 300px;
+  overflow: auto;
+  padding: var(--s2);
+  border-left: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  user-select: text;
+}
+
+.readout table {
+  border-collapse: collapse;
+}
+
+.readout th,
+.readout td {
+  padding: 1px var(--s1);
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.readout tbody th {
+  text-align: left;
+}
+
+/* A long name is cut, and whole on hover, so that both cursors stay in the column. */
+.readout .curve-name {
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.readout td.held {
+  font-weight: 700;
+}
+
+.readout dl {
+  margin: var(--s2) 0;
+}
+
+.readout dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.readout dt {
+  color: var(--muted);
+}
+
+.readout dd {
+  margin: 0;
+}
+
+.marker-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.marker-row input {
+  width: 90px;
+}
+
+.axis-editor {
+  position: absolute;
+  z-index: 4;
+  top: var(--s2);
+  left: 62px;
+  width: 220px;
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px var(--shade);
+}
+
+.axis-editor label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0;
+}
+
+.axis-editor input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+}
+
+.axis-editor p {
+  color: var(--error);
+  font-size: 12px;
+  margin: var(--s1) 0;
+}
+
+.table-view,
+.op-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The rows in view stay at the top of the view while the tall box behind them scrolls. */
+.table-tall {
+  position: relative;
+}
+
+.table-tall table {
+  position: sticky;
+  top: 0;
+  table-layout: fixed;
+}
+
+.table-tall th {
+  height: 22px;
+  padding-top: 0;
+  padding-bottom: 0;
+  white-space: nowrap;
+  background: var(--surface);
+}
+
+.table-tall tbody tr {
+  height: 22px;
+  white-space: nowrap;
+}
+
+.table-tall tbody td {
+  height: 22px;
+  padding-top: 0;
+  padding-bottom: 0;
+  text-align: right;
+}
+
+.table-tall th {
+  text-align: right;
+}
+
+tr[aria-selected="true"] td {
+  background: var(--accent-soft);
+}
+
+.op-view table {
+  max-width: 480px;
+  margin: 0 var(--s3);
+}
+
+details.more summary {
+  cursor: pointer;
+  color: var(--muted);
 }

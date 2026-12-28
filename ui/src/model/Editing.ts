@@ -14,6 +14,9 @@ import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
 import { Viewport } from "./Viewport";
 
+/** The room left around a drawing moved out from under the results. */
+const UNCOVERED = 40;
+
 /** Edits of the active tab. */
 export class Editing {
   /** Where the state is. */
@@ -241,6 +244,24 @@ export class Editing {
     const [width, height] = this.store.get().area;
     const viewport = box === undefined ? new Viewport() : Viewport.fit(box, width, height);
     this.store.update({ viewport });
+  }
+
+  /**
+   * Moves the drawing up when a sheet made `height` pixels high would hide its lower part, never so far as to hide its
+   * top.
+   */
+  public uncover(height: number): void {
+    const tab = this.store.tab();
+    const box = this.store.sheet()?.bounds();
+    if (tab === undefined || box === undefined) {
+      return;
+    }
+    const hidden = tab.viewport.screen([box[0], box[3]])[1] + UNCOVERED - height;
+    const room = tab.viewport.screen([box[0], box[1]])[1] - UNCOVERED;
+    const up = Math.min(hidden, room);
+    if (up > 0) {
+      this.store.update({ viewport: tab.viewport.panned([0, -up]) });
+    }
   }
 
   /** Selects the element a fault or a list names: a component, probe or label. */

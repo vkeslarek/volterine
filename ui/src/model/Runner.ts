@@ -1,14 +1,16 @@
-/** The run dialog: its settings, a run or a check, and what came of it. */
+/** The run dialog's settings, a run or a check, and following it: its state and result show in the results area. */
 
 import { Answers, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
-import type { RunSettings } from "./Design";
+import type { RecordChoice, RunSettings } from "./Design";
 import type { Projects } from "./Projects";
+import type { ResultAnalysis } from "./ResultAnswers";
+import type { Results } from "./Results";
 import { States } from "./State";
 import type { Store } from "./Store";
 
 /** Milliseconds between two looks at a job. */
-const POLL = 250;
+const POLL = 100;
 
 /** Runs of the project in view. */
 export class Runner {
@@ -19,8 +21,12 @@ export class Runner {
   /** For saving before a run. */
   private readonly projects: Projects;
 
+  /** For what a run makes. */
+  private readonly results: Results;
+
   /** Runs over the state in `store`. */
-  public constructor(store: Store, backend: Backend, projects: Projects) {
+  public constructor(store: Store, backend: Backend, projects: Projects, results: Results) {
+    this.results = results;
     this.store = store;
     this.backend = backend;
     this.projects = projects;
@@ -45,25 +51,49 @@ export class Runner {
     }
   }
 
-  /** Saves and starts a run, or a check, and follows it to its end. A run under way is ended first. */
-  public async start(command: "start_run" | "start_check"): Promise<void> {
+  /** Sets what a run records; nothing leaves it to the number of nets. */
+  public record(choice: RecordChoice | undefined): void {
+    const tab = this.store.tab();
+    if (tab !== undefined) {
+      const { analysis, temperature, transient, ac, dc } = tab.design.run;
+      const settings = { analysis, temperature, transient, ac, dc };
+      const next = choice === undefined ? settings : { ...settings, record: choice };
+      this.store.update({ design: { ...tab.design, run: next } });
+    }
+  }
+
+  /**
+   * Saves and starts a run, or a check, and follows it to its end in the results area; the dialog closes. A run under
+   * way is ended first. A run does `again` when it is given, else the analysis of the settings.
+   */
+  public async start(command: "start_run" | "start_check", again?: ResultAnalysis): Promise<void> {
     const directory = this.store.get().active;
+    if (this.store.tab() === undefined) {
+      return;
+    }
     await this.cancel();
-    const asked = { directory, job: undefined, status: undefined };
-    this.store.set({ run: asked, notice: undefined });
+    const checking = command === "start_check";
+    const asked = { directory, checking, analysis: undefined, job: undefined, status: undefined };
+    this.store.set({ run: asked, notice: undefined, dialog: { kind: "none" } });
+    this.results.area({ open: true });
     this.store.update({ found: undefined }, directory);
     const went = await this.projects.attempt(async () => {
       if (!(await this.projects.save(directory))) {
         this.store.set({ run: undefined });
         return;
       }
-      const job = Answers.job(await this.backend.call(command, { directory }));
+      const asking = again === undefined ? { directory } : { directory, analysis: again };
+      const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.store.get().run !== asked) {
         await this.backend.call("cancel_job", { job });
         return;
       }
-      this.store.set({ run: { directory, job, status: undefined } });
+      this.store.set({ run: { directory, checking, analysis, job, status: undefined } });
+      // The one time the run changes what is in view: in its own project, at its start.
+      if (analysis !== undefined) {
+        this.results.show(analysis, directory);
+      }
       await this.follow(directory, job);
     });
     if (!went) {
@@ -78,6 +108,7 @@ export class Runner {
       await this.projects.attempt(async () => {
         await this.backend.call("cancel_job", { job: run.job });
       });
+      await this.results.refresh(run.directory);
     }
   }
 
@@ -90,7 +121,14 @@ export class Runner {
         return;
       }
       status = Answers.status(await this.backend.call("poll_job", { job }));
-      this.store.set({ run: { directory, job, status } });
+      const run = this.store.get().run;
+      if (run?.job !== job) {
+        return;
+      }
+      this.store.set({ run: { ...run, status } });
+      if (run.analysis !== undefined) {
+        await this.results.refresh(directory);
+      }
     } while (status.state === "running");
     const design = this.store.get().tabs.find((tab) => tab.directory === directory)?.design;
     if (status.state === "failed" && design !== undefined) {

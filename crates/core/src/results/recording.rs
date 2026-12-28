@@ -1,0 +1,264 @@
+//! What a run records and how its rows become a result: the plan the application sends with a job, and the sink that
+//! writes the rows as Piperine makes them.
+
+use std::ops::ControlFlow;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
+use crate::results::ResultFolder;
+use crate::results::column_writer::{ColumnSource, ColumnWriter};
+use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
+
+/// Rows between two looks at the room left on the disk.
+const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
+
+/// The room a run leaves free on the disk of the project.
+pub const DISK_FLOOR: u64 = 2 << 30;
+
+/// One signal to record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlannedSignal {
+    /// What it is called.
+    pub name: String,
+    /// `V` or `A`.
+    pub unit: String,
+    /// What it is of.
+    pub kind: SignalKind,
+    /// The terminals of its net, or the one of a current, by the identity of their parts.
+    pub terminals: Vec<String>,
+    /// The identity of the probe that reads it; none for a net.
+    #[serde(default)]
+    pub probe: Option<String>,
+    /// The place of its printed signal in the order of the run.
+    pub print: usize,
+}
+
+/// What to make of the rows of a run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Recording {
+    /// The signals.
+    pub signals: Vec<PlannedSignal>,
+    /// The scale; none for an operating point.
+    pub scale: Option<ScaleEntry>,
+    /// The source of the circuit, probes left out.
+    pub circuit: String,
+    /// Things to tell the user with the result.
+    pub notes: Vec<String>,
+    /// The room to leave free on the disk, in bytes.
+    pub disk_floor: u64,
+}
+
+/// The sink that writes one result.
+pub struct ResultRecorder {
+    /// Where it goes.
+    folder: PathBuf,
+    /// What it records.
+    recording: Recording,
+    /// What is written beside the columns.
+    manifest: Manifest,
+    /// The writer, once the first row came.
+    writer: Option<ColumnWriter>,
+    /// What each column of the writer is made of.
+    sources: Vec<ColumnSource>,
+    /// The place of the scale in a row.
+    scale: usize,
+    /// The first fault of writing.
+    fault: Option<SimulationFault>,
+}
+
+impl ResultRecorder {
+    /// A recorder of the run `order` of the project at `project`.
+    pub fn new(project: &std::path::Path, order: &RunOrder, recording: Recording) -> ResultRecorder {
+        let manifest_order = RunOrder {
+            print: Vec::new(),
+            ..order.clone()
+        };
+        let mut manifest = Manifest::new(&order.analysis, manifest_order, recording.circuit.clone());
+        manifest.scale.clone_from(&recording.scale);
+        manifest.notes.clone_from(&recording.notes);
+        ResultRecorder {
+            folder: ResultFolder::of(project, &order.analysis),
+            recording,
+            manifest,
+            writer: None,
+            sources: Vec::new(),
+            scale: 0,
+            fault: None,
+        }
+    }
+
+    /// A fault of writing as Piperine's faults are given.
+    fn disk_fault(&self, error: impl std::fmt::Display) -> SimulationFault {
+        let message = format!("the result cannot be written in `{}`: {error}", self.folder.display());
+        SimulationFault::new("host", message)
+    }
+
+    /// Puts the last result of this analysis away and makes an empty folder. The folder of results keeps itself out of
+    /// git, whatever the project ignores.
+    fn clear(&self) -> Result<(), SimulationFault> {
+        if self.folder.exists() {
+            std::fs::remove_dir_all(&self.folder).map_err(|error| self.disk_fault(error))?;
+        }
+        std::fs::create_dir_all(&self.folder).map_err(|error| self.disk_fault(error))?;
+        let ignore = self.folder.with_file_name(".gitignore");
+        std::fs::write(ignore, "*\n").map_err(|error| self.disk_fault(error))
+    }
+
+    /// Starts the result: its folder, its columns and a manifest that says it is running.
+    fn start(&mut self) -> Result<ColumnWriter, SimulationFault> {
+        self.clear()?;
+        let writer = ColumnWriter::new(&self.folder, &self.sources).map_err(|error| self.disk_fault(error))?;
+        self.manifest
+            .write(&self.folder)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))?;
+        Ok(writer)
+    }
+
+    /// Whether the disk keeps the room it must.
+    fn has_room(&self) -> bool {
+        let Ok(free) = rustix::fs::statvfs(&self.folder) else {
+            return true;
+        };
+        free.f_bavail.saturating_mul(free.f_frsize) >= self.recording.disk_floor
+    }
+
+    /// Writes one row; answers whether the run may go on.
+    fn write(&mut self, values: &[f64]) -> Result<bool, SimulationFault> {
+        if self.writer.is_none() {
+            self.writer = Some(self.start()?);
+            if !self.has_room() {
+                self.manifest.state = ResultState::Disk;
+                return Ok(false);
+            }
+        }
+        let at = values.get(self.scale).copied().unwrap_or(f64::NAN);
+        let Some(writer) = self.writer.as_mut() else {
+            return Ok(false);
+        };
+        let written = writer.row(at, values);
+        let rows = writer.rows();
+        written.map_err(|error| self.disk_fault(error))?;
+        if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) && !self.has_room() {
+            self.manifest.state = ResultState::Disk;
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Ends the result of a run that gave `output` after `elapsed` seconds, or `failed`.
+    pub fn finish(mut self, output: Option<&RunOutput>, elapsed: f64) -> Result<(), SimulationFault> {
+        if let Some(fault) = self.fault.take() {
+            return Err(fault);
+        }
+        let failed = output.is_none();
+        if self.writer.is_none() {
+            if failed {
+                return Ok(());
+            }
+            self.writer = Some(self.start()?);
+        }
+        if let Some(output) = output {
+            self.manifest.readings = self.readings(output);
+        }
+        if let Some(writer) = self.writer.as_mut() {
+            let flushed = writer.flush();
+            self.manifest.rows = writer.rows();
+            flushed.map_err(|error| self.disk_fault(error))?;
+        }
+        if self.manifest.state == ResultState::Running {
+            self.manifest.state = if failed { ResultState::Failed } else { ResultState::Done };
+        }
+        self.manifest.elapsed = elapsed;
+        self.manifest
+            .write(&self.folder)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))
+    }
+
+    /// The values of an operating point, a reading for each signal.
+    fn readings(&self, output: &RunOutput) -> Vec<Reading> {
+        let value = output
+            .columns
+            .iter()
+            .position(|column| column.role == ColumnRole::Value);
+        let of_print = |print: usize| {
+            let row = output.row_prints.iter().position(|each| *each == Some(print))?;
+            let cell = output.rows.get(row)?.get(value?)?;
+            cell.number()
+        };
+        if self.recording.scale.is_some() {
+            return Vec::new();
+        }
+        self.recording
+            .signals
+            .iter()
+            .map(|signal| Reading {
+                signal: ResultRecorder::entry(signal, 0, None),
+                value: of_print(signal.print),
+            })
+            .collect()
+    }
+
+    /// The entry of a planned signal whose values are in `column`.
+    fn entry(signal: &PlannedSignal, column: usize, phase: Option<[usize; 2]>) -> SignalEntry {
+        SignalEntry {
+            name: signal.name.clone(),
+            unit: signal.unit.clone(),
+            kind: signal.kind,
+            terminals: signal.terminals.clone(),
+            probe: signal.probe.clone(),
+            column,
+            phase: phase.map(|[wrapped, _]| wrapped),
+            unwrapped: phase.map(|[_, unwrapped]| unwrapped),
+        }
+    }
+
+    /// The place of the column of source `source`, added when new.
+    fn column_of(sources: &mut Vec<ColumnSource>, source: ColumnSource) -> usize {
+        sources.iter().position(|each| *each == source).unwrap_or_else(|| {
+            sources.push(source);
+            sources.len() - 1
+        })
+    }
+}
+
+impl RowSink for ResultRecorder {
+    fn columns(&mut self, columns: &[OutputColumn]) {
+        self.scale = columns
+            .iter()
+            .position(|column| column.role == ColumnRole::Scale)
+            .unwrap_or(0);
+        let place = |print: usize, phase: bool| {
+            columns
+                .iter()
+                .position(|column| column.print == Some(print) && (column.role == ColumnRole::Phase) == phase)
+        };
+        self.sources.clear();
+        self.manifest.signals.clear();
+        for signal in &self.recording.signals {
+            let Some(value) = place(signal.print, false) else {
+                continue;
+            };
+            let column = ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(value));
+            let phase = place(signal.print, true).map(|phase| {
+                [
+                    ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(phase)),
+                    ResultRecorder::column_of(&mut self.sources, ColumnSource::Unwrapped(phase)),
+                ]
+            });
+            self.manifest.signals.push(ResultRecorder::entry(signal, column, phase));
+        }
+    }
+
+    fn row(&mut self, values: &[f64]) -> ControlFlow<()> {
+        match self.write(values) {
+            Ok(true) => ControlFlow::Continue(()),
+            Ok(false) => ControlFlow::Break(()),
+            Err(fault) => {
+                self.fault = Some(fault);
+                ControlFlow::Break(())
+            }
+        }
+    }
+}
