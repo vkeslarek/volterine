@@ -11,6 +11,7 @@ use piperine_api::{
 };
 use piperine_language::pom::{Design, Reflect, ReflectedModule, ReflectedParam};
 
+use crate::library::Library;
 use crate::refusal::Refusal;
 
 /// The type of a param as far as a form field is concerned.
@@ -63,7 +64,7 @@ pub struct ParamSpec {
 pub struct ModuleSpec {
     /// Its name.
     pub name: String,
-    /// The namespace to import it from, such as `std::spice::passive`.
+    /// The namespace to import it from, such as `std::spice::passive`, or `crate::port` for a carried one.
     pub namespace: String,
     /// Its ports in order.
     pub ports: Vec<String>,
@@ -353,6 +354,33 @@ impl Piperine {
             .map(|module| Piperine::module(module, &enums))
             .collect::<Vec<_>>();
         Ok(Reflection { modules, enums })
+    }
+
+    /// Reflects the carried modules `wanted`, each as `(file of the library, name)`.
+    pub fn reflect_carried(wanted: &[(String, String)]) -> Result<Vec<ModuleSpec>, Refusal> {
+        let files = Library::files(wanted.iter().map(|(file, _)| file.as_str()));
+        let root: String = files.iter().map(|file| format!("mod {};\n", file.name)).collect();
+        let mut builder = Design::builder().source("lib.msl", root);
+        for file in &files {
+            builder = builder.source(format!("{}.msl", file.name), file.text.clone());
+        }
+        let design = builder.build();
+        if let Some(found) = design.diagnostics().first() {
+            let message = &found.diagnostic.message;
+            return Err(Refusal::new(format!("A carried module does not read: {message}")));
+        }
+        let modules = design.modules();
+        wanted
+            .iter()
+            .map(|(file, name)| {
+                let found = modules.iter().find(|module| module.name() == Some(name.as_str()));
+                let found = found.ok_or_else(|| Refusal::new(format!("The library has no module `{name}`")))?;
+                Ok(ModuleSpec {
+                    namespace: format!("crate::{file}"),
+                    ..Piperine::module(*found, &[])
+                })
+            })
+            .collect()
     }
 
     /// `std::spice::x` for a qualified name under `spice::x`.

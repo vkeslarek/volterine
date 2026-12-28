@@ -7,6 +7,7 @@ use indexmap::IndexMap;
 use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
 use crate::issue::Issue;
+use crate::library::{CarriedFile, Library};
 use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
@@ -120,6 +121,8 @@ pub struct GeneratedSource {
     pub probe_signals: Vec<PrintSignal>,
     /// The signals of every net.
     pub net_signals: Vec<PrintSignal>,
+    /// The files of the library that the source uses, to be written beside it.
+    pub carried: Vec<CarriedFile>,
 }
 
 /// The nets of a design with the branches that current probes add.
@@ -179,6 +182,16 @@ impl Writing {
     /// Adds a line written for `element`.
     fn element_line(&mut self, element: &str, text: impl Into<String>) {
         self.lines.push((text.into(), Some(element.to_string())));
+    }
+
+    /// The `mod` lines of the carried files.
+    fn modules(&mut self, carried: &[CarriedFile]) {
+        for file in carried {
+            self.line(format!("mod {};", file.name));
+        }
+        if !carried.is_empty() {
+            self.line("");
+        }
     }
 
     /// The `use` lines.
@@ -441,9 +454,11 @@ impl<'catalog> Generator<'catalog> {
                 Some((component.name.as_str(), line))
             })
             .collect();
+        let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix("crate::")));
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
         writing.line("");
+        writing.modules(&carried);
         writing.imports(&imports);
         writing.line(format!("/// The design `{package}`."));
         writing.line("pub module Top() {");
@@ -454,7 +469,10 @@ impl<'catalog> Generator<'catalog> {
         writing.line("}");
         Generator::write_branches(&mut writing, design, wiring);
         Generator::write_emit(&mut writing, design, wiring);
-        writing.finish()
+        GeneratedSource {
+            carried,
+            ..writing.finish()
+        }
     }
 
     /// The declarations of the nets, then of the sense nets.
