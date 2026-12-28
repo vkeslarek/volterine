@@ -31,7 +31,7 @@ signal, takes its type from the terminal it starts at, and converters join the w
 
 | | Piece | What you can do with it | State |
 | --- | --- | --- | --- |
-| 1 | Types on the sheet, with the first nine digital parts | Draw logic, and logic that drives a circuit | In hand |
+| 1 | Types on the sheet, with the first nine digital parts | Draw logic, and logic that drives a circuit | On `main` |
 | 2 | A converter offered where two types meet; the palette by type, with search and favourites | Draw a mixed sheet without leaving the wire | Next |
 | 3 | The logic library and buses | Counters, registers, adders, multiplexers | Next |
 | 4 | Logic tracks under the analog curves | Read a timing diagram against a voltage | Next |
