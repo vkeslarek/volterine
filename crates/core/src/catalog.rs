@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::design::Params;
+use crate::param_title::{ParamTitle, ParamTitles};
 use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
 use crate::refusal::Refusal;
 
@@ -53,6 +54,15 @@ pub struct Part {
     /// Whether the part takes a waveform.
     #[serde(default)]
     pub has_waveform: bool,
+    /// Whether the part is constant, so that the panel offers it no waveform.
+    #[serde(default)]
+    pub constant: bool,
+    /// The quarter turns a part is placed with, so that a source stands upright.
+    #[serde(default)]
+    pub turn: u8,
+    /// The unit of what a source gives, for its waveform: `V` or `A`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<String>,
 }
 
 /// The waveforms of the sources.
@@ -148,8 +158,11 @@ impl Catalog {
             .into_iter()
             .map(|module| (module.name.clone(), module))
             .collect();
+        let titles = ParamTitles::written()?;
         for module in modules.values_mut() {
             for param in &mut module.params {
+                let ParamTitle { title, unit } = titles.title(&module.name, &param.name, &param.description);
+                (param.title, param.unit) = (title, unit);
                 if param.name == palette.waveforms.param && param.kind == ParamKind::Unsupported {
                     param.kind = ParamKind::Waveform;
                 }

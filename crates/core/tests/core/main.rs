@@ -7,3 +7,4 @@ mod netlist;
 mod project;
 mod simulation;
 mod support;
+mod titles;

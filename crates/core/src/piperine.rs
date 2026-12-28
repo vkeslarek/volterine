@@ -36,6 +36,10 @@ pub enum ParamKind {
 pub struct ParamSpec {
     /// Its name.
     pub name: String,
+    /// What the panel calls it.
+    pub title: String,
+    /// Its unit, empty when it has none.
+    pub unit: String,
     /// What a field may hold.
     pub kind: ParamKind,
     /// The type as written.
@@ -313,6 +317,8 @@ impl Piperine {
         let default = param.default().map(|expression| expression.text().to_string());
         ParamSpec {
             name: param.name().unwrap_or_default().to_string(),
+            title: String::new(),
+            unit: String::new(),
             kind,
             required: default.is_none() && optional.is_none(),
             written_type: written.clone(),
