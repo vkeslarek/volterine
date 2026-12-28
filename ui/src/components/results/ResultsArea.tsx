@@ -42,10 +42,10 @@ export function ResultsArea() {
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
       {readable && summary.analysis !== "op" ? (
         <div className="results-body">
-          {summary.analysis === "sp" ? <ReflectionChart key={summary.run} summary={summary} /> : null}
           {plot === undefined ? null : (
             <>
               <SignalList summary={summary} plot={plot} />
+              {summary.analysis === "sp" ? <ReflectionChart key={summary.run} summary={summary} /> : null}
               {plot.table ? (
                 <TableView key={summary.run} summary={summary} plot={plot} />
               ) : (

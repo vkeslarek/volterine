@@ -233,6 +233,12 @@ impl ResultRecorder {
                         passes a signal only as it changes passes nothing here.";
             return vec![note.to_string()];
         }
+        let unmoved = |row: &Vec<TableValue>| matches!(row.as_slice(), [.., TableValue::Number(derivative), _] if *derivative == 0.0);
+        if matches!(self.recording.table, Some(TablePlan::Sensitivity { .. })) && table.rows.iter().all(unmoved) {
+            let note = "Every derivative is 0. Sensitivity is of the DC value of the output: with no DC source that \
+                        drives it, or with a capacitor in the way, no param moves it.";
+            return vec![note.to_string()];
+        }
         Vec::new()
     }
 

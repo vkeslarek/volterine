@@ -10,6 +10,9 @@ import { Bench } from "./Bench";
 
 const bench = new Bench();
 
+/** A run of several analyses compiles each: what it gives is waited for this long. */
+const LONG = { timeout: 200_000 };
+
 /** What these tests draw and read. */
 class Analyses {
   /** A part with no turn. */
@@ -93,13 +96,16 @@ describe("the analyses of the catalog", () => {
     await bench.page.getByRole("checkbox", { name: "Run Periodic steady state" }).check();
     await Analyses.run();
     // The periodic one has no source that repeats: it fails by itself.
-    await expect.poll(() => bench.results.locator(".run-state.failed").count()).toBe(1);
+    await expect.poll(() => bench.results.getByRole("tab").count(), LONG).toBe(3);
+    await expect.poll(() => bench.results.locator(".run-state.failed").count(), LONG).toBe(1);
     await expect.poll(() => bench.results.getByRole("tab").allInnerTexts()).toEqual(["AC", "Noise", "Sensitivity"]);
     expect(await bench.results.innerText()).toContain("No source of the drawing repeats");
     await bench.results.getByRole("tab", { name: "Noise" }).click();
     await expect.poll(() => bench.results.locator(".readings").innerText()).toContain("Total at the output");
     const legend = await bench.results.locator(".legend li span:not(.swatch)").allInnerTexts();
     expect(legend).toContain("Output noise");
+    // What is nothing of the drawing is never marked as gone from it, and its curve is drawn.
+    expect(await bench.results.locator(".legend").innerText()).not.toContain("removed");
     await bench.results.getByRole("tab", { name: "Sensitivity" }).click();
     await expect.poll(() => bench.results.locator(".readings").innerText()).toContain("R1 r");
   });
@@ -119,6 +125,9 @@ describe("the analyses of the catalog", () => {
     const reading = bench.results.locator(".reflection-chart figcaption");
     await expect.poll(() => reading.innerText()).toContain("S11 at 1 MHz");
     expect(await reading.innerText()).toContain("reference 50 Ω");
+    // A reflection is added to the curves in dB from the list.
+    await bench.results.locator(".signals").getByRole("button", { name: "S11" }).click();
+    await expect.poll(() => bench.results.locator(".legend li span:not(.swatch)").allInnerTexts()).toContain("S11");
     await bench.results.getByRole("radio", { name: "Polar" }).click();
     await expect.poll(() => bench.results.getByRole("img", { name: "Polar plot" }).count()).toBe(1);
   });
@@ -148,7 +157,7 @@ describe("the analyses of the catalog", () => {
     await Analyses.choose("Poles and zeros");
     await bench.page.getByRole("checkbox", { name: "Run Transfer function" }).check();
     await Analyses.run();
-    await expect.poll(() => bench.results.getByRole("tab").count()).toBe(2);
+    await expect.poll(() => bench.results.getByRole("tab").count(), LONG).toBe(2);
     expect(await bench.ended()).toContain("Done");
     await bench.results.getByRole("tab", { name: "Poles and zeros" }).click();
     const map = bench.results.getByRole("img", { name: "Poles and zeros" });
