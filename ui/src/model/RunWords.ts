@@ -10,6 +10,12 @@ export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
   dc: "DC sweep",
   ac: "AC",
   transient: "Transient",
+  noise: "Noise",
+  sp: "S parameters",
+  pz: "Poles and zeros",
+  tf: "Transfer function",
+  sens: "Sensitivity",
+  pss: "Periodic steady state",
 };
 
 /** Sentences about runs and results. */
@@ -50,6 +56,9 @@ export class RunWords {
     }
     if (summary.analysis === "op") {
       return `${String(summary.readings.length)} values`;
+    }
+    if (summary.table !== undefined && summary.signals.length === 0) {
+      return `${String(summary.table.rows.length)} rows`;
     }
     const [, to] = summary.reach ?? [0, 0];
     const reach = Quantity.written(to, summary.scale?.unit ?? "");

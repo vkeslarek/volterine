@@ -143,7 +143,10 @@ impl SimulationWorker {
     fn run(job: &Job) -> Result<(), Vec<SimulationFault>> {
         SimulationWorker::stage("checking");
         let directory = match &job.circuit {
-            Some(source) => SimulationWorker::metered(&job.directory, source)?,
+            Some(source) => {
+                let operating = job.run.as_ref().is_none_or(|(order, _)| order.analysis == ANALYSIS);
+                SimulationWorker::metered(&job.directory, source, if operating { "operating" } else { "periodic" })?
+            }
             None => job.directory.clone(),
         };
         Piperine::check(&directory)?;
@@ -168,7 +171,7 @@ impl SimulationWorker {
         let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
         ran?;
         written.map_err(|fault| vec![fault])?;
-        if let Some(source) = &job.circuit {
+        if let Some(source) = job.circuit.as_ref().filter(|_| order.analysis == ANALYSIS) {
             let folder = ResultFolder::of(&job.directory, &order.analysis);
             SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source)?;
         }
@@ -200,9 +203,9 @@ impl SimulationWorker {
         values.write(&folder).map_err(refused)
     }
 
-    /// Writes the project of the circuit with meters under the `target` of the project, and gives its folder.
-    fn metered(directory: &Path, source: &str) -> Result<PathBuf, Vec<SimulationFault>> {
-        let circuit = directory.join("target").join("operating");
+    /// Writes the project of a circuit that is not the saved one under `target/name`, and gives its folder.
+    fn metered(directory: &Path, source: &str, name: &str) -> Result<PathBuf, Vec<SimulationFault>> {
+        let circuit = directory.join("target").join(name);
         SimulationWorker::project(directory, &circuit, source)?;
         Ok(circuit)
     }

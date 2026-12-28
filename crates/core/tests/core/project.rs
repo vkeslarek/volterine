@@ -43,8 +43,8 @@ fn a_new_project_holds_four_files() {
 fn a_file_that_is_not_ours_is_refused_and_kept() {
     let application = Bench::application();
     let parent = tempfile::tempdir().expect("a folder");
-    let newer = Bench::fixture("low_pass.json").replace("\"version\": 1", "\"version\": 2");
-    let unknown = Bench::fixture("low_pass.json").replace("\"version\": 1", "\"version\": 1, \"colour\": 3");
+    let newer = Bench::fixture("low_pass.json").replace("\"version\": 2", "\"version\": 3");
+    let unknown = Bench::fixture("low_pass.json").replace("\"version\": 2", "\"version\": 2, \"colour\": 3");
     for (text, says) in [("{ \"format\": ", "not valid"), (&newer, "newer"), (&unknown, "colour")] {
         std::fs::write(parent.path().join("design.json"), text).expect("written");
         let refused = application.call("open_project", json!({ "directory": parent.path() }));

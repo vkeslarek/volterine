@@ -146,6 +146,8 @@ pub struct TerminalMeter {
 
 /// The nets of a design with the branches that current probes add.
 struct Wiring<'design> {
+    /// Whether nothing is emitted.
+    quiet: bool,
     /// The nets.
     netlist: &'design Netlist,
     /// The sense net of each terminal that a current probe reads.
@@ -255,6 +257,17 @@ pub struct Generator<'catalog> {
     catalog: &'catalog Catalog,
 }
 
+/// Which of the sources of a design is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Variant {
+    /// The one the project keeps.
+    Saved,
+    /// With meters at the terminals, for an operating point.
+    Metered,
+    /// Without what it emits, for a periodic steady state.
+    Quiet,
+}
+
 impl<'catalog> Generator<'catalog> {
     /// A generator over `catalog`.
     pub fn new(catalog: &'catalog Catalog) -> Generator<'catalog> {
@@ -263,17 +276,23 @@ impl<'catalog> Generator<'catalog> {
 
     /// The source of `design`, whose package is `package`.
     pub fn generate(&self, design: &Design, package: &str) -> GeneratedSource {
-        self.source(design, package, false)
+        self.source(design, package, Variant::Saved)
+    }
+
+    /// The source a periodic steady state runs: the same circuit that emits nothing, since what emits has a digital
+    /// state, and Piperine refuses a period over it.
+    pub fn generate_quiet(&self, design: &Design, package: &str) -> GeneratedSource {
+        self.source(design, package, Variant::Quiet)
     }
 
     /// The source an operating point runs: the same circuit with a meter in series with every terminal of each part that
     /// has not exactly two, so that the current into each is read from the solved circuit.
     pub fn generate_metered(&self, design: &Design, package: &str) -> GeneratedSource {
-        self.source(design, package, true)
+        self.source(design, package, Variant::Metered)
     }
 
-    /// The source of `design`, with meters when `metered`.
-    fn source(&self, design: &Design, package: &str, metered: bool) -> GeneratedSource {
+    /// The source of `design` of this variant.
+    fn source(&self, design: &Design, package: &str, variant: Variant) -> GeneratedSource {
         let netlist = Netlist::of(design, self.catalog);
         let mut issues = netlist.issues.clone();
         issues.extend(self.check_names(design, &netlist));
@@ -284,12 +303,13 @@ impl<'catalog> Generator<'catalog> {
             return Generator::stub(issues);
         }
         let senses = Generator::senses(design, &netlist);
-        let meters = if metered {
+        let meters = if variant == Variant::Metered {
             self.meters(design, &netlist)
         } else {
             BTreeMap::new()
         };
         let wiring = Wiring {
+            quiet: variant == Variant::Quiet,
             senses,
             meters,
             netlist: &netlist,
@@ -756,6 +776,9 @@ impl<'catalog> Generator<'catalog> {
 
     /// One `emit` of every probe, at each settled point.
     fn write_emit(writing: &mut Writing, design: &Design, wiring: &Wiring<'_>) {
+        if wiring.quiet {
+            return;
+        }
         let fields: Vec<String> = Generator::sorted_probes(design)
             .into_iter()
             .filter_map(|probe| Some(format!("{}: {}", probe.name, wiring.reading(probe)?)))

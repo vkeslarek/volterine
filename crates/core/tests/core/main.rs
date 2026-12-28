@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod analyses;
 mod drawing;
 mod faults;
 mod generator;

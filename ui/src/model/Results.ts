@@ -3,7 +3,7 @@
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
 import { Connectivity } from "./Connectivity";
-import { Curves, type CurveName } from "./Curve";
+import type { CurveName } from "./Curve";
 import type { Probe } from "./Design";
 import { Subjects } from "./Subjects";
 import type { Point } from "./Geometry";
@@ -18,6 +18,7 @@ import {
   type ResultAnalysis,
   type ResultSummary,
 } from "./ResultAnswers";
+import { Scattering } from "./Scattering";
 import { Sheet } from "./Sheet";
 import { States, type Area, type ResultsView, type State, type Tab } from "./State";
 import type { Store } from "./Store";
@@ -452,7 +453,13 @@ export class Results {
       const held = plots[summary.analysis];
       const known = tab.results.list.find((each) => each.analysis === summary.analysis)?.run;
       if (held === undefined && summary.signals.length > 0) {
-        plots[summary.analysis] = Plot.followed(Plot.of(Curves.first(summary.signals)), subjects);
+        const curves = Scattering.first(summary.analysis, summary.signals);
+        // A noise density spans decades.
+        const logarithmicY =
+          summary.analysis === "noise"
+            ? [...new Set(curves.length > 0 ? summary.signals.map((each) => each.unit) : [])]
+            : [];
+        plots[summary.analysis] = Plot.followed({ ...Plot.of(curves), logarithmicY }, subjects);
       } else if (held !== undefined && known !== summary.run) {
         plots[summary.analysis] = Plot.followed(held, subjects);
       }

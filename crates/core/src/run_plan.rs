@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::analysis::request::AnalysisRequest;
 use crate::catalog::{Catalog, Part};
 use crate::design::{Analysis, Design, RecordChoice};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
@@ -44,7 +45,13 @@ impl Settings<'_> {
             ..RunOrder::default()
         };
         match analysis {
-            Analysis::Op => {}
+            Analysis::Op
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens
+            | Analysis::Pss => {}
             Analysis::Transient => order.stop = self.number(&settings.transient.stop, "stop"),
             Analysis::Ac => {
                 order.from = self.number(&settings.ac.from, "from");
@@ -89,10 +96,93 @@ impl RunPlan {
         };
         let mut order = settings.order(analysis, catalog);
         let mut issues = settings.issues;
+        if AnalysisRequest::serves(analysis) {
+            return RunPlan::of_form(design, analysis, source, catalog, order, issues);
+        }
         let signals = RunPlan::signals(design, analysis, source);
         if signals.is_empty() {
             issues.push(Issue::sheet(RunPlan::nothing_to_record(source)));
         }
+        let planned = RunPlan::planned(design, signals, &mut order);
+        if !issues.is_empty() {
+            return Err(issues);
+        }
+        let parts = match analysis {
+            Analysis::Op => RunPlan::parts(design, catalog, source, &mut order),
+            Analysis::Transient
+            | Analysis::Ac
+            | Analysis::Dc
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens
+            | Analysis::Pss => DevicePlan::default(),
+        };
+        let recording = Recording {
+            signals: planned,
+            scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
+            circuit: RunPlan::circuit(design, catalog),
+            notes: RunPlan::notes(design, analysis),
+            disk_floor: DISK_FLOOR,
+            parts,
+            from_columns: false,
+            table: None,
+        };
+        Ok(RunPlan { order, recording })
+    }
+
+    /// The run of an analysis of the catalog. A periodic steady state records what a transient does; a sweep over
+    /// frequency names its signals in its columns; a table has none.
+    fn of_form(
+        design: &Design,
+        analysis: Analysis,
+        source: &GeneratedSource,
+        catalog: &Catalog,
+        base: RunOrder,
+        mut issues: Vec<Issue>,
+    ) -> Result<RunPlan, Vec<Issue>> {
+        if !issues.is_empty() {
+            return Err(issues);
+        }
+        let request = AnalysisRequest::of(design, catalog, analysis, base)?;
+        let mut order = request.order;
+        let signals = match analysis {
+            Analysis::Pss => {
+                let signals = RunPlan::signals(design, analysis, source);
+                if signals.is_empty() {
+                    issues.push(Issue::sheet(RunPlan::nothing_to_record(source)));
+                }
+                RunPlan::planned(design, signals, &mut order)
+            }
+            Analysis::Op
+            | Analysis::Dc
+            | Analysis::Ac
+            | Analysis::Transient
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens => Vec::new(),
+        };
+        if !issues.is_empty() {
+            return Err(issues);
+        }
+        let recording = Recording {
+            signals,
+            scale: request.scale,
+            circuit: RunPlan::circuit(design, catalog),
+            notes: Vec::new(),
+            disk_floor: DISK_FLOOR,
+            parts: DevicePlan::default(),
+            from_columns: matches!(analysis, Analysis::Noise | Analysis::Sp),
+            table: request.table,
+        };
+        Ok(RunPlan { order, recording })
+    }
+
+    /// What is recorded of `signals`, each asked for once in `order`.
+    fn planned(design: &Design, signals: Vec<PrintSignal>, order: &mut RunOrder) -> Vec<PlannedSignal> {
         let mut planned = Vec::with_capacity(signals.len());
         for signal in signals {
             let print = match order.print.iter().position(|each| *each == signal.signal) {
@@ -115,22 +205,7 @@ impl RunPlan {
                 print,
             });
         }
-        if !issues.is_empty() {
-            return Err(issues);
-        }
-        let parts = match analysis {
-            Analysis::Op => RunPlan::parts(design, catalog, source, &mut order),
-            Analysis::Transient | Analysis::Ac | Analysis::Dc => DevicePlan::default(),
-        };
-        let recording = Recording {
-            signals: planned,
-            scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
-            circuit: RunPlan::circuit(design, catalog),
-            notes: RunPlan::notes(design, analysis),
-            disk_floor: DISK_FLOOR,
-            parts,
-        };
-        Ok(RunPlan { order, recording })
+        planned
     }
 
     /// The parts an operating point reads: the current of each part of two terminals, and of the others the current
@@ -190,7 +265,15 @@ impl RunPlan {
             issues: Vec::new(),
         };
         let order = settings.order(analysis, catalog);
-        settings.issues.is_empty().then_some(order)
+        if !settings.issues.is_empty() {
+            return None;
+        }
+        if AnalysisRequest::serves(analysis) {
+            return AnalysisRequest::of(design, catalog, analysis, order)
+                .ok()
+                .map(|request| request.order);
+        }
+        Some(order)
     }
 
     /// The source of the circuit of `design`, probes left out: a probe only looks.
@@ -234,7 +317,13 @@ impl RunPlan {
     /// The scale of the rows of `analysis`.
     fn scale(analysis: Analysis, sweep: Option<&str>, design: &Design, catalog: &Catalog) -> Option<ScaleEntry> {
         let (name, unit) = match analysis {
-            Analysis::Op => return None,
+            Analysis::Op
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens
+            | Analysis::Pss => return None,
             Analysis::Transient => ("time".to_string(), "s".to_string()),
             Analysis::Ac => ("frequency".to_string(), "Hz".to_string()),
             Analysis::Dc => {

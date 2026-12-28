@@ -5,14 +5,19 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use piperine_analog_solver::error::{AnalogError, RunError};
+use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
-    CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown,
-    Table, TableCell,
+    Advanced, CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
+    Settings, Shown, Table, TableCell,
 };
 use piperine_language::pom::{Design, Reflect, ReflectedModule, ReflectedParam};
+use piperine_solver::prelude::{
+    AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
+};
 
 use crate::library::Library;
 use crate::refusal::Refusal;
+use crate::results::table::ResultTable;
 
 /// The type of a param as far as a form field is concerned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -132,7 +137,7 @@ impl SimulationFault {
 /// What a run is asked to do.
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RunOrder {
-    /// `op`, `dc`, `ac` or `transient`.
+    /// The analysis as Piperine knows it, such as `op`, `ac`, `noise` or `pss`.
     pub analysis: String,
     /// Temperature in degrees Celsius.
     pub temperature: Option<f64>,
@@ -146,8 +151,32 @@ pub struct RunOrder {
     pub to: Option<f64>,
     /// Increment of a DC sweep.
     pub step: Option<f64>,
-    /// Points per decade of an AC sweep.
+    /// Points per decade of a sweep over frequency.
     pub per_decade: Option<u32>,
+    /// The source a noise, transfer or pole-zero analysis takes as its input, by its path.
+    #[serde(default)]
+    pub input: Option<String>,
+    /// The net it takes as its output.
+    #[serde(default)]
+    pub output: Option<String>,
+    /// The params a sensitivity is taken against, each `instance.param`.
+    #[serde(default)]
+    pub wrt: Vec<String>,
+    /// The period of a periodic steady state.
+    #[serde(default)]
+    pub period: Option<f64>,
+    /// How long it settles before it looks for the period.
+    #[serde(default)]
+    pub tstab: Option<f64>,
+    /// Its largest step.
+    #[serde(default)]
+    pub max_step: Option<f64>,
+    /// The nets of the S-parameter ports, in the order of their numbers.
+    #[serde(default)]
+    pub ports: Vec<String>,
+    /// The reference impedance of each.
+    #[serde(default)]
+    pub z0: Vec<f64>,
     /// The signals to print.
     pub print: Vec<String>,
     /// Whether to keep what the design emits, to compare with the table.
@@ -213,6 +242,9 @@ pub struct OutputColumn {
     pub role: ColumnRole,
     /// The printed signal it shows, by place.
     pub print: Option<usize>,
+    /// What the signal is called and its unit, for a column that answers no printed signal.
+    #[serde(default)]
+    pub named: Option<(String, String)>,
 }
 
 /// One value of a result.
@@ -247,6 +279,9 @@ pub struct RunOutput {
     pub row_prints: Vec<Option<usize>>,
     /// The fields of each `probe` record, when they were kept.
     pub emitted: Vec<Vec<(String, f64)>>,
+    /// The table an analysis gives beside its curves, such as the noise of each part.
+    #[serde(default)]
+    pub table: Option<ResultTable>,
 }
 
 impl OutputCell {
@@ -280,6 +315,7 @@ impl RunOutput {
             rows: Vec::new(),
             row_prints: Vec::new(),
             emitted,
+            table: None,
         }
     }
 }
@@ -337,8 +373,58 @@ impl RunSink for Watch<'_, '_> {
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
 
+/// The analyses whose rows are curves over a scale, which go to the sink as they are.
+const CURVES: [&str; 4] = ["dc", "ac", "sp", "pss"];
+
+/// How many steps of a period a periodic steady state takes at first, and at the second try.
+const PSS_STEPS: [f64; 2] = [500.0, 2000.0];
+
+/// What a failed periodic steady state says.
+const PSS_FAILED: &str = "The circuit did not settle into a periodic state. Try a longer settling time or a smaller \
+                          largest step, and check that every source repeats with the period and that no part of it \
+                          changes state.";
+
 /// Piperine, used as a library.
 pub struct Piperine;
+
+/// The noise one part puts on the output, all its sources together.
+struct NoisyPart {
+    /// The part's name in the circuit.
+    name: String,
+    /// The power of its density at each frequency.
+    powers: Vec<f64>,
+    /// The integral of its power over the sweep.
+    integrated: f64,
+}
+
+impl NoisyPart {
+    /// The parts that `contributions` come from, each source added to the part it is inside.
+    fn of(contributions: &[NoiseContribution]) -> Vec<NoisyPart> {
+        let mut parts: Vec<NoisyPart> = Vec::new();
+        for contribution in contributions {
+            let inside = contribution
+                .element
+                .split_once('.')
+                .map_or(contribution.element.as_str(), |(_, path)| path);
+            let name = inside.split('.').next().unwrap_or(inside);
+            match parts.iter_mut().find(|part| part.name == name) {
+                Some(part) => {
+                    part.powers
+                        .iter_mut()
+                        .zip(&contribution.psd)
+                        .for_each(|(sum, power)| *sum += power);
+                    part.integrated += contribution.integrated_squared;
+                }
+                None => parts.push(NoisyPart {
+                    name: name.to_string(),
+                    powers: contribution.psd.clone(),
+                    integrated: contribution.integrated_squared,
+                }),
+            }
+        }
+        parts
+    }
+}
 
 impl Piperine {
     /// Reflects the modules `wanted`, each as `(namespace under std::spice, name)`.
@@ -529,8 +615,52 @@ impl Piperine {
     }
 
     /// Runs `order` on the run `main` of the project at `directory`. The rows of a transient reach `rows` as they are
-    /// made and are not kept; those of a sweep reach it when the sweep ends; an operating point is in the answer.
+    /// made and are not kept; those of a sweep reach it when the sweep ends; an operating point and a table are in the
+    /// answer.
     pub fn run(
+        directory: &Path,
+        order: &RunOrder,
+        events: &mut dyn FnMut(RunEvent),
+        rows: &mut dyn RowSink,
+    ) -> Result<RunOutput, Vec<SimulationFault>> {
+        if order.analysis == "pss" {
+            return Piperine::periodic(directory, order, events, rows);
+        }
+        Piperine::once(directory, order, events, rows)
+    }
+
+    /// A periodic steady state: it is sensitive to its step, so a failure is tried once more with a finer one, and
+    /// what still fails is told in plain words.
+    fn periodic(
+        directory: &Path,
+        order: &RunOrder,
+        events: &mut dyn FnMut(RunEvent),
+        rows: &mut dyn RowSink,
+    ) -> Result<RunOutput, Vec<SimulationFault>> {
+        let period = order.period.unwrap_or_default();
+        let steps: Vec<Option<f64>> = match order.max_step {
+            Some(step) => vec![Some(step)],
+            None => PSS_STEPS.iter().map(|count| Some(period / count)).collect(),
+        };
+        let mut failed = Vec::new();
+        for max_step in steps {
+            let tried = RunOrder {
+                max_step,
+                ..order.clone()
+            };
+            match Piperine::once(directory, &tried, events, rows) {
+                Ok(output) => return Ok(output),
+                Err(faults) => failed = faults,
+            }
+        }
+        for fault in &mut failed {
+            fault.message = format!("{PSS_FAILED} ({})", fault.message);
+        }
+        Err(failed)
+    }
+
+    /// One attempt at `order`.
+    fn once(
         directory: &Path,
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
@@ -548,6 +678,10 @@ impl Piperine {
         let mut compiling = |_: &str| events(RunEvent::Compiling);
         let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
         events(RunEvent::Running);
+        if order.analysis == "noise" {
+            let output = Piperine::noise(&mut session, order)?;
+            return Ok(Piperine::sent(output, rows));
+        }
         if transient {
             rows.columns(&Piperine::transient_columns(&order.print));
         }
@@ -571,12 +705,111 @@ impl Piperine {
         if transient {
             return Ok(RunOutput::without_rows(emitted));
         }
-        Ok(Piperine::hand_over(order, &table, emitted, rows))
+        let output = Piperine::output(&table, emitted);
+        if CURVES.contains(&order.analysis.as_str()) {
+            return Ok(Piperine::sent(output, rows));
+        }
+        Ok(output)
+    }
+
+    /// The noise of the session, told for each part: Piperine's report adds the sources of all parts by their names, so
+    /// the solver is asked itself.
+    fn noise(session: &mut Session, order: &RunOrder) -> Result<RunOutput, Vec<SimulationFault>> {
+        let refused = |message: String| vec![SimulationFault::new("solver", message)];
+        let probe: NoiseProbe = session
+            .noise_probe()
+            .cloned()
+            .ok_or_else(|| refused("Piperine resolved no noise output".to_string()))?;
+        let NoiseOutput::Potential { plus, minus } = probe.output else {
+            return Err(refused("the output of a noise analysis is a net".to_string()));
+        };
+        let context = session.context().clone();
+        let spent = CircuitBuilder::new("spent")
+            .build()
+            .map_err(|error| refused(error.to_string()))?;
+        let Some(circuit) = Advanced::circuit(session) else {
+            return Err(refused("the session has no circuit".to_string()));
+        };
+        let circuit = std::mem::replace(circuit, spent);
+        let (from, to) = (order.from.unwrap_or_default(), order.to.unwrap_or_default());
+        let decades = (to / from).log10() * f64::from(order.per_decade.unwrap_or(10));
+        let options = NoiseAnalysisOptions {
+            sweep_options: AcSweepAnalysisOptions {
+                start_frequency: from,
+                stop_frequency: to,
+                steps: Piperine::points(decades),
+                logarithmic: true,
+            },
+            output_node: plus,
+            reference_node: minus,
+            input_source_name: probe.input,
+            output_flow: None,
+        };
+        let mut solver = Solver::new(circuit).with_context(context);
+        let mut noise = solver.noise(options).map_err(|error| refused(error.to_string()))?;
+        let result = noise.solve().map_err(|error| refused(error.to_string()))?;
+        let roots = |powers: &[f64]| powers.iter().map(|power| power.sqrt()).collect::<Vec<_>>();
+        let parts = NoisyPart::of(result.contributions());
+        let mut curves = vec![("Output noise".to_string(), roots(&result.out_noise_squared))];
+        if let Some(input) = &result.input_noise_squared {
+            curves.push(("Input noise".to_string(), roots(input)));
+        }
+        curves.extend(parts.iter().map(|part| (part.name.clone(), roots(&part.powers))));
+        let table = ResultTable::noise(
+            parts.iter().map(|part| (part.name.as_str(), part.integrated)),
+            result.output_total,
+            result.input_total,
+        );
+        Ok(Piperine::curves(&result.frequencies, curves, "V/\u{221a}Hz", table))
+    }
+
+    /// The number of frequencies of a sweep that has `decades` times its points of a decade in all.
+    fn points(decades: f64) -> usize {
+        let rounded = decades.round().clamp(0.0, 1e6);
+        format!("{rounded:.0}").parse::<usize>().unwrap_or_default() + 1
+    }
+
+    /// The output of curves over frequency.
+    fn curves(frequencies: &[f64], curves: Vec<(String, Vec<f64>)>, unit: &str, table: ResultTable) -> RunOutput {
+        let scale = OutputColumn {
+            name: "freq".to_string(),
+            role: ColumnRole::Scale,
+            print: None,
+            named: None,
+        };
+        let columns = std::iter::once(scale)
+            .chain(curves.iter().map(|(name, _)| OutputColumn {
+                name: name.clone(),
+                role: ColumnRole::Value,
+                print: None,
+                named: Some((name.clone(), unit.to_string())),
+            }))
+            .collect();
+        let rows = (0..frequencies.len())
+            .map(|row| {
+                let values = curves
+                    .iter()
+                    .map(|(_, values)| values.get(row).copied().unwrap_or(f64::NAN));
+                std::iter::once(frequencies.get(row).copied().unwrap_or(f64::NAN))
+                    .chain(values)
+                    .map(OutputCell::Number)
+                    .collect()
+            })
+            .collect();
+        RunOutput {
+            columns,
+            rows,
+            row_prints: Vec::new(),
+            emitted: Vec::new(),
+            table: Some(table),
+        }
     }
 
     /// What Piperine is asked for `order`.
     fn overrides(order: &RunOrder) -> RequestOverrides {
         let transient = order.analysis == "transient";
+        let some = |list: &[String]| (!list.is_empty()).then(|| list.to_vec());
+        let ports = (order.analysis == "sp").then(|| ("port_measurement".to_string(), 1.0));
         RequestOverrides {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
@@ -587,32 +820,32 @@ impl Piperine {
             step: order.step,
             per_decade: order.per_decade,
             print: order.print.clone(),
+            input: order.input.clone(),
+            output: order.output.clone(),
+            with_respect_to: order.wrt.clone(),
+            period: order.period,
+            tstab: order.tstab,
+            max_step: order.max_step,
+            ports: some(&order.ports),
+            z0: (!order.z0.is_empty()).then(|| order.z0.clone()),
+            simparam: ports.into_iter().collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()
         }
     }
 
-    /// The answer of a run that gave its whole table: the rows of a sweep go to `rows`, those of an operating point
-    /// stay in the answer.
-    fn hand_over(
-        order: &RunOrder,
-        table: &Table,
-        emitted: Vec<Vec<(String, f64)>>,
-        rows: &mut dyn RowSink,
-    ) -> RunOutput {
-        let mut output = Piperine::output(table, emitted);
-        if order.analysis != "op" {
-            rows.columns(&output.columns);
-            for row in &table.rows {
-                let values: Vec<f64> = row.iter().map(Piperine::number).collect();
-                if rows.row(&values).is_break() {
-                    break;
-                }
+    /// Hands the rows of `output` to `rows`, and gives what is left of it.
+    fn sent(mut output: RunOutput, rows: &mut dyn RowSink) -> RunOutput {
+        rows.columns(&output.columns);
+        for row in &output.rows {
+            let values: Vec<f64> = row.iter().map(Piperine::value).collect();
+            if rows.row(&values).is_break() {
+                break;
             }
-            output.rows.clear();
-            output.row_prints.clear();
         }
+        output.rows.clear();
+        output.row_prints.clear();
         output
     }
 
@@ -622,19 +855,26 @@ impl Piperine {
             name: "time".to_string(),
             role: ColumnRole::Scale,
             print: None,
+            named: None,
         };
         let signals = print.iter().enumerate().map(|(place, name)| OutputColumn {
             name: name.clone(),
             role: ColumnRole::Value,
             print: Some(place),
+            named: None,
         });
         std::iter::once(time).chain(signals).collect()
     }
 
     /// The number of one value; `NaN` for what is none.
     fn number(cell: &TableCell) -> f64 {
-        match Piperine::cell(cell) {
-            OutputCell::Number(value) => value,
+        Piperine::value(&Piperine::cell(cell))
+    }
+
+    /// The number of one of our cells; `NaN` for what is none.
+    fn value(cell: &OutputCell) -> f64 {
+        match cell {
+            OutputCell::Number(value) => *value,
             OutputCell::Text(text) => text.parse().unwrap_or(f64::NAN),
             OutputCell::Absent => f64::NAN,
         }
@@ -655,10 +895,17 @@ impl Piperine {
                     Shown::Other if name == "value" => ColumnRole::Value,
                     Shown::Other => ColumnRole::Scale,
                 };
+                let named = match shown {
+                    Shown::Magnitude { signal, probe: None } | Shown::Phase { signal, probe: None } => {
+                        Some((signal.clone(), String::new()))
+                    }
+                    Shown::Magnitude { .. } | Shown::Phase { .. } | Shown::Probe(_) | Shown::Other => None,
+                };
                 OutputColumn {
                     name: name.clone(),
                     role,
                     print: shown.probe(),
+                    named,
                 }
             })
             .collect();
@@ -673,6 +920,7 @@ impl Piperine {
             rows,
             row_prints,
             emitted,
+            table: None,
         }
     }
 

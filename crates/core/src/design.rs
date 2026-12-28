@@ -1,5 +1,7 @@
 //! The drawing as data: what `design.json` holds and the front end edits.
 
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
@@ -32,7 +34,7 @@ impl Design {
     /// The text of [`Design::format`].
     pub const FORMAT: &'static str = "volterine-design";
     /// The version this program writes and reads.
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = 2;
 
     /// An empty drawing.
     pub fn empty() -> Design {
@@ -168,7 +170,7 @@ pub enum RecordChoice {
 }
 
 /// The analysis the run dialog is on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Analysis {
     /// Operating point.
@@ -179,6 +181,18 @@ pub enum Analysis {
     Ac,
     /// Over time.
     Transient,
+    /// Noise at an output.
+    Noise,
+    /// S parameters between the ports.
+    Sp,
+    /// Poles and zeros.
+    Pz,
+    /// DC gain and resistances.
+    Tf,
+    /// What each param does to an output.
+    Sens,
+    /// The periodic steady state.
+    Pss,
 }
 
 impl Analysis {
@@ -189,6 +203,12 @@ impl Analysis {
             Analysis::Dc => "dc",
             Analysis::Ac => "ac",
             Analysis::Transient => "transient",
+            Analysis::Noise => "noise",
+            Analysis::Sp => "sp",
+            Analysis::Pz => "pz",
+            Analysis::Tf => "tf",
+            Analysis::Sens => "sens",
+            Analysis::Pss => "pss",
         }
     }
 }
@@ -207,6 +227,12 @@ pub struct RunSettings {
     pub ac: AcSettings,
     /// Settings of the DC sweep.
     pub dc: DcSettings,
+    /// The analyses a run does, in order; none ticked is the chosen one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ticked: Vec<Analysis>,
+    /// What was typed or chosen in the form of each analysis that has a form of the catalog, by field.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<Analysis, BTreeMap<String, String>>,
     /// What a run records, when the person says: else every net up to 32, and the probes alone above.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<RecordChoice>,
@@ -232,6 +258,8 @@ impl RunSettings {
                 step: text("0.1"),
             },
             record: None,
+            ticked: Vec::new(),
+            fields: BTreeMap::new(),
         }
     }
 }

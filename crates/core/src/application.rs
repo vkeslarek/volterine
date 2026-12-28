@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::analysis::catalog::AnalysisCatalog;
+use crate::analysis::form::Forms;
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
@@ -170,6 +172,7 @@ impl Application {
             "create_project" => self.create_project(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
+            "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?),
             "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
             "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
             "start_run" => self.start_run(
@@ -225,6 +228,13 @@ impl Application {
         let source = folder.save(&design, catalog)?;
         let drawn = Generator::new(catalog).generate(&design, "design");
         Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way }))
+    }
+
+    /// The form of each analysis of the catalog, filled from the drawing.
+    fn analysis_forms(&self, design: &Design) -> Result<Value, Refusal> {
+        let analyses = AnalysisCatalog::written()?;
+        let forms = Forms::of(design, self.catalog()?).every(&analyses);
+        Ok(json!({ "forms": forms }))
     }
 
     /// The faults and nets of a drawing that is not saved.
@@ -424,6 +434,10 @@ impl Application {
                 // An operating point runs the circuit with a meter at each terminal, whose lines a fault names.
                 self.stop_fetching(&folder.directory);
                 source = Generator::new(catalog).generate_metered(&design, &folder.package()?);
+                circuit = Some(source.text.clone());
+            }
+            if analysis == Analysis::Pss {
+                source = Generator::new(catalog).generate_quiet(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
             match RunPlan::of(&design, analysis, &source, catalog) {

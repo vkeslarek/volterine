@@ -1,0 +1,50 @@
+import { useStudio, useView } from "../hooks/useStudio";
+import type { RunSettings } from "../model/Design";
+import { Forms, type AnalysisForm, type FormField } from "../model/Forms";
+import { ChoiceField } from "./ChoiceField";
+import { PortList } from "./PortList";
+
+/** The fields of an analysis of the catalog, filled from the drawing, with what stops it. */
+export function CatalogFields(props: { settings: RunSettings }) {
+  const { settings } = props;
+  const studio = useStudio();
+  const form = useView((state) => state.forms.find((each) => each.analysis === settings.analysis));
+  if (form === undefined) {
+    return null;
+  }
+  const commit = (field: FormField, value: string) => {
+    studio.runner.settings({ fields: Forms.typed(settings, form.analysis, field.id, value) });
+  };
+  const usual = form.fields.filter((field) => !field.more);
+  const more = form.fields.filter((field) => field.more);
+  const drawn = (of: AnalysisForm, fields: readonly FormField[]) => (
+    <div className="run-fields">
+      {fields.map((field) => (
+        <ChoiceField key={`${of.analysis} ${field.id}`} field={field} commit={commit} />
+      ))}
+    </div>
+  );
+  return (
+    <>
+      <p className="hint">{form.about}</p>
+      {drawn(form, usual)}
+      <PortList form={form} />
+      {more.length === 0 ? null : (
+        <details className="more">
+          <summary>More</summary>
+          {drawn(form, more)}
+        </details>
+      )}
+      {form.problems.map((problem) => (
+        <p key={problem.message} className="note fault-item">
+          {problem.message}
+        </p>
+      ))}
+      {form.warnings.map((warning) => (
+        <p key={warning} className="note">
+          {warning}
+        </p>
+      ))}
+    </>
+  );
+}

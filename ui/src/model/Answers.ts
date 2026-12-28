@@ -49,6 +49,11 @@ export class Answers {
     return { directory: json.field("directory").text(), design: DesignReader.read(json.field("design")) };
   }
 
+  /** A list of faults. */
+  public static problems(json: Json): Issue[] {
+    return json.list((each) => Answers.issue(each));
+  }
+
   /** The faults of a save. */
   public static issues(json: Json): Issue[] {
     return json.field("issues").list((each) => Answers.issue(each));

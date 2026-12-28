@@ -71,6 +71,8 @@ class Ladder {
       stale: false,
       gone: undefined,
       superseded: false,
+      table: undefined,
+      references: [],
       ...changes,
     };
     return { summary, data: { run: "1", parts: { grounded, currents } } };

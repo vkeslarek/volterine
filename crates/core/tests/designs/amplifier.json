@@ -1,6 +1,6 @@
 {
   "format": "volterine-design",
-  "version": 1,
+  "version": 2,
   "components": [
     {"name": "C1", "part": "capacitor", "model": "Capacitor", "at": [10, 0], "turn": 0, "mirror": false, "params": {"c": "10u"}},
     {"name": "Q1", "part": "npn", "model": "Bjt", "at": [40, 0], "turn": 0, "mirror": false, "params": {"is": "1e-15", "bf": "200", "vaf": "100"}},

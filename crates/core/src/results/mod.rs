@@ -13,6 +13,7 @@ mod pyramid;
 pub mod reader;
 pub mod recording;
 pub mod store;
+pub mod table;
 
 use std::path::{Path, PathBuf};
 
