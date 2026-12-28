@@ -12,6 +12,8 @@ pub struct Curves {
     time: Vec<f64>,
     /// The values of each probe.
     traces: Vec<(String, Vec<f64>)>,
+    /// What the result tells besides its values.
+    pub notes: Vec<String>,
 }
 
 impl Curves {
@@ -28,7 +30,9 @@ impl Curves {
             values.map(|value| value.as_f64().expect("a number")).collect()
         };
         let traces = result["traces"].as_array().expect("traces");
+        let notes = result["summary"]["notes"].as_array().expect("notes").iter();
         let curves = Curves {
+            notes: notes.map(|note| note.as_str().expect("a note").to_string()).collect(),
             time: numbers(&result["scale"]["values"]),
             traces: traces
                 .iter()

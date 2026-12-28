@@ -41,6 +41,7 @@
   "parts": [
     {
       "id": "voltage-dc",
+      "holds_voltage": true,
       "names": ["supply", "source", "voltage source"],
       "title": "DC voltage",
       "letter": "V",
@@ -55,6 +56,7 @@
     },
     {
       "id": "battery",
+      "holds_voltage": true,
       "names": ["cell", "voltage source"],
       "title": "Battery",
       "letter": "V",
@@ -70,6 +72,7 @@
     },
     {
       "id": "voltage-ac",
+      "holds_voltage": true,
       "names": ["source", "voltage source"],
       "title": "AC small signal",
       "letter": "V",
@@ -84,6 +87,7 @@
     },
     {
       "id": "voltage-pulse",
+      "holds_voltage": true,
       "names": ["voltage source"],
       "title": "Pulse voltage",
       "letter": "V",
@@ -99,6 +103,7 @@
     },
     {
       "id": "voltage-sine",
+      "holds_voltage": true,
       "names": ["voltage source"],
       "title": "Sine voltage",
       "letter": "V",

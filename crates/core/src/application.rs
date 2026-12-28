@@ -317,13 +317,17 @@ impl Application {
         let number = self.next_job.fetch_add(1, Ordering::Relaxed);
         let analysis = context.run.as_ref().map(|(_, analysis)| analysis.clone());
         let refused = !context.refused.is_empty();
+        let loops = Some(source.loops.clone());
         context.design = Some(design);
         context.source = source;
         self.contexts().insert(number, context);
         if !refused {
+            let transient = Analysis::Transient.simulator_name();
+            let loops = loops.filter(|_| plan.as_ref().is_some_and(|(order, _)| order.analysis == transient));
             let job = Job {
                 directory: directory.to_path_buf(),
                 run: plan,
+                loops: loops.unwrap_or_default(),
             };
             self.simulation.start(number, &job)?;
         }

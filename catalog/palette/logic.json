@@ -86,7 +86,7 @@
       "symbol": "d-flip-flop",
       "models": ["DFlipFlop"],
       "ports": ["d", "clk", "reset", "q", "q_bar"],
-      "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "0"},
+      "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "1n"},
       "common": ["edge", "reset_at", "delay"]
     }
   ]
