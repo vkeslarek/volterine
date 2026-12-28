@@ -93,7 +93,8 @@ Departures of delivery 2 from the design:
 
 3. Transformer and port (AR-35, AR-36, AR-38 to AR-40): below. The logic parts were withdrawn by the user on 2026-12-28 and
    are `typed-wires-and-library`.
-4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34).
+4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34):
+   below.
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
 6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
 
@@ -124,3 +125,26 @@ terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 | T12 | Faults in a carried module (AR-39, AR-40) | D3-12 A `where` of a carried module that is false is on the part; a fault naming something inside it names the part | parts: `a_fault_inside_a_carried_module_is_on_the_part` |
 | T14 | What is said | D3-17 The transformer says in its help that its core does not saturate; a port's number is under it; a transformer's caption is two short lines | browser: `transformer.test.ts` |
 | T13 | Use in the app | D3-13 From the palette, a half-bridge with a transformer is drawn and run; the port places, turns and flips | browser: `transformer.test.ts` |
+
+## Delivery 4: the other analyses
+
+`analyses` is `crates/core/tests/core/analyses.rs`. Each number is one behaviour and its test.
+
+| Task | What | Behaviour | Test |
+| --- | --- | --- | --- |
+| T15 | Three small faults of earlier deliveries | 4.1 A fault of the save (a file in `src/` that is not Volterine's) stays on screen until a later save answers, over edits, a check and `Save and close` | model: `save-faults.test.ts` |
+| | | 4.2 A port with a waveform keeps its number under it | model: `caption.test.ts` |
+| | | 4.3 The random tests of wires run within the time limit, with every case and seed | model: `wires.test.ts` |
+| T16 | `catalog/analyses.json`, the form of an analysis (`analysis_form`), its settings in `design.json` version 2 | 4.4 A version 1 file is read as before; a version 2 file keeps the ticked analyses and their fields | analyses: `a_version_1_file_is_read_and_version_2_keeps_the_ticks` |
+| | | 4.5 A form is filled from the circuit: the probe as output, the source with an AC magnitude as input, the ports by number, the longest period (AR-27, AR-28) | analyses: `a_form_is_filled_from_the_circuit` |
+| | | 4.6 A form says before the run what stops it, naming the field or the part (AR-28, AR-30, AR-34) | analyses: `a_form_names_what_stops_the_run` |
+| T17 | Noise, by element, and the noise of a port's impedance | 4.7 The output density, input density, totals and the share of each noisy part (AR-29) | analyses: `the_noise_of_an_rc_is_kt_over_c`, `the_noise_figure_of_a_divider` |
+| T18 | S parameters | 4.8 Between the ports in the order of their numbers, each with its impedance (AR-30) | analyses: `a_matched_and_a_mismatched_line`, `an_lc_filter_is_reciprocal_and_loses_nothing` |
+| T19 | Poles and zeros, transfer function, sensitivity | 4.9 Poles and zeros with frequency and damping; a positive real part is called unstable (AR-31) | analyses: `poles_and_zeros_of_rc_rlc_and_an_amplifier` |
+| | | 4.10 Gain and both resistances; the note that it is DC when the gain is 0 (AR-32) | analyses: `a_transfer_function_gives_gain_and_resistances` |
+| | | 4.11 Derivatives and the change for 1 %, the largest first (AR-33) | analyses: `a_sensitivity_agrees_with_a_finite_difference` |
+| T20 | Periodic steady state | 4.12 One period as curves; a second try with a finer step; a failure in plain words (AR-34) | analyses: `a_periodic_rectifier_agrees_with_a_long_transient`, `a_periodic_failure_says_what_to_try` |
+| T21 | The run dialog | 4.13 A tick for each analysis; the ticked run in order and a fault of one stops none of the others (AR-26) | model `runner`, browser `analyses` |
+| | | 4.14 Only the fields of design section 6, the rest under `More`; lists, never typed paths (AR-27, AR-28) | browser `analyses` |
+| T22 | What is shown | 4.15 Tables of noise shares, poles and zeros, transfer and sensitivity | browser `analyses` |
+| | | 4.16 Pole-zero map; Smith chart and polar plot with a readout of frequency, magnitude, angle and impedance; S in dB (AR-16, AR-31) | model `charts`, browser `analyses` |
