@@ -11,6 +11,8 @@
       "needs_ground": true,
       "terminal": "circle",
       "line": "wire-electrical",
+      "line_percent": 100,
+      "terminal_pixels": 0,
       "label": "accent",
       "probe": { "letter": "V", "token": "ana", "unit": "V", "current": true, "read": "v({net})" },
       "records": "steps"
@@ -25,6 +27,8 @@
       "needs_ground": false,
       "terminal": "square",
       "line": "wire-digital",
+      "line_percent": 180,
+      "terminal_pixels": 7,
       "label": "wire-digital",
       "probe": { "letter": "D", "token": "wire-digital", "unit": "", "current": false, "read": "{net}" },
       "records": "changes",

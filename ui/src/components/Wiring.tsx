@@ -22,11 +22,11 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
   const ground = catalog.symbol("ground");
   return (
     <>
-      {Readout.wires(sheet, selection).map(({ wire, state, line }) => (
+      {Readout.wires(sheet, selection).map(({ wire, state, type }) => (
         <path
           key={wire.join()}
           className={`wire ${state}`}
-          style={Ink.of("--wire", line)}
+          style={Ink.wire(type)}
           d={WireSet.stroke(wire, crossings)}
         />
       ))}
@@ -44,7 +44,7 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
         <circle
           key={Geometry.key(at)}
           className="joint"
-          style={Ink.of("--wire", types.at(at)?.line)}
+          style={Ink.wire(types.at(at))}
           cx={at[0]}
           cy={at[1]}
           r={0.32}

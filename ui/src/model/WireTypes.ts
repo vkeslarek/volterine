@@ -33,6 +33,10 @@ export interface WireType {
   readonly terminal: (typeof TERMINAL_SHAPES)[number];
   /** The colour token of its wires. */
   readonly line: string;
+  /** How thick its wires are drawn, in percent of the plain wire. */
+  readonly linePercent: number;
+  /** The least side of its terminals on the screen, in pixels; 0 leaves them to the zoom. */
+  readonly terminalPixels: number;
   /** The colour token of its labels. */
   readonly label: string;
   readonly probe: ProbeKind;

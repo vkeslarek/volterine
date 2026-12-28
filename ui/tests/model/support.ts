@@ -48,6 +48,8 @@ export class Bench {
       drivers: "any",
       terminal: "circle",
       line: "wire-electrical",
+      linePercent: 100,
+      terminalPixels: 0,
       label: "accent",
       probe: { letter: "V", token: "ana", unit: "V", current: true },
       constant: undefined,

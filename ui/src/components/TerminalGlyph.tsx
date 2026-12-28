@@ -9,16 +9,13 @@ export function TerminalGlyph(props: { at: Point; joined: boolean; look: Connect
     joined,
     look,
   } = props;
-  const common = { className: joined ? "connected" : "terminal", style: Ink.of("--wire", look.line) };
+  const common = { className: `mark ${joined ? "connected" : "terminal"}`, style: Ink.wire(look.type) };
+  const half = joined ? 0.22 : 0.3;
   switch (look.shape) {
     case "circle":
       return <circle {...common} cx={x} cy={y} r={joined ? 0.16 : 0.26} />;
     case "square":
-      return joined ? (
-        <rect {...common} x={x - 0.22} y={y - 0.22} width={0.44} height={0.44} />
-      ) : (
-        <rect {...common} x={x - 0.3} y={y - 0.3} width={0.6} height={0.6} />
-      );
+      return <rect {...common} x={x - half} y={y - half} width={2 * half} height={2 * half} />;
     case "triangle":
       return (
         <path

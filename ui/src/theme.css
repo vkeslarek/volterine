@@ -444,7 +444,7 @@ button.part[aria-pressed="true"] {
 .wire {
   fill: none;
   stroke: var(--wire, var(--fg));
-  stroke-width: max(0.13px, calc(1px / var(--scale, 16)));
+  stroke-width: calc(var(--weight, 1) * max(0.13px, calc(1px / var(--scale, 16))));
   stroke-linecap: round;
 }
 
@@ -1429,4 +1429,11 @@ details.more summary {
 .item.offer {
   color: var(--accent);
   padding-left: var(--s3);
+}
+
+/* A terminal never smaller on the screen than its type asks, about its own middle. */
+rect.mark {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(max(1, calc(var(--least, 0) / var(--scale, 16))));
 }

@@ -89,6 +89,11 @@ pub struct WireType {
     pub terminal: TerminalShape,
     /// The colour token of its wires in `theme.css`.
     pub line: String,
+    /// How thick its wires are drawn, in percent of the plain wire.
+    pub line_percent: u32,
+    /// The least side of its terminals on the screen, in pixels, so that their shape still reads from far; 0 leaves them
+    /// to the zoom.
+    pub terminal_pixels: u32,
     /// The colour token of its labels.
     pub label: String,
     /// What a probe reads.

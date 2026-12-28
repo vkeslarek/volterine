@@ -350,6 +350,8 @@ export class CatalogReader {
         drivers: each.field("drivers").choice(DRIVERS),
         terminal: each.field("terminal").choice(TERMINAL_SHAPES),
         line: each.field("line").text(),
+        linePercent: each.field("line_percent").number(),
+        terminalPixels: each.field("terminal_pixels").number(),
         label: each.field("label").text(),
         probe: {
           letter: probe.field("letter").text(),

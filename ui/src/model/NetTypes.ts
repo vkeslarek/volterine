@@ -27,8 +27,8 @@ export interface Clash {
 /** How a connection point is drawn. */
 export interface ConnectionLook {
   readonly shape: WireType["terminal"];
-  /** The colour token, when something there has a type. */
-  readonly line: string | undefined;
+  /** The type, when something there has one. */
+  readonly type: WireType | undefined;
   /** The degrees a shape that points faces. */
   readonly pointing: number;
 }
@@ -99,7 +99,7 @@ export class NetTypes {
   public look(at: Point): ConnectionLook {
     const found = this.sheet.terminals().find((terminal) => Geometry.same(terminal.at, at));
     const type = this.begun(at);
-    return { shape: type?.terminal ?? "circle", line: type?.line, pointing: found?.pointing ?? 0 };
+    return { shape: type?.terminal ?? "circle", type, pointing: found?.pointing ?? 0 };
   }
 
   /** The type a wire begun at `at` has: that of the terminal there, else that of the net. */
