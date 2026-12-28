@@ -47,6 +47,7 @@ export class Projects {
   public async create(parent: string, name: string): Promise<boolean> {
     return this.attempt(async () => {
       this.show(await this.backend.call("create_project", { parent, name }));
+      this.store.set({ parent });
     });
   }
 
@@ -84,6 +85,12 @@ export class Projects {
     if (!discard && States.dirty(tab)) {
       this.store.set({ dialog: { kind: "close", directory } });
       return;
+    }
+    if (run?.directory === directory && run.job !== undefined && States.busy(run)) {
+      const { job } = run;
+      void this.attempt(async () => {
+        await this.backend.call("cancel_job", { job });
+      });
     }
     const rest = tabs.filter((candidate) => candidate !== tab);
     const next = active === directory ? (rest.at(-1)?.directory ?? "") : active;

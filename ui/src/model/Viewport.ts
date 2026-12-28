@@ -29,6 +29,11 @@ export class Viewport {
     return STEP * this.zoom;
   }
 
+  /** `pixels` of the screen in grid steps, kept between `least` and `most` steps. */
+  public reach(pixels: number, least: number, most: number): number {
+    return Math.max(least, Math.min(most, pixels / this.scale()));
+  }
+
   /** The point of the plane, in grid steps, under a screen point. */
   public world(screen: Point): Point {
     return [(screen[0] - this.x) / this.scale(), (screen[1] - this.y) / this.scale()];

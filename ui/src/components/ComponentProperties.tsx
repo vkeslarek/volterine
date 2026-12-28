@@ -10,7 +10,7 @@ import { TextField } from "./TextField";
 import { WaveformFields } from "./WaveformFields";
 
 /** Name, model and params of one component. */
-export function ComponentProperties(props: { sheet: Sheet; component: Component }) {
+export function ComponentProperties(props: { sheet: Sheet; component: Component; taking: object | undefined }) {
   const studio = useStudio();
   const { sheet, component } = props;
   const part = sheet.catalog.part(component.part);
@@ -19,6 +19,8 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
     return <p className="hint">This part is not in the catalog.</p>;
   }
   const list = ParamList.of(module, part);
+  const [value] = list.common;
+  const naming = value === undefined ? props.taking : undefined;
   const commit = (name: string, value: string) => {
     studio.editing.param(component.name, name, value, false);
   };
@@ -28,9 +30,8 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
       <TextField
         label="Name"
         value={component.name}
-        commit={(name) => {
-          studio.editing.fields((current) => Fields.renamedComponent(current, component, name));
-        }}
+        taking={naming}
+        commit={(name) => studio.editing.fields((current) => Fields.renamedComponent(current, component, name))}
       />
       {part.models.length > 1 ? (
         <SelectField
@@ -66,6 +67,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component 
           <ParamField
             key={param.name}
             param={param}
+            taking={param === value ? props.taking : undefined}
             value={component.params[param.name] ?? ""}
             commit={(value) => {
               commit(param.name, value);

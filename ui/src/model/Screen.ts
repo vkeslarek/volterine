@@ -43,6 +43,11 @@ export class Screen {
     return field || (target.closest("button, summary") !== null && (event.key === " " || event.key === "Enter"));
   }
 
+  /** Whether an event is on a field of text, where the web view's own menu serves. */
+  public static isTextField(target: EventTarget | null): boolean {
+    return target instanceof HTMLElement && target.closest("input, textarea") !== null;
+  }
+
   /** Whether a key does the same wherever it is typed: saving and running. */
   public static isGlobal(event: KeyboardEvent): boolean {
     return event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s");
@@ -53,8 +58,11 @@ export class Screen {
     if (gesture?.kind === "pan") {
       return "pan";
     }
+    if ((gesture?.kind === "move" || gesture?.kind === "slide") && gesture.blocked) {
+      return "refused";
+    }
     if (gesture?.kind === "slide") {
-      return gesture.blocked ? "refused" : "slide";
+      return "slide";
     }
     return onConnector && tool !== "place" ? "connect" : tool;
   }

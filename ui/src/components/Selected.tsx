@@ -15,13 +15,14 @@ export function Selected(props: { sheet: Sheet; selection: Selection }) {
   const { design } = sheet;
   const naming = useView((state) => state.naming);
   const [only] = selection.size === 1 ? selection : [];
+  const taking = naming?.key === only ? naming : undefined;
   const component = design.components.find((each) => Keys.component(each) === only);
   if (component !== undefined) {
-    return <ComponentProperties key={component.name} sheet={sheet} component={component} />;
+    return <ComponentProperties key={component.name} sheet={sheet} component={component} taking={taking} />;
   }
   const probe = design.probes.find((each) => Keys.probe(each) === only);
   if (probe !== undefined) {
-    return <ProbeProperties key={probe.name} probe={probe} grounded={Readout.isOnGround(sheet, probe)} />;
+    return <ProbeProperties key={probe.name} probe={probe} grounded={sheet.isOnGround(probe)} taking={taking} />;
   }
   const wire = only === undefined ? undefined : Keys.wireOf(only);
   if (wire !== undefined) {
@@ -37,10 +38,8 @@ export function Selected(props: { sheet: Sheet; selection: Selection }) {
             key={Keys.label(label)}
             label="Net name"
             value={label.name}
-            taking={naming === only}
-            commit={(name) => {
-              studio.editing.fields((current) => Fields.renamedLabel(current, label, name));
-            }}
+            taking={taking}
+            commit={(name) => studio.editing.fields((current) => Fields.renamedLabel(current, label, name))}
           />
           <p className="hint">Points with the same label are one net.</p>
         </>

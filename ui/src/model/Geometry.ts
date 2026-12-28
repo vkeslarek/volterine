@@ -70,6 +70,12 @@ export class Geometry {
     ];
   }
 
+  /** The end of `segment` that is not `end`. */
+  public static other(segment: Segment, end: Point): Point {
+    const [first, second] = Geometry.ends(segment);
+    return Geometry.same(first, end) ? second : first;
+  }
+
   /** The segment from `from` to `to`, left to right or top to bottom. */
   public static segment(from: Point, to: Point): Segment {
     const forward = from[0] < to[0] || (from[0] === to[0] && from[1] <= to[1]);

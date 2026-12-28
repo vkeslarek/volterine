@@ -1,4 +1,11 @@
-import { useAnalysis, useKeyboard, useStartUp, useTheme } from "../hooks/useOutside";
+import {
+  useAnalysis,
+  useKeyboard,
+  useParentFolder,
+  usePointerOutside,
+  useStartUp,
+  useTheme,
+} from "../hooks/useOutside";
 import { Dialogs } from "./Dialogs";
 import { Palette } from "./Palette";
 import { Properties } from "./Properties";
@@ -13,6 +20,8 @@ export function App() {
   useKeyboard();
   useAnalysis();
   useTheme();
+  useParentFolder();
+  usePointerOutside();
   return (
     <div className="app">
       <TopBar />

@@ -5,7 +5,12 @@ import { SelectField } from "./SelectField";
 import { TextField } from "./TextField";
 
 /** The field of one param, shaped by its type. */
-export function ParamField(props: { param: ParamSpec; value: string; commit: (value: string) => void }) {
+export function ParamField(props: {
+  param: ParamSpec;
+  value: string;
+  commit: (value: string) => void;
+  taking?: object | undefined;
+}) {
   const { param, value, commit } = props;
   const hint = [param.description, param.writtenType, param.condition].filter(Boolean).join(" · ");
   if (param.kind === "boolean" || param.kind === "choice") {
@@ -29,6 +34,7 @@ export function ParamField(props: { param: ParamSpec; value: string; commit: (va
       hint={hint}
       value={value}
       commit={commit}
+      taking={props.taking}
       placeholder={param.default ?? (param.required ? "required" : "")}
       fault={ParamValue.fault(param, value)}
     />

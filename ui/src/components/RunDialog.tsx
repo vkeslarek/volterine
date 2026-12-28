@@ -13,13 +13,12 @@ export function RunDialog() {
   const tab = useView((state) => States.active(state));
   const run = useView((state) => state.run);
   const advice = useView((state) => state.advice);
-  const notice = useView((state) => state.notice);
   const [checking, setChecking] = useState(false);
   if (tab === undefined) {
     return null;
   }
   const mine = run?.directory === tab.directory ? run : undefined;
-  const busy = mine !== undefined && (mine.status === undefined || mine.status.state === "running");
+  const busy = States.busy(mine);
   const start = (command: "start_run" | "start_check") => {
     setChecking(command === "start_check");
     void studio.runner.start(command);
@@ -67,8 +66,7 @@ export function RunDialog() {
           The first run of a new set of parts compiles them; heavy transistor models can take a minute.
         </span>
       </div>
-      {notice === undefined ? null : <p className="fault-item">{notice}</p>}
-      {busy && mine.status === undefined ? <p className="run-state running">starting…</p> : null}
+      {busy && mine?.status === undefined ? <p className="run-state running">starting…</p> : null}
       {mine?.status === undefined ? null : <RunResult status={mine.status} checked={checking} />}
     </Modal>
   );

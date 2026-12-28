@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { TextFields } from "../model/TextFields";
 import { FieldLabel } from "./FieldLabel";
@@ -8,50 +8,60 @@ export function TextField(props: {
   label: string;
   code?: string | undefined;
   value: string;
-  commit: (text: string) => void;
+  /** Takes the text; a text it answers is why it is refused, which the field then says. */
+  commit: (text: string) => unknown;
   placeholder?: string | undefined;
   hint?: string | undefined;
   fault?: string | undefined;
-  /** Whether it takes the keys as it appears, its text chosen. */
-  taking?: boolean | undefined;
+  /** Each new value of it hands the keys to the field, its text chosen. */
+  taking?: object | undefined;
 }) {
   const [typed, setTyped] = useState<string>();
+  const [refused, setRefused] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  const { taking } = props;
+  useEffect(() => {
+    if (taking !== undefined) {
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [taking]);
   const hand = () => {
     if (typed !== undefined && typed !== props.value) {
-      props.commit(typed);
+      const answer = props.commit(typed);
+      setRefused(typeof answer === "string" ? answer : undefined);
     }
     setTyped(undefined);
   };
+  const fault = refused ?? props.fault;
   return (
     <label className="field" title={props.hint}>
       <FieldLabel label={props.label} code={props.code} />
       <input
-        className={props.fault === undefined ? "" : "bad"}
+        ref={input}
+        className={fault === undefined ? "" : "bad"}
         aria-label={props.label}
         spellCheck={false}
-        autoFocus={props.taking}
-        onFocus={(event) => {
-          if (props.taking === true) {
-            event.target.select();
-          }
-        }}
         value={typed ?? props.value}
         placeholder={TextFields.isLong(props.placeholder) ? "" : props.placeholder}
         onChange={(event) => {
           setTyped(event.target.value);
+          setRefused(undefined);
         }}
         onBlur={hand}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             // The keys go back to the sheet, so that the next shortcut is not typed into the value.
             event.currentTarget.blur();
-          } else if (event.key === "Escape") {
+          } else if (event.key === "Escape" && typed !== undefined && typed !== props.value) {
+            // The first Esc gives the field its value back; only the next one reaches the dialog.
+            event.stopPropagation();
             setTyped(undefined);
           }
         }}
       />
       {TextFields.isLong(props.placeholder) && props.value === "" ? <small>Default: {props.placeholder}</small> : null}
-      {props.fault === undefined ? null : <em>{props.fault}</em>}
+      {fault === undefined ? null : <em>{fault}</em>}
     </label>
   );
 }

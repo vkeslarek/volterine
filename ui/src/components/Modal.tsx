@@ -1,8 +1,12 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useView } from "../hooks/useStudio";
+
 /** A dialog over the window. */
 export function Modal(props: { title: string; wide?: boolean; close: () => void; children: ReactNode }) {
+  // The status line is under the dialog's shade: what goes wrong is said here.
+  const notice = useView((state) => state.notice);
   return (
     <div className="backdrop">
       <div
@@ -22,6 +26,7 @@ export function Modal(props: { title: string; wide?: boolean; close: () => void;
             <X size={15} />
           </button>
         </header>
+        {notice === undefined ? null : <p className="fault-item">{notice}</p>}
         {props.children}
       </div>
     </div>

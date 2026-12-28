@@ -2,13 +2,20 @@
 
 import { Connectivity } from "./Connectivity";
 import type { Editing } from "./Editing";
+import { Fields } from "./Fields";
 import { Geometry, type Point, type Segment } from "./Geometry";
-import { Gestures, type Gesture } from "./Gesture";
+import { Gestures, type Drag, type Grip } from "./Gesture";
 import { Keys } from "./Keys";
+import { Moving, Transforms } from "./Moving";
+import { Reach } from "./Reach";
 import type { Sheet } from "./Sheet";
 import { Sliding } from "./Sliding";
 import type { Store } from "./Store";
 import { TOOLS, type Tool } from "./Tool";
+import type { Viewport } from "./Viewport";
+
+/** Milliseconds within which a second press on an element is a double one. */
+const DOUBLE = 400;
 
 /** A button press. */
 export interface Press {
@@ -25,10 +32,16 @@ export class Pointing {
   /** How the drawing is changed. */
   private readonly editing: Editing;
 
-  /** The pointer over the state in `store`. */
-  public constructor(store: Store, editing: Editing) {
+  /** The time in milliseconds. */
+  private readonly now: () => number;
+  /** The element last pressed, and when. */
+  private last: { readonly key: string; readonly time: number } | undefined;
+
+  /** The pointer over the state in `store`, which tells the time by `now`. */
+  public constructor(store: Store, editing: Editing, now: () => number = () => performance.now()) {
     this.store = store;
     this.editing = editing;
+    this.now = now;
   }
 
   /** The zoom changes by `factor` about the screen point. */
@@ -63,15 +76,16 @@ export class Pointing {
     }
     const at = tab.viewport.grid(press.screen);
     const { tool } = this.store.get();
+    this.store.set({ naming: undefined });
     switch (tool.kind) {
       case "select":
-        this.grab(sheet, tab.viewport.world(press.screen), press.shift);
+        this.grab(sheet, tab.viewport, press);
         break;
       case "place":
         this.place(sheet, tool, at);
         break;
       case "wire":
-        this.route(sheet, tool, at);
+        this.route(sheet, tool, this.wireEnd(sheet, tab.viewport, press.screen));
         break;
       case "ground":
         this.editing.apply(sheet.grounded(at));
@@ -82,12 +96,12 @@ export class Pointing {
       case "label": {
         const laid = sheet.labelled(at, sheet.nextLabel());
         this.editing.apply(laid);
-        this.store.set({ naming: laid.keys[0] });
+        this.name(laid.keys[0]);
         this.store.set({ tool: TOOLS.select });
         break;
       }
       case "probe":
-        this.probe(sheet, at);
+        this.probe(sheet, tab.viewport, tab.viewport.world(press.screen));
         break;
       case "paste":
         this.editing.drop(tool.fragment, at);
@@ -114,14 +128,17 @@ export class Pointing {
     }
     const pointer = tab.viewport.grid(screen);
     const world = tab.viewport.world(screen);
-    const routes = tool.kind === "wire" || tool.kind === "select" || tool.kind === "probe";
-    this.store.set({ pointer, onConnector: routes && sheet.connectorAt(world) !== undefined });
-    if (gesture?.kind === "move") {
-      this.store.set({ gesture: { ...gesture, by: Geometry.between(gesture.from, pointer) } });
-    } else if (gesture?.kind === "slide") {
-      this.slide(sheet, gesture, Geometry.between(gesture.from, pointer));
-    } else if (gesture?.kind === "box") {
+    const routes = tool.kind === "wire" || tool.kind === "select";
+    const reach = Reach.connector(tab.viewport);
+    const onConnector = routes && sheet.connectorAt(world, reach, tool.kind === "wire") !== undefined;
+    this.store.set({ pointer, world, onConnector });
+    if (gesture?.kind === "box") {
       this.store.set({ gesture: { ...gesture, to: world } });
+      return;
+    }
+    const drag = Gestures.drag(gesture);
+    if (drag !== undefined && Gestures.started(drag, screen)) {
+      this.drag(sheet, tab.viewport, drag, world);
     }
   }
 
@@ -141,8 +158,9 @@ export class Pointing {
       return;
     }
     if (tool.kind === "wire" && gesture === undefined && tool.from !== undefined) {
-      if (!Geometry.same(tool.from, at) && sheet.isJoint(at)) {
-        this.route(sheet, tool, at);
+      const end = this.wireEnd(sheet, tab.viewport, screen);
+      if (!Geometry.same(tool.from, end) && sheet.isJoint(end)) {
+        this.route(sheet, tool, end);
       }
       return;
     }
@@ -152,30 +170,40 @@ export class Pointing {
       if (Gestures.moved(gesture)) {
         this.editing.slide(gesture.wire, gesture.by);
       } else if (gesture.again && !gesture.dragged) {
-        this.store.set({ tool: { kind: "wire", from: gesture.from, swapped: false, once: true } });
+        this.store.set({
+          tool: { kind: "wire", from: Geometry.snap(...gesture.press.world), swapped: false, once: true },
+        });
       }
+    } else if (gesture?.kind === "reprobe" && gesture.to !== undefined) {
+      this.editing.apply(Fields.reattached(sheet, gesture.probe, gesture.to));
     } else if (gesture?.kind === "box") {
       const kept = gesture.keeping ? [...tab.selection] : [];
       this.editing.select([...kept, ...sheet.enclosed(Gestures.box(gesture))]);
     }
   }
 
-  /** The pointer leaves the sheet. */
-  public leave(): void {
-    this.store.set({ pointer: undefined, onConnector: false });
+  /** The button went up anywhere, or the pointer was taken away: nothing is left in the hand. */
+  public release(): void {
+    this.store.set({ gesture: undefined, dragging: false });
   }
 
-  /** Escape: the menu is closed, else the route dropped, else the tool, else the selection. */
+  /** The pointer leaves the sheet. */
+  public leave(): void {
+    this.store.set({ pointer: undefined, world: undefined, onConnector: false });
+  }
+
+  /** Escape: the menu is closed, else the drag or route dropped, else the tool, else the selection. */
   public cancel(): void {
-    const { tool, menu } = this.store.get();
+    const { tool, menu, gesture } = this.store.get();
     if (menu !== undefined) {
       this.store.set({ menu: undefined });
+    } else if (gesture !== undefined) {
+      this.store.set({ gesture: undefined });
     } else if (tool.kind === "wire" && tool.from !== undefined && tool.once !== true) {
       this.store.set({ tool: TOOLS.wire });
     } else if (tool.kind !== "select") {
       this.store.set({ tool: TOOLS.select, dragging: false });
     } else {
-      this.store.set({ gesture: undefined });
       this.editing.select([]);
     }
   }
@@ -187,7 +215,8 @@ export class Pointing {
       this.cancel();
       return;
     }
-    const hit = sheet.elementAt(world);
+    const viewport = this.store.tab()?.viewport;
+    const hit = sheet.elementAt(world, viewport === undefined ? undefined : Reach.wire(viewport));
     if (tool.kind === "select" && hit === undefined) {
       this.editing.select([]);
     } else if (tool.kind === "select" && hit !== undefined && this.store.tab()?.selection.has(hit) !== true) {
@@ -196,44 +225,75 @@ export class Pointing {
     this.store.set({ menu: screen, gesture: undefined });
   }
 
+  /** The point a wire is taken to at a place of the screen: a terminal or mark within reach, else the grid. */
+  private wireEnd(sheet: Sheet, viewport: Viewport, screen: Point): Point {
+    const reach = Reach.connector(viewport);
+    return sheet.connectorAt(viewport.world(screen), reach, true) ?? viewport.grid(screen);
+  }
+
   /** A press with the select tool: routes from a terminal, else takes an element or starts a box. */
-  private grab(sheet: Sheet, world: Point, shift: boolean): void {
+  private grab(sheet: Sheet, viewport: Viewport, press: Press): void {
     const tab = this.store.tab();
     if (tab === undefined) {
       return;
     }
-    const connector = sheet.connectorAt(world);
-    const hit = sheet.elementAt(world);
+    const world = viewport.world(press.screen);
+    const connector = sheet.connectorAt(world, Reach.connector(viewport));
+    const hit = sheet.elementAt(world, Reach.wire(viewport));
     const probe = hit?.startsWith(Keys.probe({ name: "", measures: "voltage" })) === true;
-    if (connector !== undefined && !shift && !probe) {
+    if (connector !== undefined && !press.shift && !probe) {
       this.store.set({ tool: { kind: "wire", from: connector, swapped: false, once: true } });
       return;
     }
     if (hit === undefined) {
-      this.store.set({ gesture: { kind: "box", from: world, to: world, keeping: shift } });
-      if (!shift) {
+      this.store.set({ gesture: { kind: "box", from: world, to: world, keeping: press.shift } });
+      if (!press.shift) {
         this.editing.select([]);
       }
       return;
     }
-    if (shift) {
+    if (press.shift) {
       const others = [...tab.selection].filter((key) => key !== hit);
       this.editing.select(tab.selection.has(hit) ? others : [...others, hit]);
       return;
     }
-    const from = Geometry.snap(world[0], world[1]);
+    this.take(sheet, hit, { screen: press.screen, world });
+  }
+
+  /** A press on an element: what a drag of it will do, and on a second press where the keys go. */
+  private take(sheet: Sheet, hit: string, press: Grip): void {
+    const selection = this.store.tab()?.selection ?? new Set<string>();
+    const time = this.now();
+    const soon = this.last !== undefined && this.last.key === hit && time - this.last.time <= DOUBLE;
+    this.last = { key: hit, time };
     const wire = Keys.wireOf(hit);
     if (wire !== undefined) {
-      const again = this.isNetSelected(sheet, wire);
+      const again = !soon && this.isNetSelected(sheet, wire);
       this.editing.select([hit]);
-      const gesture = { kind: "slide", wire, from, by: [0, 0], again, blocked: false, dragged: false } as const;
+      this.store.set({ gesture: { kind: "slide", wire, again, ...Gestures.pressed(press) } });
+      return;
+    }
+    const alone = !selection.has(hit) || selection.size === 1;
+    if (!selection.has(hit)) {
+      this.editing.select([hit]);
+    }
+    if (soon) {
+      this.name(hit);
+    }
+    const probe = sheet.design.probes.find((each) => Keys.probe(each) === hit && each.measures === "current");
+    const tip = probe === undefined ? undefined : sheet.probeAt(probe);
+    if (probe !== undefined && tip !== undefined && alone) {
+      const offset = Geometry.between(tip, press.world);
+      const gesture = { kind: "reprobe", probe: probe.name, press, offset, to: undefined, dragged: false } as const;
       this.store.set({ gesture });
       return;
     }
-    if (!tab.selection.has(hit)) {
-      this.editing.select([hit]);
-    }
-    this.store.set({ gesture: { kind: "move", from, by: [0, 0] } });
+    this.store.set({ gesture: { kind: "move", ...Gestures.pressed(press) } });
+  }
+
+  /** Hands the keys to the first field of an element. */
+  private name(key: string | undefined): void {
+    this.store.set({ naming: key === undefined ? undefined : { key } });
   }
 
   /** Whether the net of `wire` is what is selected, and it alone. */
@@ -248,22 +308,44 @@ export class Pointing {
     return nets.netOfWire(chosen) === nets.netOfWire(wire);
   }
 
-  /** The piece of wire follows the pointer where it may go, and stays where it last could where it may not. */
-  private slide(sheet: Sheet, gesture: Extract<Gesture, { kind: "slide" }>, by: Point): void {
-    const allowed = new Sliding(sheet, gesture.wire, by).apply() !== undefined;
-    const dragged = gesture.dragged || by[0] !== 0 || by[1] !== 0;
-    this.store.set({ gesture: { ...gesture, by: allowed ? by : gesture.by, blocked: !allowed, dragged } });
+  /** A drag goes on: what is dragged follows the pointer where it may go, and stays where it last could. */
+  private drag(sheet: Sheet, viewport: Viewport, gesture: Drag, world: Point): void {
+    if (gesture.kind === "reprobe") {
+      const tip = Geometry.between(gesture.offset, world);
+      const to = sheet.terminalNear(tip, Reach.terminal(viewport))?.id;
+      this.store.set({ gesture: { ...gesture, to, dragged: true } });
+      return;
+    }
+    const by = Gestures.step(gesture.press, world);
+    if (Geometry.same(by, gesture.tried) && gesture.dragged) {
+      return;
+    }
+    const allowed = Geometry.same(by, [0, 0]) || this.allows(sheet, gesture, by);
+    const kept = allowed ? by : gesture.by;
+    this.store.set({ gesture: { ...gesture, by: kept, tried: by, blocked: !allowed, dragged: true } });
   }
 
-  /** Lays the part in hand. */
+  /** Whether what is dragged may go by `by`. */
+  private allows(sheet: Sheet, gesture: Extract<Drag, { kind: "move" | "slide" }>, by: Point): boolean {
+    if (gesture.kind === "slide") {
+      return new Sliding(sheet, gesture.wire, by).apply() !== undefined;
+    }
+    const selection = this.store.tab()?.selection ?? new Set<string>();
+    return new Moving(sheet, selection, Transforms.shift(by)).apply() !== undefined;
+  }
+
+  /** Lays the part in hand, unless the same one lies there. */
   private place(sheet: Sheet, tool: Extract<Tool, { kind: "place" }>, at: Point): void {
     const part = sheet.catalog.part(tool.part);
-    if (part !== undefined) {
-      this.editing.apply(sheet.place(part, at, tool));
+    if (part === undefined) {
+      return;
     }
+    const edited = sheet.place(part, at, tool);
+    this.store.set({ notice: edited === undefined ? `There is a ${part.title} lying there already.` : undefined });
+    this.editing.apply(edited);
   }
 
-  /** A click while routing: starts, turns or ends the wire. */
+  /** A click while routing: starts, turns or ends the wire. The pieces of one wire are one step to undo. */
   private route(sheet: Sheet, tool: Extract<Tool, { kind: "wire" }>, at: Point): void {
     if (tool.from === undefined) {
       this.store.set({ tool: { ...tool, from: at } });
@@ -272,20 +354,22 @@ export class Pointing {
     const ends = Geometry.same(tool.from, at) || sheet.isJoint(at);
     const legs = Geometry.same(tool.from, at) ? [] : sheet.route(tool.from, at, tool.swapped);
     if (legs.length > 0) {
-      this.editing.change(sheet.wired(legs));
+      this.editing.change(sheet.wired(legs), undefined, tool.laid === true);
     }
     if (ends) {
       this.store.set({ tool: tool.once === true ? TOOLS.select : TOOLS.wire });
     } else {
-      this.store.set({ tool: { ...tool, from: at } });
+      this.store.set({ tool: { ...tool, from: at, laid: tool.laid === true || legs.length > 0 } });
     }
   }
 
-  /** A probe on a terminal or a wire, then back to select so its name is at hand. */
-  private probe(sheet: Sheet, at: Point): void {
-    const edited = sheet.probed(at);
+  /** A probe on what is aimed at, then back to select with its name at hand. */
+  private probe(sheet: Sheet, viewport: Viewport, world: Point): void {
+    const target = Reach.probe(sheet, viewport, world);
+    const edited = target === undefined ? undefined : sheet.probed(target.at);
     if (edited !== undefined) {
       this.editing.apply(edited);
+      this.name(edited.keys[0]);
       this.store.set({ tool: TOOLS.select });
     }
   }

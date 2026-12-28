@@ -49,6 +49,8 @@ export function FolderBrowser(props: { path: string; change: (path: string) => v
               void chooseFolder("Choose a folder").then((chosen) => {
                 if (chosen !== undefined) {
                   props.change(chosen);
+                  // The system's chooser was the choice: nothing more is asked.
+                  props.pick(chosen);
                 }
               })
             }

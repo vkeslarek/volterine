@@ -6,6 +6,7 @@ import type { Design } from "./Design";
 import { Geometry, type Point, type Segment } from "./Geometry";
 import { Keys } from "./Keys";
 import { Sheet, type Edited } from "./Sheet";
+import { Stretching } from "./Stretching";
 
 /** One slide of a piece of wire. */
 export class Sliding {
@@ -31,24 +32,42 @@ export class Sliding {
     if (Geometry.same(this.step, [0, 0])) {
       return { design, keys: [Keys.wire(this.wire)] };
     }
+    const pins = new Set(this.sheet.terminals().map((terminal) => Geometry.key(terminal.at)));
+    const stretching = new Stretching((at) => pins.has(Geometry.key(at)));
     const others = design.wires.filter((wire) => wire.join() !== this.wire.join());
-    const first = this.end(start, others);
-    const second = this.end(end, first);
+    const wires = stretching.follow(stretching.follow(others, start, this.step), end, this.step);
     const slid: Design = {
       ...design,
-      wires: [...second, moved],
-      labels: design.labels.map((label) => ({ ...label, at: this.rider(label.at) })),
-      probes: design.probes.map((probe) => (probe.at === undefined ? probe : { ...probe, at: this.rider(probe.at) })),
+      wires: [...wires, moved],
+      grounds: design.grounds.map((at) => this.rider(at, pins)),
+      labels: design.labels.map((label) => ({ ...label, at: this.rider(label.at, pins) })),
+      probes: design.probes.map((probe) =>
+        probe.at === undefined ? probe : { ...probe, at: this.rider(probe.at, pins) },
+      ),
     };
-    const loose = this.sheet.looseEnds().flatMap((at) => [at, Geometry.add(at, this.step)]);
-    const normal = this.sheet.trimmed(slid, loose);
-    const after = new Connectivity(new Sheet(normal, this.sheet.catalog));
-    const before = new Connectivity(this.sheet);
-    // The count also catches a wire that reaches no terminal and would melt into this one.
-    if (after.count() !== before.count() || !new Contacts().areAll(before, after)) {
+    const normal = this.sheet.trimmed(slid);
+    if (!this.keepsNets(normal)) {
       return undefined;
     }
     return { design: normal, keys: [Keys.wire(this.piece(normal.wires, moved))] };
+  }
+
+  /** Whether every terminal and mark is joined as before, and no wire came or went. */
+  private keepsNets(after: Design): boolean {
+    const before = new Connectivity(this.sheet);
+    const sheet = new Sheet(after, this.sheet.catalog);
+    const later = new Connectivity(sheet);
+    const marks = sheet.markPoints();
+    const pairs: [string, string][] = [
+      ...this.sheet.terminals().map((terminal): [string, string] => {
+        return [before.netOfTerminal(terminal.id) ?? "", later.netOfTerminal(terminal.id) ?? ""];
+      }),
+      ...this.sheet
+        .markPoints()
+        .map((at, place): [string, string] => [before.netAt(at), later.netAt(marks[place] ?? at)]),
+    ];
+    // The count also catches a wire that reaches no terminal and would melt into this one.
+    return later.count() === before.count() && new Contacts().areAll(pairs);
   }
 
   /** The wire of the normal form that holds the start of the slid piece. */
@@ -58,33 +77,8 @@ export class Sliding {
     return found ?? moved;
   }
 
-  /** A label or probe: it goes with the piece it sits on, unless a pin holds it. */
-  private rider(at: Point): Point {
-    const pinned = this.sheet.terminals().some((terminal) => Geometry.same(terminal.at, at));
-    return !pinned && Geometry.liesOn(this.wire, at) ? Geometry.add(at, this.step) : at;
-  }
-
-  /**
-   * The other wires after one end of the piece slid: a neighbour that runs across stretches to the new place; where a
-   * pin, a ground, a junction or a neighbour in line holds the old place, a new piece joins it to the new one.
-   */
-  private end(at: Point, wires: readonly Segment[]): Segment[] {
-    const to = Geometry.add(at, this.step);
-    const meeting = wires.filter((wire) => Geometry.ends(wire).some((each) => Geometry.same(each, at)));
-    const held =
-      this.sheet.terminals().some((terminal) => Geometry.same(terminal.at, at)) ||
-      this.sheet.design.grounds.some((ground) => Geometry.same(ground, at));
-    const [only] = meeting;
-    const along = this.wire[0] === this.wire[2];
-    if (!held && meeting.length === 0) {
-      return [...wires];
-    }
-    if (!held && meeting.length === 1 && only !== undefined && (only[0] === only[2]) !== along) {
-      const [start, end] = Geometry.ends(only);
-      const far = Geometry.same(start, at) ? end : start;
-      const stretched = Geometry.same(far, to) ? [] : [Geometry.segment(far, to)];
-      return [...wires.filter((wire) => wire !== only), ...stretched];
-    }
-    return [...wires, Geometry.segment(at, to)];
+  /** A ground, label or probe: it goes with the piece it sits on, unless a pin holds it. */
+  private rider(at: Point, pins: ReadonlySet<string>): Point {
+    return !pins.has(Geometry.key(at)) && Geometry.liesOn(this.wire, at) ? Geometry.add(at, this.step) : at;
   }
 }

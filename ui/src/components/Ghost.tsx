@@ -37,9 +37,6 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
       </g>
     );
   }
-  if (tool.kind === "probe") {
-    return <circle className="ghost probe-target" cx={at[0]} cy={at[1]} r={0.5} />;
-  }
   if (tool.kind === "paste") {
     const held = new Sheet(tool.fragment.placedAt(at), catalog);
     return (

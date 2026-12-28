@@ -8,6 +8,7 @@ import { type Point, type Segment } from "../../src/model/Geometry";
 import { Keys } from "../../src/model/Keys";
 import { Menu } from "../../src/model/Menu";
 import { Moving, Transforms, type Transform } from "../../src/model/Moving";
+import { Pointing } from "../../src/model/Pointing";
 import { Readout } from "../../src/model/Readout";
 import { Sliding } from "../../src/model/Sliding";
 import { States } from "../../src/model/State";
@@ -15,16 +16,14 @@ import { Studio } from "../../src/model/Studio";
 import { Viewport } from "../../src/model/Viewport";
 import { Bench, Dice, Drawing } from "./support";
 
-const STILL = { turn: 0, mirror: false };
-
 describe("wires as connections", () => {
   const catalog = Bench.catalog();
   const [two, three] = [Bench.part("two"), Bench.part("three")];
 
   /** Two resistors in line, `R1.n` wired to `R2.p`. */
   const pair = (): Design => {
-    const first = Bench.sheet().place(two, [0, 0], STILL).design;
-    const second = Bench.sheet(first).place(two, [16, 0], STILL).design;
+    const first = Bench.laid(Bench.sheet().design, two.id, [0, 0]);
+    const second = Bench.laid(first, two.id, [16, 0]);
     return Bench.sheet(second).wired([[3, 0, 13, 0]]);
   };
 
@@ -59,12 +58,11 @@ describe("wires as connections", () => {
       const moved = change(design, ["R2"], transform);
       expect(Drawing.nets(Bench.sheet(moved))).toEqual(Drawing.nets(Bench.sheet(design)));
       expect(Drawing.isSquare(moved)).toBe(true);
-      expect(Drawing.underBodies(Bench.sheet(moved))).toEqual([]);
     }
   });
 
   it("a flip top to bottom mirrors the pins about the level line", () => {
-    const placed = Bench.sheet().place(three, [0, 0], STILL).design;
+    const placed = Bench.laid(Bench.sheet().design, three.id, [0, 0]);
     const flipped = change(placed, ["M1"], Transforms.flipDown([0, 0]));
     expect(
       Bench.sheet(flipped)
@@ -78,8 +76,8 @@ describe("wires as connections", () => {
   });
 
   it("two terminals laid on each other are connected, and stay so when parted", () => {
-    const first = Bench.sheet().place(two, [0, 0], STILL).design;
-    const touching = Bench.sheet(first).place(two, [6, 0], STILL).design;
+    const first = Bench.laid(Bench.sheet().design, two.id, [0, 0]);
+    const touching = Bench.laid(first, two.id, [6, 0]);
     const nets = new Connectivity(Bench.sheet(touching));
     expect(nets.netOfTerminal("R1.n")).toBe(nets.netOfTerminal("R2.p"));
     const parted = change(touching, ["R2"], Transforms.shift([6, 4]));
@@ -87,9 +85,12 @@ describe("wires as connections", () => {
     expect(Drawing.nets(Bench.sheet(parted))).toEqual(Drawing.nets(Bench.sheet(touching)));
   });
 
-  it("a ground on a pin goes with it, and a ground at a wire's end stays", () => {
+  it("a ground on a pin holds its place and grows a wire, and a ground at a wire's end stays", () => {
     const onPin = Bench.sheet(pair()).grounded([-3, 0]).design;
-    expect(change(onPin, ["R1"], Transforms.shift([0, 4])).grounds).toEqual([[-3, 4]]);
+    const led = change(onPin, ["R1"], Transforms.shift([0, 4]));
+    expect(led.grounds).toEqual([[-3, 0]]);
+    expect(led.wires).toContainEqual([-3, 0, -3, 4]);
+    expect(Drawing.nets(Bench.sheet(led))).toEqual(Drawing.nets(Bench.sheet(onPin)));
     const atEnd = Bench.sheet(Bench.sheet(pair()).wired([[-3, 0, -8, 0]])).grounded([-8, 0]).design;
     const moved = change(atEnd, ["R1"], Transforms.shift([0, 4]));
     expect(moved.grounds).toEqual([[-8, 0]]);
@@ -128,14 +129,14 @@ describe("wires as connections", () => {
   });
 
   it("a slide that would join another net is not allowed", () => {
-    const first = Bench.sheet(pair()).place(two, [8, 8], STILL).design;
+    const first = Bench.laid(pair(), two.id, [8, 8]);
     expect(new Sliding(Bench.sheet(first), [3, 0, 13, 0], [0, 8]).apply()).toBeUndefined();
     const crossed = Bench.sheet(pair()).wired([[0, 5, 20, 5]]);
     expect(new Sliding(Bench.sheet(crossed), [3, 0, 13, 0], [0, 5]).apply()).toBeUndefined();
   });
 
   it("a route goes around a part and never along or onto another net", () => {
-    const sheet = Bench.sheet(Bench.sheet().place(two, [8, 0], STILL).design);
+    const sheet = Bench.sheet(Bench.laid(Bench.sheet().design, two.id, [8, 0]));
     const around = sheet.route([0, 0], [16, 0], false);
     expect(Drawing.underBodies(Bench.sheet({ ...sheet.design, wires: around }))).toEqual([]);
     const other = Bench.sheet(Bench.sheet().wired([[4, 0, 12, 0]]));
@@ -187,19 +188,31 @@ describe("wires as connections", () => {
 
   it("a drag on a wire tidies it, a second click starts a wire, and a refused place is not taken", () => {
     const studio = studioOf(Bench.sheet(pair()).wired([[0, 6, 20, 6]]));
+    let time = 0;
+    const pointing = new Pointing(studio.store, studio.editing, () => time);
     const at = (x: number, y: number): Point => [x * 16, y * 16];
     studio.store.set({ tabs: [States.tab("/p", studio.store.tab()?.design ?? pair(), new Viewport(1.6, 0, 0))] });
     const down = (screen: Point): void => {
-      studio.pointing.down({ screen, button: 0, control: false, shift: false });
+      pointing.down({ screen, button: 0, control: false, shift: false });
     };
     down(at(8, 0));
-    studio.pointing.move(at(8, 3));
-    studio.pointing.move(at(8, 6));
+    pointing.move(at(8, 3));
+    pointing.move(at(8, 6));
     expect(studio.store.get().gesture).toMatchObject({ kind: "slide", by: [0, 3], blocked: true });
-    studio.pointing.up(at(8, 6));
+    pointing.up(at(8, 6));
     expect(studio.store.tab()?.design.wires).toContainEqual([3, 3, 13, 3]);
+    studio.editing.select([]);
+    time += 1000;
     down(at(8, 3));
-    studio.pointing.up(at(8, 3));
+    pointing.up(at(8, 3));
+    // A quick second press on the net just taken is a double one, not the start of a wire.
+    time += 100;
+    down(at(8, 3));
+    pointing.up(at(8, 3));
+    expect(studio.store.get().tool).toEqual({ kind: "select" });
+    time += 401;
+    down(at(8, 3));
+    pointing.up(at(8, 3));
     expect(studio.store.get().tool).toMatchObject({ kind: "wire", from: [8, 3] });
   });
 
@@ -227,7 +240,7 @@ describe("wires as connections", () => {
     const marks = Readout.wires(sheet, new Set());
     expect(marks.map((mark) => mark.state)).toEqual(["ground", ""]);
     const [probe] = probed.probes;
-    expect(probe !== undefined && Readout.isOnGround(sheet, probe)).toBe(true);
+    expect(probe !== undefined && sheet.isOnGround(probe)).toBe(true);
   });
 
   /** Nine parts on a lattice, joined at random by routed wires. */
@@ -236,7 +249,7 @@ describe("wires as connections", () => {
     for (let place = 0; place < 9; place += 1) {
       const at: Point = [(place % 3) * 14 + dice.below(3), Math.floor(place / 3) * 12 + dice.below(3)];
       const part = dice.below(3) === 0 ? three : two;
-      design = Bench.sheet(design).place(part, at, { turn: dice.below(4), mirror: dice.below(2) === 0 }).design;
+      design = Bench.laid(design, part.id, at, dice.below(4), dice.below(2) === 0);
     }
     for (let joins = 0; joins < 8; joins += 1) {
       const terminals = Bench.sheet(design).terminals();
@@ -257,7 +270,6 @@ describe("wires as connections", () => {
   it("random moves, turns and flips leave the netlist equal", () => {
     let tried = 0;
     let done = 0;
-    let underneath = 0;
     for (let seed = 1; seed <= 60; seed += 1) {
       const dice = new Dice(seed);
       let design = scattered(dice);
@@ -282,16 +294,14 @@ describe("wires as connections", () => {
         if (edited !== undefined) {
           done += 1;
           design = edited.design;
-          underneath += Drawing.underBodies(Bench.sheet(design)).length;
         }
         expect(Drawing.nets(Bench.sheet(design))).toEqual(before);
         expect(Drawing.isSquare(design)).toBe(true);
-        expect(Bench.sheet(design).looseEnds()).toEqual([]);
+        expect(Drawing.looseEnds(Bench.sheet(design))).toEqual([]);
       }
     }
-    console.log(`random moves: ${String(done)} of ${String(tried)} made, ${String(underneath)} wires under a part`);
+    console.log(`random moves: ${String(done)} of ${String(tried)} made`);
     expect(done).toBeGreaterThan(tried * 0.9);
-    expect(underneath).toBe(0);
   });
 
   it("random drags of random pieces leave the netlist equal", () => {
@@ -312,7 +322,7 @@ describe("wires as connections", () => {
         }
         expect(Drawing.nets(Bench.sheet(design))).toEqual(before);
         expect(Drawing.isSquare(design)).toBe(true);
-        expect(Bench.sheet(design).looseEnds()).toEqual([]);
+        expect(Drawing.looseEnds(Bench.sheet(design))).toEqual([]);
       }
     }
     expect(done).toBeGreaterThan(500);

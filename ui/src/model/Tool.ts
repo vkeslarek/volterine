@@ -8,7 +8,14 @@ import type { Supply } from "./Catalog";
 export type Tool =
   | { readonly kind: "select" }
   | { readonly kind: "place"; readonly part: string; readonly turn: number; readonly mirror: boolean }
-  | { readonly kind: "wire"; readonly from?: Point; readonly swapped: boolean; readonly once?: boolean }
+  | {
+      readonly kind: "wire";
+      readonly from?: Point;
+      readonly swapped: boolean;
+      readonly once?: boolean;
+      /** Whether this wire has laid a piece already, so that the rest is the same step to undo. */
+      readonly laid?: boolean;
+    }
   | { readonly kind: "ground" }
   | { readonly kind: "label" }
   | { readonly kind: "supply"; readonly supply: Supply }

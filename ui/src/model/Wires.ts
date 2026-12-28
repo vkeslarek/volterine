@@ -17,14 +17,23 @@ export class WireSet {
     const runs = WireSet.united(pieces);
     const marked = new Set(marks.map((mark) => Geometry.key(mark)));
     const ends = new Set(pieces.flatMap((piece) => Geometry.ends(piece).map((end) => Geometry.key(end))));
+    const index = new SegmentIndex(runs);
     const candidates = [...marks, ...pieces.flatMap((piece) => Geometry.ends(piece))];
-    const joints = candidates.filter((point) => {
+    // The points that cut each run, by the run's place.
+    const cuts = runs.map((): Point[] => []);
+    for (const point of candidates) {
       const key = Geometry.key(point);
-      const through = runs.filter((run) => Geometry.liesOn(run, point));
-      const crossed = through.some((run) => WireSet.upright(run)) && through.some((run) => !WireSet.upright(run));
-      return marked.has(key) || (ends.has(key) && crossed);
-    });
-    return runs.flatMap((run) => WireSet.split(run, joints)).sort((left, right) => WireSet.compare(left, right));
+      const through = index.through(point);
+      const upright = through.map((place) => WireSet.upright(runs[place] ?? [0, 0, 0, 0]));
+      if (marked.has(key) || (ends.has(key) && upright.includes(true) && upright.includes(false))) {
+        for (const place of through) {
+          cuts[place]?.push(point);
+        }
+      }
+    }
+    return runs
+      .flatMap((run, place) => WireSet.split(run, cuts[place] ?? []))
+      .sort((left, right) => WireSet.compare(left, right));
   }
 
   /** How many wire ends and terminals meet at each point; three or more get a dot. */
@@ -35,19 +44,6 @@ export class WireSet {
       count.set(key, { point, meet: (count.get(key)?.meet ?? 0) + 1 });
     }
     return [...count.values()].filter((entry) => entry.meet >= 3).map((entry) => entry.point);
-  }
-
-  /** The terminals that nothing touches: no wire, no ground and no other terminal. */
-  public static open(wires: readonly Segment[], terminals: readonly Point[], grounds: readonly Point[]): Point[] {
-    const index = new SegmentIndex(wires);
-    const grounded = new Set(grounds.map((ground) => Geometry.key(ground)));
-    const count = new Map<string, number>();
-    for (const at of terminals) {
-      count.set(Geometry.key(at), (count.get(Geometry.key(at)) ?? 0) + 1);
-    }
-    return terminals.filter(
-      (at) => count.get(Geometry.key(at)) === 1 && !grounded.has(Geometry.key(at)) && index.through(at).length === 0,
-    );
   }
 
   /** The points where a level wire and an upright one cross without being joined: inside both. */
@@ -114,12 +110,10 @@ export class WireSet {
     return merged;
   }
 
-  /** `run` cut at the joints inside it. */
+  /** `run` cut at the joints, which all lie on it. */
   private static split(run: Segment, joints: readonly Point[]): Segment[] {
     const upright = WireSet.upright(run);
-    const inside = joints
-      .filter((point) => Geometry.liesOn(run, point))
-      .map((point) => (upright ? point[1] : point[0]));
+    const inside = joints.map((point) => (upright ? point[1] : point[0]));
     const [start, end] = upright ? [run[1], run[3]] : [run[0], run[2]];
     const cuts = [...new Set([start, ...inside, end])].sort((left, right) => left - right);
     return cuts.slice(1).map((to, place) => {

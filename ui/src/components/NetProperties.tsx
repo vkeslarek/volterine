@@ -22,9 +22,7 @@ export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
             label="Net name"
             value={facts.labelled ? facts.name : ""}
             placeholder={facts.name}
-            commit={(name) => {
-              studio.editing.fields((sheet) => Fields.namedNet(sheet, props.wire, name.trim()));
-            }}
+            commit={(name) => studio.editing.fields((sheet) => Fields.namedNet(sheet, props.wire, name.trim()))}
           />
           <p className="hint">Wires and labels with one name are one net.</p>
         </>

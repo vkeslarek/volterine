@@ -54,6 +54,8 @@ export interface State {
   readonly dragging: boolean;
   /** The grid point under the pointer while it is over the sheet. */
   readonly pointer: Point | undefined;
+  /** The point of the plane under the pointer, between grid points. */
+  readonly world: Point | undefined;
   /** Whether the pointer is within reach of a terminal or a wire end. */
   readonly onConnector: boolean;
   readonly gesture: Gesture | undefined;
@@ -64,8 +66,10 @@ export interface State {
   readonly run: Run | undefined;
   readonly advice: readonly string[];
   readonly theme: Theme;
-  /** The label just laid, whose name field takes the keys. */
-  readonly naming: string | undefined;
+  /** The folder the last project was made in. */
+  readonly parent: string;
+  /** The element whose first field takes the keys: one just laid, or one pressed twice. */
+  readonly naming: { readonly key: string } | undefined;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
@@ -75,7 +79,7 @@ export interface State {
 /** Making and reading states. */
 export class States {
   /** The state at start. */
-  public static initial(theme: Theme): State {
+  public static initial(theme: Theme, parent = "~"): State {
     return {
       catalog: undefined,
       tabs: [],
@@ -83,6 +87,7 @@ export class States {
       tool: TOOLS.select,
       dragging: false,
       pointer: undefined,
+      world: undefined,
       onConnector: false,
       gesture: undefined,
       menu: undefined,
@@ -91,6 +96,7 @@ export class States {
       run: undefined,
       advice: [],
       theme,
+      parent,
       notice: undefined,
       naming: undefined,
       area: [900, 600],
@@ -109,6 +115,11 @@ export class States {
       issues: [],
       nets: [],
     };
+  }
+
+  /** Whether a run is under way. */
+  public static busy(run: Run | undefined): boolean {
+    return run !== undefined && (run.status === undefined || run.status.state === "running");
   }
 
   /** The tab in view. */

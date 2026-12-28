@@ -1,13 +1,12 @@
 import { Search } from "lucide-react";
 import { useState } from "react";
 
-import { useStudio, useView } from "../hooks/useStudio";
+import { useView } from "../hooks/useStudio";
 import { PaletteSearch } from "../model/PaletteSearch";
 import { PartList } from "./PartList";
 
 /** The bar of parts at the left, with its search. */
 export function Palette() {
-  const studio = useStudio();
   const catalog = useView((state) => state.catalog);
   const [search, setSearch] = useState("");
   return (
@@ -23,12 +22,7 @@ export function Palette() {
           }}
         />
       </label>
-      <div
-        className="palette-scroll"
-        onPointerUp={() => {
-          studio.store.set({ dragging: false });
-        }}
-      >
+      <div className="palette-scroll">
         {catalog === undefined ? (
           <p className="hint">Reading the parts from Piperine…</p>
         ) : (

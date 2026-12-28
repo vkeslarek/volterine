@@ -371,7 +371,7 @@ button.part[aria-pressed="true"] {
 .symbol path,
 .symbol circle {
   stroke: var(--fg);
-  stroke-width: 0.13;
+  stroke-width: max(0.13px, calc(1px / var(--scale, 16)));
   stroke-linecap: round;
   stroke-linejoin: round;
   fill: none;
@@ -441,14 +441,14 @@ button.part[aria-pressed="true"] {
 .wire {
   fill: none;
   stroke: var(--fg);
-  stroke-width: 0.13;
+  stroke-width: max(0.13px, calc(1px / var(--scale, 16)));
   stroke-linecap: round;
 }
 
 .wire.selected,
 .wire.drawing {
   stroke: var(--accent);
-  stroke-width: 0.18;
+  stroke-width: max(0.18px, calc(1.5px / var(--scale, 16)));
 }
 
 .joint {
@@ -458,7 +458,21 @@ button.part[aria-pressed="true"] {
 .terminal {
   fill: var(--bg);
   stroke: var(--warn);
-  stroke-width: 0.09;
+  stroke-width: max(0.09px, calc(1px / var(--scale, 16)));
+}
+
+.connected {
+  fill: var(--fg);
+}
+
+.probe-ring {
+  fill: none;
+  stroke: var(--dig);
+  stroke-width: max(0.1px, calc(1.2px / var(--scale, 16)));
+}
+
+.canvas.probing .wire {
+  stroke: var(--ana);
 }
 
 .label circle {
@@ -510,19 +524,6 @@ button.part[aria-pressed="true"] {
 
 .ghost {
   opacity: 0.6;
-}
-
-.probe-target {
-  fill: none;
-  stroke: var(--ana);
-  stroke-width: 0.14;
-}
-
-.fault {
-  fill: none;
-  stroke: var(--error);
-  stroke-width: 0.14;
-  stroke-dasharray: 0.35 0.25;
 }
 
 .rubber {
@@ -583,6 +584,19 @@ button.part[aria-pressed="true"] {
 
 .quick-bar button {
   padding: var(--s2);
+}
+
+.supply-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.supply-row .glyph {
+  width: 30px;
+  height: 30px;
 }
 
 .kind {
@@ -664,6 +678,11 @@ button.item {
 
 .status .problems.some {
   color: var(--error);
+}
+
+.status .running {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .status .notice {
@@ -854,7 +873,7 @@ progress {
 }
 
 .wire.selected {
-  stroke-width: 0.3;
+  stroke-width: max(0.3px, calc(2.5px / var(--scale, 16)));
 }
 
 .menu {
@@ -888,6 +907,9 @@ progress {
 }
 
 .hint-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   position: absolute;
   left: var(--s2);
   right: var(--s2);

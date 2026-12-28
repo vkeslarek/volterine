@@ -2,6 +2,7 @@
 
 import type { Catalog } from "./Catalog";
 import type { Design } from "./Design";
+import { Fields } from "./Fields";
 import { Gestures, type Gesture } from "./Gesture";
 import type { Selection } from "./Keys";
 import { Moving, Transforms } from "./Moving";
@@ -32,6 +33,9 @@ export class SheetPreview {
 
   /** What the drag does to the drawing; nothing for one that does nothing to it. */
   private static dragged(drawn: Sheet, selection: Selection, gesture: Gesture): Edited | undefined {
+    if (gesture.kind === "reprobe") {
+      return gesture.to === undefined ? undefined : Fields.reattached(drawn, gesture.probe, gesture.to);
+    }
     if (!Gestures.moved(gesture)) {
       return undefined;
     }

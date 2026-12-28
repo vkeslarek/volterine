@@ -49,7 +49,7 @@ export function SheetView() {
   return (
     <div className="sheet" ref={surface}>
       <svg
-        className={`canvas cursor-${cursor}`}
+        className={`canvas cursor-${cursor} ${tool === "probe" ? "probing" : ""}`}
         aria-label="Schematic"
         onPointerDown={(event) => {
           event.preventDefault();
@@ -76,7 +76,10 @@ export function SheetView() {
         }}
       >
         <Grid viewport={viewport} />
-        <g transform={`translate(${String(viewport.x)} ${String(viewport.y)}) scale(${String(viewport.scale())})`}>
+        <g
+          transform={`translate(${String(viewport.x)} ${String(viewport.y)}) scale(${String(viewport.scale())})`}
+          style={{ "--scale": viewport.scale() }}
+        >
           <Wiring sheet={sheet} selection={selection} />
           {sheet.design.components.map((component) => (
             <PlacedPart

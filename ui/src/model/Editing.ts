@@ -1,8 +1,8 @@
 /** The edits of the drawing in view, each one a step of its history. */
 
 import { Fragment } from "./Clipboard";
-import type { Design } from "./Design";
-import { Fields } from "./Fields";
+import type { Design, Probe } from "./Design";
+import { Fields, type Naming } from "./Fields";
 import type { Orientation, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { Moving, Transforms, type Transform } from "./Moving";
@@ -23,8 +23,10 @@ export class Editing {
     this.store = store;
   }
 
-  /** Replaces the design, keeping the old one for undo, and selects `keys` when given. */
-  public change(design: Design, keys?: readonly string[]): void {
+  /**
+   * Replaces the design, keeping the old one for undo, and selects `keys` when given; `sameStep` adds to the last step.
+   */
+  public change(design: Design, keys?: readonly string[], sameStep = false): void {
     const tab = this.store.tab();
     if (tab === undefined || JSON.stringify(tab.design) === JSON.stringify(design)) {
       if (keys !== undefined) {
@@ -33,7 +35,8 @@ export class Editing {
       return;
     }
     const selection = keys === undefined ? tab.selection : new Set(keys);
-    this.store.update({ design, history: tab.history.changed(tab.design), selection });
+    const history = sameStep ? tab.history : tab.history.changed(tab.design);
+    this.store.update({ design, history, selection });
   }
 
   /** Takes the result of an edit of the sheet, when there is one. */
@@ -46,6 +49,7 @@ export class Editing {
   /** Selects `keys`. */
   public select(keys: Iterable<string>): void {
     this.store.update({ selection: new Set(keys) });
+    this.store.set({ naming: undefined });
   }
 
   /** Selects everything. */
@@ -55,17 +59,27 @@ export class Editing {
 
   /** Back one change. */
   public undo(): void {
+    this.dropRoute();
     const tab = this.store.tab();
     this.restore(tab?.history.undo(tab.design));
   }
 
   /** Forward one change. */
   public redo(): void {
+    this.dropRoute();
     const tab = this.store.tab();
     this.restore(tab?.history.redo(tab.design));
   }
 
-  /** Takes a step of the history, keeping selected what is still there. */
+  /** A wire half drawn is dropped, so that what follows is a step of its own. */
+  private dropRoute(): void {
+    const { tool } = this.store.get();
+    if (tool.kind === "wire" && tool.from !== undefined) {
+      this.store.set({ tool: TOOLS.wire });
+    }
+  }
+
+  /** Takes a step of the history, keeping selected what is still there and the settings of the runs. */
   private restore(step: ReturnType<History["undo"]>): void {
     const { catalog } = this.store.get();
     const tab = this.store.tab();
@@ -74,7 +88,8 @@ export class Editing {
     }
     const present = new Set(new Sheet(step.design, catalog).keys());
     const selection = new Set([...tab.selection].filter((key) => present.has(key)));
-    this.store.update({ ...step, selection });
+    // The settings of a run are no part of the drawing: undo leaves them.
+    this.store.update({ history: step.history, design: { ...step.design, run: tab.design.run }, selection });
   }
 
   /** Removes what is selected. */
@@ -98,7 +113,7 @@ export class Editing {
   /** Takes a move when it kept the nets, else says why nothing moved. */
   private follow(edited: Edited | undefined): void {
     if (edited === undefined) {
-      this.store.set({ notice: "Not moved: the wires could not follow without joining or parting a net." });
+      this.store.set({ notice: "Not there: it would join or part nets." });
     } else {
       this.store.set({ notice: undefined });
       this.apply(edited);
@@ -242,11 +257,22 @@ export class Editing {
     }
   }
 
-  /** Renames or changes a field through an edit of the sheet. */
-  public fields(edit: (sheet: Sheet) => Edited | undefined): void {
+  /** Renames or changes a field through an edit of the sheet; answers why it was refused, when it was. */
+  public fields(edit: (sheet: Sheet) => Naming | undefined): string | undefined {
+    const sheet = this.store.sheet();
+    const edited = sheet === undefined ? undefined : edit(sheet);
+    if (edited !== undefined && "fault" in edited) {
+      return edited.fault;
+    }
+    this.apply(edited);
+    return undefined;
+  }
+
+  /** Reads a current probe as the voltage there, or the other way round. */
+  public remeasure(probe: Probe): void {
     const sheet = this.store.sheet();
     if (sheet !== undefined) {
-      this.apply(edit(sheet));
+      this.apply(Fields.remeasured(sheet, probe));
     }
   }
 

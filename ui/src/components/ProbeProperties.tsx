@@ -5,7 +5,7 @@ import { SelectField } from "./SelectField";
 import { TextField } from "./TextField";
 
 /** The name of a probe and what it reads. */
-export function ProbeProperties(props: { probe: Probe; grounded: boolean }) {
+export function ProbeProperties(props: { probe: Probe; grounded: boolean; taking: object | undefined }) {
   const studio = useStudio();
   const { probe } = props;
   return (
@@ -14,9 +14,8 @@ export function ProbeProperties(props: { probe: Probe; grounded: boolean }) {
       <TextField
         label="Name"
         value={probe.name}
-        commit={(name) => {
-          studio.editing.fields((sheet) => Fields.renamedProbe(sheet, probe, name));
-        }}
+        taking={props.taking}
+        commit={(name) => studio.editing.fields((sheet) => Fields.renamedProbe(sheet, probe, name))}
       />
       <SelectField
         label="Reads"
@@ -26,7 +25,7 @@ export function ProbeProperties(props: { probe: Probe; grounded: boolean }) {
           ["current", "current into a terminal"],
         ]}
         commit={() => {
-          studio.editing.fields((sheet) => Fields.remeasured(sheet, probe));
+          studio.editing.remeasure(probe);
         }}
       />
       {props.grounded ? <p className="note">On ground: always 0 V.</p> : null}

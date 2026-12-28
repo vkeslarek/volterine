@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { useStudio } from "../hooks/useStudio";
+import { useStudio, useView } from "../hooks/useStudio";
 import { FolderBrowser } from "./FolderBrowser";
 import { Modal } from "./Modal";
 
@@ -8,7 +8,7 @@ import { Modal } from "./Modal";
 export function NewDialog() {
   const studio = useStudio();
   const [name, setName] = useState("");
-  const [parent, setParent] = useState("~");
+  const [parent, setParent] = useState(useView((state) => state.parent));
   const close = () => {
     studio.store.set({ dialog: { kind: "none" }, notice: undefined });
   };

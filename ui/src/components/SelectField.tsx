@@ -17,6 +17,8 @@ export function SelectField(props: {
         value={props.value}
         onChange={(event) => {
           props.commit(event.target.value);
+          // The keys go back to the sheet: R turns the part and no letter picks another choice.
+          event.target.blur();
         }}
       >
         {props.choices.map(([value, shown]) => (

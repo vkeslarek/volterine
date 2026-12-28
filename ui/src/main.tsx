@@ -19,7 +19,8 @@ import { Studio } from "./model/Studio";
 
 const remembered = window.localStorage.getItem("volterine-theme");
 const theme = THEMES.find((each) => each === remembered) ?? "system";
-const studio = new Studio(Shells.current(), theme);
+const parent = window.localStorage.getItem("volterine-parent") ?? undefined;
+const studio = new Studio(Shells.current(), theme, parent);
 const root = document.getElementById("root");
 if (root !== null) {
   createRoot(root).render(

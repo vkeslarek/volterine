@@ -17,8 +17,6 @@ import { Viewport } from "../../src/model/Viewport";
 import { WireSet } from "../../src/model/Wires";
 import { Bench } from "./support";
 
-const STILL = { turn: 0, mirror: false };
-
 describe("the model", () => {
   const catalog = Bench.catalog();
   const two = catalog.data.parts[0];
@@ -30,11 +28,11 @@ describe("the model", () => {
   it("a quarter turn is clockwise and names take the lowest free number", () => {
     expect(Geometry.turned([1, 0], 1)).toEqual([0, 1]);
     expect(Geometry.placed([-3, 0], { turn: 1, mirror: false }, [10, 10])).toEqual([10, 7]);
-    const first = Bench.sheet().place(two, [0, 0], STILL).design;
-    const second = Bench.sheet(first).place(two, [0, 4], STILL).design;
+    const first = Bench.laid(Bench.sheet().design, two.id, [0, 0]);
+    const second = Bench.laid(first, two.id, [0, 4]);
     expect(second.components.map((each) => each.name)).toEqual(["R1", "R2"]);
     const without = Bench.sheet(second).removed(new Set(["component:R1"]));
-    expect(Bench.sheet(without).place(two, [0, 8], STILL).design.components.at(-1)?.name).toBe("R1");
+    expect(Bench.laid(without, two.id, [0, 8]).components.at(-1)?.name).toBe("R1");
   });
 
   it("every point snaps to the grid at any zoom", () => {
@@ -68,21 +66,22 @@ describe("the model", () => {
   });
 
   it("wires follow a moved part and stay straight", () => {
-    const placed = Bench.sheet().place(two, [0, 0], STILL).design;
+    const placed = Bench.laid(Bench.sheet().design, two.id, [0, 0]);
     const wired = Bench.sheet(placed).wired([[3, 0, 9, 0]]);
     const moved = new Moving(Bench.sheet(wired), new Set(["component:R1"]), Transforms.shift([0, 4])).apply();
     expect(moved?.design.components[0]?.at).toEqual([0, 4]);
     expect(moved?.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
     const ends = moved?.design.wires.flatMap((wire) => Geometry.ends(wire).map((end) => Geometry.key(end)));
     expect(ends).toContain("3,4");
-    expect(ends).toContain("9,0");
+    // The far end holds nothing: the piece slides whole.
+    expect(ends).toContain("9,4");
     const turned = new Moving(Bench.sheet(wired), new Set(["component:R1"]), Transforms.turn([0, 0])).apply();
     expect(turned?.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
   });
 
   it("a two-terminal part laid on a wire takes the place of the piece between its terminals", () => {
     const wired = Bench.sheet().wired([[-8, 0, 8, 0]]);
-    const placed = Bench.sheet(wired).place(two, [0, 0], STILL).design;
+    const placed = Bench.laid(wired, two.id, [0, 0]);
     expect(placed.wires).toEqual([
       [-8, 0, -3, 0],
       [3, 0, 8, 0],
@@ -166,11 +165,13 @@ describe("the model", () => {
   it("a wire ends on a ground", () => {
     const sheet = Bench.sheet(Bench.sheet().grounded([4, 4]).design);
     expect(sheet.isJoint([4, 4])).toBe(true);
-    expect(sheet.connectorAt([4.3, 4])).toEqual([4, 4]);
+    expect(sheet.connectorAt([4.3, 4], 0.5, true)).toEqual([4, 4]);
+    // With the select tool the ground is taken itself and starts no wire.
+    expect(sheet.connectorAt([4.3, 4])).toBeUndefined();
   });
 
   it("a pasted part takes a new name and its probe follows", () => {
-    const placed = Bench.sheet().place(three, [0, 0], STILL).design;
+    const placed = Bench.laid(Bench.sheet().design, three.id, [0, 0]);
     const probed = Bench.sheet(placed).probed([-2, 0])?.design ?? placed;
     const sheet = Bench.sheet(probed);
     const chosen = probed.components.map((each) => Keys.component(each));

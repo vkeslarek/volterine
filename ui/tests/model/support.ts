@@ -1,7 +1,7 @@
 import { Catalog, type CatalogData, type Part, type SymbolShape } from "../../src/model/Catalog";
 import { Connectivity } from "../../src/model/Connectivity";
 import { DesignReader, type Component, type Design } from "../../src/model/Design";
-import { Geometry, type Box, type Segment } from "../../src/model/Geometry";
+import { Geometry, type Box, type Point, type Segment } from "../../src/model/Geometry";
 import type { Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
 
@@ -69,6 +69,15 @@ export class Bench {
   public static sheet(design: Design = DesignReader.empty()): Sheet {
     return new Sheet(design, Bench.catalog());
   }
+
+  /** `design` with a part laid on it, which must be taken. */
+  public static laid(design: Design, id: string, at: Point, turn = 0, mirror = false): Design {
+    const edited = Bench.sheet(design).place(Bench.part(id), at, { turn, mirror });
+    if (edited === undefined) {
+      throw new Error(`the same ${id} lies at ${String(at)} already`);
+    }
+    return edited.design;
+  }
 }
 
 /** Numbers that look random and repeat with their seed. */
@@ -102,6 +111,17 @@ export class Drawing {
     const merged = nets.filter((net) => net.includes(one) || net.includes(other)).flat();
     const rest = nets.filter((net) => !net.includes(one) && !net.includes(other));
     return [...rest, merged].map((ids) => ids.sort().join(" ")).sort();
+  }
+
+  /** The ends of wire where one wire stops and nothing else is. */
+  public static looseEnds(sheet: Sheet): Point[] {
+    const held = new Set(
+      [...sheet.terminals().map((terminal) => terminal.at), ...sheet.markPoints()].map((at) => Geometry.key(at)),
+    );
+    const { wires } = sheet.design;
+    return wires
+      .flatMap((wire) => Geometry.ends(wire))
+      .filter((end) => !held.has(Geometry.key(end)) && wires.filter((wire) => Geometry.liesOn(wire, end)).length === 1);
   }
 
   public static isSquare(design: Design): boolean {

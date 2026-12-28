@@ -27,6 +27,32 @@ export function useKeyboard(): void {
   }, [studio]);
 }
 
+/**
+ * What the window hears of the pointer: a button that goes up anywhere leaves nothing in the hand, and the web view's
+ * own menu, which may offer to reload over unsaved work, stays shut but in a field of text.
+ */
+export function usePointerOutside(): void {
+  const studio = useStudio();
+  useEffect(() => {
+    const release = (): void => {
+      studio.pointing.release();
+    };
+    const menu = (event: MouseEvent): void => {
+      if (!Screen.isTextField(event.target)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("contextmenu", menu);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("contextmenu", menu);
+    };
+  }, [studio]);
+}
+
 /** Asks for the faults of the drawing in view a moment after it changes. */
 export function useAnalysis(): void {
   const studio = useStudio();
@@ -61,4 +87,12 @@ export function useTheme(): void {
     document.documentElement.dataset["theme"] = theme;
     window.localStorage.setItem("volterine-theme", theme);
   }, [theme]);
+}
+
+/** Remembers where the last project was made. */
+export function useParentFolder(): void {
+  const parent = useView((state) => state.parent);
+  useEffect(() => {
+    window.localStorage.setItem("volterine-parent", parent);
+  }, [parent]);
 }

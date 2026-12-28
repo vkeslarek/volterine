@@ -11,8 +11,8 @@ export class Store {
   public readonly api: StoreApi<State>;
 
   /** A store with nothing open. */
-  public constructor(theme: Theme = "system") {
-    this.api = createStore<State>(() => States.initial(theme));
+  public constructor(theme: Theme = "system", parent?: string) {
+    this.api = createStore<State>(() => States.initial(theme, parent));
   }
 
   /** The state now. */

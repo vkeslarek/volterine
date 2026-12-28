@@ -2,10 +2,10 @@
 
 import type { Net } from "./Answers";
 import { Connectivity } from "./Connectivity";
-import type { Probe } from "./Design";
 import type { Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import type { Sheet } from "./Sheet";
+import type { Gesture } from "./Gesture";
 import { States, type State } from "./State";
 
 /** A wire and how it is to be drawn. */
@@ -66,43 +66,44 @@ export class Readout {
     return { name, ground, labelled: label !== undefined, terminals };
   }
 
-  /** Whether a probe reads the voltage of the ground net, which is always nought. */
-  public static isOnGround(sheet: Sheet, probe: Probe): boolean {
-    const nets = new Connectivity(sheet);
-    return probe.measures === "voltage" && probe.at !== undefined && nets.isGround(nets.netAt(probe.at));
-  }
-
-  /** What the keys and the pointer do now. */
+  /** What the keys and the pointer do now, short enough for one line of the smallest window. */
   public static hint(state: State): string {
     const { tool, menu, gesture } = state;
     if (menu !== undefined) {
-      return "Choose in the menu · Esc closes it";
+      return "Choose in the menu · Esc closes";
     }
-    if (gesture?.kind === "move") {
-      return "Release to drop · R turns · X flips top to bottom · Y flips left to right";
+    if (gesture?.kind === "move" || gesture?.kind === "slide") {
+      return Readout.dragHint(gesture);
     }
-    if (gesture?.kind === "slide") {
-      return gesture.blocked
-        ? "Not there: it would join or part nets · release keeps the last place"
-        : "Drag to tidy this piece of wire: it stays connected · release to drop";
+    if (gesture?.kind === "reprobe") {
+      return "Release on a terminal to probe it · Esc leaves it";
     }
     switch (tool.kind) {
       case "place":
-        return "Click to place · R turns · X flips top to bottom · Y flips left to right · right click: menu · Esc stops";
+        return "Click to place · R turn · X Y flip · Esc stop";
       case "paste":
-        return "Click to paste · Esc drops";
+        return "Click to paste · Esc drop";
       case "wire":
         return tool.from === undefined
-          ? "Click where the wire starts · Esc stops"
-          : "Click a terminal or wire to end, else fix a corner · Space: other leg first · Esc or right click drops";
+          ? "Click where the wire starts · Esc stop"
+          : "Click to end or turn · Space other leg · Esc drop";
+      case "probe":
+        return "Click a terminal (current) or a wire (voltage) · Esc stop";
       case "ground":
       case "supply":
       case "label":
-      case "probe":
-        return "Click to place · Esc stops";
+        return "Click to place · Esc stop";
       case "select":
         return Readout.selectionHint(state);
     }
+  }
+
+  /** The hint of a drag of parts, marks or a wire. */
+  private static dragHint(gesture: Extract<Gesture, { kind: "move" | "slide" }>): string {
+    if (gesture.blocked) {
+      return "Not there: it would join or part nets";
+    }
+    return gesture.kind === "move" ? "Release to drop · R turn · X Y flip" : "Drag to tidy: the wire stays connected";
   }
 
   /** The hint of the select tool. */
@@ -110,11 +111,11 @@ export class Readout {
     const selection = States.active(state)?.selection ?? new Set<string>();
     const [first] = selection;
     if (first === undefined) {
-      return "Click to select · click a terminal to wire · drag empty sheet to box · wheel zooms · F fits";
+      return "Click to select · a terminal starts a wire · drag boxes · F fits";
     }
     if (selection.size === 1 && Keys.wireOf(first) !== undefined) {
-      return "Drag tidies, stays connected · click again starts a wire here · Del disconnects this piece";
+      return "Drag tidies · click again to wire · Del disconnects";
     }
-    return "Drag moves · R turns · X flips top to bottom · Y flips left to right · Ctrl+D duplicates · Del deletes";
+    return "Drag moves · R turn · X Y flip · Ctrl+D copy · Del delete";
   }
 }

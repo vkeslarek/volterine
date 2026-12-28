@@ -1,0 +1,313 @@
+/** The pointer and the keys on the model: drags, clicks, what is hit, what is joined and what one step undoes. */
+
+import { describe, expect, it } from "vitest";
+
+import { Json } from "../../src/model/Json";
+import type { Design } from "../../src/model/Design";
+import { Fields } from "../../src/model/Fields";
+import { Geometry, type Point } from "../../src/model/Geometry";
+import { Pointing } from "../../src/model/Pointing";
+import { Sheet } from "../../src/model/Sheet";
+import { Studio } from "../../src/model/Studio";
+import { States } from "../../src/model/State";
+import { TOOLS } from "../../src/model/Tool";
+import { Viewport } from "../../src/model/Viewport";
+import { Bench, Dice, Drawing } from "./support";
+
+/** A studio over a drawing, with a clock of its own and every call to the core noted. */
+class Desk {
+  public readonly studio: Studio;
+  public readonly pointing: Pointing;
+  public readonly calls: string[] = [];
+  public time = 0;
+
+  public constructor(design: Design, zoom = 1.6) {
+    this.studio = new Studio({
+      call: (name) => {
+        this.calls.push(name);
+        return Promise.resolve(new Json(name === "save_project" ? { issues: [] } : { job: this.calls.length }));
+      },
+      chooseFolder: undefined,
+      guardClosing: () => () => undefined,
+    });
+    const view = new Viewport(zoom, 0, 0);
+    this.studio.store.set({ catalog: Bench.catalog(), tabs: [States.tab("/p", design, view)], active: "/p" });
+    this.pointing = new Pointing(this.studio.store, this.studio.editing, () => this.time);
+  }
+
+  public get design(): Design {
+    return this.studio.store.tab()?.design ?? Bench.sheet().design;
+  }
+
+  public screen(x: number, y: number): Point {
+    return this.studio.store.tab()?.viewport.screen([x, y]) ?? [x, y];
+  }
+
+  public down(x: number, y: number): void {
+    this.pointing.down({ screen: this.screen(x, y), button: 0, control: false, shift: false });
+  }
+
+  public move(x: number, y: number): void {
+    this.pointing.move(this.screen(x, y));
+  }
+
+  public up(x: number, y: number): void {
+    this.pointing.up(this.screen(x, y));
+  }
+
+  public click(x: number, y: number): void {
+    this.time += 1000;
+    this.down(x, y);
+    this.up(x, y);
+  }
+
+  public drag(...path: Point[]): void {
+    const [first = [0, 0], ...rest] = path;
+    this.time += 1000;
+    this.down(...first);
+    for (const point of rest) {
+      this.move(...point);
+    }
+    this.up(...(rest.at(-1) ?? first));
+  }
+}
+
+/** Two resistors in line with their wire, a ground, a label and both probes. */
+class Circuit {
+  public static make(): Design {
+    let design = Bench.laid(Bench.laid(Bench.sheet().design, "two", [10, 10]), "two", [26, 10]);
+    design = Bench.sheet(design).wired([
+      [13, 10, 23, 10],
+      [7, 10, 7, 16],
+      [29, 10, 29, 16],
+      [7, 16, 29, 16],
+    ]);
+    design = Bench.sheet(design).grounded([18, 16]).design;
+    design = Bench.sheet(design).labelled([20, 10], "mid").design;
+    design = Bench.sheet(design).probed([16, 10])?.design ?? design;
+    return Bench.sheet(design).probed([13, 10])?.design ?? design;
+  }
+}
+
+describe("a drag", () => {
+  it("starts after four pixels, so a click with a tremor moves nothing", () => {
+    const desk = new Desk(Circuit.make());
+    const press = desk.screen(10.49, 10.49);
+    desk.pointing.down({ screen: press, button: 0, control: false, shift: false });
+    desk.pointing.move([press[0] + 3, press[1]]);
+    desk.pointing.up([press[0] + 3, press[1]]);
+    expect(desk.design).toEqual(Circuit.make());
+  });
+
+  it("that comes back to where it was pressed leaves the drawing and the history as they were", () => {
+    const design = Circuit.make();
+    const dice = new Dice(5);
+    const holds: Point[] = [
+      [10, 10],
+      [26, 10],
+      [18, 16.8],
+      [21.5, 10],
+      [17, 8.8],
+    ];
+    for (const hold of holds) {
+      for (let round = 0; round < 20; round += 1) {
+        const desk = new Desk(design);
+        const wander = Array.from({ length: 6 }, (): Point => [
+          hold[0] + dice.below(21) - 10,
+          hold[1] + dice.below(21) - 10,
+        ]);
+        desk.drag(hold, ...wander, hold);
+        expect(desk.design).toEqual(design);
+        expect(desk.studio.store.tab()?.history.canUndo()).toBe(false);
+      }
+    }
+  });
+
+  it("of a ground, a label or a voltage probe stretches a wire and parts nothing", () => {
+    const design = Circuit.make();
+    const nets = Drawing.nets(Bench.sheet(design));
+    const holds: [Point, (after: Design) => Point | undefined][] = [
+      [[18, 16.8], (after) => after.grounds[0]],
+      [[21.5, 10], (after) => after.labels[0]?.at],
+      [[17, 8.8], (after) => after.probes.find((probe) => probe.measures === "voltage")?.at],
+    ];
+    for (const [hold, at] of holds) {
+      const desk = new Desk(design);
+      desk.drag(hold, [hold[0] + 1, hold[1] + 4]);
+      const sheet = Bench.sheet(desk.design);
+      expect(Drawing.nets(sheet)).toEqual(nets);
+      expect(at(desk.design)).not.toEqual(at(design));
+      expect(sheet.connections().filter((each) => !each.joined)).toEqual([]);
+    }
+  });
+
+  it("of a current probe takes it from terminal to terminal, and far from any leaves it", () => {
+    const desk = new Desk(Circuit.make());
+    const current = () => desk.design.probes.find((probe) => probe.measures === "current")?.terminal;
+    expect(current()).toBe("R1.n");
+    // The disc of the probe of R1.n, at (13, 10), is up and to the right of it.
+    desk.drag([14, 8.8], [24, 8.8]);
+    expect(current()).toBe("R2.p");
+    expect(desk.design.wires).toEqual(Circuit.make().wires);
+    desk.drag([24, 8.8], [60, 60]);
+    expect(current()).toBe("R2.p");
+  });
+
+  it("goes by the last place allowed, and says it is refused", () => {
+    const desk = new Desk(Circuit.make());
+    desk.down(26, 10);
+    desk.move(26, 8);
+    // So far left that the wire to R2.p would run through R1.p.
+    desk.move(4, 10);
+    expect(desk.studio.store.get().gesture).toMatchObject({ kind: "move", by: [0, -2], blocked: true });
+  });
+
+  it("is dropped by Esc and by a button that goes up elsewhere", () => {
+    const desk = new Desk(Circuit.make());
+    desk.down(10, 10);
+    desk.move(10, 4);
+    desk.pointing.cancel();
+    desk.up(10, 4);
+    expect(desk.design).toEqual(Circuit.make());
+    desk.studio.store.set({ tool: { kind: "place", part: "two", turn: 0, mirror: false }, dragging: true });
+    desk.pointing.release();
+    expect(desk.studio.store.get().dragging).toBe(false);
+  });
+});
+
+describe("a click", () => {
+  it("lays one part, never two alike on one spot", () => {
+    const desk = new Desk(Bench.sheet().design);
+    desk.studio.store.set({ tool: { kind: "place", part: "two", turn: 0, mirror: false } });
+    desk.click(5, 5);
+    desk.click(5, 5);
+    expect(desk.design.components).toHaveLength(1);
+    expect(desk.studio.store.get().notice).toBeDefined();
+  });
+
+  it("takes a mark where it is drawn, and starts no wire from it but with the wire tool", () => {
+    const desk = new Desk(Circuit.make());
+    desk.click(18, 16);
+    expect(desk.studio.store.tab()?.selection).toEqual(new Set(["ground:18,16"]));
+    expect(desk.studio.store.get().tool).toEqual(TOOLS.select);
+    desk.studio.store.set({ tool: TOOLS.wire });
+    desk.click(18, 16);
+    expect(desk.studio.store.get().tool).toMatchObject({ kind: "wire", from: [18, 16] });
+  });
+
+  it("twice on a part hands the keys to it, and on a wire starts one only after a pause", () => {
+    const desk = new Desk(Circuit.make());
+    desk.click(10, 10);
+    expect(desk.studio.store.get().naming).toBeUndefined();
+    desk.down(10, 10);
+    desk.up(10, 10);
+    desk.time += 100;
+    desk.down(10, 10);
+    desk.up(10, 10);
+    expect(desk.studio.store.get().naming).toEqual({ key: "component:R1" });
+  });
+
+  it("with the probe tool takes what is within twelve pixels and names it", () => {
+    const desk = new Desk(Circuit.make());
+    desk.studio.store.set({ tool: TOOLS.probe });
+    // Eight pixels off the terminal of R2.n at 16 pixels to the step.
+    desk.click(29, 9.5);
+    const last = desk.design.probes.at(-1);
+    expect([last?.measures, last?.terminal]).toEqual(["current", "R2.n"]);
+    expect(desk.studio.store.get().naming).toEqual({ key: `probe:${last?.name ?? ""}` });
+    desk.studio.store.set({ tool: TOOLS.probe });
+    desk.click(22, 16.6);
+    expect(desk.design.probes.at(-1)).toMatchObject({ measures: "voltage", at: [22, 16] });
+    desk.studio.store.set({ tool: TOOLS.probe });
+    desk.click(50, 50);
+    expect(desk.studio.store.get().tool).toEqual(TOOLS.probe);
+  });
+
+  it("far out still hits a wire and a terminal", () => {
+    const desk = new Desk(Circuit.make(), 0.2);
+    // At 2 pixels to the step, two steps are four pixels.
+    desk.click(18, 17.5);
+    expect([...(desk.studio.store.tab()?.selection ?? [])][0]).toMatch(/^(wire|ground):/);
+    desk.click(13, 11.5);
+    expect(desk.studio.store.get().tool).toMatchObject({ kind: "wire", from: [13, 10] });
+    desk.studio.store.set({ tool: TOOLS.select });
+    desk.click(10, 9.8);
+    expect(desk.studio.store.tab()?.selection).toEqual(new Set(["component:R1"]));
+  });
+});
+
+describe("what is drawn", () => {
+  it("is hit where it is drawn: a supply by its bar and name, a long label by the end of its text", () => {
+    const sheet = Bench.sheet(Bench.sheet().labelled([5, 5], "a_very_long_name").design);
+    expect(sheet.elementAt([13, 4.4])).toBe("label:a_very_long_name:5,5");
+    const grounded = Bench.sheet(Bench.sheet().grounded([0, 0]).design);
+    expect(grounded.elementAt([0.8, 1.4])).toBe("ground:0,0");
+  });
+
+  it("says at every end whether it is joined", () => {
+    let design = Bench.laid(Bench.sheet().design, "two", [0, 0]);
+    design = Bench.sheet(design).wired([[3, 0, 8, 0]]);
+    design = Bench.sheet(design).labelled([20, 20], "loose").design;
+    const open = Bench.sheet(design)
+      .connections()
+      .filter((each) => !each.joined)
+      .map((each) => Geometry.key(each.at));
+    expect(open.sort()).toEqual(["-3,0", "20,20", "8,0"]);
+  });
+
+  it("has a probe target: a terminal before a wire, the nearest point of a wire, else nothing", () => {
+    const sheet = Bench.sheet(Circuit.make());
+    expect(sheet.probeTarget([13.4, 10.2], 1, 1)).toEqual({ at: [13, 10], measures: "current" });
+    expect(sheet.probeTarget([18.2, 10.4], 1, 1)).toEqual({ at: [18, 10], measures: "voltage" });
+    expect(sheet.probeTarget([40, 40], 1, 1)).toBeUndefined();
+  });
+});
+
+describe("a step to undo", () => {
+  it("is one wire, whatever the clicks it took", () => {
+    const desk = new Desk(Bench.sheet().design);
+    desk.studio.store.set({ tool: TOOLS.wire });
+    desk.click(0, 0);
+    desk.click(5, 3);
+    desk.click(9, 8);
+    desk.pointing.cancel();
+    expect(desk.design.wires.length).toBeGreaterThan(2);
+    desk.studio.editing.undo();
+    expect(desk.design.wires).toEqual([]);
+  });
+
+  it("leaves the settings of the run", () => {
+    const desk = new Desk(Bench.sheet().design);
+    desk.studio.editing.apply(desk.studio.store.sheet()?.grounded([0, 0]));
+    desk.studio.runner.settings({ analysis: "ac" });
+    desk.studio.editing.undo();
+    expect([desk.design.grounds.length, desk.design.run.analysis]).toEqual([0, "ac"]);
+  });
+});
+
+describe("a name", () => {
+  it("that is illegal or taken is refused with the reason", () => {
+    const sheet = new Sheet(Circuit.make(), Bench.catalog());
+    const [first] = sheet.design.components;
+    expect(first === undefined ? undefined : Fields.renamedComponent(sheet, first, "R2")).toEqual({
+      fault: "R2 is taken.",
+    });
+    expect(first === undefined ? "" : JSON.stringify(Fields.renamedComponent(sheet, first, "1x"))).toContain(
+      "is not a name",
+    );
+  });
+});
+
+describe("runs", () => {
+  it("are one at a time: a second, or the closing of the tab, ends the first", async () => {
+    const desk = new Desk(Circuit.make());
+    desk.studio.store.set({
+      run: { directory: "/p", job: 7, status: undefined },
+    });
+    await desk.studio.runner.cancel();
+    expect(desk.calls).toEqual(["cancel_job"]);
+    desk.studio.projects.close("/p", true);
+    expect(desk.calls).toEqual(["cancel_job", "cancel_job"]);
+    expect(desk.studio.store.get().run).toBeUndefined();
+  });
+});

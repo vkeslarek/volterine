@@ -47,14 +47,9 @@ export class Router {
     if (Geometry.same(from, to)) {
       return [from];
     }
-    const corners: Point[] = [
-      [from[0], to[1]],
-      [to[0], from[1]],
-    ];
-    const ordered = upright ? corners : corners.reverse();
-    const clean = ordered.map((corner) => [from, corner, to]).find((path) => this.isClean(path));
+    const clean = this.corner(from, to, upright);
     if (clean !== undefined) {
-      return Router.simplified(clean);
+      return clean;
     }
     for (const margin of MARGINS) {
       const found = this.search(from, to, Router.around(from, to, margin));
@@ -63,6 +58,20 @@ export class Router {
       }
     }
     return undefined;
+  }
+
+  /**
+   * The path of one corner at most from `from` to `to` that crosses no part and joins nothing, `uprightFirst` preferring
+   * the upright leg first; nothing when neither corner is clean.
+   */
+  public corner(from: Point, to: Point, uprightFirst: boolean): Point[] | undefined {
+    const corners: Point[] = [
+      [from[0], to[1]],
+      [to[0], from[1]],
+    ];
+    const ordered = uprightFirst ? corners : corners.reverse();
+    const clean = ordered.map((corner) => [from, corner, to]).find((path) => this.isClean(path));
+    return clean === undefined ? undefined : Router.simplified(clean);
   }
 
   /** Whether a path of one corner crosses no part and joins nothing. */

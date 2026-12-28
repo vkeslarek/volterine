@@ -9,6 +9,7 @@ export function StatusBar() {
   const tab = useView((state) => States.active(state));
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
+  const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
   const [first] = tab?.issues ?? [];
   const count = tab?.issues.length ?? 0;
   return (
@@ -40,6 +41,19 @@ export function StatusBar() {
         </button>
       )}
       <span className="spring" />
+      {running === undefined ? null : (
+        <button
+          type="button"
+          className="running"
+          title="Show the run"
+          onClick={() => {
+            studio.projects.activate(running);
+            studio.store.set({ dialog: { kind: "run" } });
+          }}
+        >
+          Running {States.title(running)}…
+        </button>
+      )}
       {pointer === undefined ? null : (
         <span className="mono">
           x {pointer[0]} y {pointer[1]}

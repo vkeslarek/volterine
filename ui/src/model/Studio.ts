@@ -27,8 +27,8 @@ export class Studio {
   public readonly runner: Runner;
 
   /** A studio over `backend`. */
-  public constructor(backend: Backend, theme: Theme = "system") {
-    this.store = new Store(theme);
+  public constructor(backend: Backend, theme: Theme = "system", parent?: string) {
+    this.store = new Store(theme, parent);
     this.backend = backend;
     this.editing = new Editing(this.store);
     this.pointing = new Pointing(this.store, this.editing);

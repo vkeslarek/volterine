@@ -7,6 +7,9 @@ import { Keys } from "./Keys";
 import { Names } from "./Names";
 import { Sheet, type Edited } from "./Sheet";
 
+/** An edit of a name, or why it is refused. */
+export type Naming = Edited | { readonly fault: string };
+
 /** The edits of one element's fields. */
 export class Fields {
   /** `params` with `name` set to `value`, or without it when the value is empty. */
@@ -21,10 +24,19 @@ export class Fields {
     return { ...design, components };
   }
 
-  /** Renames a component, its current probes following; nothing when the name is illegal or taken. */
-  public static renamedComponent(sheet: Sheet, component: Component, name: string): Edited | undefined {
-    if (!Names.isLegal(name) || sheet.componentNames().includes(name)) {
-      return undefined;
+  /** Why `name` cannot name an element, when it cannot: it is no name, or one of `taken` has it. */
+  private static refusal(name: string, taken: readonly string[]): { fault: string } | undefined {
+    if (!Names.isLegal(name)) {
+      return { fault: `"${name}" is not a name: letters, digits and _, not first a digit.` };
+    }
+    return taken.includes(name) ? { fault: `${name} is taken.` } : undefined;
+  }
+
+  /** Renames a component, its current probes following. */
+  public static renamedComponent(sheet: Sheet, component: Component, name: string): Naming {
+    const refused = Fields.refusal(name, sheet.componentNames());
+    if (refused !== undefined) {
+      return refused;
     }
     const design = sheet.design;
     const renamed = { ...component, name };
@@ -38,21 +50,23 @@ export class Fields {
     return { design: { ...design, components, probes }, keys: [Keys.component(renamed)] };
   }
 
-  /** Renames a probe; nothing when the name is illegal or taken. */
-  public static renamedProbe(sheet: Sheet, probe: Probe, name: string): Edited | undefined {
-    const taken = sheet.design.probes.some((other) => other !== probe && other.name === name);
-    if (!Names.isLegal(name) || taken) {
-      return undefined;
+  /** Renames a probe. */
+  public static renamedProbe(sheet: Sheet, probe: Probe, name: string): Naming {
+    const taken = sheet.design.probes.filter((other) => other !== probe).map((other) => other.name);
+    const refused = Fields.refusal(name, taken);
+    if (refused !== undefined) {
+      return refused;
     }
     const renamed = { ...probe, name };
     const probes = sheet.design.probes.map((other) => (other === probe ? renamed : other));
     return { design: { ...sheet.design, probes }, keys: [Keys.probe(renamed)] };
   }
 
-  /** Renames a label; nothing when the name is illegal. */
-  public static renamedLabel(sheet: Sheet, label: Label, name: string): Edited | undefined {
-    if (!Names.isLegal(name)) {
-      return undefined;
+  /** Renames a label. */
+  public static renamedLabel(sheet: Sheet, label: Label, name: string): Naming {
+    const refused = Fields.refusal(name, []);
+    if (refused !== undefined) {
+      return refused;
     }
     const renamed = { ...label, name };
     const labels = sheet.design.labels.map((other) => (other === label ? renamed : other));
@@ -60,9 +74,10 @@ export class Fields {
   }
 
   /** Names the net of `wire`: its labels take the name, or it gets one; an empty name takes its labels away. */
-  public static namedNet(sheet: Sheet, wire: Segment, name: string): Edited | undefined {
-    if (name !== "" && !Names.isLegal(name)) {
-      return undefined;
+  public static namedNet(sheet: Sheet, wire: Segment, name: string): Naming {
+    const refused = name === "" ? undefined : Fields.refusal(name, []);
+    if (refused !== undefined) {
+      return refused;
     }
     const nets = new Connectivity(sheet);
     const net = nets.netOfWire(wire);
@@ -81,6 +96,17 @@ export class Fields {
     const start: Point = [wire[0], wire[1]];
     const kept = normal.wires.find((each) => Geometry.liesOn(each, start) && Geometry.liesOn(wire, [each[0], each[1]]));
     return { design: normal, keys: kept === undefined ? [] : [Keys.wire(kept)] };
+  }
+
+  /** A current probe moved to the terminal `terminal`. */
+  public static reattached(sheet: Sheet, name: string, terminal: string): Edited | undefined {
+    const probe = sheet.design.probes.find((each) => each.name === name);
+    if (probe === undefined) {
+      return undefined;
+    }
+    const changed: Probe = { ...probe, terminal };
+    const probes = sheet.design.probes.map((other) => (other === probe ? changed : other));
+    return { design: { ...sheet.design, probes }, keys: [Keys.probe(changed)] };
   }
 
   /** A current probe read as the voltage at its terminal, or the other way round. */

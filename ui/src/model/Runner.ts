@@ -4,6 +4,7 @@ import { Answers, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
 import type { RunSettings } from "./Design";
 import type { Projects } from "./Projects";
+import { States } from "./State";
 import type { Store } from "./Store";
 
 /** Milliseconds between two looks at a job. */
@@ -44,16 +45,23 @@ export class Runner {
     }
   }
 
-  /** Saves and starts a run, or a check, and follows it to its end. */
+  /** Saves and starts a run, or a check, and follows it to its end. A run under way is ended first. */
   public async start(command: "start_run" | "start_check"): Promise<void> {
     const directory = this.store.get().active;
-    this.store.set({ run: { directory, job: undefined, status: undefined }, notice: undefined });
+    await this.cancel();
+    const asked = { directory, job: undefined, status: undefined };
+    this.store.set({ run: asked, notice: undefined });
     const went = await this.projects.attempt(async () => {
       if (!(await this.projects.save(directory))) {
         this.store.set({ run: undefined });
         return;
       }
       const job = Answers.job(await this.backend.call(command, { directory }));
+      // Another run, or the closing of the tab, may have come while this one was asked for.
+      if (this.store.get().run !== asked) {
+        await this.backend.call("cancel_job", { job });
+        return;
+      }
       this.store.set({ run: { directory, job, status: undefined } });
       await this.follow(directory, job);
     });
@@ -64,10 +72,10 @@ export class Runner {
 
   /** Stops the run. */
   public async cancel(): Promise<void> {
-    const job = this.store.get().run?.job;
-    if (job !== undefined) {
+    const { run } = this.store.get();
+    if (run?.job !== undefined && States.busy(run)) {
       await this.projects.attempt(async () => {
-        await this.backend.call("cancel_job", { job });
+        await this.backend.call("cancel_job", { job: run.job });
       });
     }
   }
