@@ -38,6 +38,8 @@ export interface Part {
   readonly symbol: string;
   readonly models: readonly string[];
   readonly ports: readonly string[];
+  /** A param that numbers the parts that share it. */
+  readonly numbered: string | undefined;
   readonly sets: Readonly<Record<string, readonly string[]>>;
   readonly starts: Params;
   readonly common: readonly string[];
@@ -233,6 +235,7 @@ export class CatalogReader {
       symbol: json.field("symbol").text(),
       models: texts("models"),
       ports: texts("ports"),
+      numbered: json.field("numbered").optional((each) => each.text()),
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),

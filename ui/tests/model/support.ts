@@ -20,6 +20,7 @@ export class Bench {
       symbol: ports.length === 2 ? "two" : "three",
       models: ["Model"],
       ports,
+      numbered: undefined,
       sets: {},
       starts: {},
       common,
