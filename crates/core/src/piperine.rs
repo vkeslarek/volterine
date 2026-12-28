@@ -1,0 +1,461 @@
+//! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use piperine_api::{
+    Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown, Table,
+    TableCell,
+};
+use piperine_language::pom::{Design, Reflect, ReflectedModule, ReflectedParam};
+
+use crate::refusal::Refusal;
+
+/// The type of a param as far as a form field is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParamKind {
+    /// A real number.
+    Real,
+    /// A whole number.
+    Integer,
+    /// True or false.
+    Boolean,
+    /// A variant of an enum.
+    Choice,
+    /// A list of `(time, value)` pairs.
+    Points,
+    /// The waveform of a source.
+    Waveform,
+    /// A type a form cannot hold.
+    Unsupported,
+}
+
+/// One param of a module, as Piperine declares it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ParamSpec {
+    /// Its name.
+    pub name: String,
+    /// What a field may hold.
+    pub kind: ParamKind,
+    /// The type as written.
+    pub written_type: String,
+    /// The default as written, if it has one.
+    pub default: Option<String>,
+    /// The `where` condition, if it has one.
+    pub condition: Option<String>,
+    /// Its doc comment.
+    pub description: String,
+    /// Whether it must be given.
+    pub required: bool,
+    /// The variants of a choice.
+    pub variants: Vec<String>,
+}
+
+/// One module of the standard library.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ModuleSpec {
+    /// Its name.
+    pub name: String,
+    /// The namespace to import it from, such as `std::spice::passive`.
+    pub namespace: String,
+    /// Its ports in order.
+    pub ports: Vec<String>,
+    /// Its params in order.
+    pub params: Vec<ParamSpec>,
+}
+
+impl ModuleSpec {
+    /// The param named `name`.
+    pub fn param(&self, name: &str) -> Option<&ParamSpec> {
+        self.params.iter().find(|param| param.name == name)
+    }
+}
+
+/// An enum a choice param takes.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct EnumSpec {
+    /// Its name.
+    pub name: String,
+    /// The namespace to import it from.
+    pub namespace: String,
+    /// Its variants.
+    pub variants: Vec<String>,
+}
+
+/// What reflection told about the modules asked for.
+#[derive(Debug, Clone)]
+pub struct Reflection {
+    /// The modules.
+    pub modules: Vec<ModuleSpec>,
+    /// The enums of the files read.
+    pub enums: Vec<EnumSpec>,
+}
+
+/// A fault Piperine found.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SimulationFault {
+    /// The stage that failed, such as `typeck` or `solver`.
+    pub stage: String,
+    /// What went wrong.
+    pub message: String,
+    /// The line of `src/lib.msl`, from 1, when the fault has one.
+    pub line: Option<usize>,
+}
+
+/// What a run is asked to do.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RunOrder {
+    /// `op`, `dc`, `ac` or `transient`.
+    pub analysis: String,
+    /// Temperature in degrees Celsius.
+    pub temperature: Option<f64>,
+    /// End of a transient.
+    pub stop: Option<f64>,
+    /// The param of a DC sweep, such as `V1.dc`.
+    pub sweep: Option<String>,
+    /// Start of a sweep.
+    pub from: Option<f64>,
+    /// End of a sweep.
+    pub to: Option<f64>,
+    /// Increment of a DC sweep.
+    pub step: Option<f64>,
+    /// Points per decade of an AC sweep.
+    pub per_decade: Option<u32>,
+    /// The signals to print.
+    pub print: Vec<String>,
+    /// Whether to keep what the design emits, to compare with the table.
+    pub keep_emitted: bool,
+}
+
+/// How far a run got.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RunEvent {
+    /// `rustc` is building the design.
+    Compiling,
+    /// The analysis runs.
+    Running,
+    /// A transient reached `share` of its stop time.
+    Share(f64),
+}
+
+/// What a column of a result shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColumnRole {
+    /// The scale: time, swept value or frequency; or a name in an operating point.
+    Scale,
+    /// A value.
+    Value,
+    /// The magnitude of a phasor.
+    Magnitude,
+    /// The phase of a phasor, in degrees.
+    Phase,
+}
+
+/// A column of a result.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct OutputColumn {
+    /// Its name.
+    pub name: String,
+    /// What it shows.
+    pub role: ColumnRole,
+    /// The printed signal it shows, by place.
+    pub print: Option<usize>,
+}
+
+/// One value of a result.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum OutputCell {
+    /// A number; a value that is not finite is absent.
+    Number(f64),
+    /// A name.
+    Text(String),
+    /// Nothing.
+    Absent,
+}
+
+/// The table of a run.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RunOutput {
+    /// The columns.
+    pub columns: Vec<OutputColumn>,
+    /// The rows.
+    pub rows: Vec<Vec<OutputCell>>,
+    /// In an operating point, the printed signal of each row.
+    pub row_prints: Vec<Option<usize>>,
+    /// The fields of each `probe` record, when they were kept.
+    pub emitted: Vec<Vec<(String, f64)>>,
+}
+
+/// What watches a run of Piperine.
+struct Watch<'events> {
+    /// Where events go.
+    events: &'events mut dyn FnMut(RunEvent),
+    /// The records kept.
+    emitted: Vec<Vec<(String, f64)>>,
+    /// Whether records are kept.
+    keep: bool,
+}
+
+impl RunSink for Watch<'_> {
+    fn record(&mut self, record: &Record) {
+        if !self.keep || record.stream != "probe" {
+            return;
+        }
+        let real = |(name, value): &(String, RecordField)| match value {
+            RecordField::Real(value) => Some((name.clone(), *value)),
+            RecordField::Bool(_)
+            | RecordField::Integer(_)
+            | RecordField::Float(_)
+            | RecordField::Wide(_)
+            | RecordField::Text(_)
+            | RecordField::Variant(_)
+            | RecordField::Composite(_) => None,
+        };
+        self.emitted.push(record.fields.iter().filter_map(real).collect());
+    }
+
+    fn progress(&mut self, progress: &Progress) {
+        if progress.stop > 0.0 {
+            (self.events)(RunEvent::Share((progress.at.time / progress.stop).clamp(0.0, 1.0)));
+        }
+    }
+}
+
+/// Piperine, used as a library.
+pub struct Piperine;
+
+impl Piperine {
+    /// Reflects the modules `wanted`, each as `(namespace under std::spice, name)`.
+    pub fn reflect(wanted: &[(String, String)]) -> Result<Reflection, Refusal> {
+        let source: String = wanted
+            .iter()
+            .map(|(namespace, name)| format!("use std::spice::{namespace}::{name};\n"))
+            .collect();
+        let design = Design::builder().source("lib.msl", source).build();
+        if let Some(found) = design.diagnostics().first() {
+            return Err(Refusal::new(format!(
+                "Piperine lacks a part: {}",
+                found.diagnostic.message
+            )));
+        }
+        let library = design.std_crate();
+        let enums: Vec<EnumSpec> = library
+            .declarations()
+            .into_iter()
+            .filter_map(|declaration| {
+                let found = declaration.as_enum()?;
+                Some(EnumSpec {
+                    name: declaration.name()?.to_string(),
+                    namespace: Piperine::namespace(&declaration.qualified_name()),
+                    variants: found
+                        .variants()
+                        .iter()
+                        .filter_map(|variant| variant.name())
+                        .map(str::to_string)
+                        .collect(),
+                })
+            })
+            .collect();
+        let names: HashSet<&str> = wanted.iter().map(|(_, name)| name.as_str()).collect();
+        let modules = library
+            .modules()
+            .into_iter()
+            .filter(|module| module.is_pub() && module.name().is_some_and(|name| names.contains(name)))
+            .map(|module| Piperine::module(module, &enums))
+            .collect::<Vec<_>>();
+        Ok(Reflection { modules, enums })
+    }
+
+    /// `std::spice::x` for a qualified name under `spice::x`.
+    fn namespace(qualified: &str) -> String {
+        let parts: Vec<&str> = qualified.split("::").take(2).collect();
+        format!("std::{}", parts.join("::"))
+    }
+
+    /// The spec of one reflected module.
+    fn module(module: ReflectedModule<'_>, enums: &[EnumSpec]) -> ModuleSpec {
+        ModuleSpec {
+            name: module.name().unwrap_or_default().to_string(),
+            namespace: Piperine::namespace(&module.qualified_name()),
+            ports: module
+                .ports()
+                .iter()
+                .filter_map(|port| port.name())
+                .map(str::to_string)
+                .collect(),
+            params: module
+                .params()
+                .into_iter()
+                .map(|param| Piperine::param(param, enums))
+                .collect(),
+        }
+    }
+
+    /// The spec of one reflected param.
+    fn param(param: ReflectedParam<'_>, enums: &[EnumSpec]) -> ParamSpec {
+        let written = param.value_type().text().to_string();
+        let optional = written
+            .strip_prefix("Option<")
+            .and_then(|inner| inner.strip_suffix('>'));
+        let base = optional.unwrap_or(&written);
+        let choice = enums.iter().find(|choice| choice.name == base);
+        let kind = match base {
+            "f64" => ParamKind::Real,
+            "bool" => ParamKind::Boolean,
+            "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
+            _ if choice.is_some() => ParamKind::Choice,
+            _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
+            _ => ParamKind::Unsupported,
+        };
+        let default = param.default().map(|expression| expression.text().to_string());
+        ParamSpec {
+            name: param.name().unwrap_or_default().to_string(),
+            kind,
+            required: default.is_none() && optional.is_none(),
+            written_type: written.clone(),
+            default,
+            condition: param.where_clause().map(|expression| expression.text().to_string()),
+            description: param
+                .docs()
+                .iter()
+                .map(|doc| doc.text.trim())
+                .collect::<Vec<_>>()
+                .join(" "),
+            variants: choice.map(|choice| choice.variants.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// Checks the project at `directory`, without compiling.
+    pub fn check(directory: &Path) -> Result<(), Vec<SimulationFault>> {
+        let project = Project::at(directory).map_err(|failure| Piperine::faults(&failure))?;
+        match project.check() {
+            Ok(_) => Ok(()),
+            Err(failures) => {
+                let mut faults: Vec<SimulationFault> = Vec::new();
+                for fault in failures.iter().flat_map(Piperine::faults) {
+                    if !faults.contains(&fault) {
+                        faults.push(fault);
+                    }
+                }
+                Err(faults)
+            }
+        }
+    }
+
+    /// Runs `order` on the run `main` of the project at `directory`.
+    pub fn run(
+        directory: &Path,
+        order: &RunOrder,
+        events: &mut dyn FnMut(RunEvent),
+    ) -> Result<RunOutput, Vec<SimulationFault>> {
+        let failed = |failure: Failure| Piperine::faults(&failure);
+        let project = Project::at(directory).map_err(failed)?;
+        let overrides = RequestOverrides {
+            analysis: Some(order.analysis.clone()),
+            temp: order.temperature,
+            stop: order.stop,
+            sweep: order.sweep.clone(),
+            from: order.from,
+            to: order.to,
+            step: order.step,
+            per_decade: order.per_decade,
+            print: order.print.clone(),
+            ..RequestOverrides::default()
+        };
+        let request = project.request(Some("main"), &overrides).map_err(failed)?;
+        let settings = Settings::from_environment().map_err(|error| {
+            vec![SimulationFault {
+                stage: "host".to_string(),
+                message: error.to_string(),
+                line: None,
+            }]
+        })?;
+        let mut compiling = |_: &str| events(RunEvent::Compiling);
+        let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
+        events(RunEvent::Running);
+        let mut watch = Watch {
+            events,
+            emitted: Vec::new(),
+            keep: order.keep_emitted,
+        };
+        let table = session.run(&mut watch).map_err(failed)?;
+        Ok(Piperine::output(&table, watch.emitted))
+    }
+
+    /// Our copy of a table of Piperine.
+    fn output(table: &Table, emitted: Vec<Vec<(String, f64)>>) -> RunOutput {
+        let columns = table
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(place, name)| {
+                let shown = table.shown(place);
+                let role = match shown {
+                    Shown::Probe(_) => ColumnRole::Value,
+                    Shown::Magnitude { .. } => ColumnRole::Magnitude,
+                    Shown::Phase { .. } => ColumnRole::Phase,
+                    Shown::Other if name == "value" => ColumnRole::Value,
+                    Shown::Other => ColumnRole::Scale,
+                };
+                OutputColumn {
+                    name: name.clone(),
+                    role,
+                    print: shown.probe(),
+                }
+            })
+            .collect();
+        let rows = table
+            .rows
+            .iter()
+            .map(|row| row.iter().map(Piperine::cell).collect())
+            .collect::<Vec<Vec<OutputCell>>>();
+        let row_prints = (0..rows.len()).map(|row| table.row_shown(row).probe()).collect();
+        RunOutput {
+            columns,
+            rows,
+            row_prints,
+            emitted,
+        }
+    }
+
+    /// Our copy of one value.
+    fn cell(cell: &TableCell) -> OutputCell {
+        match cell {
+            TableCell::Real(value) if value.is_finite() => OutputCell::Number(*value),
+            TableCell::Real(_) | TableCell::Absent => OutputCell::Absent,
+            TableCell::Bool(value) => OutputCell::Number(f64::from(u8::from(*value))),
+            TableCell::Integer(value) => OutputCell::Text(value.to_string()),
+            TableCell::Text(text) | TableCell::Logic(text) => OutputCell::Text(text.clone()),
+            TableCell::Float(_) | TableCell::Wide(_) | TableCell::Composite(_) => OutputCell::Absent,
+        }
+    }
+
+    /// The faults of one failure.
+    fn faults(failure: &Failure) -> Vec<SimulationFault> {
+        let stage = failure.stage().to_string();
+        let Failure::Diagnostics { design, found, .. } = failure else {
+            return vec![SimulationFault {
+                stage,
+                message: failure.to_string(),
+                line: None,
+            }];
+        };
+        found
+            .iter()
+            .map(|found| {
+                let file = &design.files()[found.file.index()];
+                let start = found.diagnostic.primary.0.start;
+                let is_source = file.name().ends_with("lib.msl");
+                let line = is_source.then(|| file.text().bytes().take(start).filter(|byte| *byte == b'\n').count() + 1);
+                SimulationFault {
+                    stage: stage.clone(),
+                    message: format!("{} {}", found.diagnostic.code, found.diagnostic.message),
+                    line,
+                }
+            })
+            .collect()
+    }
+}
