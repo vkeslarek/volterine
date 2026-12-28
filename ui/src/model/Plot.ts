@@ -122,6 +122,11 @@ export class Plot {
     return { ...plot, x: undefined, y: {} };
   }
 
+  /** `plot` with its heights fitted to what shows of the scale now. */
+  public static heightFitted(plot: PlotState): PlotState {
+    return { ...plot, y: {} };
+  }
+
   /** `plot` with a new marker on `cursor`, named after the markers there are. */
   public static marked(plot: PlotState, cursor: Cursor): PlotState {
     let number = plot.markers.length + 1;

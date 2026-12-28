@@ -35,6 +35,9 @@ export interface Frame {
 /** The room around the frames, in CSS pixels. */
 const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
 
+/** The size of the buttons of one axis. */
+const TOOLS = { width: 54, height: 18 } as const;
+
 /** Pixels between two ticks, about. */
 const ACROSS = 90;
 const DOWN = 34;
@@ -78,6 +81,20 @@ export class PlotLayout {
       const unitOf = (side: Side) => pane.drawn.find((drawn) => drawn.side === side)?.unit;
       const fallback = pane.kind === "phase" ? DEGREES : pane.kind === "magnitude" ? DECIBELS : undefined;
       return { ...pane, box, units: { left: unitOf("left") ?? fallback, right: unitOf("right") } };
+    });
+  }
+
+  /** The vertical axes of the panes, each with the place over its end where its buttons stand. */
+  public static axisEnds(panes: readonly PanePicture[]) {
+    return panes.flatMap((view) => {
+      const { box, left, right } = view;
+      const top = box.top - TOOLS.height;
+      const ends = [{ view, side: "left" as const, name: left.title || "the values", place: { left: box.left, top } }];
+      if (right === undefined) {
+        return ends;
+      }
+      const place = { left: box.left + box.width - TOOLS.width, top };
+      return [...ends, { view, side: "right" as const, name: right.title, place }];
     });
   }
 

@@ -1,0 +1,141 @@
+/** The bar under a plot: the whole run in small, and a window on it that is what the plot shows. */
+
+import { AxisScale, type Range } from "../plot/AxisScale";
+import { Traces, type Trace } from "../plot/Trace";
+import { Curves } from "./Curve";
+import type { Spread } from "./Peaks";
+import type { PlotState } from "./Plot";
+import { PlotLayout, type Frame } from "./PlotLayout";
+import { PlotLimits, type Extents } from "./PlotLimits";
+
+/** What of the window is taken: all of it, or one of its ends. */
+export type Grip = "window" | "from" | "to";
+
+/** A curve of the run in small. */
+export interface Small {
+  readonly key: string;
+  readonly colour: number;
+  /** The path of an SVG. */
+  readonly path: string;
+}
+
+/** The narrowest window that is drawn, as a share of the bar. */
+const SLIM = 0.012;
+
+/** The geometry of the bar. Shares go from 0 at its left to 1 at its right. */
+export class RangeBar {
+  /** The window of the view `x` on a bar of the run `whole`: its left and right ends, wide enough to take. */
+  public static window(x: AxisScale, whole: Range): readonly [number, number] {
+    const bar = new AxisScale(whole, x.logarithmic);
+    const within = (value: number) => Math.min(1, Math.max(0, bar.share(value)));
+    const [left, right] = [within(x.from), within(x.to)];
+    if (right - left >= SLIM) {
+      return [left, right];
+    }
+    const from = Math.min(1 - SLIM, Math.max(0, (left + right - SLIM) / 2));
+    return [from, from + SLIM];
+  }
+
+  /**
+   * The view a drag asks for: `grip` of the view `start`, taken along `by` shares of the bar of `whole`. An end never
+   * passes the other.
+   */
+  public static dragged(grip: Grip, start: AxisScale, whole: Range, by: number): AxisScale {
+    const bar = new AxisScale(whole, start.logarithmic);
+    const [left, right] = [bar.share(start.from), bar.share(start.to)];
+    if (grip === "window") {
+      // A window on the bar stays on it; one typed beyond goes no farther.
+      const held = Math.min(Math.max(1, right) - right, Math.max(Math.min(0, left) - left, by));
+      return bar.between(left + held, right + held);
+    }
+    const least = (right - left) * 1e-6;
+    if (grip === "from") {
+      return bar.between(Math.min(right - least, Math.max(Math.min(0, left), left + by)), right);
+    }
+    return bar.between(left, Math.max(left + least, Math.min(Math.max(1, right), right + by)));
+  }
+
+  /** What a `data-grip` of the bar names. */
+  public static grip(name: string | null): Grip | undefined {
+    return (["window", "from", "to"] as const).find((each) => each === name);
+  }
+
+  /** Where the window from the share `left` to `right` of a bar `width` wide is drawn. */
+  public static span(left: number, right: number, width: number): { x: number; width: number } {
+    return { x: left * width, width: (right - left) * width };
+  }
+
+  /** Where the handle at the share `at` of a bar `width` wide stands, inside it. */
+  public static handle(at: number, width: number): string {
+    return `translate(${String(Math.min(width - 2, Math.max(2, at * width)))}, 0)`;
+  }
+
+  /** The view `start` moved so that its middle is at the share `at` of the bar. */
+  public static centred(start: AxisScale, whole: Range, at: number): AxisScale {
+    const [left, right] = RangeBar.window(start, whole);
+    return RangeBar.dragged("window", start, whole, at - (left + right) / 2);
+  }
+
+  /** `plot` showing `next`, which a drag of `grip` asks of the view `start`, held within reach of the data. */
+  public static applied(plot: PlotState, start: AxisScale, next: AxisScale, grip: Grip, data: Extents): PlotState {
+    const { from, to } = PlotLimits.held(start, next, data.x, grip === "window" ? "pan" : "zoom");
+    return { ...plot, x: { from, to } };
+  }
+
+  /**
+   * The curves of `frame` in small over the run `whole`, each on the height of its values without their peaks: what
+   * shows its shape.
+   */
+  public static curves(
+    frame: Frame | undefined,
+    traces: ReadonlyMap<number, Trace>,
+    spreads: ReadonlyMap<number, Spread>,
+    whole: AxisScale,
+    size: readonly [number, number],
+  ): Small[] {
+    return (frame?.drawn ?? []).flatMap((drawn): Small[] => {
+      const fetched = traces.get(drawn.column);
+      if (frame === undefined || fetched === undefined) {
+        return [];
+      }
+      const shown = (value: number) => PlotLayout.shown(frame.kind, value);
+      const trace = Traces.mapped(fetched, shown);
+      const spread = spreads.get(drawn.column);
+      const [low, high] = Traces.reach(trace, whole);
+      const body = spread === undefined ? [low, high] : [shown(spread.lower), shown(spread.upper)];
+      const [from = low, to = high] = body;
+      const within = { from: Number.isFinite(from) ? from : low, to };
+      const path = RangeBar.path(trace, whole, within, ...size);
+      return [{ key: Curves.key(drawn.curve), colour: drawn.curve.colour, path }];
+    });
+  }
+
+  /**
+   * The curve of `trace` in a box `width` by `height` over the run `whole`, its values from `within` over the height:
+   * the path of an SVG, a stroke from the greatest to the least of each place.
+   */
+  public static path(trace: Trace, whole: AxisScale, within: Range, width: number, height: number): string {
+    const scale = AxisScale.around(within.from, within.to);
+    const down = (value: number) => ((1 - Math.min(1, Math.max(0, scale.share(value)))) * (height - 2) + 1).toFixed(1);
+    const across = (at: number) => (whole.share(at) * width).toFixed(1);
+    if (trace.kind === "samples") {
+      const points = [...trace.x].flatMap((at, place) => {
+        const value = trace.y[place] ?? Number.NaN;
+        return Number.isFinite(value) ? [`${across(at)} ${down(value)}`] : [];
+      });
+      return points.length === 0 ? "" : `M${points.join("L")}`;
+    }
+    const { from, to, logarithmic } = trace.span;
+    const span = new AxisScale({ from, to }, logarithmic);
+    const count = trace.least.length;
+    return [...trace.greatest]
+      .flatMap((greatest, place) => {
+        const least = trace.least[place] ?? Number.NaN;
+        if (!Number.isFinite(greatest) || !Number.isFinite(least)) {
+          return [];
+        }
+        return [`M${across(span.value((place + 0.5) / count))} ${down(greatest)}V${down(least)}h1`];
+      })
+      .join("");
+  }
+}

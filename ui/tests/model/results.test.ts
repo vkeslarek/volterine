@@ -11,6 +11,7 @@ import { Plot } from "../../src/model/Plot";
 import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
+import { PlotLimits } from "../../src/model/PlotLimits";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
 import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
@@ -333,10 +334,14 @@ describe("a plot under the pointer", () => {
 
   it("zooms in x at the wheel, in y with Shift and over an axis", () => {
     const middle: [number, number] = [(pane?.box.left ?? 0) + (pane?.box.width ?? 0) / 2, 100];
-    const wheeled = PlotGestures.wheeled(plot, panes, middle, 2, false);
+    const wheeled = PlotGestures.wheeled(plot, panes, middle, { factor: 2, vertical: false }, PlotLimits.NONE);
     expect([wheeled.x, wheeled.y]).toEqual([{ from: 0.25, to: 0.75 }, {}]);
-    expect(Object.keys(PlotGestures.wheeled(plot, panes, middle, 2, true).y)).toEqual(["V"]);
-    expect(Object.keys(PlotGestures.wheeled(plot, panes, [10, 100], 2, false).y)).toEqual(["V"]);
+    expect(
+      Object.keys(PlotGestures.wheeled(plot, panes, middle, { factor: 2, vertical: true }, PlotLimits.NONE).y),
+    ).toEqual(["V"]);
+    expect(
+      Object.keys(PlotGestures.wheeled(plot, panes, [10, 100], { factor: 2, vertical: false }, PlotLimits.NONE).y),
+    ).toEqual(["V"]);
     expect(Plot.fitted(wheeled).x).toBeUndefined();
   });
 
@@ -346,8 +351,11 @@ describe("a plot under the pointer", () => {
     }
     const { box } = pane;
     const at = (x: number, y: number): [number, number] => [box.left + x * box.width, box.top + y * box.height];
-    expect(PlotGestures.boxed(plot, pane, at(0.25, 0.5), at(0.75, 0.5)).x).toEqual({ from: 0.25, to: 0.75 });
-    expect(PlotGestures.boxed(plot, pane, at(0.5, 0.5), at(0.5, 0.5))).toEqual(plot);
+    expect(PlotGestures.boxed(plot, pane, at(0.25, 0.5), at(0.75, 0.5), PlotLimits.NONE).x).toEqual({
+      from: 0.25,
+      to: 0.75,
+    });
+    expect(PlotGestures.boxed(plot, pane, at(0.5, 0.5), at(0.5, 0.5), PlotLimits.NONE)).toEqual(plot);
   });
 
   it("starts a pan with Ctrl, a cursor drag near a cursor and a box elsewhere", () => {

@@ -8,6 +8,7 @@ import type { Probe } from "./Design";
 import { Subjects } from "./Subjects";
 import type { Point } from "./Geometry";
 import { Plot, type PlotState } from "./Plot";
+import { Peaks, type Spread } from "./Peaks";
 import { PlotLayout, type Frame } from "./PlotLayout";
 import type { Projects } from "./Projects";
 import { ResultAnswers, type ResultAnalysis, type ResultSummary } from "./ResultAnswers";
@@ -245,6 +246,21 @@ export class Results {
     }
     const traces = Traces.read(numbers, columns.length, span);
     return new Map(columns.map((column, place) => [column, traces[place] ?? Results.nothing()]));
+  }
+
+  /** Where the `columns` of the result `summary` spend the scale: see [`Peaks.read`]. */
+  public async spreads(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    logarithmic: boolean,
+  ): Promise<Map<number, Spread>> {
+    if (columns.length === 0 || summary.rows === 0) {
+      return new Map();
+    }
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, logarithmic };
+    const numbers = await this.read(directory, summary, () => this.backend.bytes("spread", request));
+    return numbers === undefined ? new Map() : Peaks.read(numbers, columns);
   }
 
   /** The values of `columns` at `at`. */

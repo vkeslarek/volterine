@@ -4,6 +4,7 @@ import { AxisScale } from "../plot/AxisScale";
 import type { PanePicture } from "../plot/Picture";
 import type { Point } from "./Geometry";
 import type { PlotState } from "./Plot";
+import { PlotLimits, type Extents } from "./PlotLimits";
 
 /** Where on a pane the pointer is: in its frame, or on the numbers of an axis. */
 export type Zone = "frame" | "x" | "left" | "right";
@@ -21,6 +22,14 @@ export type PlotGesture =
       readonly kind: "pan";
       readonly pane: number;
       readonly zone: Zone;
+      readonly from: Point;
+      readonly view: PanePicture;
+    }
+  /** A drag along an axis, which stretches it about where it was taken. */
+  | {
+      readonly kind: "stretch";
+      readonly pane: number;
+      readonly zone: Exclude<Zone, "frame">;
       readonly from: Point;
       readonly view: PanePicture;
     }
@@ -66,6 +75,18 @@ export class PlotGestures {
     return undefined;
   }
 
+  /** The class that shapes the pointer: a drag under way, or an axis under it that a drag would stretch. */
+  public static pointerShape(gesture: PlotGesture | undefined, spot: Spot | undefined): string {
+    if (gesture?.kind === "pan") {
+      return "cursor-pan";
+    }
+    const zone = gesture?.kind === "stretch" ? gesture.zone : gesture === undefined ? spot?.zone : undefined;
+    if (zone === undefined || zone === "frame") {
+      return "";
+    }
+    return zone === "x" ? "cursor-x" : "cursor-y";
+  }
+
   /** The gesture a press starts. */
   public static press(plot: PlotState, panes: readonly PanePicture[], press: PlotPress): PlotGesture | undefined {
     const spot = PlotGestures.spot(panes, press.at);
@@ -74,11 +95,14 @@ export class PlotGestures {
       return undefined;
     }
     const pans = press.button === 1 || (press.button === 0 && press.control);
-    if (pans || (press.button === 0 && spot.zone !== "frame")) {
+    if (pans) {
       return { kind: "pan", pane: spot.pane, zone: spot.zone, from: press.at, view };
     }
     if (press.button !== 0) {
       return undefined;
+    }
+    if (spot.zone !== "frame") {
+      return { kind: "stretch", pane: spot.pane, zone: spot.zone, from: press.at, view };
     }
     const near = (["a", "b"] as const).find((which) => {
       const cursor = plot[which];
@@ -91,22 +115,52 @@ export class PlotGestures {
     return { kind: "box", pane: spot.pane, from: press.at, to: press.at };
   }
 
-  /** The plot as a pan to `at` leaves it. */
-  public static panned(plot: PlotState, gesture: Extract<PlotGesture, { kind: "pan" }>, at: Point): PlotState {
+  /** The plot as a pan to `at` leaves it, with data kept in sight. */
+  public static panned(
+    plot: PlotState,
+    gesture: Extract<PlotGesture, { kind: "pan" }>,
+    at: Point,
+    data: Extents,
+  ): PlotState {
     const { view, zone, from } = gesture;
     const across = (from[0] - at[0]) / view.box.width;
     const down = (at[1] - from[1]) / view.box.height;
     let next = plot;
     if (zone === "frame" || zone === "x") {
-      next = { ...next, x: PlotGestures.range(view.x.panned(across)) };
+      next = PlotGestures.across(next, view, view.x.panned(across), data, "pan");
     }
     for (const side of ["left", "right"] as const) {
       const axis = view[side];
       if (axis !== undefined && (zone === side || (zone === "frame" && Math.abs(at[1] - from[1]) > SMALL))) {
-        next = PlotGestures.ranged(next, axis.title, axis.scale.panned(down));
+        next = PlotGestures.along(next, view, side, axis.scale.panned(down), data, "pan");
       }
     }
     return next;
+  }
+
+  /**
+   * The plot as a drag along an axis to `at` leaves it: up or right magnifies, about the value where the axis was
+   * taken.
+   */
+  public static stretched(
+    plot: PlotState,
+    gesture: Extract<PlotGesture, { kind: "stretch" }>,
+    at: Point,
+    data: Extents,
+  ): PlotState {
+    const { view, zone, from } = gesture;
+    const { box } = view;
+    if (zone === "x") {
+      const factor = Math.exp((2 * (at[0] - from[0])) / box.width);
+      return PlotGestures.across(plot, view, view.x.zoomedAt((from[0] - box.left) / box.width, factor), data, "zoom");
+    }
+    const axis = view[zone];
+    if (axis === undefined) {
+      return plot;
+    }
+    const factor = Math.exp((2 * (from[1] - at[1])) / box.height);
+    const next = axis.scale.zoomedAt(1 - (from[1] - box.top) / box.height, factor);
+    return PlotGestures.along(plot, view, zone, next, data, "zoom");
   }
 
   /** The plot as the wheel turned by `factor` at `at` leaves it; with `vertical`, its vertical axes alone. */
@@ -114,47 +168,108 @@ export class PlotGestures {
     plot: PlotState,
     panes: readonly PanePicture[],
     at: Point,
-    factor: number,
-    vertical: boolean,
+    turn: { readonly factor: number; readonly vertical: boolean },
+    data: Extents,
   ): PlotState {
     const spot = PlotGestures.spot(panes, at);
     const view = spot === undefined ? undefined : panes[spot.pane];
     if (spot === undefined || view === undefined) {
       return plot;
     }
+    const { factor, vertical } = turn;
     const across = (at[0] - view.box.left) / view.box.width;
     const up = 1 - (at[1] - view.box.top) / view.box.height;
     const onlyY = vertical || spot.zone === "left" || spot.zone === "right";
     if (!onlyY) {
-      return { ...plot, x: PlotGestures.range(view.x.zoomedAt(across, factor)) };
+      return PlotGestures.across(plot, view, view.x.zoomedAt(across, factor), data, "zoom");
     }
     let next = plot;
     for (const side of ["left", "right"] as const) {
       const axis = view[side];
       if (axis !== undefined && (spot.zone === "frame" || spot.zone === "x" || spot.zone === side)) {
-        next = PlotGestures.ranged(next, axis.title, axis.scale.zoomedAt(up, factor));
+        next = PlotGestures.along(next, view, side, axis.scale.zoomedAt(up, factor), data, "zoom");
       }
     }
     return next;
+  }
+
+  /** One step of zoom of one axis, as its buttons ask: the scale about its middle, a vertical axis about its curves. */
+  public static stepped(
+    plot: PlotState,
+    view: PanePicture,
+    side: Exclude<Zone, "frame">,
+    factor: number,
+    data: Extents,
+  ): PlotState {
+    if (side === "x") {
+      return PlotGestures.across(plot, view, view.x.zoomedAt(0.5, factor), data, "zoom");
+    }
+    const axis = view[side];
+    if (axis === undefined) {
+      return plot;
+    }
+    const middle = data.body[axis.title];
+    const share = middle === undefined ? Number.NaN : axis.scale.share(middle);
+    const held = share >= 0 && share <= 1 ? share : 0.5;
+    return PlotGestures.along(plot, view, side, axis.scale.zoomedAt(held, factor), data, "zoom");
+  }
+
+  /** `plot` with one axis fitted to what shows again. */
+  public static fittedAxis(plot: PlotState, view: PanePicture, side: Exclude<Zone, "frame">): PlotState {
+    if (side === "x") {
+      return { ...plot, x: undefined };
+    }
+    const unit = view[side]?.title;
+    return { ...plot, y: Object.fromEntries(Object.entries(plot.y).filter(([each]) => each !== unit)) };
   }
 
   /**
    * The plot zoomed to the box from `from` to `to`; a box that is flat one way zooms the other alone, and a click
    * leaves the plot.
    */
-  public static boxed(plot: PlotState, view: PanePicture, from: Point, to: Point): PlotState {
+  public static boxed(plot: PlotState, view: PanePicture, from: Point, to: Point, data: Extents): PlotState {
     const { box } = view;
     const across = (x: number) => Math.min(1, Math.max(0, (x - box.left) / box.width));
     const up = (y: number) => Math.min(1, Math.max(0, 1 - (y - box.top) / box.height));
     const wide = Math.abs(to[0] - from[0]) > SMALL;
     const tall = Math.abs(to[1] - from[1]) > SMALL;
-    let next = wide ? { ...plot, x: PlotGestures.range(view.x.between(across(from[0]), across(to[0]))) } : plot;
-    for (const axis of [view.left, view.right]) {
+    let next = wide
+      ? PlotGestures.across(plot, view, view.x.between(across(from[0]), across(to[0])), data, "zoom")
+      : plot;
+    for (const side of ["left", "right"] as const) {
+      const axis = view[side];
       if (axis !== undefined && tall) {
-        next = PlotGestures.ranged(next, axis.title, axis.scale.between(up(from[1]), up(to[1])));
+        next = PlotGestures.along(next, view, side, axis.scale.between(up(from[1]), up(to[1])), data, "zoom");
       }
     }
     return next;
+  }
+
+  /** `plot` with its scale asked to be `next`, held within reach of the data. */
+  public static across(
+    plot: PlotState,
+    view: PanePicture,
+    next: AxisScale,
+    data: Extents,
+    motion: "zoom" | "pan",
+  ): PlotState {
+    return { ...plot, x: PlotGestures.range(PlotLimits.held(view.x, next, data.x, motion)) };
+  }
+
+  /** `plot` with the vertical axis of `side` asked to be `next`, held within reach of its curves. */
+  private static along(
+    plot: PlotState,
+    view: PanePicture,
+    side: "left" | "right",
+    next: AxisScale,
+    data: Extents,
+    motion: "zoom" | "pan",
+  ): PlotState {
+    const axis = view[side];
+    if (axis === undefined) {
+      return plot;
+    }
+    return PlotGestures.ranged(plot, axis.title, PlotLimits.held(axis.scale, next, data.y[axis.title], motion));
   }
 
   /** `plot` with the range of the unit `unit` set by hand. */

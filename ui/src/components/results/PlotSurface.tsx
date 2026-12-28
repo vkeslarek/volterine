@@ -1,16 +1,19 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
 import { useValues, useWheel } from "../../hooks/usePlot";
 import type { Point } from "../../model/Geometry";
 import { OverlayMarks } from "../../model/Overlay";
 import type { PlotState } from "../../model/Plot";
+import { Peaks } from "../../model/Peaks";
 import { PlotGestures, type PlotGesture } from "../../model/PlotGestures";
+import type { Extents } from "../../model/PlotLimits";
 import type { Frame } from "../../model/PlotLayout";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { Screen } from "../../model/Screen";
 import type { PanePicture } from "../../plot/Picture";
 import type { EditedAxis } from "./AxisEditor";
+import { EdgeMarks } from "./EdgeMarks";
 import { PlotMarks } from "./PlotMarks";
 
 /** The pointer over a plot: its gestures, the cursors and markers, and the values under it. */
@@ -22,9 +25,11 @@ export function PlotSurface(props: {
   atA: ReadonlyMap<number, number>;
   atB: ReadonlyMap<number, number>;
   edit: (axis: EditedAxis | undefined) => void;
+  data: Extents;
 }) {
   const studio = useStudio();
-  const { summary, plot, frames, panes } = props;
+  const { summary, plot, frames, panes, data } = props;
+  const scale = summary.scale ?? { name: "x", unit: "" };
   const surface = useRef<SVGSVGElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<PlotGesture | undefined>(undefined);
@@ -37,11 +42,17 @@ export function PlotSurface(props: {
       ? undefined
       : view.x.value((pointer[0] - view.box.left) / view.box.width);
   const values = useValues(summary, frames, at);
+  const cut = useMemo(
+    () => panes.flatMap((pane) => Peaks.marks(pane, summary.scale ?? { name: "x", unit: "" })),
+    [panes, summary.scale],
+  );
   const moveTo = (next: Point) => {
     setPointer(next);
     studio.hover.at(next);
     if (gesture?.kind === "pan") {
-      studio.results.change((current) => PlotGestures.panned(current, gesture, next));
+      studio.results.change((current) => PlotGestures.panned(current, gesture, next, data));
+    } else if (gesture?.kind === "stretch") {
+      studio.results.change((current) => PlotGestures.stretched(current, gesture, next, data));
     } else if (gesture?.kind === "box") {
       setGesture({ ...gesture, to: next });
     } else if (gesture?.kind === "cursor") {
@@ -56,13 +67,13 @@ export function PlotSurface(props: {
     }
   };
   useWheel(holder, (where, factor, vertical) => {
-    studio.results.change((current) => PlotGestures.wheeled(current, panes, where, factor, vertical));
+    studio.results.change((current) => PlotGestures.wheeled(current, panes, where, { factor, vertical }, data));
   });
   return (
     <div className="plot-surface" ref={holder}>
       <svg
         ref={surface}
-        className={gesture?.kind === "pan" ? "cursor-pan" : ""}
+        className={PlotGestures.pointerShape(gesture, spot)}
         role="application"
         aria-label="Plot"
         onPointerDown={(event) => {
@@ -83,7 +94,7 @@ export function PlotSurface(props: {
           if (gesture?.kind === "box") {
             const pane = panes[gesture.pane];
             if (pane !== undefined) {
-              studio.results.change((current) => PlotGestures.boxed(current, pane, gesture.from, to));
+              studio.results.change((current) => PlotGestures.boxed(current, pane, gesture.from, to, data));
             }
           }
           setGesture(undefined);
@@ -102,12 +113,13 @@ export function PlotSurface(props: {
           event.preventDefault();
         }}
       >
+        <EdgeMarks marks={cut} />
         <PlotMarks marks={OverlayMarks.of(plot, frames, panes, props.atA, props.atB)} />
         {gesture?.kind === "box" ? <rect className="rubber" {...OverlayMarks.box(gesture.from, gesture.to)} /> : null}
       </svg>
       {view !== undefined && at !== undefined && frame !== undefined && pointer !== undefined ? (
         <pre className={OverlayMarks.tipSide(view, pointer)} style={{ left: pointer[0], top: pointer[1] }}>
-          {OverlayMarks.tip(frame, values, at, summary.scale ?? { name: "x", unit: "" })}
+          {OverlayMarks.tip(frame, values, at, scale)}
         </pre>
       ) : null}
     </div>

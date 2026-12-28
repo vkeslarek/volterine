@@ -2,15 +2,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
-import { useInks, useSize, useTraces, useValues } from "../../hooks/usePlot";
+import { useInks, useSize, useSpreads, useTraces, useValues } from "../../hooks/usePlot";
+import { Peaks } from "../../model/Peaks";
 import type { PlotState } from "../../model/Plot";
 import { PlotLayout } from "../../model/PlotLayout";
+import { RangeBar } from "../../model/RangeBar";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { AxisEditor, type EditedAxis } from "./AxisEditor";
 import { CursorReadout } from "./CursorReadout";
+import { PaneTools } from "./PaneTools";
+import { PeaksNote } from "./PeaksNote";
 import { PlotCanvas } from "./PlotCanvas";
 import { PlotLegend } from "./PlotLegend";
 import { PlotSurface } from "./PlotSurface";
+import { RunBar } from "./RunBar";
+import { AxisTools } from "./AxisTools";
 
 /** One plot: its legend, the drawing with its pointer, and what the cursors read. */
 export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
@@ -36,6 +42,20 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
     () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink)),
     [panes, width, height, ratio, inks],
   );
+  const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
+  const small = useTraces(summary, frames, whole, ratio);
+  const spreads = useSpreads(summary, frames, x.logarithmic);
+  const units = useMemo(() => Peaks.units(frames, spreads), [frames, spreads]);
+  const data = useMemo(
+    () => Peaks.extents(summary.reach, x.logarithmic, units, plot.logarithmicY),
+    [summary, x, units, plot.logarithmicY],
+  );
+  const box = frames.at(-1)?.box;
+  const last = panes.at(-1);
+  const curvesInSmall = useMemo(
+    () => RangeBar.curves(frames[0], small, spreads, whole, [box?.width ?? 0, 20]),
+    [frames, small, spreads, whole, box],
+  );
   const atA = useValues(summary, frames, plot.a?.at);
   const atB = useValues(summary, frames, plot.b?.at);
   const [edited, setEdited] = useState<EditedAxis | undefined>(undefined);
@@ -44,36 +64,45 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
   }, [studio, frames, panes]);
   return (
     <div className="plot-column">
-      <PlotLegend summary={summary} plot={plot} />
+      <div className="plot-head">
+        <PlotLegend summary={summary} plot={plot} />
+        <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
+      </div>
       <div className="plot-row">
-        <div className="plot-area" ref={holder}>
-          <PlotCanvas picture={picture} />
-          <PlotSurface
-            summary={summary}
-            plot={plot}
-            frames={frames}
-            panes={panes}
-            atA={atA}
-            atB={atB}
-            edit={setEdited}
-          />
-          {edited === undefined ? null : (
-            <AxisEditor
-              key={`${String(edited.pane)} ${edited.side}`}
-              edited={edited}
+        <div className="plot-stack">
+          <div className="plot-area" ref={holder}>
+            <PlotCanvas picture={picture} />
+            <PlotSurface
+              summary={summary}
+              plot={plot}
+              frames={frames}
               panes={panes}
-              close={() => {
-                setEdited(undefined);
-              }}
+              atA={atA}
+              atB={atB}
+              edit={setEdited}
+              data={data}
             />
+            <PaneTools panes={panes} data={data} />
+            {edited === undefined ? null : (
+              <AxisEditor
+                key={`${String(edited.pane)} ${edited.side}`}
+                edited={edited}
+                panes={panes}
+                close={() => {
+                  setEdited(undefined);
+                }}
+              />
+            )}
+          </div>
+          {box === undefined || last === undefined ? null : (
+            <div className="run-row">
+              <AxisTools view={last} side="x" name={summary.scale?.name ?? "x"} data={data} place={{ left: 2 }} />
+              <RunBar left={box.left} width={box.width} x={x} whole={whole} curves={curvesInSmall} data={data} />
+            </div>
           )}
         </div>
         <CursorReadout summary={summary} plot={plot} frames={frames} atA={atA} atB={atB} />
       </div>
-      <p className="hint plot-hint">
-        Wheel zooms, with Shift in y · drag a box · Ctrl or middle drag pans · A B cursors · M marks · F fits ·
-        double-click an axis to type it
-      </p>
     </div>
   );
 }

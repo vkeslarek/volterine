@@ -11,6 +11,7 @@ import { Theme, type Inks } from "../plot/Inks";
 import type { AxisScale } from "../plot/AxisScale";
 import type { Point } from "../model/Geometry";
 import type { Trace } from "../plot/Trace";
+import type { Spread } from "../model/Peaks";
 import { useStudio, useView } from "./useStudio";
 
 /** The size of an element in CSS pixels, followed. */
@@ -135,6 +136,33 @@ export function useTraces(
   }, [studio, directory, summary, frames, x, pixels]);
   const fetched = useLatest(ask);
   return useMemo(() => (fetched?.run === summary.run ? fetched.traces : new Map()), [fetched, summary.run]);
+}
+
+/**
+ * Where the columns of the panes spend the scale, by column, over the whole run. Every row is read for it, so it is asked
+ * when the run has ended and not while it grows.
+ */
+export function useSpreads(
+  summary: ResultSummary,
+  frames: readonly Frame[],
+  logarithmic: boolean,
+): ReadonlyMap<number, Spread> {
+  const studio = useStudio();
+  const directory = useView((state) => States.active(state)?.directory ?? "");
+  // What columns are asked for, and nothing of where they are drawn: a resize asks nothing again.
+  const columns = PlotLayout.columns(frames).join(" ");
+  const ask = useMemo(() => {
+    if (columns === "" || directory === "" || summary.state === "running") {
+      return undefined;
+    }
+    const wanted = columns.split(" ").map(Number);
+    return async () => ({
+      run: summary.run,
+      spreads: await studio.results.spreads(directory, summary, wanted, logarithmic),
+    });
+  }, [studio, directory, summary, columns, logarithmic]);
+  const fetched = useLatest(ask);
+  return useMemo(() => (fetched?.run === summary.run ? fetched.spreads : new Map()), [fetched, summary.run]);
 }
 
 /** The values of the columns of the panes at one place of the scale, by column; none without a place. */

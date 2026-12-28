@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2, Scan, Table2, X } from "lucide-react";
+import { Maximize2, Minimize2, MoveVertical, Scan, Table2, X } from "lucide-react";
 
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Plot } from "../../model/Plot";
@@ -60,6 +60,14 @@ export function ResultsHead(props: { tab: Tab }) {
             hint="F over the plot"
             act={() => {
               studio.results.change((current) => Plot.fitted(current));
+            }}
+          />
+          <BarButton
+            icon={MoveVertical}
+            label="Fit height"
+            hint="the height to what shows now"
+            act={() => {
+              studio.results.change((current) => Plot.heightFitted(current));
             }}
           />
         </>

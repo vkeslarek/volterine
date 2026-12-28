@@ -1207,6 +1207,14 @@ progress {
   cursor: grabbing;
 }
 
+.plot-surface svg.cursor-x {
+  cursor: ew-resize;
+}
+
+.plot-surface svg.cursor-y {
+  cursor: ns-resize;
+}
+
 .mark line {
   stroke: var(--fg);
   stroke-width: 1;
@@ -1252,12 +1260,127 @@ progress {
   transform: translate(calc(-100% - 14px), -50%);
 }
 
-.plot-hint {
-  margin: 0;
-  padding: 2px var(--s3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.plot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+}
+
+.peaks-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 var(--s3) 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.peaks-note button {
+  padding: 0 var(--s2);
+  font-size: 12px;
+}
+
+.plot-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.axis-tools {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.axis-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+}
+
+.plot-column:hover .axis-tools,
+.axis-tools:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .axis-tools {
+    opacity: 1;
+  }
+}
+
+.run-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  flex: none;
+}
+
+/* At the least height of the area the plot itself comes before the bar of the run. */
+@container (max-height: 100px) {
+  .run-row {
+    display: none;
+  }
+}
+
+.run-row .axis-tools {
+  top: 3px;
+}
+
+.run-bar {
+  flex: none;
+  overflow: visible;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.run-bar-ground {
+  fill: none;
+  stroke: var(--line);
+}
+
+.run-bar-curve {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.run-bar-window {
+  fill: var(--fg);
+  fill-opacity: 0.09;
+  stroke: var(--muted);
+  cursor: grab;
+}
+
+.run-bar.held,
+.run-bar.held .run-bar-window {
+  cursor: grabbing;
+}
+
+.run-bar-take {
+  fill: transparent;
+  cursor: ew-resize;
+}
+
+.run-bar-handle {
+  fill: var(--muted);
+  pointer-events: none;
+}
+
+.edge-mark {
+  stroke: none;
 }
 
 .readout {
