@@ -9,6 +9,19 @@ use include_dir::{Dir, include_dir};
 const HEADER_START: &str =
     "// Carried by Volterine for the parts of `design.json`; a file changed by hand is kept. Digest: ";
 
+/// The first line of the files of the earliest builds, which held no digest.
+const EARLIEST_HEADER: &str =
+    "// Carried by Volterine for the parts of `design.json`. A change made here is lost at the next save.";
+
+/// The digests of all that followed that line in every file those builds wrote.
+const EARLIEST: &[u64] = &[
+    0x2f2a_f811_b710_bf95, // port.msl
+    0xfa10_680a_76f7_0b79, // transformer.msl
+    0xe2d3_9e25_4661_a88a, // centre_tapped_transformer.msl
+    0x6fdf_d38f_e209_3882, // logic.msl
+    0x250b_44b8_8f59_e9bb, // converters.msl
+];
+
 /// `catalog/library`, one file for each module, named as the module is in MSL.
 static FILES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../catalog/library");
 
@@ -61,8 +74,10 @@ impl Library {
     /// Whether `text` is a file as Volterine wrote it, in this version or an earlier one, whatever its line ends became.
     pub fn wrote(text: &str) -> bool {
         let text = text.replace("\r\n", "\n");
-        let body = text.split_once('\n').map(|(_, body)| body);
-        body.is_some_and(|body| Library::signed(body) == text)
+        text.split_once('\n').is_some_and(|(header, body)| {
+            let earliest = header == EARLIEST_HEADER && EARLIEST.contains(&Library::digest(body));
+            earliest || Library::signed(body) == text
+        })
     }
 
     /// FNV-1a of `text`: enough to tell a changed file, with no promise against one made to pass.
