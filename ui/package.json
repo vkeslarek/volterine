@@ -6,7 +6,8 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "test": "vitest run --reporter=verbose",
-    "test:browser": "npm run build && vitest run --config vitest.browser.config.ts --reporter=verbose"
+    "test:browser": "npm run build && vitest run --config vitest.browser.config.ts --reporter=verbose",
+    "speed": "npm run build && vitest run --config vitest.speed.config.ts --disableConsoleIntercept"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^6.0.1",

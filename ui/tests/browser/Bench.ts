@@ -20,6 +20,7 @@ export class Bench {
   private browser: Browser | undefined;
   private opened: Page | undefined;
   private address = "";
+  private readonly printed: string[] = [];
   public readonly folder = mkdtempSync(join(tmpdir(), "volterine-browser-"));
 
   public get page(): Page {
@@ -29,13 +30,27 @@ export class Bench {
     return this.opened;
   }
 
-  public async start(): Promise<void> {
-    execFileSync("cargo", ["build", "-q", "-p", "volterine-browser"], { cwd: ROOT, stdio: "inherit" });
+  /** The server's own process. */
+  public get process(): number {
+    return this.server?.pid ?? 0;
+  }
+
+  /** What the server has printed. */
+  public get output(): string {
+    return this.printed.join("");
+  }
+
+  /** Builds and starts the server, optimised for a measure, with `args`, and a Chrome. */
+  public async start(release = false, args: readonly string[] = []): Promise<void> {
+    const build = ["build", "-q", "-p", "volterine-browser", ...(release ? ["--release"] : [])];
+    execFileSync("cargo", build, { cwd: ROOT, stdio: "inherit" });
     const target = resolve(ROOT, process.env["CARGO_TARGET_DIR"] ?? "target");
-    const server = spawn(join(target, "debug", "volterine-browser"), [], { stdio: ["ignore", "pipe", "inherit"] });
+    const program = join(target, release ? "release" : "debug", "volterine-browser");
+    const server = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"] });
     this.server = server;
     this.address = await new Promise<string>((found, failed) => {
       server.stdout.on("data", (chunk: Buffer) => {
+        this.printed.push(chunk.toString());
         const address = /http:\S+/.exec(chunk.toString())?.[0];
         if (address !== undefined) {
           found(address);

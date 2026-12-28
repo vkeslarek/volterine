@@ -3,7 +3,7 @@
  * pans its plot for twenty seconds, and gives the figures to the program, which prints them and ends.
  */
 
-import { Json } from "../model/Json";
+import type { Json } from "../model/Json";
 import type { PlotState } from "../model/Plot";
 import type { Studio } from "../model/Studio";
 import { AxisScale, type Range } from "./AxisScale";
@@ -39,10 +39,9 @@ export class SpeedRun {
   }
 
   /** What the program asks to be measured, when it does. */
-  private static order(answer: unknown): Order | undefined {
-    const json = new Json(answer);
-    const directory = json.field("directory").optional((value) => value.text());
-    return directory === undefined ? undefined : { directory, signals: json.field("signals").number() };
+  private static order(answer: Json): Order | undefined {
+    const directory = answer.field("directory").optional((value) => value.text());
+    return directory === undefined ? undefined : { directory, signals: answer.field("signals").number() };
   }
 
   /** The figures of the sample as lines of text. */

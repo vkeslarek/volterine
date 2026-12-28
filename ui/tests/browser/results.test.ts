@@ -85,6 +85,16 @@ describe("the results area", () => {
     expect(await Area.legend()).toHaveLength(1);
   });
 
+  it("gives and takes a net's curve with Plot, in Properties and in the menu of the right button", async () => {
+    await Area.ran("button");
+    await bench.click(3, 0);
+    await bench.page.getByRole("button", { name: "Plot", exact: true }).click();
+    await expect.poll(() => Area.legend()).toHaveLength(2);
+    await bench.page.mouse.click(...(await bench.at(3, 0)), { button: "right" });
+    await bench.page.getByRole("menuitem", { name: /^Plot/ }).click();
+    await expect.poll(() => Area.legend()).toHaveLength(1);
+  });
+
   it("shows a current in amperes on its own axis, and a curve the result lacks by name", async () => {
     await bench.newProject("current");
     await bench.lowPass();

@@ -2,6 +2,7 @@ import { useView } from "../hooks/useStudio";
 import { Sheet } from "../model/Sheet";
 import { States } from "../model/State";
 import { Overview } from "./Overview";
+import { PlotButton } from "./PlotButton";
 import { QuickBar } from "./QuickBar";
 import { Selected } from "./Selected";
 import { SupplyRow } from "./SupplyRow";
@@ -18,6 +19,7 @@ export function Properties() {
       <div className="properties-body">
         <h2>Properties</h2>
         {chosen ? <Selected sheet={new Sheet(tab.design, catalog)} selection={tab.selection} /> : <Overview />}
+        <PlotButton />
       </div>
     </aside>
   );

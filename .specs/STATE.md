@@ -238,6 +238,15 @@ The user's first.
 - **Date**: 2026-12-27
 - **Status**: active
 
+### AD-028
+- **Decision**: The plot is drawn by Volterine on two canvases behind one `Renderer` interface (`ui/src/plot/Picture.ts`).
+- **Reason**: uPlot needs every sample in the page; the native web view's speed is not yet measured, so the drawing must be
+  replaceable.
+- **Trade-off**: Volterine holds its own ticks, zoom and cursors.
+- **Scope**: `ui/src/plot`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
@@ -252,4 +261,6 @@ The user's first.
 ### Next feature, approved
 
 - **Feature**: `.specs/features/analyses-and-results`, approved by the user on 2026-12-28 with the five recommendations of its design, section 11
+- **Delivery 1**: implemented on `feature/results-area`; awaits an independent verification and the person's native measure
+  (`tasks.md`, "The native measure")
 - **Next step**: the deliveries of its design, section 10, in order; each on its own branch, verified by someone who did not write it, then merged

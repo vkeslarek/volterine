@@ -172,7 +172,14 @@ pub struct SpeedSample {
 impl SpeedSample {
     /// Writes a sample of `rows` rows under the system's temporary folder.
     pub fn make(rows: usize, catalog: &Catalog) -> Result<SpeedSample, Refusal> {
-        let parent = std::env::temp_dir().join(format!("volterine-speed-{}", std::process::id()));
+        // On a disk, as a project is: the temporary folder of many systems is memory.
+        let disk = Path::new("/var/tmp");
+        let base = if disk.is_dir() {
+            disk.to_path_buf()
+        } else {
+            std::env::temp_dir()
+        };
+        let parent = base.join(format!("volterine-speed-{}", std::process::id()));
         std::fs::create_dir_all(&parent).map_err(|error| Refusal::file(&parent, &error))?;
         let directory = SampleResult::write(&parent, rows, catalog)?;
         Ok(SpeedSample {

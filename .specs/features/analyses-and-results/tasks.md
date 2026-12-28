@@ -14,9 +14,30 @@ Tests: `core` is `crates/core/tests/core`, `model` is `ui/tests/model` (vitest),
 | T4 | `ui/src/plot`: frames, ticks, `Raster`, `Stroke`, painter; `ui/src/model`: ranges, zoom, pan, cursors, curve matching | AR-10 (curves, Bode), AR-11, AR-13, AR-14, AR-15, AR-18 | model: ticks, zoom and pan, peak filled in the raster, readout values, curve matching across a rename |
 | T5 | The results area under the sheet: tabs, signal list, plot, cursors, table, run head, full window, keys; the run dialog keeps settings; uPlot goes | AR-01, AR-02, AR-03, AR-10 (table), AR-12, AR-16 not here, AR-17, AR-18 | browser: run, area, full window and back, table, cursors, keys and focus, small window, light and dark |
 | T6 | From the drawing to a curve: probe, Ctrl+click, "Plot" in Properties and menu, signal list | AR-04, AR-08 | browser: probe shows its curve; Ctrl+click adds and removes; a current probe with its unit |
-| T7 | Speed program: 10 million points made by a generator, AR-41 to AR-44 printed | AR-41 to AR-44 | `cargo run -p volterine-core --example generate_result` and `npm run speed` |
+| T7 | Speed program: 10 million points made by a generator, AR-41 to AR-44 printed | AR-41 to AR-44 | in Chrome: `cd ui && npm run speed`; in the native window: see "The native measure" |
 
 AR-12 in delivery 1 is the two frames of a Bode plot over one x range; sharing between several plots comes with the board.
+
+Departures of delivery 1 from the design:
+
+- The curves a plot starts with, without probes, are those of the labelled nets; with no label, of the nets (at most six).
+- `design.json` stays at version 1 with an optional `run.record`; version 2 comes with the ticked analyses.
+- The commands are `results` and `values` (JSON) and `window` and `table` (numbers); the pyramid has one level of 16 rows.
+- When the results open under the sheet and would hide the lower part of a drawing, the drawing moves up.
+
+## The native measure
+
+**Not measured. AR-41 to AR-44 are open, not passed, in the native window**: no hidden display was to be used and no window
+was to be opened on the person's desktop when delivery 1 was made. The person runs, in the repository, on the desktop:
+
+```sh
+(cd ui && npm ci && npm run build) && cargo run --release -p volterine -- measure
+```
+
+It writes a result of 10 million rows of 6 signals under `/var/tmp`, opens a window, zooms and pans for 20 seconds, prints
+the figures against the targets, removes the sample and ends. `-- measure ROWS` makes a smaller one.
+
+AR-42's second case, six plots of one curve, needs the board (delivery 6).
 
 ## Later deliveries
 

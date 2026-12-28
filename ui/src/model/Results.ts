@@ -57,6 +57,27 @@ export class Results {
     return tab?.results.list.find((each) => each.analysis === tab.results.shown);
   }
 
+  /**
+   * The key of the selected element whose curve "Plot" gives and takes: the only one selected, a wire or a part of two
+   * terminals, while the area shows a plot.
+   */
+  public static plottable(state: State): string | undefined {
+    const tab = States.active(state);
+    const plots = Results.visible(state) && Results.plot(tab) !== undefined && Results.shown(tab)?.analysis !== "op";
+    const [key = "", other] = tab?.selection ?? [];
+    const kind = key.split(":")[0];
+    return plots && other === undefined && (kind === "wire" || kind === "component") ? key : undefined;
+  }
+
+  /** Puts the curve of the selected element in the plot, or takes it out. */
+  public plotSelected(): void {
+    const key = Results.plottable(this.store.get());
+    const sheet = this.store.sheet();
+    if (key !== undefined && sheet !== undefined) {
+      this.plotElement(sheet, key);
+    }
+  }
+
   /** The plot of the result in view. */
   public static plot(tab: Tab | undefined): PlotState | undefined {
     const shown = tab?.results.shown;

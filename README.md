@@ -35,6 +35,7 @@ cd volterine
 (cd ui && npm ci && npm run build)    # the front end, which both programs embed
 cargo run -p volterine                # the desktop window
 cargo run -p volterine-browser        # or a local server: open the address it prints
+cargo run --release -p volterine -- measure   # the speed of the results area, in this window system; prints and ends
 ```
 
 The first build compiles Piperine and takes around ten minutes and a few gigabytes. The first run of a circuit compiles
@@ -54,7 +55,10 @@ its models and can take a minute with the large transistor models; later runs co
 - **Properties:** the common parameters first, every other one behind a search, by title and unit; model and waveform are choices.
 - **Probes:** on a wire for a voltage, on a terminal for a current, with a preview of which; name them. Drag a current
   probe to another terminal.
-- **Run:** operating point, DC sweep, AC and transient in one dialog, with tables and plots.
+- **Run:** operating point, DC sweep, AC and transient; the dialog holds the settings only.
+- **Results:** under the sheet, or over the whole window. A probe's curve shows at once; `Ctrl`+click on a net looks without
+  a probe. Zoom, pan, two cursors, markers, Bode, and a table of every row. A result stays after the drawing changes,
+  marked, and is there when the project is opened again (`target/results/`, kept out of git).
 - **Projects:** several open in tabs.
 
 | Key | | Key | |
@@ -62,10 +66,11 @@ its models and can take a minute with the large transistor models; later runs co
 | `W` `G` `L` `P` | wire, ground, label, probe | wheel | zoom at the pointer |
 | `R` / `Shift` + `R` | turn right, left | middle button, `Ctrl` + drag | pan |
 | `X` / `Y` | flip top to bottom, left to right | `Ctrl` + `D`, `Del` | duplicate, delete |
-| `F` | fit | `F5` | run |
+| `F` | fit | `F5`, `Ctrl` + `Enter` | run; run again |
+| `F4` / `Shift` + `F4` | results over the window; close and open | `A` `B` `M` over a plot | cursors, marker |
 | `Ctrl` + `C` `X` `V` `A` | copy, cut, paste, all | `Ctrl` + `Z` / `Shift` + `Z` | undo, redo |
 
-![The run dialog with the frequency response of the filter](assets/run.png)
+![The frequency response of the filter under its schematic](assets/run.png)
 
 ## A project is plain files
 

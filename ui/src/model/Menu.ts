@@ -2,6 +2,7 @@
 
 import type { Point } from "./Geometry";
 import { Keys } from "./Keys";
+import { Results } from "./Results";
 import { States, type State } from "./State";
 import type { Studio } from "./Studio";
 
@@ -95,7 +96,15 @@ export class Menu {
         studio.editing.copy();
       },
     };
-    return actions.some((action) => action.id === "duplicate") ? [...actions, copy] : actions;
+    const plot: MenuEntry = {
+      label: "Plot",
+      key: "Ctrl+click",
+      act: () => {
+        studio.results.plotSelected();
+      },
+    };
+    const known = actions.some((action) => action.id === "duplicate") ? [...actions, copy] : actions;
+    return Results.plottable(state) === undefined ? known : [plot, ...known];
   }
 
   /** The entries over the empty sheet. */
