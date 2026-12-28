@@ -25,6 +25,7 @@ export class Bench {
       common,
       waveform: undefined,
       waveformStarts: {},
+      caption: [],
       hasWaveform: false,
       constant: false,
       turn: 0,
@@ -51,7 +52,7 @@ export class Bench {
         ),
       },
       modules: {},
-      waveforms: { models: [], starts: {} },
+      waveforms: { models: [], starts: {}, captions: {} },
       supplies: [],
       modelStarts: {},
     };

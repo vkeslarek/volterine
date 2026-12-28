@@ -41,6 +41,8 @@ export interface Part {
   readonly sets: Readonly<Record<string, readonly string[]>>;
   readonly starts: Params;
   readonly common: readonly string[];
+  /** What is written under its symbol: phrases with `{param:unit}`. */
+  readonly caption: readonly string[];
   readonly waveform: string | undefined;
   readonly waveformStarts: Params;
   readonly hasWaveform: boolean;
@@ -78,6 +80,8 @@ export interface Supply {
 export interface Waveforms {
   readonly models: readonly string[];
   readonly starts: Readonly<Record<string, Params>>;
+  /** What is written under a source that has each. */
+  readonly captions: Readonly<Record<string, readonly string[]>>;
 }
 
 /** A terminal of a placed part. */
@@ -190,6 +194,7 @@ export class CatalogReader {
       waveforms: {
         models: waveforms.field("models").list((each) => each.text()),
         starts: waveforms.field("starts").record((each) => each.record((value) => value.text())),
+        captions: waveforms.field("captions").record((each) => each.list((value) => value.text())),
       },
       supplies: json.field("supplies").list((each) => ({
         title: each.field("title").text(),
@@ -219,6 +224,7 @@ export class CatalogReader {
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),
+      caption: json.field("caption").optional((each) => each.list((value) => value.text())) ?? [],
       waveform: json.field("waveform").optional((each) => each.text()),
       waveformStarts: CatalogReader.params(json.field("waveform_starts")),
       hasWaveform: json.field("has_waveform").boolean(),

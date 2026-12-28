@@ -333,4 +333,26 @@ describe("the hand on the sheet", () => {
     expect(await bench.page.locator(".flagged line").count()).toBe(2);
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-flagged.png") });
   });
+
+  it("a caption says the values with their units, the same after two edits and a reopening", async () => {
+    await bench.newProject("caption");
+    await bench.place("Sine voltage", 4, 6);
+    await bench.place("Resistor", 14, 2);
+    const caption = (name: string) => bench.page.locator(`.symbol.placed[data-name="${name}"] .value`).textContent();
+    expect(await caption("V1")).toBe("1 V 1 kHz");
+    await Hand.click(4, 6);
+    await bench.enter(bench.field("Amplitude (V)"), "5");
+    await bench.enter(bench.field("Frequency (Hz)"), "2k");
+    await bench.enter(bench.field("Amplitude (V)"), "3");
+    expect(await caption("V1")).toBe("3 V 2 kHz");
+    expect(await caption("R1")).toBe("1 kΩ");
+    const saved = await bench.saved("caption");
+    expect(Object.keys(saved.components[1]?.waveform?.params ?? {})).toEqual(["vo", "va", "freq"]);
+    await bench.page.getByRole("button", { name: "Close caption" }).click();
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/caption`);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.locator(".symbol.placed").nth(1).waitFor();
+    expect(await caption("V1")).toBe("3 V 2 kHz");
+  });
 });

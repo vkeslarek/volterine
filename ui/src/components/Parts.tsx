@@ -17,7 +17,7 @@ export const PlacedPart = memo(function PlacedPart(props: { catalog: Catalog; co
   const across = right - left >= bottom - top;
   const x = across ? (left + right) / 2 : right + 0.3;
   const y = across ? top - 0.35 : (top + bottom) / 2 - 0.15;
-  const value = Caption.of(component, part);
+  const value = Caption.of(component, catalog);
   return (
     <g className={`symbol placed ${props.state}`} data-name={component.name}>
       <SymbolStrokes shape={shape} orientation={component} at={component.at} />

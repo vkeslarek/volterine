@@ -74,6 +74,14 @@
   "waveforms": {
     "param": "waveform",
     "models": ["pulse", "sine", "exponential", "piecewise_linear", "frequency_modulated", "amplitude_modulated"],
+    "captions": {
+      "pulse": ["{v1:} to {v2:*},", "{per:s}"],
+      "sine": ["{va:*}", "{freq:Hz}"],
+      "exponential": ["{v1:} to {v2:*}"],
+      "piecewise_linear": ["PWL"],
+      "frequency_modulated": ["FM {va:*}", "{fc:Hz}"],
+      "amplitude_modulated": ["AM {vmo:*}", "{fc:Hz}"]
+    },
     "starts": {
       "pulse": {"v1": "0", "v2": "1", "td": "0", "tr": "1n", "tf": "1n", "pw": "0.5m", "per": "1m"},
       "sine": {"vo": "0", "va": "1", "freq": "1k"},
@@ -103,7 +111,7 @@
       "letter": "R",
       "symbol": "resistor",
       "models": ["Resistor", "SemiconductorResistor"],
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{r:Ω}"],
       "starts": {"r": "1k"},
       "common": ["r", "m"]
     },
@@ -114,7 +122,7 @@
       "letter": "R",
       "symbol": "resistor-box",
       "models": ["Resistor", "SemiconductorResistor"],
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{r:Ω}"],
       "starts": {"r": "1k"},
       "common": ["r", "m"]
     },
@@ -125,7 +133,7 @@
       "letter": "C",
       "symbol": "capacitor",
       "models": ["Capacitor", "SemiconductorCapacitor"],
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{c:F}"],
       "starts": {"c": "1u"},
       "common": ["c", "ic", "m"]
     },
@@ -136,7 +144,7 @@
       "letter": "C",
       "symbol": "capacitor-polarised",
       "models": ["Capacitor", "SemiconductorCapacitor"],
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{c:F}"],
       "starts": {"c": "100u"},
       "common": ["c", "ic", "m"]
     },
@@ -147,7 +155,7 @@
       "letter": "L",
       "symbol": "inductor",
       "models": ["Inductor", "GeometricInductor"],
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{l:H}"],
       "starts": {"l": "1m"},
       "common": ["l", "ic", "m"]
     },
@@ -160,7 +168,7 @@
       "models": ["VoltageSource"],
       "turn": 1,
       "signal": "V",
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{dc:V}"],
       "starts": {"dc": "5"},
       "has_waveform": true,
       "common": ["dc", "acmag", "acphase"]
@@ -175,7 +183,7 @@
       "turn": 1,
       "signal": "V",
       "constant": true,
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{dc:V}"],
       "starts": {"dc": "9"},
       "has_waveform": true,
       "common": ["dc"]
@@ -189,7 +197,7 @@
       "models": ["VoltageSource"],
       "turn": 1,
       "signal": "V",
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["AC {acmag:V}"],
       "starts": {"dc": "0", "acmag": "1"},
       "has_waveform": true,
       "common": ["dc", "acmag", "acphase"]
@@ -232,7 +240,7 @@
       "models": ["CurrentSource"],
       "turn": 1,
       "signal": "A",
-      "ports": ["p", "n"],
+      "ports": ["p", "n"], "caption": ["{dc:A}"],
       "starts": {"dc": "1m"},
       "has_waveform": true,
       "common": ["dc", "acmag", "acphase"]
@@ -284,7 +292,7 @@
       "letter": "D",
       "symbol": "zener",
       "models": ["Diode", "GeometricDiode"],
-      "ports": ["a", "k"],
+      "ports": ["a", "k"], "caption": ["{bv:V}"],
       "starts": {"bv": "5.1", "ibv": "5m", "rs": "5", "cjo": "150p"},
       "common": ["bv", "ibv", "rs", "area", "m", "is", "n"]
     },
@@ -371,7 +379,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "110u"},
@@ -403,7 +411,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s", "b"],
+      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "110u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox", "nf"]
@@ -415,7 +423,7 @@
       "letter": "M",
       "symbol": "nmos-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "110u"},
@@ -428,7 +436,7 @@
       "letter": "M",
       "symbol": "nmos4-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s", "b"],
+      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "110u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox"]
@@ -459,7 +467,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "50u"},
@@ -491,7 +499,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s", "b"],
+      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "50u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox", "nf"]
@@ -503,7 +511,7 @@
       "letter": "M",
       "symbol": "pmos-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "50u"},
@@ -516,7 +524,7 @@
       "letter": "M",
       "symbol": "pmos4-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s", "b"],
+      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "50u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox"]
@@ -528,7 +536,7 @@
       "letter": "M",
       "symbol": "nmos-power",
       "models": ["Vdmos"],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
       "sets": {"polarity": ["Vdmosn"]},
       "starts": {"vto": "2", "kp": "1"},
       "common": ["vto", "kp", "m", "lambda", "rd", "rs", "rg", "cgdmax", "cgdmin", "cgs"]
@@ -540,7 +548,7 @@
       "letter": "M",
       "symbol": "pmos-power",
       "models": ["Vdmos"],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
       "sets": {"polarity": ["Vdmosp"]},
       "starts": {"vto": "-2", "kp": "1"},
       "common": ["vto", "kp", "m", "lambda", "rd", "rs", "rg", "cgdmax", "cgdmin", "cgs"]
@@ -552,7 +560,7 @@
       "letter": "J",
       "symbol": "njfet",
       "models": ["Jfet", "Jfet2"],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
       "sets": {"polarity": ["Njf"]},
       "starts": {"vt0": "-2", "beta": "1m"},
       "common": ["area", "m", "vt0", "beta", "lambda"]
@@ -564,7 +572,7 @@
       "letter": "J",
       "symbol": "pjfet",
       "models": ["Jfet", "Jfet2"],
-      "ports": ["d", "g", "s"],
+      "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
       "sets": {"polarity": ["Pjf"]},
       "starts": {"vt0": "-2", "beta": "1m"},
       "common": ["area", "m", "vt0", "beta", "lambda"]
@@ -598,7 +606,7 @@
       "letter": "M",
       "symbol": "nmos-soi",
       "models": ["Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd", "Bsim4Soi"],
-      "ports": ["d", "g", "s", "e"],
+      "ports": ["d", "g", "s", "e"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "0.5u", "w": "5u"},
       "common": ["l", "w", "m", "nf"]
@@ -610,7 +618,7 @@
       "letter": "M",
       "symbol": "pmos-soi",
       "models": ["Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd", "Bsim4Soi"],
-      "ports": ["d", "g", "s", "e"],
+      "ports": ["d", "g", "s", "e"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "0.5u", "w": "5u"},
       "common": ["l", "w", "m", "nf"]
@@ -622,7 +630,7 @@
       "letter": "X",
       "symbol": "opamp",
       "models": ["VoltageControlledVoltageSource"],
-      "ports": ["p", "cp", "cn"],
+      "ports": ["p", "cp", "cn"], "caption": ["gain {gain:}"],
       "ties": {"n": "gnd"},
       "starts": {"gain": "100k"},
       "common": ["gain"]
@@ -634,7 +642,7 @@
       "letter": "E",
       "symbol": "vcvs",
       "models": ["VoltageControlledVoltageSource"],
-      "ports": ["p", "n", "cp", "cn"],
+      "ports": ["p", "n", "cp", "cn"], "caption": ["gain {gain:}"],
       "starts": {"gain": "1"},
       "common": ["gain"]
     },
@@ -645,7 +653,7 @@
       "letter": "G",
       "symbol": "vccs",
       "models": ["VoltageControlledCurrentSource"],
-      "ports": ["p", "n", "cp", "cn"],
+      "ports": ["p", "n", "cp", "cn"], "caption": ["{gain:S}"],
       "starts": {"gain": "1m"},
       "common": ["gain", "m"]
     },
@@ -656,7 +664,7 @@
       "letter": "F",
       "symbol": "cccs",
       "models": ["CurrentControlledCurrentSource"],
-      "ports": ["p", "n", "sp", "sn"],
+      "ports": ["p", "n", "sp", "sn"], "caption": ["gain {gain:}"],
       "starts": {"gain": "1"},
       "common": ["gain", "m"]
     },
@@ -667,7 +675,7 @@
       "letter": "H",
       "symbol": "ccvs",
       "models": ["CurrentControlledVoltageSource"],
-      "ports": ["p", "n", "sp", "sn"],
+      "ports": ["p", "n", "sp", "sn"], "caption": ["{gain:Ω}"],
       "starts": {"gain": "1k"},
       "common": ["gain"]
     },
@@ -678,7 +686,7 @@
       "letter": "S",
       "symbol": "switch-voltage",
       "models": ["VoltageControlledSwitch"],
-      "ports": ["p", "n", "cp", "cn"],
+      "ports": ["p", "n", "cp", "cn"], "caption": ["{vt:V}"],
       "starts": {"vt": "2.5", "roff": "1M"},
       "common": ["vt", "vh", "ron", "roff", "initial"]
     },
@@ -689,7 +697,7 @@
       "letter": "W",
       "symbol": "switch-current",
       "models": ["CurrentControlledSwitch"],
-      "ports": ["p", "n", "sp", "sn"],
+      "ports": ["p", "n", "sp", "sn"], "caption": ["{it:A}"],
       "starts": {"it": "1m", "roff": "1M"},
       "common": ["it", "ih", "ron", "roff", "initial"]
     },
@@ -700,7 +708,7 @@
       "letter": "T",
       "symbol": "line-lossless",
       "models": ["LosslessTransmissionLine"],
-      "ports": ["p1", "n1", "p2", "n2"],
+      "ports": ["p1", "n1", "p2", "n2"], "caption": ["{z0:Ω}", "{td:s}"],
       "starts": {"z0": "50", "td": "1n"},
       "common": ["z0", "td", "f", "nl"]
     },
@@ -711,7 +719,7 @@
       "letter": "O",
       "symbol": "line-lossy",
       "models": ["LossyTransmissionLine"],
-      "ports": ["p1", "n1", "p2", "n2"],
+      "ports": ["p1", "n1", "p2", "n2"], "caption": ["len {len:}"],
       "starts": {"r": "1", "l": "250n", "c": "100p", "len": "1"},
       "common": ["r", "l", "g", "c", "len"]
     },
@@ -722,7 +730,7 @@
       "letter": "U",
       "symbol": "line-rc",
       "models": ["UniformRcLine"],
-      "ports": ["p1", "p2", "reference"],
+      "ports": ["p1", "p2", "reference"], "caption": ["{l:}"],
       "starts": {"l": "1"},
       "common": ["l", "n", "k", "rperl", "cperl"]
     }
