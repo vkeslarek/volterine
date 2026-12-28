@@ -475,7 +475,8 @@ real part); mechanical and hydraulic networks; RAM and processors; a state chart
   Saturation, "inverter" finds NOT), param titles and the simulator's names. Enter places the first. A hit by the name of a param ranks below every hit by
   a part's own names, stands apart ("Has a parameter named ...") and is never what Enter takes while a hit by name
   exists: a part found by a param alone is taken only when the arrows chose it. A title and another name answer
-  equally well, and of two that do, the part the wire in hand joins directly comes first. Two letters are not looked
+  equally well, and of two that do, the part the wire in hand joins directly comes first, then the order of the
+  catalog, which has the plain part of a family first. When only params match, a line says to choose with the arrows. Two letters are not looked
   for inside a word, and a search of blanks alone is no search.
 - A star on a part makes it a favourite; favourites and the eight last placed are a strip at the top. They belong to
   the person, not the project, and are kept with the app's settings.
@@ -485,10 +486,12 @@ real part); mechanical and hydraulic networks; RAM and processors; a state chart
   sign, so that `resis` and Enter take the Resistor for a digital wire. Where it is put down the part lies and the
   converter is offered, as when the wire is drawn to its terminal; one Undo takes part, converter and wires. The groups,
   the favourites and the last placed stay with the parts that join directly, which keeps them short.
-- What a wire in hand has laid is kept with it: the pieces, as the steps of the grid they cover, and the step of the
-  history it wrote last (`Laid`). A part that cannot join the wire takes those pieces out and nothing else, whatever
-  was edited meanwhile. Every way of letting the wire go passes through `Editing.release`, which takes the pieces back
-  or, when they are left open, says that they stay; what is said is read off the drawing.
+- What a wire in hand has laid is kept with it (`Laid`): the pieces, as the steps of the grid they cover, and the
+  drawing and history of before the first one. A part that cannot join the wire takes it back only when nothing was
+  edited since that first piece: the drawing and its history are then those of before, exactly, cuts and junctions and
+  all, with the settings of the runs as they are now. When anything else was done among or after the pieces, a part
+  laid included, the wire is not taken back and nothing is removed from the drawing: it stays, and the notice says so.
+  Every way of letting the wire go passes through `Editing.release`; what is said is read off the drawing.
 
 ## 8. Code
 
