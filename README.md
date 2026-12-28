@@ -40,7 +40,9 @@ code does not become a schematic.
 ## Built with
 
 [React](https://react.dev) for the editor, and Rust with [Tauri](https://tauri.app) for the window,
-the files and the simulator. Simulations need the `piperine` program.
+the files and the simulator. Piperine is inside, as a library: there is nothing else of it to install. It
+compiles each circuit to native code, so a run needs a C compiler (`cc`) and `rustc`; without a `rustc`,
+Piperine downloads one the first time.
 
 ## License
 
