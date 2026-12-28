@@ -32,13 +32,15 @@ labels, grounds, probes and terminals on crossings, ends and middles.
 | --- | --- | --- |
 | Front end against the verifier's reading, nets and what each probe reads | 129,696 | 0 |
 | Core against front end, the same | 56,831 of them | 0 |
-| Nets with the probes against nets without, in both halves | the same | 0 |
-| Edits made while a probe is on a bare crossing | 4,504 | 0 nets changed |
+| Nets with the probes against nets without | 129,696 in the front end, 56,831 in the core | 0 |
+| Edits made while a probe is on a bare crossing | 2,445 | 0 nets changed |
 | Of these, a delete compared with the same delete without that probe | 559 | 0 |
 | Of these, a move or turn compared with the same without that probe | 575 | 0 |
-| Undo and redo give back the same drawing | 19,484 | 0 |
+| Undo and redo give back the same drawing | 9,748 | 0 |
 
 The edits were delete, move, turn, flip, slide, wire, label, ground, probe and paste, in chains of up to seven.
+Two batches were drawn; the rows on edits count the second alone, the first having compared moves by a measure too strict to use.
+Over all its edits, with a probe on a crossing or not, the second found F1 and the slide told under the frictions.
 
 **2. The drawing.** At about 40,000 points where wires cross apart and 299,000 where they are joined: a hop at each of the first and
 at none of the second, a dot at each joint where three or more ends meet or a crossing is joined, no dot on a crossing apart. Read
