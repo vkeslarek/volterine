@@ -55,9 +55,9 @@ export class Bench {
   }
 
   /** A fresh page with the catalog read. */
-  public async open(colorScheme: "light" | "dark" = "light"): Promise<Page> {
+  public async open(colorScheme: "light" | "dark" = "light", width = 1360, height = 820): Promise<Page> {
     await this.opened?.context().close();
-    const context = await this.browser?.newContext({ viewport: { width: 1360, height: 820 }, colorScheme });
+    const context = await this.browser?.newContext({ viewport: { width, height }, colorScheme });
     this.opened = await context?.newPage();
     await this.page.goto(this.address);
     await this.part("Resistor").waitFor({ timeout: 120_000 });

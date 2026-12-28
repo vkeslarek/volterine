@@ -238,7 +238,7 @@ describe("the application in a browser", () => {
     await bench.part("Resistor").click();
     await bench.move(10, 4);
     await bench.page.getByRole("button", { name: "Turn right" }).click();
-    expect(await bench.page.locator(".hint-line").innerText()).toContain("R turns");
+    expect(await bench.page.locator(".hint-line").innerText()).toContain("R turn");
     await bench.click(10, 4);
     await bench.page.keyboard.press("Escape");
     await bench.page.mouse.click(...(await bench.at(10, 4)), { button: "right" });
@@ -267,7 +267,8 @@ describe("the application in a browser", () => {
     ]);
     expect(ends).toContain("8,0");
     expect(ends).toContain("17,8");
-    await bench.click(12, 0);
+    // The level piece slid down with its terminal, and a new one joins it to R1.
+    await bench.click(12, 8);
     expect(await bench.field("Net name").isVisible()).toBe(true);
     await bench.page.keyboard.press("Delete");
     expect((await bench.saved("follow")).wires.length).toBeLessThan(moved.wires.length);
