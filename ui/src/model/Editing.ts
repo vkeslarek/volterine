@@ -1,6 +1,9 @@
 /** The edits of the drawing in view, each one a step of its history. */
 
 import { Geometry } from "./Geometry";
+import { Joining } from "./Joining";
+import { Offering } from "./Offering";
+import type { Offer } from "./Answers";
 import { Fragment } from "./Clipboard";
 import type { Design, Probe } from "./Design";
 import { Fields, type Naming } from "./Fields";
@@ -31,18 +34,26 @@ export class Editing {
 
   /**
    * Replaces the design, keeping the old one for undo, and selects `keys` when given; `sameStep` adds to the last step.
+   * An edit that would join types that do not join is refused with the reason; answers whether it was taken.
    */
-  public change(design: Design, keys?: readonly string[], sameStep = false): void {
+  public change(design: Design, keys?: readonly string[], sameStep = false): boolean {
     const tab = this.store.tab();
     if (tab === undefined || JSON.stringify(tab.design) === JSON.stringify(design)) {
       if (keys !== undefined) {
         this.select(keys);
       }
-      return;
+      return true;
+    }
+    const sheet = this.store.sheet();
+    const refused = sheet === undefined ? undefined : Joining.refusal(sheet, new Sheet(design, sheet.catalog));
+    this.store.set({ notice: refused });
+    if (refused !== undefined) {
+      return false;
     }
     const selection = keys === undefined ? tab.selection : new Set(keys);
     const history = sameStep ? tab.history : tab.history.changed(tab.design);
     this.store.update({ design, history, selection });
+    return true;
   }
 
   /** Takes the result of an edit of the sheet, when there is one. */
@@ -121,7 +132,6 @@ export class Editing {
     if (edited === undefined) {
       this.store.set({ notice: "Not there: it would join or part nets." });
     } else {
-      this.store.set({ notice: undefined });
       this.apply(edited);
     }
   }
@@ -319,8 +329,30 @@ export class Editing {
   /** Reads a current probe as the voltage there, or the other way round. */
   public remeasure(probe: Probe): void {
     const sheet = this.store.sheet();
-    if (sheet !== undefined) {
+    if (sheet === undefined) {
+      return;
+    }
+    const at = sheet.probeAt(probe);
+    const refused = probe.measures === "voltage" && at !== undefined ? sheet.noCurrent(at) : undefined;
+    if (refused === undefined) {
       this.apply(Fields.remeasured(sheet, probe));
+    } else {
+      this.store.set({ notice: refused });
+    }
+  }
+
+  /** Places the part a fault offers, wired to the terminal it names. */
+  public accept(offer: Offer): void {
+    const sheet = this.store.sheet();
+    if (sheet === undefined) {
+      return;
+    }
+    const edited = Offering.placed(sheet, offer);
+    if (edited === undefined) {
+      const title = sheet.catalog.part(offer.part)?.title ?? offer.part;
+      this.store.set({ notice: `There is no room beside \`${offer.terminal}\`: place ${title} by hand.` });
+    } else {
+      this.apply(edited);
     }
   }
 

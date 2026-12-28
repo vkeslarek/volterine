@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::design::Params;
+use crate::design::{Component, Params};
 use crate::param_title::{ParamTitle, ParamTitles};
 use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
 use crate::refusal::Refusal;
+use crate::wire_types::{Drivers, WireTypes};
 
 /// The text of the palette.
 const PALETTE: &str = include_str!("../../../catalog/palette.json");
@@ -39,6 +40,9 @@ pub struct Part {
     /// The voltages the panel shows of a part of more than two terminals, each from a port to a port or to `gnd`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub voltages: Vec<[String; 2]>,
+    /// The array port whose length a param of the part sets, one terminal for each element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<Repeats>,
     /// Ports that may be left with nothing on them, such as an output nobody reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_be_open: Vec<String>,
@@ -90,6 +94,48 @@ impl Part {
     /// Whether the part has two terminals and no tie, so that one current tells of both.
     pub fn has_two_terminals(&self) -> bool {
         self.ports.len() == 2 && self.ties.is_empty()
+    }
+}
+
+/// A port that a param of the part makes longer or shorter.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Repeats {
+    /// The array port.
+    pub array: String,
+    /// The param that counts its elements, kept in the component's params.
+    pub param: String,
+    /// What the panel calls that param.
+    pub title: String,
+    /// The fewest elements.
+    pub least: u32,
+    /// The most elements.
+    pub most: u32,
+}
+
+impl Repeats {
+    /// How many elements `component` asks for, `starts` saying it when the component does not.
+    pub fn count(&self, component: &Params, starts: &Params) -> Option<u32> {
+        let written = component.get(&self.param).or_else(|| starts.get(&self.param));
+        let count = written.map_or(Some(self.least), |text| text.trim().parse().ok())?;
+        (self.least..=self.most).contains(&count).then_some(count)
+    }
+}
+
+/// How the pins of a repeated port are laid out on a symbol: two apart, alternately above and below the first two, so
+/// that no pin moves when more are asked for, each with a lead to the body.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PinRepeat {
+    /// Where each pin's lead ends on the body.
+    pub to: f64,
+}
+
+impl PinRepeat {
+    /// The height of pin `place` from the height of the symbol's one: -1, 1, -3, 3 and so on.
+    pub fn height(place: u32) -> i32 {
+        let out = 2 * i32::try_from(place / 2).unwrap_or_default() + 1;
+        if place.is_multiple_of(2) { -out } else { out }
     }
 }
 
@@ -164,6 +210,9 @@ pub struct Symbol {
     pub name_at: [f64; 2],
     /// Its strokes.
     pub draw: Vec<serde_json::Value>,
+    /// The layout of the pins of a repeated port, whose one pin in `pins` gives their place across.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<PinRepeat>,
 }
 
 /// The parts and their models.
@@ -178,6 +227,8 @@ pub struct Catalog {
     pub modules: BTreeMap<String, ModuleSpec>,
     /// The enums, by name.
     pub enums: BTreeMap<String, EnumSpec>,
+    /// The types a wire can have.
+    pub wire_types: WireTypes,
 }
 
 impl Catalog {
@@ -197,13 +248,15 @@ impl Catalog {
             .iter()
             .map(|(name, namespace)| (namespace.clone(), name.clone()))
             .collect();
-        let Reflection { mut modules, enums } = Piperine::reflect(&wanted)?;
+        let Reflection { mut modules, mut enums } = Piperine::reflect(&wanted)?;
         let carried: Vec<(String, String)> = palette
             .carried
             .iter()
             .map(|(name, file)| (file.clone(), name.clone()))
             .collect();
-        modules.extend(Piperine::reflect_carried(&carried)?);
+        let library = Piperine::reflect_carried(&carried)?;
+        modules.extend(library.modules);
+        enums.extend(library.enums);
         let mut modules: BTreeMap<String, ModuleSpec> = modules
             .into_iter()
             .map(|module| (module.name.clone(), module))
@@ -219,12 +272,64 @@ impl Catalog {
             }
         }
         let enums = enums.into_iter().map(|choice| (choice.name.clone(), choice)).collect();
-        Ok(Catalog {
+        let wire_types = WireTypes::written()?;
+        let catalog = Catalog {
             palette,
             symbols,
             modules,
             enums,
-        })
+            wire_types,
+        };
+        catalog.typed()?;
+        Ok(catalog)
+    }
+
+    /// Every port of every model of a part has a type, and a port that a type drives says its direction.
+    fn typed(&self) -> Result<(), Refusal> {
+        let models = self.palette.parts.iter().flat_map(|part| &part.models);
+        for module in models.filter_map(|model| self.module(model)) {
+            for port in &module.ports {
+                let found = self.wire_types.named_by(&port.nature).ok_or_else(|| {
+                    Refusal::new(format!(
+                        "no wire type names `{}`, the type of port `{}` of `{}`",
+                        port.nature, port.name, module.name
+                    ))
+                })?;
+                if found.drivers == Drivers::One && port.direction.is_none() {
+                    return Err(Refusal::new(format!(
+                        "port `{}` of `{}` is {} and says neither `in` nor `out`",
+                        port.name, module.name, found.title
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The names of the terminals of `component`, in the order of their pins, each with its place from the centre of
+    /// the symbol; none for an unknown part.
+    pub fn pins(&self, component: &Component) -> Vec<(String, [i32; 2])> {
+        let Some(part) = self.part(&component.part) else {
+            return Vec::new();
+        };
+        let Some(symbol) = self.symbols.get(&part.symbol) else {
+            return Vec::new();
+        };
+        let mut pins = Vec::new();
+        for (pin, port) in symbol.pins.iter().zip(&part.ports) {
+            match &part.repeats {
+                Some(repeats) if repeats.array == *port => {
+                    let count = repeats.count(&component.params, &part.starts).unwrap_or(repeats.least);
+                    let each = (0..count).map(|place| {
+                        let at = [pin[0], pin[1] + PinRepeat::height(place)];
+                        (format!("{port}[{place}]"), at)
+                    });
+                    pins.extend(each);
+                }
+                _ => pins.push((port.clone(), *pin)),
+            }
+        }
+        pins
     }
 
     /// The part with id `id`.
@@ -237,10 +342,11 @@ impl Catalog {
         self.modules.get(name)
     }
 
-    /// Whether `name` is taken by something the generated source may import. A carried module is never imported.
+    /// Whether `name` is taken by something the generated source may import. What is carried is never imported.
     pub fn is_taken(&self, name: &str) -> bool {
         let imported = self.modules.contains_key(name) && !self.palette.carried.contains_key(name);
-        imported || self.enums.contains_key(name)
+        let choice = self.enums.get(name);
+        imported || choice.is_some_and(|found| !found.namespace.starts_with("crate::"))
     }
 
     /// Puts `params` in the order `model` declares them.

@@ -1,6 +1,8 @@
 import { useView } from "../hooks/useStudio";
 import { Geometry } from "../model/Geometry";
 import { Gestures } from "../model/Gesture";
+import { Ink } from "../model/Ink";
+import { NetTypes } from "../model/NetTypes";
 import type { Sheet } from "../model/Sheet";
 import { Aim } from "./Aim";
 import { Flagged } from "./Flagged";
@@ -14,13 +16,14 @@ export function Overlay(props: { sheet: Sheet }) {
   const from = tool.kind === "wire" ? tool.from : undefined;
   const swapped = tool.kind === "wire" && tool.swapped;
   const legs = from !== undefined && pointer !== undefined ? props.sheet.route(from, pointer, swapped) : [];
+  const ink = Ink.of("--ink", from === undefined ? undefined : NetTypes.of(props.sheet).begun(from)?.label);
   const box = gesture?.kind === "box" ? Gestures.box(gesture) : undefined;
   return (
     <g className="overlay">
       <Flagged sheet={props.sheet} />
       <Aim sheet={props.sheet} />
       {legs.map((leg) => (
-        <line key={leg.join()} className="wire drawing" x1={leg[0]} y1={leg[1]} x2={leg[2]} y2={leg[3]} />
+        <line key={leg.join()} className="wire drawing" style={ink} x1={leg[0]} y1={leg[1]} x2={leg[2]} y2={leg[3]} />
       ))}
       {box === undefined ? null : (
         <rect className="rubber" x={box[0]} y={box[1]} width={box[2] - box[0]} height={box[3] - box[1]} />

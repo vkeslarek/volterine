@@ -92,7 +92,7 @@ Departures of delivery 2 from the design:
 ## Later deliveries
 
 3. Transformer and port (AR-35, AR-36, AR-38 to AR-40): below. The logic parts were withdrawn by the user on 2026-12-28 and
-   are `typed-wires-and-library`.
+   are deliveries 1 and 3 of `.specs/features/typed-wires-and-library/` (approved).
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34):
    below.
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).

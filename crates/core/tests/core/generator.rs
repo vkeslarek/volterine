@@ -4,6 +4,7 @@ use crate::support::{Bench, Drawing};
 use volterine_core::catalog::Catalog;
 use volterine_core::design_file::DesignFile;
 use volterine_core::generator::{GeneratedSource, Generator};
+use volterine_core::netlist::Netlist;
 use volterine_core::piperine::{ParamKind, Piperine};
 
 /// A source written to a project and checked by Piperine.
@@ -47,13 +48,14 @@ fn the_palette_names_what_piperine_has() {
             let module = catalog.module(model).expect("the model exists");
             for port in &module.ports {
                 assert!(
-                    part.ports.contains(port) || part.ties.contains_key(port),
-                    "{}: port `{port}` of {model} has no pin and no tie",
-                    part.id
+                    part.ports.contains(&port.name) || part.ties.contains_key(&port.name),
+                    "{}: port `{}` of {model} has no pin and no tie",
+                    part.id,
+                    port.name
                 );
             }
             for port in part.ports.iter().chain(part.ties.keys()) {
-                assert!(module.ports.contains(port), "{}: {model} has no port `{port}`", part.id);
+                assert!(module.port(port).is_some(), "{}: {model} has no port `{port}`", part.id);
             }
             for name in part.sets.keys() {
                 assert!(
@@ -68,8 +70,13 @@ fn the_palette_names_what_piperine_has() {
                 .iter()
                 .any(|model| catalog.module(model).is_some_and(|module| module.param(name).is_some()))
         };
+        let counted = part.repeats.as_ref().map(|repeats| &repeats.param);
         for name in part.starts.keys().chain(&part.common) {
-            assert!(known(name), "{}: no model has a param `{name}`", part.id);
+            assert!(
+                known(name) || counted == Some(name),
+                "{}: no model has a param `{name}`",
+                part.id
+            );
         }
     }
     for (name, params) in &catalog.palette.waveforms.starts {
@@ -96,8 +103,8 @@ fn the_palette_names_what_piperine_has() {
 }
 
 #[test]
-fn the_three_designs_give_their_sources() {
-    for name in ["low_pass", "amplifier", "inverter"] {
+fn the_designs_give_their_sources() {
+    for name in ["low_pass", "amplifier", "inverter", "logic", "mixed"] {
         let design = DesignFile::read(&Bench::fixture(&format!("{name}.json"))).expect("a design");
         let source = Generator::new(Bench::catalog()).generate(&design, name);
         assert_eq!(source.issues, [], "{name}");
@@ -109,16 +116,26 @@ fn the_three_designs_give_their_sources() {
 #[test]
 fn every_part_with_each_model_passes_the_check() {
     let catalog = Bench::catalog();
-    let mut drawing = Drawing::new();
+    // One constant drives every input that carries no current; every output keeps a net of its own.
+    let mut drawing = Drawing::new()
+        .part("H1", "logic-constant", [0, -40])
+        .net("level", &["H1.q"]);
     let mut number = 0;
     for part in &catalog.palette.parts {
         for model in &part.models {
             number += 1;
             let name = format!("X{number}");
             drawing = drawing.part_of(&name, &part.id, model, [number * 20, 0]);
-            let ids: Vec<String> = part.ports.iter().map(|port| format!("{name}.{port}")).collect();
-            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            drawing = drawing.net("gnd", &ids);
+            let placed = drawing.design.component(&name).expect("placed");
+            for terminal in Netlist::terminals(placed, catalog) {
+                let own = format!("{name}_{}", terminal.port.replace(['[', ']'], ""));
+                let net = match terminal.wire_type.as_str() {
+                    "electrical" => "gnd",
+                    _ if terminal.drives => own.as_str(),
+                    _ => "level",
+                };
+                drawing = drawing.net(net, &[&terminal.id]);
+            }
         }
     }
     for (place, waveform) in catalog.palette.waveforms.models.iter().enumerate() {

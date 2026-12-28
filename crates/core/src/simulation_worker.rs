@@ -46,6 +46,10 @@ impl RowSink for NoRows {
     fn row(&mut self, _values: &[f64]) -> ControlFlow<()> {
         ControlFlow::Continue(())
     }
+
+    fn change(&mut self, _time: f64, _stream: &str, _value: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
 }
 
 /// A line the worker answers.

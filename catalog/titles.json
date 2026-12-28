@@ -167,5 +167,28 @@
   {
     "modules": ["Port"],
     "params": {"number": "Port number", "impedance": "Impedance (Ω)", "dc": "DC voltage (V)", "acmag": "AC magnitude (V)", "acphase": "AC phase (°)", "waveform": "Waveform"}
+  },
+  {
+    "modules": ["Clock"],
+    "params": {
+      "frequency": "Frequency (Hz)", "duty": "Duty (%)", "delay": "Delay of the first edge (s)", "starts": "Starts"
+    }
+  },
+  {"modules": ["LogicConstant"], "params": {"level": "Level"}},
+  {
+    "modules": ["Buffer", "Inverter", "AndGate", "OrGate"],
+    "params": {"delay": "Delay (s)"}
+  },
+  {
+    "modules": ["DFlipFlop"],
+    "params": {"edge": "Clock edge", "reset_at": "Reset acts", "delay": "Delay (s)"}
+  },
+  {"modules": ["LogicInput"], "params": {"threshold": "Threshold (V)", "hysteresis": "Hysteresis (V)"}},
+  {
+    "modules": ["LogicOutput"],
+    "params": {
+      "low": "Low level (V)", "high": "High level (V)", "output_resistance": "Output resistance (Ω)", "delay": "Delay (s)",
+      "edge_time": "Rise and fall time (s)"
+    }
   }
 ]

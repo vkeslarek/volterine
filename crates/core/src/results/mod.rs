@@ -7,6 +7,7 @@
 
 pub mod column_writer;
 pub mod device_plan;
+mod level_changes;
 pub mod manifest;
 pub mod operating;
 mod pyramid;

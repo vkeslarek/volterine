@@ -1,9 +1,11 @@
 //! Projects on disk: creating, opening and saving.
 
-use crate::support::Bench;
+use crate::support::{Bench, Drawing};
 use serde_json::json;
 use volterine_core::design::Design;
 use volterine_core::design_file::DesignFile;
+use volterine_core::library::Library;
+use volterine_core::project_folder::ProjectFolder;
 
 #[test]
 fn a_new_project_holds_four_files() {
@@ -196,4 +198,49 @@ fn the_identities_given_at_an_opening_are_written_at_the_next_save() {
         ]
     );
     assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2], "{ids:?}");
+}
+
+/// The first line of the carried files of the earliest builds, which did not hold a digest.
+const OLD_HEADER: &str =
+    "// Carried by Volterine for the parts of `design.json`. A change made here is lost at the next save.\n";
+
+#[test]
+fn a_carried_file_of_an_earlier_build_is_written_over_and_a_changed_one_is_kept() {
+    // The transformer as the first builds that carried files wrote it.
+    let earliest = Bench::fixture("earliest/port.msl");
+    let design = Drawing::new()
+        .part("P1", "port", [0, 0])
+        .part("R1", "resistor", [20, 0])
+        .net("a", &["P1.p", "R1.p"])
+        .net("gnd", &["R1.n"])
+        .design;
+    for (text, ours) in [
+        (format!("{OLD_HEADER}\n{earliest}"), true),
+        (format!("{OLD_HEADER}\n{earliest}").replace('\n', "\r\n"), true),
+        (format!("{OLD_HEADER}\n{earliest}\n// mine\n"), false),
+    ] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let made = ProjectFolder::create(folder.path(), "old").expect("a project");
+        let path = made.directory.join("src/port.msl");
+        std::fs::write(&path, &text).expect("written");
+        let source = made.save(&design, Bench::catalog()).expect("saved");
+        assert_eq!(source.issues.is_empty(), ours, "{:?}", source.issues);
+        let now = std::fs::read_to_string(&path).expect("read");
+        assert_eq!(now != text, ours, "written over only when it is ours");
+    }
+}
+
+#[test]
+fn every_content_the_earliest_builds_carried_is_known_as_theirs() {
+    for name in [
+        "port",
+        "transformer",
+        "centre_tapped_transformer",
+        "logic",
+        "converters",
+    ] {
+        let text = format!("{OLD_HEADER}\n{}", Bench::fixture(&format!("earliest/{name}.msl")));
+        assert!(Library::wrote(&text), "{name}");
+        assert!(!Library::wrote(&format!("{text}// mine\n")), "{name}, changed");
+    }
 }

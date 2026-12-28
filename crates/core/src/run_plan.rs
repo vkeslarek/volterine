@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::analysis::request::AnalysisRequest;
 use crate::catalog::{Catalog, Part};
-use crate::design::{Analysis, Design, RecordChoice};
+use crate::design::{Analysis, Design};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
 use crate::netlist::{GROUND, NaturalOrder, Netlist};
@@ -13,9 +13,6 @@ use crate::quantity::Quantity;
 use crate::results::device_plan::{DevicePlan, PlannedDevice, PlannedTerminal};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
-
-/// Nets up to which a run records every one.
-const MOST_NETS: usize = 32;
 
 /// The settings of one analysis read as numbers, with the faults met.
 struct Settings<'design> {
@@ -52,7 +49,12 @@ impl Settings<'_> {
             | Analysis::Tf
             | Analysis::Sens
             | Analysis::Pss => {}
-            Analysis::Transient => order.stop = self.number(&settings.transient.stop, "stop"),
+            Analysis::Transient => {
+                order.stop = self.number(&settings.transient.stop, "stop");
+                if !settings.transient.max_step.trim().is_empty() {
+                    order.max_step = self.number(&settings.transient.max_step, "largest step");
+                }
+            }
             Analysis::Ac => {
                 order.from = self.number(&settings.ac.from, "from");
                 order.to = self.number(&settings.ac.to, "to");
@@ -99,11 +101,11 @@ impl RunPlan {
         if AnalysisRequest::serves(analysis) {
             return RunPlan::of_form(design, analysis, source, catalog, order, issues);
         }
-        let signals = RunPlan::signals(design, analysis, source);
+        let (signals, held) = RunPlan::signals(design, analysis, source);
         if signals.is_empty() {
-            issues.push(Issue::sheet(RunPlan::nothing_to_record(source)));
+            issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
         }
-        let planned = RunPlan::planned(design, signals, &mut order);
+        let planned = RunPlan::planned(design, analysis, signals, &mut order);
         if !issues.is_empty() {
             return Err(issues);
         }
@@ -123,7 +125,7 @@ impl RunPlan {
             signals: planned,
             scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
             circuit: RunPlan::circuit(design, catalog),
-            notes: RunPlan::notes(design, analysis),
+            notes: RunPlan::notes(design, analysis, &held),
             disk_floor: DISK_FLOOR,
             parts,
             from_columns: false,
@@ -149,11 +151,11 @@ impl RunPlan {
         let mut order = request.order;
         let signals = match analysis {
             Analysis::Pss => {
-                let signals = RunPlan::signals(design, analysis, source);
+                let (signals, held) = RunPlan::signals(design, analysis, source);
                 if signals.is_empty() {
-                    issues.push(Issue::sheet(RunPlan::nothing_to_record(source)));
+                    issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
                 }
-                RunPlan::planned(design, signals, &mut order)
+                RunPlan::planned(design, analysis, signals, &mut order)
             }
             Analysis::Op
             | Analysis::Dc
@@ -182,7 +184,12 @@ impl RunPlan {
     }
 
     /// What is recorded of `signals`, each asked for once in `order`.
-    fn planned(design: &Design, signals: Vec<PrintSignal>, order: &mut RunOrder) -> Vec<PlannedSignal> {
+    fn planned(
+        design: &Design,
+        analysis: Analysis,
+        signals: Vec<PrintSignal>,
+        order: &mut RunOrder,
+    ) -> Vec<PlannedSignal> {
         let mut planned = Vec::with_capacity(signals.len());
         for signal in signals {
             let print = match order.print.iter().position(|each| *each == signal.signal) {
@@ -194,7 +201,7 @@ impl RunPlan {
             };
             planned.push(PlannedSignal {
                 name: signal.label,
-                unit: signal.unit.to_string(),
+                unit: signal.unit,
                 kind: signal.kind,
                 terminals: signal
                     .terminals
@@ -203,6 +210,7 @@ impl RunPlan {
                     .collect(),
                 probe: signal.probe,
                 print,
+                changes: signal.changes.filter(|_| analysis == Analysis::Transient),
             });
         }
         planned
@@ -284,34 +292,39 @@ impl RunPlan {
     }
 
     /// Why there is nothing to record.
-    fn nothing_to_record(source: &GeneratedSource) -> String {
+    fn nothing_to_record(source: &GeneratedSource, held: &[PrintSignal]) -> String {
         if source.net_signals.is_empty() {
             "The design has no net to show".to_string()
+        } else if !held.is_empty() {
+            "Nothing here has a curve in an AC run: run a transient to see these wires".to_string()
         } else {
             "Only probes are recorded here and there is none: put a probe, or record every net".to_string()
         }
     }
 
-    /// The nets and probes a run records; an operating point gives them all.
-    fn signals(design: &Design, analysis: Analysis, source: &GeneratedSource) -> Vec<PrintSignal> {
-        let every = match design.run.record {
-            Some(RecordChoice::All) => true,
-            Some(RecordChoice::Probes) => false,
-            None => source.net_signals.len() <= MOST_NETS,
-        };
-        let mut signals = source.probe_signals.clone();
+    /// The nets and probes a run records, an operating point giving them all; and apart those it was asked for that
+    /// have no curve in this analysis, which holds their wires at the operating point.
+    fn signals(design: &Design, analysis: Analysis, source: &GeneratedSource) -> (Vec<PrintSignal>, Vec<PrintSignal>) {
+        let every = design.records_every_net(source.net_signals.len());
+        let mut asked = source.probe_signals.clone();
         if every || analysis == Analysis::Op {
-            signals.extend(source.net_signals.iter().cloned());
+            asked.extend(source.net_signals.iter().cloned());
         } else {
             // A voltage probe records its net, so that a click on the net finds it.
             let probed = source.net_signals.iter().filter(|net| {
                 let reads = |probe: &PrintSignal| probe.kind == SignalKind::Voltage && probe.signal == net.signal;
-                signals.iter().any(reads)
+                asked.iter().any(reads)
             });
             let probed: Vec<PrintSignal> = probed.cloned().collect();
-            signals.extend(probed);
+            asked.extend(probed);
         }
-        signals
+        let without = |signal: &PrintSignal| analysis == Analysis::Ac && signal.no_small_signal.is_some();
+        let (held, mut signals): (Vec<PrintSignal>, Vec<PrintSignal>) = asked.into_iter().partition(without);
+        if signals.is_empty() && !held.is_empty() {
+            // Only held wires were asked for: the rest of the circuit is shown in their place.
+            signals.extend(source.net_signals.iter().filter(|net| !without(net)).cloned());
+        }
+        (signals, held)
     }
 
     /// The scale of the rows of `analysis`.
@@ -352,16 +365,28 @@ impl RunPlan {
     }
 
     /// What to tell with the result.
-    fn notes(design: &Design, analysis: Analysis) -> Vec<String> {
+    fn notes(design: &Design, analysis: Analysis, held: &[PrintSignal]) -> Vec<String> {
         let stimulated = design
             .components
             .iter()
             .any(|component| component.params.contains_key("acmag"));
+        let mut notes = Vec::new();
         if analysis == Analysis::Ac && !stimulated {
-            vec!["No source has `acmag`: the small-signal stimulus is zero.".to_string()]
-        } else {
-            Vec::new()
+            notes.push("No source has `acmag`: the small-signal stimulus is zero.".to_string());
         }
+        notes.extend(RunPlan::without_curves(held));
+        notes
+    }
+
+    /// The line that says which probes have no curve, their wires being held at the operating point.
+    fn without_curves(held: &[PrintSignal]) -> Option<String> {
+        let probed: Vec<&PrintSignal> = held.iter().filter(|signal| signal.probe.is_some()).collect();
+        let kind = probed.first()?.no_small_signal.as_deref()?;
+        let names: Vec<String> = probed.iter().map(|signal| format!("`{}`", signal.label)).collect();
+        let names = names.join(", ");
+        Some(format!(
+            "No curve for {names}: an AC run holds a {kind} wire at its operating point."
+        ))
     }
 
     /// The points of a decade as a whole number.

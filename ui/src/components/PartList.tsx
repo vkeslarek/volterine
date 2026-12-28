@@ -21,7 +21,7 @@ export function PartList(props: { catalog: Catalog; groups: readonly Group[]; se
               key={part.id}
               title={part.title}
               help={part.help}
-              shape={catalog.symbol(part.symbol)}
+              shape={catalog.glyphOf(part)}
               active={tool.kind === "place" && tool.part === part.id}
               take={() => {
                 studio.store.set({

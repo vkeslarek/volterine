@@ -1,0 +1,29 @@
+//! The transformer of Volterine with a centre tap: a primary and a secondary of two equal halves.
+
+use std::spice::passive::{Inductor, MutualInductor, Resistor};
+
+/// Transformer with a centre tap; `turns_ratio` counts the whole secondary, and the dotted ends are `p1`, `p2` and `tap`.
+pub module CentreTappedTransformer(p1: Electrical, n1: Electrical, p2: Electrical, tap: Electrical, n2: Electrical) {
+    /// Inductance of the primary [H].
+    primary_inductance: f64 = 10m where primary_inductance > 0.0;
+    /// Turns of the primary for one turn of the whole secondary.
+    turns_ratio: f64 = 5.0 where turns_ratio > 0.0;
+    /// Coupling coefficient of the windings.
+    coupling: f64 = 0.999 where coupling > 0.0 && coupling <= 1.0;
+    /// Resistance of the primary winding [ohm].
+    primary_resistance: f64 = 10m where primary_resistance > 0.0;
+    /// Resistance of the whole secondary winding [ohm].
+    secondary_resistance: f64 = 10m where secondary_resistance > 0.0;
+    signal primary_end: Electrical;
+    signal upper_end: Electrical;
+    signal lower_end: Electrical;
+    let primary_loss = Resistor(p1, primary_end) { r: primary_resistance };
+    let upper_loss = Resistor(p2, upper_end) { r: secondary_resistance / 2.0 };
+    let lower_loss = Resistor(tap, lower_end) { r: secondary_resistance / 2.0 };
+    let primary = Inductor(primary_end, n1) { l: primary_inductance };
+    let upper = Inductor(upper_end, tap) { l: primary_inductance / (4.0 * turns_ratio * turns_ratio) };
+    let lower = Inductor(lower_end, n2) { l: primary_inductance / (4.0 * turns_ratio * turns_ratio) };
+    let to_upper = MutualInductor(primary.link, upper.link) { k: coupling };
+    let to_lower = MutualInductor(primary.link, lower.link) { k: coupling };
+    let halves = MutualInductor(upper.link, lower.link) { k: coupling };
+}

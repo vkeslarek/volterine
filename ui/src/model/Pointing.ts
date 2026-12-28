@@ -189,7 +189,13 @@ export class Pointing {
         });
       }
     } else if (gesture?.kind === "reprobe" && gesture.to !== undefined) {
-      this.editing.apply(Fields.reattached(sheet, gesture.probe, gesture.to));
+      const at = sheet.terminals().find((terminal) => terminal.id === gesture.to)?.at;
+      const refused = at === undefined ? undefined : sheet.noCurrent(at);
+      if (refused === undefined) {
+        this.editing.apply(Fields.reattached(sheet, gesture.probe, gesture.to));
+      } else {
+        this.store.set({ notice: refused });
+      }
     } else if (gesture?.kind === "box") {
       const kept = gesture.keeping ? [...tab.selection] : [];
       this.editing.select([...kept, ...sheet.enclosed(Gestures.box(gesture))]);
@@ -367,8 +373,8 @@ export class Pointing {
     }
     const ends = Geometry.same(tool.from, at) || sheet.isJoint(at);
     const legs = Geometry.same(tool.from, at) ? [] : sheet.route(tool.from, at, tool.swapped);
-    if (legs.length > 0) {
-      this.editing.change(sheet.wired(legs), undefined, tool.laid === true);
+    if (legs.length > 0 && !this.editing.change(sheet.wired(legs), undefined, tool.laid === true)) {
+      return;
     }
     if (ends) {
       this.store.set({ tool: tool.once === true ? TOOLS.select : TOOLS.wire });

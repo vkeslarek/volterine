@@ -28,6 +28,10 @@ impl RowSink for Kept {
         self.rows.push(values.to_vec());
         ControlFlow::Continue(())
     }
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
 }
 
 /// A project made for one test, with the application that runs it.

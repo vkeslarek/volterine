@@ -1,0 +1,122 @@
+//! The logic parts: levels in and out, no supply and no load; a converter joins them to a circuit.
+
+/// A level.
+pub enum LogicLevel { Low, High }
+
+/// The edge of a clock that acts.
+pub enum ClockEdge { Rising, Falling }
+
+/// When a reset acts.
+pub enum ResetTiming { AtOnce, AtClock }
+
+/// The delay of a digital part acts in a transient only: an operating point and a sweep show the settled output.
+fn timed(delay: f64) -> f64 {
+    if analysis(Analysis::Transient) { delay } else { 0.0 }
+}
+
+/// For every part that keeps a value. It holds its first value through the start of a run and takes an edge only after it,
+/// for what its inputs do until then is settling: in a transient at a time above nought, in a DC sweep after the first
+/// point, which `over` says. A level, such as a reset, acts at any time.
+pub module Started(out over: Bit = false) {}
+
+digital for Started {
+    on settle() {
+        over <- true;
+    }
+}
+
+/// A square wave between low and high.
+pub module Clock(out q: Bit = match starts { LogicLevel::High => true, LogicLevel::Low => false }) {
+    /// Frequency [Hz].
+    frequency: f64 = 1k where frequency > 0.0;
+    /// Share of the period that is high [%].
+    duty: f64 = 50.0 where duty > 0.0 && duty < 100.0;
+    /// Time of the first edge [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Level before the first edge.
+    starts: LogicLevel = LogicLevel::Low;
+    // An edge at time 0 comes a picosecond later, so that the level before it is that of the operating point.
+    let lead = if delay > 0.0 { delay } else { 1p };
+    let first = every(lead, 1.0 / frequency);
+    let second = every(lead + (match starts { LogicLevel::Low => duty, LogicLevel::High => 100.0 - duty }) / (100.0 * frequency), 1.0 / frequency);
+}
+
+digital for Clock {
+    on first {
+        q <- match starts { LogicLevel::Low => true, LogicLevel::High => false };
+    }
+    on second {
+        q <- match starts { LogicLevel::Low => false, LogicLevel::High => true };
+    }
+}
+
+/// A level that does not change.
+pub module LogicConstant(out q: Bit) {
+    /// Level of the output.
+    level: LogicLevel = LogicLevel::Low;
+    q = match level { LogicLevel::High => true, LogicLevel::Low => false };
+}
+
+/// The output is the input, `delay` later.
+pub module Buffer(in a: Bit, out y: Bit = false) {
+    /// Delay from input to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    y = a after timed(delay);
+}
+
+/// The output is high while the input is low.
+pub module Inverter(in a: Bit, out y: Bit = true) {
+    /// Delay from input to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    y = !a after timed(delay);
+}
+
+/// High while every input is high.
+pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    signal upto: [Bit; N + 1];
+    upto[0] = true;
+    for k in 0..N {
+        upto[k + 1] = upto[k] && a[k];
+    }
+    y = upto[N] after timed(delay);
+}
+
+/// High while any input is high.
+pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    signal upto: [Bit; N + 1];
+    upto[0] = false;
+    for k in 0..N {
+        upto[k + 1] = upto[k] || a[k];
+    }
+    y = upto[N] after timed(delay);
+}
+
+/// `q` takes `d` at each edge of `clk`; a high `reset` clears it.
+pub module DFlipFlop(in d: Bit, in clk: Bit, in reset: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Edge of the clock that takes `d`.
+    edge: ClockEdge = ClockEdge::Rising;
+    /// Whether a high reset clears at once or at the next edge.
+    reset_at: ResetTiming = ResetTiming::AtOnce;
+    /// Delay from the edge or the reset to the outputs [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for DFlipFlop {
+    on reset.changed() || clk.rise() || clk.fall() {
+        let clocked = (now() > 0.0 || started) && match edge { ClockEdge::Rising => clk.rise(), ClockEdge::Falling => clk.fall() };
+        let clears = match reset_at { ResetTiming::AtOnce => reset, ResetTiming::AtClock => reset && clocked };
+        if clears {
+            q <- false after timed(delay);
+            q_bar <- true after timed(delay);
+        } else if clocked && !reset {
+            q <- d after timed(delay);
+            q_bar <- !d after timed(delay);
+        }
+    }
+}

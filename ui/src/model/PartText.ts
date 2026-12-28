@@ -17,9 +17,9 @@ export class PartText {
   /** The name and the values of `component`: over and under one that lies across, right of one that stands. */
   public static of(component: Component, catalog: Catalog): { name: Line; values: Line[] } {
     const [left, top, right, bottom] = catalog.bounds(component);
-    const middle = right - left >= bottom - top;
-    const x = middle ? (left + right) / 2 : right + 0.3;
-    const y = middle ? top - 0.35 : (top + bottom) / 2 - 0.15;
+    const pins = catalog.terminals(component).map((terminal) => terminal.at);
+    const { over: middle, at } = Caption.place([left, top, right, bottom], pins);
+    const [x, y] = at;
     return {
       name: { x, y, middle, text: component.name },
       values: Caption.lines(component, catalog).map((text, place) => ({

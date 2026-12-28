@@ -27,3 +27,5 @@ pub mod sample_result;
 pub mod simulation;
 pub mod simulation_worker;
 pub mod toolchain;
+mod wire_check;
+pub mod wire_types;

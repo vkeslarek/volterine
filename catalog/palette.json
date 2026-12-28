@@ -10,7 +10,9 @@
     "Controlled",
     "Power MOSFET",
     "SOI MOSFET",
-    "Lines"
+    "Lines",
+    "Logic",
+    "Converters"
   ],
   "namespaces": {
     "Resistor": "passive",
@@ -75,7 +77,16 @@
   "carried": {
     "Transformer": "transformer",
     "CentreTappedTransformer": "centre_tapped_transformer",
-    "Port": "port"
+    "Port": "port",
+    "Clock": "logic",
+    "LogicConstant": "logic",
+    "Buffer": "logic",
+    "Inverter": "logic",
+    "AndGate": "logic",
+    "OrGate": "logic",
+    "DFlipFlop": "logic",
+    "LogicInput": "converters",
+    "LogicOutput": "converters"
   },
   "waveforms": {
     "param": "waveform",
@@ -779,6 +790,108 @@
       "voltages": [["p", "gnd"]], "ports": ["p"], "caption": ["#{number:}", "{impedance:Ω}"],
       "starts": {"impedance": "50"},
       "common": ["number", "impedance", "dc", "acmag", "acphase"]
+    },
+    {
+      "id": "clock",
+      "group": "Logic",
+      "title": "Clock",
+      "letter": "U",
+      "symbol": "clock",
+      "models": ["Clock"],
+      "turn": 0,
+      "ports": ["q"], "caption": ["{frequency:Hz}"],
+      "starts": {"frequency": "1k", "duty": "50", "delay": "0", "starts": "Low"},
+      "common": ["frequency", "duty", "delay", "starts"]
+    },
+    {
+      "id": "logic-constant",
+      "group": "Logic",
+      "title": "Logic constant",
+      "letter": "U",
+      "symbol": "logic-constant",
+      "models": ["LogicConstant"],
+      "ports": ["q"], "caption": ["{level:}"],
+      "starts": {"level": "Low"},
+      "common": ["level"]
+    },
+    {
+      "id": "buffer",
+      "group": "Logic",
+      "title": "Buffer",
+      "letter": "U",
+      "symbol": "gate-buffer",
+      "models": ["Buffer"],
+      "ports": ["a", "y"],
+      "starts": {"delay": "0"},
+      "common": ["delay"]
+    },
+    {
+      "id": "inverter",
+      "group": "Logic",
+      "title": "Inverter (NOT)",
+      "letter": "U",
+      "symbol": "gate-inverter",
+      "models": ["Inverter"],
+      "ports": ["a", "y"],
+      "starts": {"delay": "0"},
+      "common": ["delay"]
+    },
+    {
+      "id": "and",
+      "group": "Logic",
+      "title": "AND",
+      "letter": "U",
+      "symbol": "gate-and",
+      "models": ["AndGate"],
+      "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
+      "ports": ["a", "y"],
+      "starts": {"inputs": "2", "delay": "0"},
+      "common": ["delay"]
+    },
+    {
+      "id": "or",
+      "group": "Logic",
+      "title": "OR",
+      "letter": "U",
+      "symbol": "gate-or",
+      "models": ["OrGate"],
+      "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
+      "ports": ["a", "y"],
+      "starts": {"inputs": "2", "delay": "0"},
+      "common": ["delay"]
+    },
+    {
+      "id": "d-flip-flop",
+      "group": "Logic",
+      "title": "D flip-flop",
+      "letter": "U",
+      "symbol": "d-flip-flop",
+      "models": ["DFlipFlop"],
+      "ports": ["d", "clk", "reset", "q", "q_bar"],
+      "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "0"},
+      "common": ["edge", "reset_at", "delay"]
+    },
+    {
+      "id": "logic-input",
+      "group": "Converters",
+      "title": "Logic input",
+      "letter": "U",
+      "symbol": "logic-input",
+      "models": ["LogicInput"],
+      "ports": ["a", "d"], "caption": ["{threshold:V}"],
+      "starts": {"threshold": "2.5", "hysteresis": "0.1"},
+      "common": ["threshold", "hysteresis"]
+    },
+    {
+      "id": "logic-output",
+      "group": "Converters",
+      "title": "Logic output",
+      "letter": "U",
+      "symbol": "logic-output",
+      "models": ["LogicOutput"],
+      "ports": ["d", "y"], "caption": ["{low:} to {high:V}"],
+      "starts": {"low": "0", "high": "5", "output_resistance": "50", "delay": "0", "edge_time": "1n"},
+      "common": ["high", "low", "output_resistance", "delay", "edge_time"]
     }
   ]
 }

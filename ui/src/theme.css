@@ -17,6 +17,9 @@
   --trace-5: light-dark(#7a3fb8, #c49bf0);
   --trace-6: light-dark(#0d6b6e, #62c9c2);
   --grid: light-dark(#c4c3b6, #55534d);
+  /* The colour of each wire type, at least 4.5 to 1 against the sheet. */
+  --wire-electrical: var(--fg);
+  --wire-digital: light-dark(#1a3a9c, #7f9cf5);
   --on-accent: light-dark(#fbfbf7, #22211e);
   --shade: light-dark(rgb(46 45 41 / 35%), rgb(0 0 0 / 55%));
   --font-title: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -440,14 +443,14 @@ button.part[aria-pressed="true"] {
 
 .wire {
   fill: none;
-  stroke: var(--fg);
-  stroke-width: max(0.13px, calc(1px / var(--scale, 16)));
+  stroke: var(--wire, var(--fg));
+  stroke-width: calc(var(--weight, 1) * max(0.13px, calc(1px / var(--scale, 16))));
   stroke-linecap: round;
 }
 
 .wire.selected,
 .wire.drawing {
-  stroke: var(--accent);
+  stroke: var(--ink, var(--accent));
   stroke-width: max(0.18px, calc(1.5px / var(--scale, 16)));
 }
 
@@ -464,7 +467,7 @@ button.part[aria-pressed="true"] {
 }
 
 .joint {
-  fill: var(--fg);
+  fill: var(--wire, var(--fg));
 }
 
 .terminal {
@@ -474,7 +477,7 @@ button.part[aria-pressed="true"] {
 }
 
 .connected {
-  fill: var(--fg);
+  fill: var(--wire, var(--fg));
 }
 
 .probe-ring {
@@ -488,11 +491,11 @@ button.part[aria-pressed="true"] {
 }
 
 .label circle {
-  fill: var(--accent);
+  fill: var(--ink, var(--accent));
 }
 
 .label text {
-  fill: var(--accent);
+  fill: var(--ink, var(--accent));
 }
 
 .label.selected text {
@@ -508,7 +511,7 @@ button.part[aria-pressed="true"] {
 
 .probe.voltage line,
 .probe.voltage circle {
-  stroke: var(--ana);
+  stroke: var(--ink, var(--ana));
 }
 
 .probe.current line,
@@ -517,7 +520,7 @@ button.part[aria-pressed="true"] {
 }
 
 .probe.voltage text {
-  fill: var(--ana);
+  fill: var(--ink, var(--ana));
 }
 
 .probe.current text {
@@ -983,6 +986,11 @@ progress {
 
 .wire.ground {
   stroke: var(--muted);
+}
+
+.wire.loose {
+  stroke: var(--muted);
+  stroke-dasharray: 0.45 0.35;
 }
 
 .wire.net {
@@ -1746,4 +1754,23 @@ tr.fault-item td {
 .analyses input,
 .ticks input {
   width: auto;
+}
+
+/* The part a fault offers, under its sentence. */
+.item.offer {
+  color: var(--accent);
+  padding-left: var(--s3);
+}
+
+/* A terminal never smaller on the screen than its type asks, about its own middle. */
+rect.mark {
+  --grown: max(1, calc(var(--least, 0) / var(--scale, 16)));
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--grown));
+}
+
+/* The ring of an open one keeps its width as it grows, so that it never reads as filled. */
+rect.mark.terminal {
+  stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));
 }

@@ -519,6 +519,10 @@ impl RowSink for Rows {
         }
         ControlFlow::Continue(())
     }
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
 }
 
 #[test]

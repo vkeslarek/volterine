@@ -130,7 +130,7 @@ colours is ΔE in CIELAB, the least of normal sight and of the two common colour
 | Type | Light | Contrast | Dark | Contrast | Line | Terminal |
 | --- | --- | --- | --- | --- | --- | --- |
 | Electrical | `#2e2d29` (as today) | 12.4 | `#f3f3eb` | 14.4 | 1 px | circle |
-| Digital | `#1a3a9c` dark blue | 8.8 | `#7f9cf5` | 6.1 | 1 px; a bus 2.5 px with `8` on it | square |
+| Digital | `#1a3a9c` dark blue | 8.8 | `#7f9cf5` | 6.1 | 1.8 px (`line_percent`); a bus 2.5 px with `8` on it | square |
 | Signal | `#2f7a34` green | 4.8 | `#86c487` | 7.9 | 1 px, an arrowhead at each input | triangle |
 | Ground net | `#64625b` (as today) | 5.5 | `#b2b0a5` | 7.4 | 1 px | circle |
 
@@ -154,6 +154,26 @@ Which converter serves a pair, and in which order, is data of the types (section
 resistance 50 Ω, edge 1 ns, no delay; ADC and DAC of 8 bits over 0 to 5 V, the ADC sampled at the rise of its clock and
 held to its range (a voltage outside reads the first or last code). An ADC and a DAC that take their range from a
 reference terminal are parts of their own, so that the common one has no terminal to leave open.
+
+## 4a. Time, edges and first values
+
+The rule of every part of the library, those to come included:
+
+1. **The state at time 0 is the operating point.** Nothing that happens while the circuit settles is an event. A source
+   of events that starts at time 0, such as a clock with no delay, makes its first one a picosecond later, so that the
+   level before it is that of the operating point and the edge is seen.
+2. **A part that keeps a value holds its first value until it takes an edge after the start**: in a transient, an edge at
+   a time above 0; in a DC sweep, an edge after the first point. It learns this from the module `Started` of
+   `logic.msl`, which every such part places. What acts on a level (a reset at once) acts at any time.
+3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a delay is written
+   `after timed(delay)`.
+4. **A known edge of the rule**: in a transient, an output behind a delay keeps its starting value until the delay has
+   passed, so at time 0 it may differ from the operating point. A loop with a delay needs this to start, and the module
+   cannot tell whether it is in a loop.
+5. **A logic input sees a level at the steps of the solver**: a signal that goes over and back within one step is not
+   seen. The transient's largest step is there for that.
+6. **A loop with no delay has no answer**, and a loop with one has no resting state: the run fails, and the fault names
+   the parts and says so.
 
 ## 5. Results
 
@@ -179,8 +199,10 @@ reference terminal are parts of their own, so that the common one has no termina
 - **Cursors** snap to an edge within eight pixels. Measurements of a track: period, frequency, duty, edges between A and B,
   time from an edge of one track to the next edge of another.
 - **On the sheet** after an operating point: `1` or `0` beside a digital net, `0x2A` beside a bus, in the digital colour;
-  the value of a signal as a plain number. In DC and AC, digital nets keep the value of the operating point, and the
-  dialog says so once: "logic is held still in an AC run".
+  the value of a signal as a plain number.
+- **What each analysis gives of a digital net.** A DC sweep gives its settled level at each point. An AC run holds it at
+  the operating point, so it has no curve (`small_signal` of the type in `types.json`): a probe on it is answered by one
+  line with the result, and when only such probes are recorded the other nets are shown in their place.
 - **A probe on a digital wire** is the same probe: its curve is a track. Ctrl+click on a digital net adds its track.
 
 ## 6. The library
