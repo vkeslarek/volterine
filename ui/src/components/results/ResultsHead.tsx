@@ -6,6 +6,7 @@ import { ANALYSIS_TITLES, RunWords } from "../../model/RunWords";
 import { Results } from "../../model/Results";
 import type { Tab } from "../../model/State";
 import { BarButton } from "../BarButton";
+import { ResultSigns } from "./ResultSigns";
 
 /** The tabs of the analyses, what the one in view holds, and the buttons of the area. */
 export function ResultsHead(props: { tab: Tab }) {
@@ -43,6 +44,7 @@ export function ResultsHead(props: { tab: Tab }) {
           {done}
         </span>
       )}
+      {summary === undefined ? null : <ResultSigns summary={summary} />}
       <span className="spring" />
       {plots ? (
         <>

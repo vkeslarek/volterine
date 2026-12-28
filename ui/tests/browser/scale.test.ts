@@ -1,6 +1,7 @@
 //! The scale of a plot with a real pointer and wheel, on a circuit whose current spikes hide its square wave: zoom out
 //! that stops at the data, the axes as things to grab, the bar of the whole run and the peaks.
 
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -94,6 +95,14 @@ class Plot {
   public static async point(across: number, down: number): Promise<[number, number]> {
     const frame = await Plot.frame();
     return [(frame?.left ?? 0) + across * (frame?.width ?? 0), (frame?.top ?? 0) + down * (frame?.height ?? 0)];
+  }
+
+  /** Opens the project `name` of the bench. */
+  public static async opened(name: string): Promise<void> {
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/${name}`);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("tab", { name }).waitFor();
   }
 
   public static async over(across: number, down: number): Promise<void> {
@@ -202,14 +211,54 @@ class Pulse {
     await bench.newProject(name);
     bench.write(name, design);
     await bench.open(Plot.scheme);
-    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
-    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/${name}`);
-    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
-    await bench.page.getByRole("tab", { name }).waitFor();
+    await Plot.opened(name);
     bench.page.setDefaultTimeout(240_000);
     expect(await bench.run(analysis)).toContain("Done");
     await bench.results.locator(".legend li").first().waitFor();
     await expect.poll(() => Plot.frame()).toBeDefined();
+  }
+}
+
+/** What has to be said of a result, as a person finds it: in words, or in a sign that tells them when pointed at. */
+class Said {
+  /** Whether `words` can be found in sight, inside the results. */
+  private static async sighted(words: string): Promise<boolean> {
+    const area = await bench.results.boundingBox();
+    const found = bench.results.getByText(words).or(bench.results.getByTitle(words)).filter({ visible: true });
+    for (const each of await found.all()) {
+      const box = await each.boundingBox();
+      if (box !== null && area !== null && box.height > 0 && box.y + box.height <= area.y + area.height) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Holds each of `words` and the button to run again in sight at 240, 200 and 150 pixels of height. */
+  public static async everywhere(words: readonly string[], name: string): Promise<void> {
+    for (const height of [240, 200, 150]) {
+      const area = await bench.results.boundingBox();
+      const divider = await bench.page.getByRole("separator", { name: "Resize the results" }).boundingBox();
+      const from = (divider?.y ?? 0) + 3;
+      await Plot.drag([400, from], [400, from + (area?.height ?? 0) - height]);
+      await expect.poll(async () => (await bench.results.boundingBox())?.height).toBeCloseTo(height, -1);
+      for (const each of words) {
+        await expect.poll(() => Said.sighted(each), { message: `${each} at ${String(height)}` }).toBe(true);
+      }
+      const again = bench.results.getByRole("button", { name: "Run again" }).filter({ visible: true });
+      await expect.poll(() => again.count(), { message: `Run again at ${String(height)}` }).toBe(1);
+      await bench.page.screenshot({ path: join(tmpdir(), `volterine-said-${name}-${String(height)}.png`) });
+    }
+  }
+
+  /** Marks the stored transient of the project `name` as one that failed. */
+  public static failed(name: string): void {
+    const root = join(bench.folder, name);
+    const [file] = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((each) =>
+      each.endsWith("result.json"),
+    );
+    const path = join(root, file ?? "");
+    writeFileSync(path, readFileSync(path, "utf8").replace('"stopped"', '"failed"'));
   }
 }
 
@@ -392,19 +441,32 @@ describe("the scale of a plot", () => {
     await Plot.picture("rest-again");
   });
 
-  it("comes back inside a shorter run, and has a way back from an empty view", async () => {
+  it("comes back inside a shorter run, keeps a typed range, and has a way back from an empty view", async () => {
     await Pulse.ran("shorter", Pulse.design(), "Transient");
-    await Plot.typed("x", "0.4m", "0.6m");
+    // A box drawn with the pointer is a view of this run.
+    await Plot.drag(await Plot.point(0.4, 0.2), await Plot.point(0.6, 0.8));
+    expect((await Plot.range("x"))[0]).toBeGreaterThan(3e-4);
     await bench.page.keyboard.press("F5");
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "100u");
     expect(await bench.run("Transient")).toContain("Done");
     await expect.poll(async () => (await Plot.range("x"))[1], { timeout: 60_000 }).toBeLessThan(1.05e-4);
+    // A typed one is the person's, through the next run, until Fit.
+    await Plot.typed("x", "0.4m", "0.6m");
+    const about = await bench.results.locator(".results-about").innerText();
+    await bench.page.keyboard.press("F5");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "200u");
+    expect(await bench.run("Transient")).toContain("Done");
+    await expect.poll(() => bench.results.locator(".results-about").innerText()).not.toBe(about);
+    await empty().waitFor();
+    expect(await Plot.range("x")).toEqual([4e-4, 6e-4]);
+    await bench.results.getByRole("button", { name: "Fit", exact: true }).click();
+    expect((await Plot.range("x"))[1]).toBeGreaterThan(1.9e-4);
     await Plot.typed("x", "5", "6");
     await empty().waitFor();
     await Plot.picture("nothing");
     await empty().getByRole("button", { name: "Show all" }).click();
     await expect.poll(() => empty().count()).toBe(0);
-    expect((await Plot.range("x"))[1]).toBeLessThan(1.05e-4);
+    expect((await Plot.range("x"))[1]).toBeLessThan(2.1e-4);
   });
 
   it("draws and scales a line that crosses the view between two rows", async () => {
@@ -463,6 +525,61 @@ describe("the scale of a plot", () => {
         await Plot.picture(`sixty-${String(height)}`);
       }
     }
+  });
+
+  it("keeps in sight, at every height, what has to be said of a result", async () => {
+    for (const scheme of ["light", "dark"] as const) {
+      Plot.scheme = scheme;
+      await bench.open(scheme);
+      const name = `said_${scheme}`;
+      await Pulse.ran(name, Pulse.design(), "Transient");
+      // A run that would take all day, ended by the person: what came is kept.
+      await bench.page.keyboard.press("F5");
+      await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
+      await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
+      // The rows of this run, past all of the one before, are in the area.
+      await expect
+        .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
+        .toMatch(/^[\d.]+ s, [1-9][\d,]* points/);
+      await bench.results.getByRole("button", { name: "Cancel" }).click();
+      await expect.poll(() => bench.results.innerText(), { timeout: 200_000 }).toContain("Cancelled");
+      await bench.click(0, 3);
+      await bench.enter(bench.page.locator(".properties").getByLabel(/^Initial value/), "2");
+      await bench.page.keyboard.press("Escape");
+      await Said.everywhere(["before the last change", "Stopped at"], `${scheme}-stopped`);
+      // The same result as one whose analysis failed, read from its folder again.
+      // The changed drawing is saved, so that what was read again is still older than it.
+      await Promise.all([
+        bench.page.waitForResponse((response) => (response.request().postData() ?? "").includes('"save')),
+        bench.page.keyboard.press("Control+s"),
+      ]);
+      Said.failed(name);
+      await bench.open(scheme);
+      await Plot.opened(name);
+      await Said.everywhere(["The analysis failed at"], `${scheme}-failed`);
+    }
+  }, 600_000);
+
+  it("does not zoom a frequency axis made linear out past its data", async () => {
+    await Pulse.ran("linear", Pulse.design(), "AC");
+    await bench.page.mouse.dblclick((await Plot.point(0.5, 1))[0], (await Plot.point(0.5, 1))[1] + 12);
+    const form = bench.page.getByRole("form", { name: "Axis range" });
+    await form.getByLabel("logarithmic").uncheck();
+    await form.getByRole("button", { name: "Set" }).click();
+    // Over the lower of the two panes, the phase: in and then out as far as the wheel goes.
+    await Plot.over(0.5, 0.8);
+    await bench.page.mouse.wheel(0, -600);
+    const nearer = await Plot.range("x");
+    expect(nearer[1] - nearer[0]).toBeLessThan(8e6);
+    await Plot.over(0.5, 0.8);
+    for (let turn = 0; turn < 30; turn += 1) {
+      await bench.page.mouse.wheel(0, 300);
+    }
+    const [from, to] = await Plot.range("x");
+    await Plot.picture("linear");
+    expect(to).toBeGreaterThanOrEqual(1e7);
+    expect(to).toBeLessThan(1.03e7);
+    expect(from).toBeGreaterThan(-3e5);
   });
 
   it("shows a result of one row", async () => {

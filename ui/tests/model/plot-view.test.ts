@@ -9,6 +9,7 @@ import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout, type Frame } from "../../src/model/PlotLayout";
 import { PlotLimits, type Extents } from "../../src/model/PlotLimits";
 import { PlotViews } from "../../src/model/PlotViews";
+import { AxisForm } from "../../src/model/AxisForm";
 import { RangeBar } from "../../src/model/RangeBar";
 import { Subjects } from "../../src/model/Subjects";
 import { AxisScale, type Range } from "../../src/plot/AxisScale";
@@ -361,5 +362,108 @@ describe("any spread a curve may have", () => {
       expect(Peaks.toggled(cut, there, true), told).toEqual(Plot.of([]));
     }
     expect(offered).toBeGreaterThan(500);
+  });
+});
+
+describe("the marks over columns of pixels", () => {
+  const count = 1000;
+  const time = { from: 0, to: 1e-3 };
+
+  /** The marks of 1000 columns from 0 to 1 ms, each with the least and the greatest given for it. */
+  const marked = (of: (column: number) => [number, number], y: Range) => {
+    const least = new Float64Array(count);
+    const greatest = new Float64Array(count);
+    for (let column = 0; column < count; column += 1) {
+      [least[column], greatest[column]] = of(column);
+    }
+    const span = { ...time, logarithmic: false };
+    const pane = {
+      ...View.pane(time, y),
+      curves: [{ trace: { kind: "columns" as const, span, least, greatest }, side: "left" as const, colour: "red" }],
+    };
+    return Peaks.marks(pane, { name: "time", unit: "s" });
+  };
+  const said = (marks: readonly { up: boolean; words: string }[], up: boolean) =>
+    marks.filter((mark) => mark.up === up).map((mark) => mark.words);
+
+  it("tells the least at the lower edge and the greatest at the upper", () => {
+    // Column 100 wholly under the pane, 300 across all of it, 500 across it, 700 wholly over it.
+    const columns: Partial<Record<number, [number, number]>> = {
+      100: [-7, -2],
+      300: [-9, 3],
+      500: [-3, 8],
+      700: [2, 6],
+    };
+    const marks = marked((column) => columns[column] ?? [0, 0], { from: -1, to: 1 });
+    expect(said(marks, false)).toEqual(["-7 A at about 101 µs", "-9 A at about 301 µs", "-3 A at about 501 µs"]);
+    expect(said(marks, true)).toEqual(["3 A at about 301 µs", "8 A at about 501 µs", "6 A at about 701 µs"]);
+    expect(
+      said(
+        marked((column) => columns[column] ?? [0, 0], { from: -1, to: 100 }),
+        false,
+      ),
+    ).toEqual(said(marks, false));
+  });
+
+  /** The columns of `pulses` short pulses to 5 A, evenly over the run. */
+  const pulses = (pulses: number) => {
+    const held = new Set(Array.from({ length: pulses }, (_, pulse) => Math.floor(((pulse + 0.5) * count) / pulses)));
+    const marks = marked((column) => [0, held.has(column) ? 5 : 0], { from: -0.5, to: 1 });
+    // How many pulses each mark stands for: those from its place to the next mark's.
+    return marks.map((mark, place) => {
+      const end = marks[place + 1]?.x ?? Infinity;
+      return {
+        ...mark,
+        stands: [...held].filter((column) => column + 0.5 > mark.x - 0.01 && column + 0.5 < end - 0.01),
+      };
+    });
+  };
+
+  it.each([200, 800, 2000])("never tells %i pulses as one at one time", (many) => {
+    const marks = pulses(many);
+    expect(marks.length).toBeGreaterThan(50);
+    for (const mark of marks.filter((each) => each.stands.length > 1)) {
+      expect(mark.words).toMatch(/^(many peaks, )?up to 5 A,? from about [\d.]+ [µm]?s to about [\d.]+ [µm]?s$/);
+      // The columns cannot tell how many there are.
+      expect(mark.count).toBe(0);
+    }
+    expect(marks.filter((mark) => mark.stands.length > 1).length).toBeGreaterThanOrEqual(marks.length - 1);
+    expect(Math.max(...marks.map((mark) => mark.x))).toBeGreaterThan(980);
+  });
+
+  it("says many where the curve came back between the columns, and one where it stayed out", () => {
+    expect(said(pulses(200), true)[0]).toMatch(/^many peaks, up to 5 A, from about /);
+    const solid = marked((column) => (column >= 100 && column < 140 ? [2, 5] : [0, 0]), { from: -0.5, to: 1 });
+    expect(said(solid, true)).toEqual([expect.stringMatching(/^5 A at about /)]);
+  });
+});
+
+describe("a typed range over new data", () => {
+  const units = View.units(0, 1, 0, 1);
+  const data = View.data(units, 1e-4);
+  const spans = { x: "second", A: "second 0" };
+  const chosen = () => {
+    const plot = { ...Plot.of([]), belongs: { x: "first", A: "first 0" } };
+    const scale = AxisForm.applied(plot, "x", "", { from: 4e-4, to: 6e-4, logarithmic: false });
+    return AxisForm.applied(scale, "left", "A", { from: 5, to: 6, logarithmic: false });
+  };
+
+  it("stays as typed until Fit", () => {
+    const after = PlotViews.settled(chosen(), data, spans, {});
+    expect([after.x, after.y["A"]]).toEqual([
+      { from: 4e-4, to: 6e-4 },
+      { from: 5, to: 6 },
+    ]);
+    const again = PlotViews.settled(after, data, { x: "third", A: "third 0" }, {});
+    expect([again.x, again.y["A"]]).toEqual([after.x, after.y["A"]]);
+    expect(Plot.fitted(again).x).toBeUndefined();
+  });
+
+  it("follows the data again once a gesture has moved it", () => {
+    const moved: PlotState = { ...chosen(), x: { from: 5e-5, to: 6e-4 } };
+    const after = PlotViews.settled(moved, data, spans, {});
+    // Wider than the whole run now: all of it shows.
+    expect(after.x).toBeUndefined();
+    expect(after.y["A"]).toEqual({ from: 5, to: 6 });
   });
 });

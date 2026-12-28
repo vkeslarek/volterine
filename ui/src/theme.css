@@ -1330,9 +1330,24 @@ progress {
 }
 
 /* In a low area the lines about the plot give way to its frame: first the notes, then the names, then the bar. */
+.result-signs {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+
+.result-signs > span {
+  display: inline-flex;
+}
+
 @container results (max-height: 240px) {
   .result-notes:not([role="alert"]) {
     display: none;
+  }
+
+  .result-signs {
+    display: inline-flex;
   }
 }
 

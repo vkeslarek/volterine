@@ -45,11 +45,17 @@ export class AxisForm {
   public static applied(plot: PlotState, side: AxisSide, unit: string, typed: TypedRange): PlotState {
     const range = { from: typed.from, to: typed.to };
     if (side === "x") {
-      return { ...plot, x: range, logarithmicX: typed.logarithmic };
+      return { ...plot, x: range, logarithmicX: typed.logarithmic, typed: { ...plot.typed, x: range } };
     }
     const others = plot.logarithmicY.filter((each) => each !== unit);
     const logarithmicY = typed.logarithmic ? [...others, unit] : others;
     const { [unit]: taken, ...cut } = plot.cut;
-    return { ...plot, y: { ...plot.y, [unit]: range }, cut: taken === undefined ? plot.cut : cut, logarithmicY };
+    return {
+      ...plot,
+      y: { ...plot.y, [unit]: range },
+      cut: taken === undefined ? plot.cut : cut,
+      typed: { ...plot.typed, [unit]: range },
+      logarithmicY,
+    };
   }
 }

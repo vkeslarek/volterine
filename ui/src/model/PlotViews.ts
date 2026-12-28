@@ -54,12 +54,19 @@ export class PlotViews {
     }
     let next: PlotState = { ...plot, belongs: { ...plot.belongs, ...Object.fromEntries(changed) } };
     for (const [key] of changed) {
-      if (plot.belongs[key] === undefined) {
+      if (plot.belongs[key] === undefined || PlotViews.isTyped(plot, key)) {
         continue;
       }
       next = key === "x" ? PlotViews.across(next, data) : PlotViews.upright(next, key, data, offers[key]);
     }
     return next;
+  }
+
+  /** Whether the range of `key` is still the one the person typed: a zoom, a drag or a cut sets another. */
+  private static isTyped(plot: PlotState, key: string): boolean {
+    const typed = plot.typed[key];
+    const shown = key === "x" ? plot.x : plot.y[key];
+    return typed !== undefined && shown?.from === typed.from && shown.to === typed.to;
   }
 
   /** The panes of `panes` that show nothing of their curves while the plot has a way back to them. */

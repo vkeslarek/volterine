@@ -31,6 +31,8 @@ export interface PlotState {
   readonly cut: Readonly<Partial<Record<string, Cut>>>;
   /** The data each range was last held against, by unit, and "x" for the scale: see {@link PlotViews.settled}. */
   readonly belongs: Readonly<Partial<Record<string, string>>>;
+  /** The ranges a person typed, by unit, and "x" for the scale: theirs while they are the ones shown. */
+  readonly typed: Readonly<Partial<Record<string, Range>>>;
   /** Whether the scale is logarithmic, when the person said. */
   readonly logarithmicX: boolean | undefined;
   /** The vertical units drawn logarithmic. */
@@ -54,6 +56,7 @@ export class Plot {
       y: {},
       cut: {},
       belongs: {},
+      typed: {},
       logarithmicX: undefined,
       logarithmicY: [],
       a: undefined,
@@ -130,7 +133,7 @@ export class Plot {
 
   /** `plot` showing everything again. */
   public static fitted(plot: PlotState): PlotState {
-    return { ...plot, x: undefined, y: {}, cut: {} };
+    return { ...plot, x: undefined, y: {}, cut: {}, typed: {} };
   }
 
   /** `plot` with its heights fitted to what shows of the scale now. */

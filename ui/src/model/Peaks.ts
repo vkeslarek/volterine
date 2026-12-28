@@ -46,7 +46,7 @@ export interface EdgeMark {
   readonly colour: string;
   /** The farthest value, and where on the scale. */
   readonly words: string;
-  /** How many peaks the mark stands for. */
+  /** How many peaks the mark stands for; 0 where columns of pixels cannot tell. */
   readonly count: number;
 }
 
@@ -57,6 +57,11 @@ interface Beyond {
   readonly at: number;
   /** Whether the point before it was beyond too: the curve has not come back. */
   readonly joined: boolean;
+  /** Which stretch of points beyond the edge it is in, without a point inside between them. */
+  readonly stretch: number;
+  /** Where on the scale it begins and ends: a peak of columns may take several. */
+  readonly first: number;
+  readonly last: number;
 }
 
 /** The peaks that one mark stands for. */
@@ -65,6 +70,10 @@ interface Group {
   readonly pixel: number;
   readonly farthest: Beyond;
   readonly count: number;
+  readonly first: number;
+  readonly last: number;
+  /** Whether the curve was surely inside between some of them. */
+  readonly apart: boolean;
 }
 
 /** How many times taller than the rest alone an axis is when its peaks hide the rest. */
@@ -274,22 +283,37 @@ export class Peaks {
       const slack = (to - from) * 1e-9;
       return [true, false].flatMap((up) => {
         const beyond = (value: number) => (up ? value > to + slack : value < from - slack);
-        const peaks = Peaks.peaks(Peaks.beyond(curve.trace, pane, beyond), up);
-        return Peaks.grouped(peaks, up).map(({ pixel, farthest, count }) => {
-          const value = Quantity.written(farthest.value, axis.title);
-          const at = Peaks.when(farthest.at, curve.trace, scale.unit);
-          const many = `${String(count)} peaks, ${up ? "up" : "down"} to ${value} at ${at}`;
-          return {
-            x: pane.box.left + pixel,
-            y: up ? pane.box.top : pane.box.top + pane.box.height,
-            up,
-            colour: curve.colour,
-            words: count === 1 ? `${value} at ${at}` : many,
-            count,
-          };
-        });
+        const peaks = Peaks.peaks(Peaks.beyond(curve.trace, pane, up, beyond), up);
+        return Peaks.grouped(peaks, up).map((group) => ({
+          x: pane.box.left + group.pixel,
+          y: up ? pane.box.top : pane.box.top + pane.box.height,
+          up,
+          colour: curve.colour,
+          words: Peaks.told(group, up, curve.trace, axis.title, scale.unit),
+          count: curve.trace.kind === "samples" ? group.count : 0,
+        }));
       });
     });
+  }
+
+  /**
+   * What a mark says of its peaks. Rows tell how many there are. Columns of pixels do not: they tell two apart only
+   * where a column between them is inside, and else only how far the curve went from where to where.
+   */
+  private static told(group: Group, up: boolean, trace: Trace, unit: string, scale: string): string {
+    const { farthest, count, apart } = group;
+    const value = Quantity.written(farthest.value, unit);
+    const at = Peaks.when(farthest.at, trace, scale);
+    const way = up ? "up" : "down";
+    if (count === 1) {
+      return `${value} at ${at}`;
+    }
+    if (trace.kind === "samples") {
+      return `${String(count)} peaks, ${way} to ${value} at ${at}`;
+    }
+    const [first, last] = [Peaks.when(group.first, trace, scale), Peaks.when(group.last, trace, scale)];
+    const where = first === last ? `at ${first}` : `from ${first} to ${last}`;
+    return `${apart ? "many peaks, " : ""}${way} to ${value}, ${where}`;
   }
 
   /** A place of the scale in words, no finer than `trace` knows it: a column of pixels is as fine as it is wide. */
@@ -308,24 +332,28 @@ export class Peaks {
     return logarithmic ? at * ((to / from) ** (1 / least.length) - 1) : (to - from) / least.length;
   }
 
-  /** The values of `trace` in the view of `pane` that `beyond` picks, along its pixels. */
-  private static beyond(trace: Trace, pane: PanePicture, beyond: (value: number) => boolean): Beyond[] {
+  /** The values of `trace` in the view of `pane` that go over its top, or under its bottom, along its pixels. */
+  private static beyond(trace: Trace, pane: PanePicture, up: boolean, beyond: (value: number) => boolean): Beyond[] {
     const found: Beyond[] = [];
-    let joined = false;
-    const take = (at: number, value: number): void => {
+    // Whether the point before was beyond, and whether the curve stayed out the whole of it.
+    let [out, stayed] = [false, false];
+    let stretch = 0;
+    const take = (at: number, value: number, throughout: boolean, apart: boolean): void => {
       const share = pane.x.share(at);
-      const out = Number.isFinite(value) && beyond(value);
+      const goes = Number.isFinite(value) && beyond(value);
       // A point where a line leaves the view is at its end, to rounding.
-      if (out && share >= -1e-9 && share <= 1 + 1e-9) {
-        found.push({ pixel: share * pane.box.width, value, at, joined });
+      if (goes && share >= -1e-9 && share <= 1 + 1e-9) {
+        const joined = out && !apart;
+        stretch += out ? 0 : 1;
+        found.push({ pixel: share * pane.box.width, value, at, joined, stretch, first: at, last: at });
       }
-      joined = out;
+      [out, stayed] = [goes, throughout];
     };
     if (trace.kind === "samples") {
       for (const run of Traces.runs(trace, pane.x)) {
-        joined = false;
+        out = false;
         for (const { at, value } of run) {
-          take(at, value);
+          take(at, value, true, false);
         }
       }
     } else {
@@ -334,8 +362,11 @@ export class Peaks {
       trace.greatest.forEach((greatest, place) => {
         const least = trace.least[place] ?? Number.NaN;
         const at = span.value((place + 0.5) / trace.least.length);
-        // Each edge takes the side of the column that is nearer to it.
-        take(at, beyond(greatest) ? greatest : least);
+        // The side of the column that goes to this edge, and whether its other side is beyond it too.
+        const [far, near] = up ? [greatest, least] : [least, greatest];
+        const throughout = beyond(near);
+        // A column that came back inside, after one that did too, may be another peak.
+        take(at, far, throughout, !stayed && !throughout);
       });
     }
     return found;
@@ -348,8 +379,9 @@ export class Peaks {
       const held = peaks.at(-1);
       if (held === undefined || !each.joined) {
         peaks.push(each);
-      } else if (Peaks.farther(each, held, up)) {
-        peaks[peaks.length - 1] = each;
+      } else {
+        const farthest = Peaks.farther(each, held, up) ? each : held;
+        peaks[peaks.length - 1] = { ...farthest, joined: held.joined, first: held.first, last: each.last };
       }
     }
     return peaks.sort((one, other) => one.pixel - other.pixel);
@@ -360,11 +392,18 @@ export class Peaks {
     const groups: Group[] = [];
     for (const each of peaks) {
       const held = groups.at(-1);
-      if (held === undefined || each.pixel - held.pixel >= ROOM) {
-        groups.push({ pixel: each.pixel, farthest: each, count: 1 });
+      const { pixel, first, last } = each;
+      if (held === undefined || pixel - held.pixel >= ROOM) {
+        groups.push({ pixel, farthest: each, count: 1, first, last, apart: false });
       } else {
-        const farthest = Peaks.farther(each, held.farthest, up) ? each : held.farthest;
-        groups[groups.length - 1] = { pixel: held.pixel, farthest, count: held.count + 1 };
+        groups[groups.length - 1] = {
+          pixel: held.pixel,
+          farthest: Peaks.farther(each, held.farthest, up) ? each : held.farthest,
+          count: held.count + 1,
+          first: Math.min(held.first, first),
+          last: Math.max(held.last, last),
+          apart: held.apart || each.stretch !== held.farthest.stretch,
+        };
       }
     }
     return groups;

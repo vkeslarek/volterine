@@ -59,4 +59,5 @@ at their lower edge.
 | click, `Shift`+click, then `Ctrl`+`C`, in the table | select rows and copy them, tab-separated                        |
 
 The wheel, a drag and the buttons stop at the data: zooming out ends with a little room around it, a pan keeps some of it
-in sight, and zooming in ends where numbers no longer tell points apart. A typed range may go beyond.
+in sight, and zooming in ends where numbers no longer tell points apart. A typed range may go beyond,
+and stays as typed through the next runs until Fit; a view set by the wheel, a drag or a cut follows what they give.

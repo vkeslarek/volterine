@@ -50,7 +50,7 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
   );
   const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
   const small = useTraces(summary, frames, whole, ratio);
-  const data = useLimits(summary, frames, small, offered, plot.logarithmicY);
+  const data = useLimits(summary, frames, small, offered, plot.logarithmicY, x.logarithmic);
   const box = frames.at(-1)?.box;
   const last = panes.at(-1);
   const curvesInSmall = useMemo(

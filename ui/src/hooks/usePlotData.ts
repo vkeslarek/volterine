@@ -37,13 +37,13 @@ export function useLimits(
     offers: Readonly<Record<string, Range>>;
   },
   logarithmicY: readonly string[],
+  logarithmicX: boolean,
 ) {
   const studio = useStudio();
   const { spreads, units, offers } = offered;
-  const logarithmic = summary.scale?.logarithmic ?? false;
   const data = useMemo(
-    () => Peaks.extents(summary.reach, logarithmic, Peaks.widened(units, frames, small), logarithmicY),
-    [summary, logarithmic, units, frames, small, logarithmicY],
+    () => Peaks.extents(summary.reach, logarithmicX, Peaks.widened(units, frames, small), logarithmicY),
+    [summary, logarithmicX, units, frames, small, logarithmicY],
   );
   const measured =
     summary.state !== "running" &&
