@@ -141,7 +141,7 @@ voltage, and a logic input does the reverse.
 </p>
 
 **Answered:** `q` changes at each rise of the clock, so it is a square wave of 500 Hz, and the capacitor swings between
-1.393 V (cursor A) and 3.608 V (cursor B). By hand: the resistor and the 50 Ω of the logic output give a time constant of
+1.391 V (cursor A) and 3.608 V (cursor B). By hand: the resistor and the 50 Ω of the logic output give a time constant of
 1.05 ms, and with 1 ms at each level the swing is 5 V / (1 + e<sup>−1/1.05</sup>) = 3.608 V and 5 V less that, 1.392 V.
 
 ## What you can do
@@ -236,6 +236,14 @@ time         Top.n1      Top.n2        Top.n3
 
 (The lines that `piperine run` prints before the table, the probe's records among them, are left out here.) `Top.n1` is
 the output: the same 14.7 V. The path goes one way: a drawing becomes code, and code does not become a drawing.
+
+A loop of gates that has no resting state, such as a ring of three inverters, needs a push to start, and Volterine gives
+it: one gate holds its first level until its delay has passed, and the result says which. `piperine` alone gives none and
+ends with a fault that names the loop (`E0501`). Its start is then a param of the gate:
+
+```console
+$ piperine run main --analysis transient --stop 20u --param U1.looped=true
+```
 
 ## Build and start
 

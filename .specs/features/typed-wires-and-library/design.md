@@ -167,22 +167,32 @@ The rule of every part of the library, those to come included:
    `logic.msl`, which every such part places. What acts on a level (a reset at once) acts at any time.
 3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a gate's delay is
    written `after timed(delay, looped)`, and a memory part's `after kept(delay)`.
-4. **A gate with a delay starts settled.** At time 0 it gives the output its inputs call for, and its delay counts from
-   then on, as ngspice begins a digital part: so its start makes no edge. **Only on a closed loop of parts with no
-   memory that does not settle by itself** does it hold its starting level until the delay has passed, for that is what
-   starts a ring or a relaxation oscillator. A latch has a resting state: it starts in it, and what it clocks counts
-   nothing.
-   - A module cannot know whether it is on a loop, so the drawing says it: `loops.rs` follows each output to the inputs
-     on its net, and from a logic output through the analog circuit to the logic inputs that read it. The ground, the
-     supplies and what a part that holds a voltage (`holds_voltage`, the ideal voltage sources) holds against them join
-     nothing. A part the palette marks `memory` ends a way. A part with a delay names in the palette the param it is
-     told by (`loop_param`), and waits `timed(delay, looped)`; the source tells every gate on a loop.
-   - Whether a loop settles is asked of the operating point a transient starts with. It is run first with every such
-     flag set false (a run param, so nothing is compiled again); if it starts, no gate is held and nothing is added.
-     If it ends in `E0501` or `E0506` before a row is written, the loops it names are held, those first that no other
-     named one feeds, and it is run again (`loop_start.rs`). A fault that names no loop has them held one by one; any
-     other fault is the run's own. The result has a note that names the gates held.
-   - The project's source, run by `piperine` alone, holds every gate on a loop.
+4. **Everything starts settled.** At time 0 a gate gives the output its inputs call for, and its delay counts from then
+   on, as ngspice begins a digital part: so its start makes no edge. A latch, or a ring of an even number of inverters,
+   has a resting state and starts in it, and what it clocks counts nothing.
+   - **Only when the start does not settle** does the application hold one gate of a loop that does not rest: it keeps
+     its starting level until its delay has passed, and that one change going round is the ring. One gate and not all,
+     for each gate held sends a change of its own round, and the ring would turn faster than its delays allow.
+   - The start is the operating point a transient begins with. If it ends in `E0501` or `E0506` before a row is written,
+     one gate is held in each loop that the fault names and that no other loop at fault feeds, and it is run again; if
+     the fault names no loop, those that lead to what it names are looked at. What is held no longer closes a loop, so
+     the next start looks only at the loops that are left (`loop_start.rs`). The flag is a param of the run
+     (`loop_param` in the palette, `looped` in the module), so nothing is compiled again. The result has a note that
+     names the gates held.
+   - **Which gate:** of those on the loop with a delay, the one without which the fewest parts are left going round, so
+     that loops that share gates are started by a gate they share; of these, by the kind of part, its delay, and the
+     kinds and delays before and after it all along the loop. Neither names nor the order of drawing count, so the same
+     circuit gives the same curves; only gates alike in all of that, such as those of a ring of equal inverters, are
+     told apart by name, and any of them gives the same ring.
+   - A module cannot know whether it is on a loop: `loops.rs` follows each output to the inputs on its net, and from a
+     logic output through the analog circuit to the logic inputs that read it. The ground, the supplies and what a part
+     that holds a voltage (`holds_voltage`, the ideal voltage sources) holds against them join nothing. A part the
+     palette marks `memory` ends a way.
+   - **50 starts at most** (`MOST_STARTS`), and the fault then says so and names what was held. Random sheets of 20 to
+     200 gates took 1 to 5; 40 rings apart from one another take 2; only rings that each let the next one turn ask for
+     one start each, and 40 of them took 32 s with the building of the sheet, of which about 8 s were the starts.
+   - The source holds no gate. Run by `piperine` alone a latch rests, and a ring fails with `E0501` until it is given
+     the flag of one of its gates: `--param U1.looped=true`.
 5. **A logic input sees a level at the steps of the solver**: a signal that goes over and back within one step is not
    seen. The transient's largest step is there for that.
 6. **A part that keeps a value has a delay of its own**, from an edge or a reset to its outputs: 1 ns as it is placed,
@@ -191,6 +201,15 @@ The rule of every part of the library, those to come included:
    hold. Every memory part to come declares `delay` with the default 1 ns in its module and its palette entry.
 7. **A loop with no delay has no answer**, and a ring has no resting state for an operating point to find: such a run
    fails, and the fault names the parts and says so.
+   A fault away from every loop does not speak of one: a long chain through the circuit can use up the rounds the
+   simulator gives one instant (20 between the circuit and the logic), and the fault says that.
+8. **What a result cannot show is said beside it.** A DC sweep of parts that keep a value says that no delay acts there,
+   so that one may take a value a step early when a gate stands in its clock. A transient says which of them have a delay
+   (`delay_param`) not below half the period of the fastest clock (`rate_param`) that gets to their clock input
+   (`clock_port`) through gates; a clock that is a voltage has no period the sheet knows, and nothing is said.
+9. **Names the simulator keeps** are refused as they are typed, and by the check of a drawing that has one: from parts
+   and nets, those the source itself writes (`v`, `i`, `emit`, `settle` and the natures); from parts alone, the constants
+   and bare values of the standard library, such as `PI`, which reflection lists.
 
 ## 5. Results
 
