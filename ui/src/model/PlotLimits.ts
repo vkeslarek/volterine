@@ -11,6 +11,8 @@ export interface Extents {
   readonly y: Readonly<Partial<Record<string, Range>>>;
   /** The middle of what each axis shows without its peaks: what a step of zoom holds in place. */
   readonly body: Readonly<Partial<Record<string, number>>>;
+  /** Which of these are drawn logarithmic: the scale, and the axes of these units. */
+  readonly logarithmic?: { readonly x: boolean; readonly y: readonly string[] };
 }
 
 /** How a gesture moves an axis. */
@@ -99,6 +101,36 @@ export class PlotLimits {
     const size = Math.max(Math.abs(now.from), Math.abs(now.to));
     const length = whole === undefined ? 0 : whole.to - whole.from;
     return Math.max(size * FINEST, length * FINEST, 1e-30);
+  }
+
+  /**
+   * `range` brought back inside `limits`: itself when it is within them, moved there at the same width when it fits, and
+   * none when it is as wide as they are.
+   */
+  public static inside(range: Range | undefined, limits: Range | undefined, logarithmic: boolean): Range | undefined {
+    if (range === undefined || limits === undefined) {
+      return range;
+    }
+    const log = logarithmic && AxisScale.holdsLogarithm(range) && AxisScale.holdsLogarithm(limits);
+    const view = PlotLimits.places(range, log);
+    const whole = PlotLimits.places(limits, log);
+    const slack = (whole.to - whole.from) * 1e-9;
+    if (view.from >= whole.from - slack && view.to <= whole.to + slack) {
+      return range;
+    }
+    const wide = view.to - view.from;
+    if (wide >= whole.to - whole.from) {
+      return undefined;
+    }
+    const from = Math.min(Math.max(view.from, whole.from), whole.to - wide);
+    const value = (place: number) => (log ? 10 ** place : place);
+    return { from: value(from), to: value(from + wide) };
+  }
+
+  /** The narrowest width of `scale`, as a share of which a gesture may not magnify it past. */
+  public static magnifiable(scale: AxisScale): number {
+    const { from, to } = PlotLimits.places(scale, scale.logarithmic);
+    return Math.max(1, (to - from) / PlotLimits.finest({ from, to }, undefined));
   }
 
   /** A range in the places of its axis; an end without a logarithm is taken far under the other. */

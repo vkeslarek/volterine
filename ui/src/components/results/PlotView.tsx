@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
-import { useInks, useSize, useSpreads, useTraces, useValues } from "../../hooks/usePlot";
+import { useInks, useSize, useTraces, useValues } from "../../hooks/usePlot";
+import { useLimits, useOffers } from "../../hooks/usePlotData";
 import { Peaks } from "../../model/Peaks";
+import { PlotViews } from "../../model/PlotViews";
 import type { PlotState } from "../../model/Plot";
 import { PlotLayout } from "../../model/PlotLayout";
 import { RangeBar } from "../../model/RangeBar";
@@ -17,12 +19,13 @@ import { PlotLegend } from "./PlotLegend";
 import { PlotSurface } from "./PlotSurface";
 import { RunBar } from "./RunBar";
 import { AxisTools } from "./AxisTools";
+import { EmptyPanes } from "./EmptyPanes";
 
 /** One plot: its legend, the drawing with its pointer, and what the cursors read. */
 export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
   const studio = useStudio();
   const { summary, plot } = props;
-  const { curves, wrapped, x: range, logarithmicX } = plot;
+  const { curves, wrapped } = plot;
   const holder = useRef<HTMLDivElement>(null);
   const subjects = useSubjects();
   const [width, height] = useSize(holder);
@@ -32,11 +35,14 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
     () => PlotLayout.frames({ curves, wrapped }, summary, width, height, subjects),
     [curves, wrapped, summary, width, height, subjects],
   );
+  const offered = useOffers(summary, plot, frames);
+  const { units, drawn } = offered;
+  const { x: range, logarithmicX } = drawn;
   const x = useMemo(() => PlotLayout.across({ x: range, logarithmicX }, summary), [range, logarithmicX, summary]);
   const traces = useTraces(summary, frames, x, ratio);
   const panes = useMemo(
-    () => PlotLayout.panes(plot, summary, frames, traces, inks?.colours ?? []),
-    [plot, summary, frames, traces, inks],
+    () => PlotLayout.panes(drawn, summary, frames, traces, inks?.colours ?? []),
+    [drawn, summary, frames, traces, inks],
   );
   const picture = useMemo(
     () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink)),
@@ -44,24 +50,19 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
   );
   const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
   const small = useTraces(summary, frames, whole, ratio);
-  const spreads = useSpreads(summary, frames, x.logarithmic);
-  const units = useMemo(() => Peaks.units(frames, spreads), [frames, spreads]);
-  const data = useMemo(
-    () => Peaks.extents(summary.reach, x.logarithmic, units, plot.logarithmicY),
-    [summary, x, units, plot.logarithmicY],
-  );
+  const data = useLimits(summary, frames, small, offered, plot.logarithmicY);
   const box = frames.at(-1)?.box;
   const last = panes.at(-1);
   const curvesInSmall = useMemo(
-    () => RangeBar.curves(frames[0], small, spreads, whole, [box?.width ?? 0, 20]),
-    [frames, small, spreads, whole, box],
+    () => RangeBar.curves(frames[0], small, offered.spreads, whole, [box?.width ?? 0, 20]),
+    [frames, small, offered.spreads, whole, box],
   );
   const atA = useValues(summary, frames, plot.a?.at);
   const atB = useValues(summary, frames, plot.b?.at);
   const [edited, setEdited] = useState<EditedAxis | undefined>(undefined);
   useEffect(() => {
-    studio.hover.seeing({ frames, panes });
-  }, [studio, frames, panes]);
+    studio.hover.seeing({ frames, panes, data });
+  }, [studio, frames, panes, data]);
   return (
     <div className="plot-column">
       <div className="plot-head">
@@ -70,7 +71,7 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
       </div>
       <div className="plot-row">
         <div className="plot-stack">
-          <div className="plot-area" ref={holder}>
+          <div className="plot-area" ref={holder} style={{ minHeight: PlotLayout.needed(frames.length) }}>
             <PlotCanvas picture={picture} />
             <PlotSurface
               summary={summary}
@@ -83,6 +84,7 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
               data={data}
             />
             <PaneTools panes={panes} data={data} />
+            <EmptyPanes panes={panes} places={PlotViews.emptied(plot, panes)} />
             {edited === undefined ? null : (
               <AxisEditor
                 key={`${String(edited.pane)} ${edited.side}`}

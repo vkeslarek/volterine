@@ -25,7 +25,20 @@ export function AxisTools(props: {
   };
   const Fit = side === "x" ? MoveHorizontal : MoveVertical;
   return (
-    <div className="axis-tools" style={props.place} role="group" aria-label={`Scale of ${name}`}>
+    <div
+      className="axis-tools"
+      style={props.place}
+      role="group"
+      aria-label={`Scale of ${name}`}
+      onKeyDown={(event) => {
+        const share = PlotGestures.arrow(side, event.key);
+        if (share !== undefined) {
+          event.preventDefault();
+          event.stopPropagation();
+          studio.results.change((plot) => PlotGestures.nudged(plot, view, side, share, data));
+        }
+      }}
+    >
       <button
         type="button"
         title="Show more (wheel over the axis)"

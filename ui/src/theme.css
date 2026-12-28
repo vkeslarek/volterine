@@ -940,6 +940,7 @@ progress {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  container: results / size;
   /* A window made smaller must still show some sheet. */
   max-height: calc(100vh - 226px);
   background: var(--surface);
@@ -1287,6 +1288,7 @@ progress {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden auto;
   container-type: size;
 }
 
@@ -1327,8 +1329,20 @@ progress {
   flex: none;
 }
 
-/* At the least height of the area the plot itself comes before the bar of the run. */
-@container (max-height: 100px) {
+/* In a low area the lines about the plot give way to its frame: first the notes, then the names, then the bar. */
+@container results (max-height: 240px) {
+  .result-notes:not([role="alert"]) {
+    display: none;
+  }
+}
+
+@container results (max-height: 200px) {
+  .plot-head {
+    display: none;
+  }
+}
+
+@container (max-height: 125px) {
   .run-row {
     display: none;
   }
@@ -1343,6 +1357,17 @@ progress {
   overflow: visible;
   touch-action: none;
   cursor: pointer;
+}
+
+.run-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.run-bar-beyond {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 1.5;
 }
 
 .run-bar-ground {
@@ -1381,6 +1406,30 @@ progress {
 
 .edge-mark {
   stroke: none;
+}
+
+.edge-mark text {
+  font: 600 9px var(--font-mono);
+  text-anchor: middle;
+}
+
+.empty-pane {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.empty-pane button {
+  pointer-events: auto;
 }
 
 .readout {

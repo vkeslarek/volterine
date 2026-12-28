@@ -260,7 +260,8 @@ export class Results {
     }
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, logarithmic };
     const numbers = await this.read(directory, summary, () => this.backend.bytes("spread", request));
-    return numbers === undefined ? new Map() : Peaks.read(numbers, columns);
+    // Nothing: a newer request ended this one.
+    return numbers === undefined || numbers.length === 0 ? new Map() : Peaks.read(numbers, columns);
   }
 
   /** The values of `columns` at `at`. */

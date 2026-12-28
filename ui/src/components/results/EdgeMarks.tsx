@@ -5,16 +5,11 @@ export function EdgeMarks(props: { marks: readonly EdgeMark[] }) {
   return (
     <>
       {props.marks.map((mark, place) => (
-        <path
-          key={place}
-          className="edge-mark"
-          role="img"
-          aria-label={mark.words}
-          style={{ fill: mark.colour }}
-          d={Peaks.arrow(mark)}
-        >
+        <g key={place} className="edge-mark" role="img" aria-label={mark.words} style={{ fill: mark.colour }}>
           <title>{mark.words}</title>
-        </path>
+          <path d={Peaks.arrow(mark)} />
+          {mark.count > 1 ? <text {...Peaks.counted(mark)}>{mark.count}</text> : null}
+        </g>
       ))}
     </>
   );

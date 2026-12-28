@@ -151,16 +151,54 @@ export class PlotGestures {
     const { view, zone, from } = gesture;
     const { box } = view;
     if (zone === "x") {
-      const factor = Math.exp((2 * (at[0] - from[0])) / box.width);
+      const factor = PlotGestures.magnified(view.x, (2 * (at[0] - from[0])) / box.width);
       return PlotGestures.across(plot, view, view.x.zoomedAt((from[0] - box.left) / box.width, factor), data, "zoom");
     }
     const axis = view[zone];
     if (axis === undefined) {
       return plot;
     }
-    const factor = Math.exp((2 * (from[1] - at[1])) / box.height);
+    const factor = PlotGestures.magnified(axis.scale, (2 * (from[1] - at[1])) / box.height);
     const next = axis.scale.zoomedAt(1 - (from[1] - box.top) / box.height, factor);
     return PlotGestures.along(plot, view, zone, next, data, "zoom");
+  }
+
+  /**
+   * How much a drag of `length` halves of a frame magnifies `scale`: never past what numbers tell apart, so that a long
+   * drag stays at its end.
+   */
+  private static magnified(scale: AxisScale, length: number): number {
+    return Math.max(1e-9, Math.min(Math.exp(length), PlotLimits.magnifiable(scale)));
+  }
+
+  /** How far the arrow `key` moves the axis of `side`, as a share of what it shows; nothing for another key. */
+  public static arrow(side: Exclude<Zone, "frame">, key: string): number | undefined {
+    const [less, more] = side === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowDown", "ArrowUp"];
+    if (key === less) {
+      return -0.1;
+    }
+    return key === more ? 0.1 : undefined;
+  }
+
+  /** The plot as a key moves the scale, or the vertical axes, by `share` of what they show. */
+  public static nudged(
+    plot: PlotState,
+    view: PanePicture,
+    zone: "x" | "y" | "left" | "right",
+    share: number,
+    data: Extents,
+  ): PlotState {
+    if (zone === "x") {
+      return PlotGestures.across(plot, view, view.x.panned(share), data, "pan");
+    }
+    let next = plot;
+    for (const side of ["left", "right"] as const) {
+      const axis = view[side];
+      if (axis !== undefined && (zone === "y" || zone === side)) {
+        next = PlotGestures.along(next, view, side, axis.scale.panned(share), data, "pan");
+      }
+    }
+    return next;
   }
 
   /** The plot as the wheel turned by `factor` at `at` leaves it; with `vertical`, its vertical axes alone. */
@@ -219,8 +257,10 @@ export class PlotGestures {
     if (side === "x") {
       return { ...plot, x: undefined };
     }
-    const unit = view[side]?.title;
-    return { ...plot, y: Object.fromEntries(Object.entries(plot.y).filter(([each]) => each !== unit)) };
+    const unit = view[side]?.title ?? "";
+    const { [unit]: range, ...y } = plot.y;
+    const { [unit]: taken, ...cut } = plot.cut;
+    return range === undefined && taken === undefined ? plot : { ...plot, y, cut };
   }
 
   /**
@@ -272,9 +312,11 @@ export class PlotGestures {
     return PlotGestures.ranged(plot, axis.title, PlotLimits.held(axis.scale, next, data.y[axis.title], motion));
   }
 
-  /** `plot` with the range of the unit `unit` set by hand. */
+  /** `plot` with the range of the unit `unit` set by hand, which is no longer a cut. */
   public static ranged(plot: PlotState, unit: string, scale: AxisScale): PlotState {
-    return { ...plot, y: { ...plot.y, [unit]: PlotGestures.range(scale) } };
+    const { [unit]: taken, ...cut } = plot.cut;
+    const y = { ...plot.y, [unit]: PlotGestures.range(scale) };
+    return { ...plot, y, cut: taken === undefined ? plot.cut : cut };
   }
 
   /** The range alone of an axis, which is what a plot keeps. */

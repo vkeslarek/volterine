@@ -29,6 +29,7 @@ export function RunBar(props: {
   const { x, whole, width, data } = props;
   const [held, setHeld] = useState<Held | undefined>(undefined);
   const [left, right] = RangeBar.window(x, whole);
+  const beyond = RangeBar.beyond(x, data.x);
   const drag = (taken: Held, at: number) => {
     const next = RangeBar.dragged(taken.grip, taken.start, whole, (at - taken.from) / width);
     studio.results.change((plot) => RangeBar.applied(plot, taken.start, next, taken.grip, data));
@@ -41,8 +42,20 @@ export function RunBar(props: {
       height={HEIGHT}
       role="group"
       aria-label="The whole run"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (RangeBar.takes(event.key)) {
+          event.preventDefault();
+          event.stopPropagation();
+          studio.results.change((plot) => RangeBar.keyed(plot, x, event.key, data));
+        }
+      }}
       onPointerDown={(event) => {
         event.preventDefault();
+        // Only the left button takes the window.
+        if (event.button !== 0) {
+          return;
+        }
         event.currentTarget.setPointerCapture(event.pointerId);
         const [at] = Screen.point(event);
         const grip =
@@ -71,6 +84,8 @@ export function RunBar(props: {
         <path key={curve.key} className={`run-bar-curve trace-${String(curve.colour % 6)}`} d={curve.path} />
       ))}
       <rect className="run-bar-window" data-grip="window" {...RangeBar.span(left, right, width)} height={HEIGHT} />
+      {beyond.left ? <path className="run-bar-beyond" data-side="left" d={RangeBar.chevron("left", width)} /> : null}
+      {beyond.right ? <path className="run-bar-beyond" data-side="right" d={RangeBar.chevron("right", width)} /> : null}
       {(["from", "to"] as const).map((grip) => (
         <g key={grip} transform={RangeBar.handle(grip === "from" ? left : right, width)}>
           <rect className="run-bar-take" data-grip={grip} x={-6} width={12} height={HEIGHT} />

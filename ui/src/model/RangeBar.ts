@@ -48,11 +48,49 @@ export class RangeBar {
       const held = Math.min(Math.max(1, right) - right, Math.max(Math.min(0, left) - left, by));
       return bar.between(left + held, right + held);
     }
-    const least = (right - left) * 1e-6;
+    // An end stops before the window is too thin to take.
+    const least = Math.min(right - left, SLIM);
     if (grip === "from") {
       return bar.between(Math.min(right - least, Math.max(Math.min(0, left), left + by)), right);
     }
     return bar.between(left, Math.max(left + least, Math.min(Math.max(1, right), right + by)));
+  }
+
+  /** On which sides the view `x` goes beyond the limits of the data. */
+  public static beyond(x: AxisScale, limits: Range | undefined): { left: boolean; right: boolean } {
+    if (limits === undefined) {
+      return { left: false, right: false };
+    }
+    const slack = (limits.to - limits.from) * 1e-9;
+    return { left: x.from < limits.from - slack, right: x.to > limits.to + slack };
+  }
+
+  /**
+   * `plot` as the key `key` on the bar leaves it: an arrow moves the view by a tenth, `+` and `-` magnify and show more
+   * about its middle, `Home` shows the whole run; another key leaves it.
+   */
+  public static keyed(plot: PlotState, x: AxisScale, key: string, data: Extents): PlotState {
+    if (key === "Home") {
+      return { ...plot, x: undefined };
+    }
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      const next = x.panned(key === "ArrowLeft" ? -0.1 : 0.1);
+      return RangeBar.applied(plot, x, next, "window", data);
+    }
+    if (key === "+" || key === "-") {
+      return RangeBar.applied(plot, x, x.zoomedAt(0.5, key === "+" ? 1.6 : 1 / 1.6), "from", data);
+    }
+    return plot;
+  }
+
+  /** Whether `key` is one of the bar's own. */
+  public static takes(key: string): boolean {
+    return ["Home", "ArrowLeft", "ArrowRight", "+", "-"].includes(key);
+  }
+
+  /** The path of the arrow at the end `side` of a bar `width` wide, inside its handle: the view goes on past it. */
+  public static chevron(side: "left" | "right", width: number): string {
+    return side === "left" ? "M13 5l-5 5 5 5" : `M${String(width - 13)} 5l5 5-5 5`;
   }
 
   /** What a `data-grip` of the bar names. */

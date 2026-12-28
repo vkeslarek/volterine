@@ -49,6 +49,7 @@ export class AxisForm {
     }
     const others = plot.logarithmicY.filter((each) => each !== unit);
     const logarithmicY = typed.logarithmic ? [...others, unit] : others;
-    return { ...plot, y: { ...plot.y, [unit]: range }, logarithmicY };
+    const { [unit]: taken, ...cut } = plot.cut;
+    return { ...plot, y: { ...plot.y, [unit]: range }, cut: taken === undefined ? plot.cut : cut, logarithmicY };
   }
 }

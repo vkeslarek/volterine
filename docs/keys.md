@@ -51,6 +51,11 @@ at their lower edge.
 | `Fit`, `Fit height`, above the plot                 | all of the curves; the values to what shows of the scale now    |
 | `Show without them`, in the line about peaks        | leave short peaks off the axis; they are marked at its edges    |
 | `F`, over the plot                                  | fit the curves again                                            |
+| arrows, over the plot                               | move the view of the pane under the pointer                     |
+| `Tab` to the buttons of an axis, then its arrows    | move that axis                                                  |
+| `Tab` to the bar, then `Left` / `Right`             | move along the whole run                                        |
+| `+` / `-` / `Home`, on the bar                      | magnify, show more, the whole run                               |
+| `Show all`, in an empty plot                        | all of the curves again                                         |
 | click, `Shift`+click, then `Ctrl`+`C`, in the table | select rows and copy them, tab-separated                        |
 
 The wheel, a drag and the buttons stop at the data: zooming out ends with a little room around it, a pan keeps some of it

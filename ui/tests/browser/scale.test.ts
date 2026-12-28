@@ -111,6 +111,16 @@ class Plot {
     return range;
   }
 
+  /** Types the range of an axis into its form. */
+  public static async typed(axis: "x" | "y", from: string, to: string): Promise<void> {
+    const at = axis === "x" ? await Plot.point(0.5, 1) : await Plot.point(0, 0.5);
+    await bench.page.mouse.dblclick(at[0] - (axis === "y" ? 25 : 0), at[1] + (axis === "x" ? 12 : 0));
+    const form = bench.page.getByRole("form", { name: "Axis range" });
+    await form.getByLabel("from").fill(from);
+    await form.getByLabel("to").fill(to);
+    await form.getByRole("button", { name: "Set" }).click();
+  }
+
   /** Presses at one place of the page, moves to another and lets go. */
   public static async drag(from: [number, number], to: [number, number]): Promise<void> {
     await bench.page.mouse.move(...from);
@@ -129,6 +139,77 @@ class Plot {
 
   public static async picture(name: string): Promise<void> {
     await bench.page.screenshot({ path: join(tmpdir(), `volterine-scale-${name}-${Plot.scheme}.png`) });
+  }
+}
+
+/** A source into 1 kΩ and 1 nF, the voltage of the source probed. */
+class Pulse {
+  /** The source: pulses of 200 ns every 50 µs from `low` to 5 V. */
+  private static source(low: string) {
+    const params = { v1: low, v2: "5", td: "1u", tr: "1n", tf: "1n", pw: "200n", per: "50u" };
+    return { part: "voltage-pulse", params: {}, waveform: { model: "pulse", params } };
+  }
+
+  public static design(run: object = {}): Design {
+    const part = (name: string, at: [number, number], turn: number, more: object) => {
+      return { id: name, name, model: "VoltageSource", at, turn, mirror: false, ...more };
+    };
+    return DesignReader.read(
+      new Json({
+        format: "volterine-design",
+        version: 1,
+        components: [
+          part("V1", [0, 3], 1, Pulse.source("1")),
+          part("R1", [8, 0], 0, { part: "resistor", model: "Resistor", params: { r: "1k" } }),
+          part("C1", [14, 3], 1, { part: "capacitor", model: "Capacitor", params: { c: "1n" } }),
+        ],
+        wires: [
+          [0, 0, 5, 0],
+          [11, 0, 14, 0],
+        ],
+        grounds: [
+          [0, 6],
+          [14, 6],
+        ],
+        labels: [],
+        probes: [{ id: "probe1", name: "vin", measures: "voltage", at: [0, 0] }],
+        run: {
+          analysis: "transient",
+          temperature: "27",
+          transient: { stop: "1m" },
+          ac: { from: "1k", to: "10M", per_decade: "10" },
+          dc: { sweep: "V1.dc", from: "3", to: "3.9", step: "0.1" },
+          ...run,
+        },
+      }),
+    );
+  }
+
+  /** The same divider fed by a DC source, which a sweep moves. */
+  public static swept(from: string, to: string): Design {
+    const design = Pulse.design({ analysis: "dc", dc: { sweep: "V1.dc", from, to, step: "0.1" } });
+    const components = design.components.map((component) => {
+      if (component.name !== "V1") {
+        return component;
+      }
+      const { id, name, model, at, turn, mirror } = component;
+      return { id, name, model, at, turn, mirror, part: "voltage-dc", params: { dc: from } };
+    });
+    return { ...design, components };
+  }
+
+  public static async ran(name: string, design: Design, analysis: string): Promise<void> {
+    await bench.newProject(name);
+    bench.write(name, design);
+    await bench.open(Plot.scheme);
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/${name}`);
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("tab", { name }).waitFor();
+    bench.page.setDefaultTimeout(240_000);
+    expect(await bench.run(analysis)).toContain("Done");
+    await bench.results.locator(".legend li").first().waitFor();
+    await expect.poll(() => Plot.frame()).toBeDefined();
   }
 }
 
@@ -278,5 +359,117 @@ describe("the scale of a plot", () => {
       await Plot.over(0.3, 0.5);
       await Plot.picture("whole");
     }
+  });
+
+  const empty = () => bench.results.locator(".empty-pane");
+
+  it("cuts pulses to the level they rest at, and follows the next run", async () => {
+    await Pulse.ran("rest", Pulse.design(), "Transient");
+    const note = bench.results.getByRole("note");
+    await note.getByRole("button", { name: "Show without them" }).click();
+    await expect.poll(() => note.innerText()).toContain("are cut");
+    const [low, high] = await Plot.range("y");
+    expect(low).toBeLessThan(1);
+    expect(high).toBeGreaterThan(1);
+    expect(high - low).toBeLessThan(1);
+    expect(await empty().count()).toBe(0);
+    await Plot.picture("rest-cut");
+    await bench.click(0, 3);
+    const level = bench.page.locator(".properties").getByLabel(/^Initial value/);
+    await bench.enter(level, "1.5");
+    await bench.page.keyboard.press("Escape");
+    await bench.page.keyboard.press("Control+Enter");
+    await expect
+      .poll(
+        async () => {
+          const [from, to] = await Plot.range("y");
+          return from < 1.5 && to > 1.5 && to - from < 1;
+        },
+        { timeout: 120_000 },
+      )
+      .toBe(true);
+    expect(await note.innerText()).toContain("are cut");
+    await Plot.picture("rest-again");
+  });
+
+  it("comes back inside a shorter run, and has a way back from an empty view", async () => {
+    await Pulse.ran("shorter", Pulse.design(), "Transient");
+    await Plot.typed("x", "0.4m", "0.6m");
+    await bench.page.keyboard.press("F5");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "100u");
+    expect(await bench.run("Transient")).toContain("Done");
+    await expect.poll(async () => (await Plot.range("x"))[1], { timeout: 60_000 }).toBeLessThan(1.05e-4);
+    await Plot.typed("x", "5", "6");
+    await empty().waitFor();
+    await Plot.picture("nothing");
+    await empty().getByRole("button", { name: "Show all" }).click();
+    await expect.poll(() => empty().count()).toBe(0);
+    expect((await Plot.range("x"))[1]).toBeLessThan(1.05e-4);
+  });
+
+  it("draws and scales a line that crosses the view between two rows", async () => {
+    await Pulse.ran("between", Pulse.swept("3", "3.9"), "DC sweep");
+    await Plot.over(0.5, 0.5);
+    for (let turn = 0; turn < 8; turn += 1) {
+      await bench.page.mouse.wheel(0, -300);
+    }
+    const [from, to] = await Plot.range("x");
+    expect(to - from).toBeLessThan(0.1);
+    const [low, high] = await Plot.range("y");
+    expect(low).toBeGreaterThan(2.9);
+    expect(high).toBeLessThan(4);
+    expect(await empty().count()).toBe(0);
+    await Plot.picture("between-rows");
+  });
+
+  it("pans by the arrows, and reaches the bar and the buttons by the keys", async () => {
+    await Pulse.ran("arrows", Pulse.design(), "Transient");
+    await Plot.typed("x", "0.2m", "0.4m");
+    await Plot.over(0.5, 0.5);
+    await bench.page.keyboard.press("ArrowRight");
+    expect((await Plot.range("x"))[0]).toBeCloseTo(2.2e-4, 7);
+    await Plot.bar().focus();
+    await bench.page.keyboard.press("ArrowLeft");
+    expect((await Plot.range("x"))[0]).toBeCloseTo(2e-4, 7);
+    // The right button takes nothing of the bar.
+    const held = await Plot.range("x");
+    const bar = await Plot.bar().boundingBox();
+    await bench.page.mouse.click((bar?.x ?? 0) + (bar?.width ?? 0) * 0.8, (bar?.y ?? 0) + 10, { button: "right" });
+    expect(await Plot.range("x")).toEqual(held);
+    const before = await Plot.range("y");
+    await bench.results.getByRole("button", { name: "Zoom in on V" }).focus();
+    await bench.page.keyboard.press("ArrowUp");
+    expect((await Plot.range("y"))[0]).toBeGreaterThan(before[0]);
+    await Plot.typed("x", "-2", "3");
+    await expect.poll(() => Plot.bar().locator(".run-bar-beyond").count()).toBe(2);
+    await Plot.picture("beyond");
+  });
+
+  it("keeps the frame 60 pixels high in a low area, with the line about an old run", async () => {
+    for (const scheme of ["light", "dark"] as const) {
+      Plot.scheme = scheme;
+      await bench.open(scheme);
+      await Pulse.ran(`low_${scheme}`, Pulse.design(), "Transient");
+      await bench.click(0, 3);
+      await bench.enter(bench.page.locator(".properties").getByLabel(/^Initial value/), "2");
+      await bench.page.keyboard.press("Escape");
+      await bench.results.locator(".result-notes").waitFor();
+      for (const height of [180, 100]) {
+        const area = await bench.results.boundingBox();
+        const divider = await bench.page.getByRole("separator", { name: "Resize the results" }).boundingBox();
+        const from = (divider?.y ?? 0) + 3;
+        await Plot.drag([400, from], [400, from + (area?.height ?? 0) - height]);
+        await expect.poll(async () => (await Plot.frame())?.height).toBeGreaterThanOrEqual(60);
+        await Plot.picture(`sixty-${String(height)}`);
+      }
+    }
+  });
+
+  it("shows a result of one row", async () => {
+    await Pulse.ran("one_row", Pulse.swept("3", "3"), "DC sweep");
+    await Plot.picture("one-row");
+    const [from, to] = await Plot.range("x");
+    expect(from).toBeLessThan(3);
+    expect(to).toBeGreaterThan(3);
   });
 });

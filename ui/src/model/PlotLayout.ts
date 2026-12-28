@@ -35,6 +35,9 @@ export interface Frame {
 /** The room around the frames, in CSS pixels. */
 const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
 
+/** The least height of a frame, in CSS pixels. */
+const LEAST = 60;
+
 /** The size of the buttons of one axis. */
 const TOOLS = { width: 54, height: 18 } as const;
 
@@ -76,11 +79,28 @@ export class PlotLayout {
     let top = MARGIN.top;
     return panes.map((pane, place) => {
       const share = panes.length === 1 ? 1 : place === 0 ? 0.58 : 0.42;
-      const box = { left: MARGIN.left, top, width: across, height: Math.max(1, Math.floor(free * share)) };
+      // Each frame of two keeps its least height; the second takes what the first leaves of it.
+      const lower = Math.max(LEAST, Math.floor(free * 0.42));
+      const shared = place === 0 ? Math.max(LEAST, Math.min(Math.floor(free * share), free - LEAST)) : lower;
+      const height = panes.length === 1 ? Math.max(1, Math.floor(free)) : shared;
+      const box = { left: MARGIN.left, top, width: across, height };
       top += box.height + MARGIN.between;
       const unitOf = (side: Side) => pane.drawn.find((drawn) => drawn.side === side)?.unit;
       const fallback = pane.kind === "phase" ? DEGREES : pane.kind === "magnitude" ? DECIBELS : undefined;
       return { ...pane, box, units: { left: unitOf("left") ?? fallback, right: unitOf("right") } };
+    });
+  }
+
+  /** The height an area needs for `panes` frames of the least height. */
+  public static needed(panes: number): number {
+    return MARGIN.top + MARGIN.bottom + MARGIN.between * (panes - 1) + LEAST * panes;
+  }
+
+  /** The frames of the panes at `places`, as boxes of the page. */
+  public static boxes(panes: readonly PanePicture[], places: readonly number[]) {
+    return places.flatMap((place) => {
+      const box = panes[place]?.box;
+      return box === undefined ? [] : [{ place, style: box }];
     });
   }
 

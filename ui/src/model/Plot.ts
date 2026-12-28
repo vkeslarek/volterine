@@ -15,6 +15,11 @@ export interface Marker extends Cursor {
   readonly name: string;
 }
 
+/** An axis whose peaks a person asked to leave out: what it showed before, to give back. */
+export interface Cut {
+  readonly before: Range | undefined;
+}
+
 /** The parts of a plot that change. */
 export interface PlotState {
   readonly curves: readonly Curve[];
@@ -22,6 +27,10 @@ export interface PlotState {
   readonly x: Range | undefined;
   /** The range of each vertical axis by its unit; fitted to what shows when absent. */
   readonly y: Readonly<Partial<Record<string, Range>>>;
+  /** The axes whose peaks are left out, by unit: their ranges are worked out from the data there is. */
+  readonly cut: Readonly<Partial<Record<string, Cut>>>;
+  /** The data each range was last held against, by unit, and "x" for the scale: see {@link PlotViews.settled}. */
+  readonly belongs: Readonly<Partial<Record<string, string>>>;
   /** Whether the scale is logarithmic, when the person said. */
   readonly logarithmicX: boolean | undefined;
   /** The vertical units drawn logarithmic. */
@@ -43,6 +52,8 @@ export class Plot {
       curves,
       x: undefined,
       y: {},
+      cut: {},
+      belongs: {},
       logarithmicX: undefined,
       logarithmicY: [],
       a: undefined,
@@ -119,12 +130,12 @@ export class Plot {
 
   /** `plot` showing everything again. */
   public static fitted(plot: PlotState): PlotState {
-    return { ...plot, x: undefined, y: {} };
+    return { ...plot, x: undefined, y: {}, cut: {} };
   }
 
   /** `plot` with its heights fitted to what shows of the scale now. */
   public static heightFitted(plot: PlotState): PlotState {
-    return { ...plot, y: {} };
+    return { ...plot, y: {}, cut: {} };
   }
 
   /** `plot` with a new marker on `cursor`, named after the markers there are. */

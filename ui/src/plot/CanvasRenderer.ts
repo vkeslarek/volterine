@@ -11,6 +11,8 @@ import type { Samples } from "./Trace";
 
 /** The width of a curve in CSS pixels. */
 const LINE = 1.6;
+/** The radius of a lone row. */
+const DOT = 2.5;
 
 /** The renderer of the screen. */
 export class CanvasRenderer implements Renderer {
@@ -186,8 +188,9 @@ export class CanvasRenderer implements Renderer {
       const across = box.left + x.share(trace.x[place] ?? Number.NaN) * box.width;
       return [across, box.top + (1 - y.share(value)) * box.height];
     });
+    const runs = Polyline.runs(points, box);
     context.beginPath();
-    for (const [first, ...rest] of Polyline.runs(points, box)) {
+    for (const [first, ...rest] of runs) {
       if (first === undefined) {
         continue;
       }
@@ -198,5 +201,18 @@ export class CanvasRenderer implements Renderer {
       }
     }
     context.stroke();
+    this.dots(context, runs);
+  }
+
+  /** The rows that stand alone: a line needs two, so each is a dot. */
+  private dots(context: CanvasRenderingContext2D, runs: readonly Dot[][]): void {
+    context.fillStyle = context.strokeStyle;
+    for (const [first, second] of runs) {
+      if (first !== undefined && second === undefined) {
+        context.beginPath();
+        context.arc(...first, DOT, 0, 2 * Math.PI);
+        context.fill();
+      }
+    }
   }
 }
