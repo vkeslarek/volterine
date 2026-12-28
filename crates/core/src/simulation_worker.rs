@@ -6,21 +6,19 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::piperine::{Piperine, RunEvent, RunOrder, RunOutput, SimulationFault};
+use crate::piperine::{Piperine, RunEvent, RunOrder, SimulationFault};
+use crate::results::recording::{Recording, ResultRecorder};
 
 /// What marks a line of the protocol among what else may be printed.
 pub const MARK: &str = "@volterine ";
-
-/// The most rows a result carries to the window.
-const MOST_ROWS: usize = 100_000;
 
 /// A job for the worker.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Job {
     /// The project's folder.
     pub directory: PathBuf,
-    /// The run to do; none for a check.
-    pub order: Option<RunOrder>,
+    /// The run to do and what to record of it; none for a check.
+    pub run: Option<(RunOrder, Recording)>,
 }
 
 /// A line the worker answers.
@@ -37,13 +35,8 @@ pub enum Answer {
         /// The share.
         share: f64,
     },
-    /// The job ended well.
-    Done {
-        /// The table of a run.
-        output: Option<RunOutput>,
-        /// Whether rows were left out.
-        thinned: bool,
-    },
+    /// The job ended well; a run has written its result into the project.
+    Done,
     /// The job failed.
     Failed {
         /// What Piperine found.
@@ -108,11 +101,8 @@ impl SimulationWorker {
         if let Err(faults) = Piperine::check(&job.directory) {
             return Answer::Failed { faults };
         }
-        let Some(order) = &job.order else {
-            return Answer::Done {
-                output: None,
-                thinned: false,
-            };
+        let Some((order, recording)) = &job.run else {
+            return Answer::Done;
         };
         SimulationWorker::answer(&Answer::Stage {
             stage: "preparing".to_string(),
@@ -132,32 +122,14 @@ impl SimulationWorker {
                 }
             }
         };
-        match Piperine::run(&job.directory, order, &mut events) {
-            Ok(mut output) => {
-                let thinned = SimulationWorker::thin(&mut output);
-                Answer::Done {
-                    output: Some(output),
-                    thinned,
-                }
-            }
-            Err(faults) => Answer::Failed { faults },
+        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
+        let since = Instant::now();
+        let ran = Piperine::run(&job.directory, order, &mut events, &mut recorder);
+        let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
+        match (ran, written) {
+            (Err(faults), _) => Answer::Failed { faults },
+            (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
+            (Ok(_), Ok(())) => Answer::Done,
         }
-    }
-
-    /// Keeps every k-th row and the last when there are too many.
-    fn thin(output: &mut RunOutput) -> bool {
-        let count = output.rows.len();
-        if count <= MOST_ROWS {
-            return false;
-        }
-        let step = count.div_ceil(MOST_ROWS);
-        let mut place = 0;
-        output.rows.retain(|_| {
-            let kept = place % step == 0 || place == count - 1;
-            place += 1;
-            kept
-        });
-        output.row_prints.truncate(output.rows.len());
-        true
     }
 }

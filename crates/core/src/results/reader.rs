@@ -1,0 +1,216 @@
+//! What the page asks of the results of a project: which there are, and what of their columns a view sees.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use serde::{Deserialize, Serialize};
+
+use crate::catalog::Catalog;
+use crate::design::{Analysis, Design};
+use crate::refusal::Refusal;
+use crate::results::ResultFolder;
+use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
+use crate::results::store::{ResultStore, Span};
+use crate::run_plan::RunPlan;
+
+/// The analyses that may have a result, in the order they are shown.
+const ANALYSES: [Analysis; 4] = [Analysis::Op, Analysis::Dc, Analysis::Ac, Analysis::Transient];
+
+/// One result as the page sees it.
+#[derive(Debug, Serialize, Default)]
+pub struct ResultSummary {
+    /// Its analysis.
+    pub analysis: String,
+    /// Tells one run from another.
+    pub run: String,
+    /// Where the run is; none when the result cannot be read.
+    pub state: Option<ResultState>,
+    /// Rows each column has.
+    pub rows: usize,
+    /// The least and the greatest value of the scale.
+    pub reach: Option<[f64; 2]>,
+    /// The scale.
+    pub scale: Option<ScaleEntry>,
+    /// The signals.
+    pub signals: Vec<SignalEntry>,
+    /// The values of an operating point.
+    pub readings: Vec<Reading>,
+    /// Things to tell the user.
+    pub notes: Vec<String>,
+    /// Seconds the run took.
+    pub elapsed: f64,
+    /// Whether the circuit or the settings are no longer those that ran.
+    pub stale: bool,
+    /// Why the result cannot be read.
+    pub gone: Option<String>,
+}
+
+/// What a request for columns names.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColumnQuery {
+    /// The project.
+    pub directory: PathBuf,
+    /// The analysis.
+    pub analysis: String,
+    /// The run the page knows.
+    pub run: String,
+    /// The columns wanted.
+    pub columns: Vec<usize>,
+    /// The left end of a window, or the place a value is read at.
+    #[serde(default)]
+    pub from: f64,
+    /// The right end of a window.
+    #[serde(default)]
+    pub to: f64,
+    /// Columns of pixels of a window.
+    #[serde(default)]
+    pub pixels: usize,
+    /// Whether the scale is drawn logarithmic.
+    #[serde(default)]
+    pub logarithmic: bool,
+    /// The first row of a table.
+    #[serde(default)]
+    pub first: usize,
+    /// The rows of a table.
+    #[serde(default)]
+    pub count: usize,
+}
+
+/// The results being read.
+#[derive(Default)]
+pub struct ResultReader {
+    /// Those opened, by their folder.
+    stores: Mutex<HashMap<PathBuf, ResultStore>>,
+}
+
+impl ResultReader {
+    /// The stores.
+    fn stores(&self) -> MutexGuard<'_, HashMap<PathBuf, ResultStore>> {
+        self.stores.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The results of the project at `directory`, told against `design`; `running` are the analyses a job is doing now.
+    pub fn list(&self, directory: &Path, design: &Design, catalog: &Catalog, running: &[String]) -> Vec<ResultSummary> {
+        let circuit = RunPlan::circuit(design, catalog);
+        let mut found = Vec::new();
+        for analysis in ANALYSES {
+            let name = analysis.simulator_name();
+            let folder = ResultFolder::of(directory, name);
+            if !folder.exists() {
+                continue;
+            }
+            let alive = running.iter().any(|each| each == name);
+            let summary = self.summary(&folder, name, alive);
+            let mut summary = summary.unwrap_or_else(|refusal| ResultSummary {
+                analysis: name.to_string(),
+                gone: Some(refusal.message),
+                ..ResultSummary::default()
+            });
+            if summary.gone.is_none() {
+                summary.stale = self.is_stale(&folder, analysis, design, catalog, &circuit);
+            }
+            found.push(summary);
+        }
+        found
+    }
+
+    /// Whether the circuit or the settings of the result in `folder` differ from those of `design`.
+    fn is_stale(&self, folder: &Path, analysis: Analysis, design: &Design, catalog: &Catalog, circuit: &str) -> bool {
+        let Ok(Some(manifest)) = Manifest::read(folder) else {
+            return false;
+        };
+        let now = RunPlan::settings_of(design, analysis, catalog);
+        let ran = manifest.order;
+        let same = now.is_some_and(|now| now.same_settings(&ran));
+        manifest.circuit != circuit || !same
+    }
+
+    /// What the page sees of the result in `folder`.
+    fn summary(&self, folder: &Path, analysis: &str, alive: bool) -> Result<ResultSummary, Refusal> {
+        let manifest =
+            Manifest::read(folder)?.ok_or_else(|| Refusal::new(format!("the result of `{analysis}` is gone")))?;
+        let mut stores = self.stores();
+        let store = ResultReader::current(&mut stores, folder, manifest)?;
+        let manifest = &store.manifest;
+        let dropped = manifest.state == ResultState::Running && !alive;
+        let state = if dropped { ResultState::Stopped } else { manifest.state };
+        Ok(ResultSummary {
+            analysis: analysis.to_string(),
+            run: manifest.run.clone(),
+            state: Some(state),
+            rows: store.rows,
+            reach: store.reach()?,
+            scale: manifest.scale.clone(),
+            signals: manifest.signals.clone(),
+            readings: manifest.readings.clone(),
+            notes: manifest.notes.clone(),
+            elapsed: manifest.elapsed,
+            stale: false,
+            gone: None,
+        })
+    }
+
+    /// The store of the run `manifest` tells of, with every row written so far.
+    fn current<'stores>(
+        stores: &'stores mut HashMap<PathBuf, ResultStore>,
+        folder: &Path,
+        manifest: Manifest,
+    ) -> Result<&'stores mut ResultStore, Refusal> {
+        let kept = stores
+            .remove(folder)
+            .filter(|store| store.manifest.run == manifest.run && store.is_present());
+        let store = match kept {
+            Some(mut store) => {
+                store.manifest = manifest;
+                store.grow()?;
+                store
+            }
+            None => ResultStore::open(folder, manifest)?,
+        };
+        Ok(stores.entry(folder.to_path_buf()).or_insert(store))
+    }
+
+    /// Does `work` on the store a query names.
+    fn with<T>(
+        &self,
+        query: &ColumnQuery,
+        work: impl FnOnce(&mut ResultStore) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        let known = ANALYSES.iter().any(|each| each.simulator_name() == query.analysis);
+        if !known {
+            return Err(Refusal::new(format!("no analysis `{}`", query.analysis)));
+        }
+        let folder = ResultFolder::of(&query.directory, &query.analysis);
+        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
+        if manifest.run != query.run {
+            return Err(Refusal::new("the result was replaced by another run"));
+        }
+        let mut stores = self.stores();
+        work(ResultReader::current(&mut stores, &folder, manifest)?)
+    }
+
+    /// What a view of a span sees, as [`ResultStore::window`] gives it.
+    pub fn window(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
+        let span = Span {
+            from: query.from,
+            to: query.to,
+            pixels: query.pixels,
+            logarithmic: query.logarithmic,
+        };
+        self.with(query, |store| store.window(&query.columns, span))
+    }
+
+    /// The rows of a table, as [`ResultStore::table`] gives them.
+    pub fn table(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
+        self.with(query, |store| store.table(&query.columns, query.first, query.count))
+    }
+
+    /// The values of the columns at one place of the scale.
+    pub fn values(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
+        self.with(query, |store| {
+            store.values(&query.columns, query.from, query.logarithmic)
+        })
+    }
+}

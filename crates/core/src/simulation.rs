@@ -9,7 +9,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use crate::piperine::{RunOutput, SimulationFault};
+use crate::piperine::SimulationFault;
 use crate::refusal::Refusal;
 use crate::simulation_worker::{Answer, Job, MARK};
 use crate::toolchain::Toolchain;
@@ -39,10 +39,6 @@ pub struct JobStatus {
     pub elapsed: f64,
     /// Share done of a transient.
     pub share: Option<f64>,
-    /// The table of a run that ended well.
-    pub output: Option<Arc<RunOutput>>,
-    /// Whether rows were left out of it.
-    pub thinned: bool,
     /// What a failed job found.
     pub faults: Vec<SimulationFault>,
 }
@@ -74,9 +70,7 @@ impl Running {
         match answer {
             Answer::Stage { stage } => status.stage = stage,
             Answer::Share { share } => status.share = Some(share),
-            Answer::Done { output, thinned } => {
-                status.output = output.map(Arc::new);
-                status.thinned = thinned;
+            Answer::Done => {
                 status.state = JobState::Done;
                 status.elapsed = self.started.elapsed().as_secs_f64();
             }
@@ -182,8 +176,6 @@ impl Simulation {
                 stage: "starting".to_string(),
                 elapsed: 0.0,
                 share: None,
-                output: None,
-                thinned: false,
                 faults: Vec::new(),
             }),
             started: Instant::now(),

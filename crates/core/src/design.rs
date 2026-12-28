@@ -125,6 +125,16 @@ pub struct Probe {
     pub at: Option<[i32; 2]>,
 }
 
+/// What a run records, when the person says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordChoice {
+    /// Every net and probe.
+    All,
+    /// The probes alone.
+    Probes,
+}
+
 /// The analysis the run dialog is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -165,6 +175,9 @@ pub struct RunSettings {
     pub ac: AcSettings,
     /// Settings of the DC sweep.
     pub dc: DcSettings,
+    /// What a run records, when the person says: else every net up to 32, and the probes alone above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<RecordChoice>,
 }
 
 impl RunSettings {
@@ -186,6 +199,7 @@ impl RunSettings {
                 to: text("5"),
                 step: text("0.1"),
             },
+            record: None,
         }
     }
 }

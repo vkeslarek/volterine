@@ -1,4 +1,5 @@
-//! Volterine as a desktop program: the front end in a window of the system, and one command, `call`, to the core.
+//! Volterine as a desktop program: the front end in a window of the system, and two commands to the core: `call`, whose
+//! answer is JSON, and `bytes`, whose answer is numbers.
 //!
 //! The same program started with the argument `simulation-worker` is the process that runs the simulator.
 
@@ -6,7 +7,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use serde_json::Value;
-use tauri::ipc::{Invoke, InvokeBody};
+use tauri::ipc::{Invoke, InvokeBody, Response};
 use volterine_core::application::Application;
 use volterine_core::simulation_worker::SimulationWorker;
 
@@ -19,7 +20,8 @@ struct Shell {
 impl Shell {
     /// Carries out a call on a thread of its own: a command may wait for the catalog or write many files.
     fn handle(self: &Arc<Self>, invoke: Invoke) -> bool {
-        if invoke.message.command() != "call" {
+        let command = invoke.message.command().to_string();
+        if command != "call" && command != "bytes" {
             return false;
         }
         let InvokeBody::Json(mut body) = invoke.message.payload().clone() else {
@@ -31,6 +33,13 @@ impl Shell {
         std::thread::spawn(move || {
             let arguments = body["arguments"].take();
             let name = body["name"].as_str().unwrap_or_default();
+            if command == "bytes" {
+                match shell.application.bytes(name, arguments) {
+                    Ok(numbers) => resolver.resolve(Response::new(numbers)),
+                    Err(refusal) => resolver.reject(refusal.message),
+                }
+                return;
+            }
             match shell.application.call(name, arguments) {
                 Ok(value) => resolver.resolve::<Value>(value),
                 Err(refusal) => resolver.reject(refusal.message),

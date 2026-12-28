@@ -1,4 +1,5 @@
-//! The application behind a local web server: the front end as files, and each command as `POST /call`.
+//! The application behind a local web server: the front end as files, each command as `POST /call`, and those whose
+//! answer is numbers as `POST /bytes`.
 //!
 //! The server listens on 127.0.0.1 only. A call must carry the token printed at start and name this server as its host:
 //! any page open in the same browser could otherwise write files and start programs.
@@ -48,14 +49,15 @@ impl Door {
         }
         let path = request.url().split(['?', '#']).next().unwrap_or("/").to_string();
         match (request.method(), path.as_str()) {
-            (Method::Post, "/call") => self.call(request),
+            (Method::Post, "/call") => self.command(request, false),
+            (Method::Post, "/bytes") => self.command(request, true),
             (Method::Get, _) => Door::file(&path),
             _ => Door::refused(405, "not a method of this server"),
         }
     }
 
-    /// Carries out the command in the body.
-    fn call(&self, request: &mut Request) -> Answer {
+    /// Carries out the command in the body; `numbers` says which kind of answer it gives.
+    fn command(&self, request: &mut Request, numbers: bool) -> Answer {
         if Door::header(request, TOKEN_HEADER) != Some(&self.token) {
             return Door::refused(403, "the token is missing or wrong: open the address printed at start");
         }
@@ -75,6 +77,12 @@ impl Door {
         let Some(name) = call["name"].as_str() else {
             return Door::refused(400, "the call has no name");
         };
+        if numbers {
+            return match self.application.bytes(name, arguments) {
+                Ok(answer) => Door::typed(200, answer, "application/octet-stream"),
+                Err(refusal) => Door::refused(400, &refusal.message),
+            };
+        }
         match self.application.call(name, arguments) {
             Ok(value) => Door::json(200, &value),
             Err(refusal) => Door::refused(400, &refusal.message),
