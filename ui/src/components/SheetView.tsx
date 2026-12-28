@@ -13,6 +13,9 @@ import { HintLine } from "./HintLine";
 import { Marks } from "./Marks";
 import { Overlay } from "./Overlay";
 import { PlacedPart } from "./Parts";
+import { ValueMarks } from "./ValueMarks";
+import { ValuesNote } from "./ValuesNote";
+import { ValueTip } from "./ValueTip";
 import { Welcome } from "./Welcome";
 import { Wiring } from "./Wiring";
 
@@ -90,9 +93,12 @@ export function SheetView() {
             />
           ))}
           <Marks sheet={sheet} selection={selection} />
+          <ValueMarks sheet={sheet} zoom={viewport.zoom} />
           <Overlay sheet={sheet} />
         </g>
       </svg>
+      <ValuesNote sheet={sheet} />
+      <ValueTip sheet={sheet} viewport={viewport} />
       <ContextMenu />
       <HintLine />
     </div>

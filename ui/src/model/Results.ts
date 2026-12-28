@@ -9,8 +9,15 @@ import { Subjects } from "./Subjects";
 import type { Point } from "./Geometry";
 import { Plot, type PlotState } from "./Plot";
 import { PlotLayout, type Frame } from "./PlotLayout";
-import type { Projects } from "./Projects";
-import { ResultAnswers, type ResultAnalysis, type ResultSummary } from "./ResultAnswers";
+import type { OperatingResult } from "./Operating";
+import { Projects } from "./Projects";
+import {
+  ResultAnswers,
+  type DeviceReadout,
+  type OperatingData,
+  type ResultAnalysis,
+  type ResultSummary,
+} from "./ResultAnswers";
 import { Sheet } from "./Sheet";
 import { States, type Area, type ResultsView, type State, type Tab } from "./State";
 import type { Store } from "./Store";
@@ -389,12 +396,52 @@ export class Results {
     }
     await this.projects.attempt(async () => {
       const answer = await this.backend.call("results", { directory, design: tab.design });
-      this.take(directory, ResultAnswers.list(answer));
+      const list = ResultAnswers.list(answer);
+      this.take(directory, list, await this.operating(directory, list, tab.results.operating));
     });
   }
 
+  /** The parts of the operating point of `list`, read once for each run. */
+  private async operating(
+    directory: string,
+    list: readonly ResultSummary[],
+    held: OperatingData | undefined,
+  ): Promise<OperatingData | undefined> {
+    const summary = list.find((each) => each.analysis === "op");
+    if (summary?.state !== "done" || summary.gone !== undefined || summary.superseded) {
+      return undefined;
+    }
+    const { run } = summary;
+    if (held?.run === run) {
+      return held;
+    }
+    try {
+      const answer = await this.backend.call("operating_point", { directory, run });
+      return { run, parts: ResultAnswers.operating(answer) };
+    } catch (error) {
+      return { run, gone: Projects.said(error) };
+    }
+  }
+
+  /** What the operating point says of the part of identity `part`, in the project in view. */
+  public async device(part: string): Promise<DeviceReadout | undefined> {
+    const directory = this.store.get().active;
+    const summary = this.store.tab()?.results.list.find((each) => each.analysis === "op");
+    if (summary === undefined) {
+      return undefined;
+    }
+    const ask = async () =>
+      ResultAnswers.device(await this.backend.call("device_values", { directory, run: summary.run, part }));
+    return this.read(directory, summary, ask);
+  }
+
+  /** The operating point of a tab, as its values are read from it. */
+  public static operatingOf(results: ResultsView | undefined): OperatingResult {
+    return { summary: results?.list.find((each) => each.analysis === "op"), data: results?.operating };
+  }
+
   /** Takes in the results of a project: each one without a plot gets one, and one is put in view. */
-  private take(directory: string, list: ResultSummary[]): void {
+  private take(directory: string, list: ResultSummary[], operating: OperatingData | undefined): void {
     const tab = this.store.get().tabs.find((each) => each.directory === directory);
     if (tab === undefined) {
       return;
@@ -409,7 +456,7 @@ export class Results {
     const asked = list.find((each) => each.analysis === tab.design.run.analysis);
     const first = tab.results.shown === undefined && list.length > 0;
     const shown = tab.results.shown ?? (asked ?? list.at(-1))?.analysis;
-    this.view({ list, shown, plots }, directory);
+    this.view({ list, shown, plots, operating }, directory);
     if (first && this.store.get().active === directory) {
       this.area({ open: true });
     }

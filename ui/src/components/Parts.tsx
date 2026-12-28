@@ -1,8 +1,8 @@
 import { memo } from "react";
 
-import { Caption } from "../model/Caption";
 import type { Catalog } from "../model/Catalog";
 import type { Component } from "../model/Design";
+import { PartText } from "../model/PartText";
 import { SymbolStrokes } from "./SymbolStrokes";
 
 /** One placed component: its symbol, name and main value. */
@@ -13,19 +13,16 @@ export const PlacedPart = memo(function PlacedPart(props: { catalog: Catalog; co
   if (part === undefined || shape === undefined) {
     return null;
   }
-  const [left, top, right, bottom] = catalog.bounds(component);
-  const across = right - left >= bottom - top;
-  const x = across ? (left + right) / 2 : right + 0.3;
-  const y = across ? top - 0.35 : (top + bottom) / 2 - 0.15;
-  const value = Caption.of(component, catalog);
+  const { name, value } = PartText.of(component, catalog);
+  const across = name.middle ? " middle" : "";
   return (
     <g className={`symbol placed ${props.state}`} data-name={component.name}>
       <SymbolStrokes shape={shape} orientation={component} at={component.at} />
-      <text className={across ? "name middle" : "name"} x={x} y={y}>
-        {component.name}
+      <text className={`name${across}`} x={name.x} y={name.y}>
+        {name.text}
       </text>
-      <text className={across ? "value middle" : "value"} x={x} y={across ? bottom + 1 : y + 1.1}>
-        {value}
+      <text className={`value${across}`} x={value.x} y={value.y}>
+        {value.text}
       </text>
     </g>
   );

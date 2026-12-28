@@ -13,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import { Shells } from "./backend/Shells";
 import { App } from "./components/App";
 import { StudioContext } from "./hooks/useStudio";
+import { VALUES_SHOWN } from "./model/SheetValues";
 import { THEMES } from "./model/State";
 import { Studio } from "./model/Studio";
 
@@ -20,6 +21,8 @@ const remembered = window.localStorage.getItem("volterine-theme");
 const theme = THEMES.find((each) => each === remembered) ?? "system";
 const parent = window.localStorage.getItem("volterine-parent") ?? undefined;
 const studio = new Studio(Shells.current(), theme, parent);
+const shown = window.localStorage.getItem("volterine-values");
+studio.store.set({ values: VALUES_SHOWN.find((each) => each === shown) ?? "off" });
 const root = document.getElementById("root");
 if (root !== null) {
   createRoot(root).render(

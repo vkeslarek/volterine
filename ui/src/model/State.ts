@@ -8,8 +8,9 @@ import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
 import { History } from "./History";
 import type { PlotState } from "./Plot";
-import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
+import type { OperatingData, ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Selection } from "./Keys";
+import type { ValuesShown } from "./SheetValues";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
 
@@ -24,6 +25,8 @@ export interface ResultsView {
   readonly list: readonly ResultSummary[];
   readonly shown: ResultAnalysis | undefined;
   readonly plots: Readonly<Partial<Record<ResultAnalysis, PlotState>>>;
+  /** The parts of the operating point, of the run they were read from. */
+  readonly operating: OperatingData | undefined;
 }
 
 /** The results area of the window. */
@@ -97,6 +100,8 @@ export interface State {
   readonly results: Area;
   readonly advice: readonly string[];
   readonly theme: Theme;
+  /** What the switch puts of the operating point on the sheet. */
+  readonly values: ValuesShown;
   /** The folder the last project was made in. */
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
@@ -128,6 +133,7 @@ export class States {
       results: { open: false, full: false, height: 320 },
       advice: [],
       theme,
+      values: "off",
       parent,
       notice: undefined,
       naming: undefined,
@@ -146,7 +152,7 @@ export class States {
       viewport,
       issues: [],
       found: undefined,
-      results: { list: [], shown: undefined, plots: {} },
+      results: { list: [], shown: undefined, plots: {}, operating: undefined },
     };
   }
 

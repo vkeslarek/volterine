@@ -43,13 +43,16 @@ export class Quantity {
     return Number.isFinite(value) ? value : undefined;
   }
 
-  /** `value` with a prefix and its `unit`, to four significant digits. */
-  public static written(value: number, unit: string): string {
+  /** `value` with a prefix and its `unit`, to four significant digits, or `digits`. */
+  public static written(value: number, unit: string, digits = 4): string {
     if (value === 0 || !Number.isFinite(value)) {
       return `${String(value)} ${unit}`.trim();
     }
-    const [size, prefix] = PREFIXES.find(([size]) => Math.abs(value) >= size * 0.99995) ?? [1e-15, "f"];
-    const digits = Number((value / size).toPrecision(4));
-    return `${String(digits)} ${prefix}${unit}`.trim();
+    const [size, prefix] = PREFIXES.find(([size]) => Math.abs(value) >= size * (1 - 0.5 / 10 ** digits)) ?? [
+      1e-15,
+      "f",
+    ];
+    const number = Number((value / size).toPrecision(digits));
+    return `${String(number)} ${prefix}${unit}`.trim();
   }
 }

@@ -24,13 +24,18 @@ export class Projects {
     this.editing = editing;
   }
 
+  /** What an error says. */
+  public static said(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
   /** Runs `work` and shows its refusal as the notice; answers whether it went well. */
   public async attempt(work: () => Promise<void>): Promise<boolean> {
     try {
       await work();
       return true;
     } catch (error) {
-      this.store.set({ notice: error instanceof Error ? error.message : String(error) });
+      this.store.set({ notice: Projects.said(error) });
       return false;
     }
   }

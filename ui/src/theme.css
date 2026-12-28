@@ -534,6 +534,117 @@ button.part[aria-pressed="true"] {
   stroke-width: 0.24;
 }
 
+/* The operating point on the sheet: small text in the colour of the probe that reads the same quantity. */
+.readings {
+  pointer-events: none;
+}
+
+.readings text {
+  font: 500 0.85px var(--font-mono);
+  text-rendering: geometricPrecision;
+}
+
+.reading.voltage {
+  fill: var(--ana);
+}
+
+.reading.current {
+  fill: var(--dig);
+}
+
+.readings.stale text,
+.value-tip.stale span,
+.device.stale dd {
+  fill: var(--muted);
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.value-tip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s1) var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 500 12px var(--font-mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.value-tip .voltage {
+  color: var(--ana);
+}
+
+.value-tip .current {
+  color: var(--dig);
+}
+
+.values-note {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  max-width: min(360px, 80%);
+  margin: 0;
+  padding: var(--s1) var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--warn);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.values-switch {
+  display: inline-flex;
+  align-items: center;
+}
+
+.values-switch .caption {
+  margin-right: var(--s1);
+  color: var(--muted);
+}
+
+.values-switch button {
+  border-radius: 0;
+  padding: var(--s1) var(--s2);
+}
+
+.values-switch button:first-of-type {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.values-switch button:last-of-type {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.values-switch button[aria-checked="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.device dl {
+  margin: 0;
+}
+
+.device dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--s2);
+  padding: 1px 0;
+}
+
+.device dt {
+  color: var(--muted);
+}
+
+.device dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
 .ghost {
   opacity: 0.6;
 }

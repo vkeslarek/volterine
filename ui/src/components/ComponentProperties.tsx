@@ -3,6 +3,7 @@ import type { Component } from "../model/Design";
 import { Fields } from "../model/Fields";
 import { ParamList } from "../model/ParamList";
 import type { Sheet } from "../model/Sheet";
+import { DeviceValues } from "./DeviceValues";
 import { MoreParams } from "./MoreParams";
 import { ParamField } from "./ParamField";
 import { SelectField } from "./SelectField";
@@ -76,6 +77,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
         ))}
         <MoreParams key={component.model} list={list} values={component.params} commit={commit} />
       </section>
+      <DeviceValues sheet={sheet} component={component} />
     </>
   );
 }

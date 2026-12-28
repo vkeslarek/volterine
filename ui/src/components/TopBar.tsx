@@ -17,6 +17,7 @@ import { useStudio, useView } from "../hooks/useStudio";
 import { States, THEMES } from "../model/State";
 import { TOOLS } from "../model/Tool";
 import { BarButton } from "./BarButton";
+import { ValuesSwitch } from "./ValuesSwitch";
 
 /** The icon of each choice of colours. */
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
@@ -100,6 +101,8 @@ export function TopBar() {
       />
       <span className="divider" />
       <BarButton icon={Play} label="Run" primary off={closed} act={() => void studio.runner.open()} />
+      <span className="divider" />
+      <ValuesSwitch off={closed} />
       <span className="spring" />
       <BarButton
         icon={ThemeIcon}

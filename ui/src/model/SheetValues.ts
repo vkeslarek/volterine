@@ -1,0 +1,100 @@
+/** What the switch of values puts on the sheet: each value's text, and its place when it has one. */
+
+import { Connectivity } from "./Connectivity";
+import type { Component, Design } from "./Design";
+import { Operating, type OperatingResult } from "./Operating";
+import { Placement, type Spot } from "./Placement";
+import { Quantity } from "./Quantity";
+import type { Sheet } from "./Sheet";
+
+/** What the switch of values may show. */
+export const VALUES_SHOWN = ["off", "voltages", "all"] as const;
+
+/** One position of the switch. */
+export type ValuesShown = (typeof VALUES_SHOWN)[number];
+
+/** Below this zoom no value is written: the text would be too small to read. */
+export const LEAST_ZOOM = 0.6;
+
+/** One value of the sheet. */
+export interface SheetValue {
+  /** `voltage net` or `current identity`. */
+  readonly key: string;
+  readonly measures: "voltage" | "current";
+  readonly text: string;
+  /** Absent when the sheet has no free place for it. */
+  readonly at: Spot | undefined;
+}
+
+/** The values of one drawing. */
+export interface Written {
+  readonly values: readonly SheetValue[];
+  readonly stale: boolean;
+  readonly note: string | undefined;
+}
+
+/** The laying of the values. */
+export class SheetValues {
+  /** What was laid on each drawing, for its last result and switch. */
+  private static readonly laid = new WeakMap<Design, { result: string; written: Written }>();
+
+  /** The values of `sheet` that the switch at `shown` asks for. */
+  public static of(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
+    const { summary, data } = result;
+    const key = JSON.stringify([shown, summary?.run, summary?.stale, summary?.superseded, summary?.state, data?.run]);
+    let found = SheetValues.laid.get(sheet.design);
+    if (found?.result !== key) {
+      found = { result: key, written: SheetValues.lay(sheet, result, shown) };
+      SheetValues.laid.set(sheet.design, found);
+    }
+    return found.written;
+  }
+
+  /** The arrow of a current `value` that enters the first terminal of `component`. */
+  public static arrow(sheet: Sheet, component: Component, value: number): string {
+    const [first, second] = sheet.catalog.terminals(component).map((terminal) => terminal.at);
+    const [across, down] = [(second?.[0] ?? 0) - (first?.[0] ?? 0), (second?.[1] ?? 0) - (first?.[1] ?? 0)];
+    const forward = Math.abs(across) >= Math.abs(down) ? across >= 0 : down >= 0;
+    const arrows = Math.abs(across) >= Math.abs(down) ? ["→", "←"] : ["↓", "↑"];
+    return arrows[forward === value >= 0 ? 0 : 1] ?? "";
+  }
+
+  /** A voltage as the sheet writes it: what is left of a solver's nought is nought. */
+  public static volts(value: number): string {
+    return Quantity.written(Math.abs(value) < 1e-9 ? 0 : value, "V", 3);
+  }
+
+  /** A current as the sheet writes it, with the way it goes through its part. */
+  public static amperes(sheet: Sheet, component: Component, value: number): string {
+    const size = Math.abs(value) < 1e-12 ? 0 : Math.abs(value);
+    const written = Quantity.written(size, "A", 3);
+    return size === 0 ? written : `${SheetValues.arrow(sheet, component, value)} ${written}`;
+  }
+
+  /** Lays the values: the voltages first, each kind in the order of the drawing. */
+  private static lay(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
+    if (shown === "off") {
+      return { values: [], stale: false, note: undefined };
+    }
+    const operating = new Operating(sheet, result);
+    const placement = new Placement(sheet);
+    const nets = new Set(Connectivity.of(sheet).terminalNets().values());
+    const voltages = [...nets].flatMap((net): SheetValue[] => {
+      const value = operating.voltages.get(net);
+      if (value === undefined) {
+        return [];
+      }
+      const text = SheetValues.volts(value);
+      return [{ key: `voltage ${net}`, measures: "voltage", text, at: placement.voltage(net, text) }];
+    });
+    const currents = sheet.design.components.flatMap((component): SheetValue[] => {
+      const value = shown === "all" ? operating.currents.get(component.id) : undefined;
+      if (value === undefined) {
+        return [];
+      }
+      const text = SheetValues.amperes(sheet, component, value);
+      return [{ key: `current ${component.id}`, measures: "current", text, at: placement.current(component, text) }];
+    });
+    return { values: [...voltages, ...currents], stale: operating.stale, note: operating.note };
+  }
+}

@@ -60,6 +60,40 @@ export interface ResultSummary {
   readonly stale: boolean;
   /** Why the result cannot be read. */
   readonly gone: string | undefined;
+  /** Whether a run of this analysis failed after the one that gave it. */
+  readonly superseded: boolean;
+}
+
+/** What an operating point says beyond its readings: the parts' currents and the terminals that were on ground. */
+export interface OperatingParts {
+  /** `identity.port` of each terminal that was on ground. */
+  readonly grounded: readonly string[];
+  /** The current into the first terminal of each part, by identity; absent where there is none. */
+  readonly currents: ReadonlyMap<string, number | undefined>;
+}
+
+/** That file of one run, or why it cannot be read. */
+export type OperatingData =
+  | { readonly run: string; readonly parts: OperatingParts; readonly gone?: undefined }
+  | { readonly run: string; readonly parts?: undefined; readonly gone: string };
+
+/** A value a model reports. */
+export interface ModelValue {
+  readonly name: string;
+  readonly value: number | undefined;
+  readonly about: string;
+}
+
+/** What is shown of one part at an operating point. */
+export interface DeviceReadout {
+  readonly main: readonly {
+    readonly name: string;
+    readonly title: string;
+    readonly unit: string;
+    readonly value: number;
+  }[];
+  readonly region: string | undefined;
+  readonly all: readonly ModelValue[];
 }
 
 /** Readers of the answers about results. */
@@ -67,6 +101,33 @@ export class ResultAnswers {
   /** The results of a project. */
   public static list(json: Json): ResultSummary[] {
     return json.field("results").list((each) => ResultAnswers.summary(each));
+  }
+
+  /** The parts of an operating point. */
+  public static operating(json: Json): OperatingParts {
+    const currents = json.field("parts").list((part) => {
+      const current = part.field("current").optional((value) => value.number());
+      return [part.field("id").text(), current] as const;
+    });
+    return { grounded: json.field("grounded").list((each) => each.text()), currents: new Map(currents) };
+  }
+
+  /** What is shown of one part; nothing when the operating point has no such part. */
+  public static device(json: Json): DeviceReadout | undefined {
+    return json.optional((device) => ({
+      main: device.field("main").list((each) => ({
+        name: each.field("name").text(),
+        title: each.field("title").text(),
+        unit: each.field("unit").text(),
+        value: each.field("value").number(),
+      })),
+      region: device.field("region").optional((region) => region.text()),
+      all: device.field("all").list((each) => ({
+        name: each.field("name").text(),
+        value: each.field("value").optional((value) => value.number()),
+        about: each.field("about").text(),
+      })),
+    }));
   }
 
   /** The values of the columns asked for at one place; a value that is no number is `NaN`. */
@@ -99,6 +160,7 @@ export class ResultAnswers {
       elapsed: json.field("elapsed").number(),
       stale: json.field("stale").boolean(),
       gone: json.field("gone").optional((gone) => gone.text()),
+      superseded: json.field("superseded").boolean(),
     };
   }
 

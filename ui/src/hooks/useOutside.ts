@@ -91,6 +91,14 @@ export function useTheme(): void {
   }, [theme]);
 }
 
+/** Remembers what the switch of values shows. */
+export function useValuesMemory(): void {
+  const values = useView((state) => state.values);
+  useEffect(() => {
+    window.localStorage.setItem("volterine-values", values);
+  }, [values]);
+}
+
 /** Remembers where the last project was made. */
 export function useParentFolder(): void {
   const parent = useView((state) => state.parent);
