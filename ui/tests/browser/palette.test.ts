@@ -222,13 +222,53 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     expect(after.wires).toBeGreaterThan(before.wires);
   });
 
-  it("finds a part by the simulator's name and takes the first on Enter", async () => {
+  it("takes a part found by a param's name alone only when the arrows chose it", async () => {
     await bench.page.keyboard.press("/");
     await bench.page.keyboard.type("vth0");
     await Sight.picture(`${theme}-search`);
+    expect(await bench.page.locator(".palette .entry.marked").count()).toBe(0);
+    await bench.page.keyboard.press("Enter");
+    expect(await Sight.hint()).not.toContain("Click to place");
+    expect(await bench.search.inputValue()).toBe("vth0");
+    await bench.page.keyboard.press("ArrowDown");
     await bench.page.keyboard.press("Enter");
     expect(await Sight.hint()).toContain("Click to place");
     await bench.page.keyboard.press("Escape");
+  });
+
+  it("takes blanks alone for no search", async () => {
+    await bench.search.fill("  ");
+    expect(await bench.page.getByText("No part answers this.").count()).toBe(0);
+    expect(await bench.page.locator(".palette button.group").first().isVisible()).toBe(true);
+    await bench.search.fill("");
+    await bench.search.blur();
+  });
+
+  it("says where a wire stays over another tool, a copy, and loses no part to one that does not join", async () => {
+    const notice = bench.page.locator(".status .notice");
+    const before = await Sight.drawn();
+    await bench.click(3, 2);
+    await bench.click(8, 8);
+    await bench.page.keyboard.press("Control+v");
+    await bench.page.keyboard.press("Escape");
+    expect((await Sight.drawn()).wires).toBeGreaterThan(before.wires);
+    await bench.page.keyboard.press("Control+z");
+    expect(await Sight.drawn()).toEqual(before);
+    await bench.click(3, 2);
+    await bench.page.keyboard.press("/");
+    await bench.page.keyboard.type("resis");
+    await bench.page.keyboard.press("Enter");
+    await bench.click(20, 9);
+    await bench.page.locator("svg.canvas .offer").waitFor();
+    await bench.page.keyboard.press("Escape");
+    await bench.page.keyboard.press("/");
+    await bench.page.keyboard.type("logic constant");
+    await bench.page.keyboard.press("Enter");
+    expect(await notice.innerText()).toBe("Logic constant does not join a digital wire.");
+    expect([...(await Sight.drawn()).parts].sort()).toEqual([...before.parts, "resistor"].sort());
+    await bench.page.keyboard.press("Escape");
+    await bench.page.keyboard.press("Control+z");
+    expect(await Sight.drawn()).toEqual(before);
   });
 
   it("keeps a favourite and the parts last placed over a reload and in another project", async () => {
