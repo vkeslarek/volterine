@@ -37,6 +37,7 @@
     },
     {
       "id": "capacitor",
+      "names": ["condenser"],
       "title": "Capacitor",
       "letter": "C",
       "symbol": "capacitor",
@@ -57,6 +58,7 @@
     },
     {
       "id": "inductor",
+      "names": ["coil", "choke"],
       "title": "Inductor",
       "letter": "L",
       "symbol": "inductor",
@@ -67,6 +69,7 @@
     },
     {
       "id": "transformer",
+      "names": ["coupled inductors"],
       "title": "Transformer",
       "letter": "T",
       "symbol": "transformer",

@@ -9,7 +9,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::catalog::{Palette, Part, Supply, Symbol, Waveforms};
+use crate::catalog::{Heading, Palette, Part, Supply, Symbol, Waveforms};
 use crate::design::Params;
 use crate::param_title::{ParamTitles, TitleGroup};
 use crate::refusal::Refusal;
@@ -32,6 +32,12 @@ pub struct Listed {
     pub file: String,
     /// What the palette calls it.
     pub title: String,
+    /// The fold of the palette it lies in with others, such as the transistors.
+    #[serde(default)]
+    pub within: Option<String>,
+    /// A heading of its own, in place of the type most of its terminals have.
+    #[serde(default)]
+    pub heading: Option<Heading>,
 }
 
 /// What a file of `palette/` holds.
@@ -187,7 +193,15 @@ impl CatalogFiles {
         let Some((_, waveforms)) = gathered.waveforms else {
             return Err(Refusal::new("no file of `catalog/palette/` gives the waveforms"));
         };
+        let folds = groups
+            .iter()
+            .filter_map(|group| Some((group.title.clone(), group.within.clone()?)));
+        let headings = groups
+            .iter()
+            .filter_map(|group| Some((group.title.clone(), group.heading.clone()?)));
         Ok(Palette {
+            folds: folds.collect(),
+            headings: headings.collect(),
             groups: groups.into_iter().map(|group| group.title).collect(),
             namespaces: gathered.namespaces,
             carried: gathered.carried,

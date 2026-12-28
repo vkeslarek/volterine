@@ -10,6 +10,7 @@ import { History } from "./History";
 import type { PlotState } from "./Plot";
 import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Selection } from "./Keys";
+import { Shelves, type Shelf } from "./Shelf";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
 
@@ -97,6 +98,8 @@ export interface State {
   readonly results: Area;
   readonly advice: readonly string[];
   readonly theme: Theme;
+  /** The favourites and the parts last placed. */
+  readonly shelf: Shelf;
   /** The folder the last project was made in. */
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
@@ -110,7 +113,7 @@ export interface State {
 /** Making and reading states. */
 export class States {
   /** The state at start. */
-  public static initial(theme: Theme, parent = "~"): State {
+  public static initial(theme: Theme, parent = "~", shelf: Shelf = Shelves.empty()): State {
     return {
       catalog: undefined,
       tabs: [],
@@ -129,6 +132,7 @@ export class States {
       advice: [],
       theme,
       parent,
+      shelf,
       notice: undefined,
       naming: undefined,
       area: [900, 600],

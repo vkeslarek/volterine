@@ -79,17 +79,25 @@ export class Bench {
     return this.page;
   }
 
+  /** A part of the groups or of a search, the shelf of favourites aside. */
   public part(title: string): Locator {
-    return this.page.locator(".palette").getByRole("button", { name: title, exact: true });
+    return this.page.locator(".palette .browse").getByRole("button", { name: title, exact: true });
   }
 
-  /** Opens every group of the palette. */
-  public async unfold(): Promise<void> {
-    for (const group of await this.page.locator(".palette button.group").all()) {
-      if ((await group.getAttribute("aria-expanded")) === "false") {
-        await group.click();
-      }
+  /** The search of the palette. */
+  public get search(): Locator {
+    return this.page.getByPlaceholder("Search parts");
+  }
+
+  /** Takes a part in hand: from the open group, else through the search. */
+  public async take(title: string): Promise<void> {
+    if ((await this.part(title).count()) > 0) {
+      await this.part(title).click();
+      return;
     }
+    await this.search.fill(title);
+    await this.part(title).click();
+    await this.search.fill("");
   }
 
   public async newProject(name: string): Promise<void> {
@@ -125,7 +133,7 @@ export class Bench {
 
   /** Lays one part with its middle at a grid point. */
   public async place(title: string, x: number, y: number, turns = 0): Promise<void> {
-    await this.part(title).click();
+    await this.take(title);
     await this.move(x, y);
     for (let turn = 0; turn < turns; turn += 1) {
       await this.page.keyboard.press("r");

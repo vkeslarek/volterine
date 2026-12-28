@@ -9,6 +9,7 @@ import { Keys } from "./Keys";
 import { Moving } from "./Moving";
 import { Offers } from "./Offered";
 import { Reach } from "./Reach";
+import { Shelves } from "./Shelf";
 import type { Results } from "./Results";
 import type { Sheet } from "./Sheet";
 import { Sliding } from "./Sliding";
@@ -246,6 +247,7 @@ export class Pointing {
     const converted = tool.offer.over === sheet.design ? Offers.current(tool.offer) : undefined;
     if (converted !== undefined) {
       this.editing.change(converted.design, converted.keys, tool.laid === true);
+      this.remember(converted.component.part);
     }
     this.store.set({ tool: tool.once === true ? TOOLS.select : TOOLS.wire });
     return true;
@@ -400,6 +402,9 @@ export class Pointing {
     const edited = sheet.place(part, at, tool);
     this.store.set({ notice: edited === undefined ? `There is a ${part.title} lying there already.` : undefined });
     this.editing.apply(edited);
+    if (edited !== undefined) {
+      this.remember(part.id);
+    }
   }
 
   /** Lays the part in hand with its terminal at `at` and ends the wire there. */
@@ -413,6 +418,12 @@ export class Pointing {
     }
     this.store.set({ notice: undefined, tool: TOOLS.select });
     this.editing.change(edited.design, edited.keys, tie.laid);
+    this.remember(tool.part);
+  }
+
+  /** Keeps a part that was placed among the last ones. */
+  private remember(part: string): void {
+    this.store.set({ shelf: Shelves.placed(this.store.get().shelf, part) });
   }
 
   /** A click while routing: starts, turns or ends the wire. The pieces of one wire are one step to undo. */

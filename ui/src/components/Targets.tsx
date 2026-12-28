@@ -6,7 +6,10 @@ import type { Sheet } from "../model/Sheet";
 
 /** While a wire is in hand: what it joins is lit, what takes a converter wears its mark, the rest is dim. */
 export function Targets(props: { sheet: Sheet }) {
-  const from = useView((state) => (state.tool.kind === "wire" ? state.tool.from : undefined));
+  // With a converter offered, the choice is made: nothing else is lit.
+  const from = useView((state) =>
+    state.tool.kind === "wire" && state.tool.offer === undefined ? state.tool.from : undefined,
+  );
   const { sheet } = props;
   const lit = useMemo(() => (from === undefined ? undefined : Lighting.of(sheet, from)), [sheet, from]);
   if (lit === undefined) {

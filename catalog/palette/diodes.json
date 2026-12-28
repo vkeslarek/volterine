@@ -6,6 +6,7 @@
   "parts": [
     {
       "id": "diode",
+      "names": ["rectifier"],
       "title": "Diode",
       "letter": "D",
       "symbol": "diode",
@@ -15,6 +16,7 @@
     },
     {
       "id": "diode-zener",
+      "names": ["regulator"],
       "title": "Zener diode",
       "letter": "D",
       "symbol": "zener",
@@ -35,6 +37,7 @@
     },
     {
       "id": "diode-led",
+      "names": ["light emitting diode", "lamp"],
       "title": "LED",
       "letter": "D",
       "symbol": "led",
@@ -45,6 +48,7 @@
     },
     {
       "id": "diode-varactor",
+      "names": ["varicap"],
       "title": "Varactor",
       "letter": "D",
       "symbol": "varactor",

@@ -121,7 +121,6 @@ describe("transformers and ports", () => {
 
   it("draws a half-bridge on a transformer from the palette and runs it", async () => {
     await bench.newProject("halfbridge");
-    await bench.unfold();
     await HalfBridge.parts();
     await HalfBridge.joined();
     await HalfBridge.values();
@@ -145,7 +144,6 @@ describe("transformers and ports", () => {
 
   it("numbers the ports as placed, and they turn and flip", async () => {
     await bench.newProject("ports");
-    await bench.unfold();
     await bench.place("Port (S parameters)", 6, 4);
     await bench.place("Port (S parameters)", 16, 4, 1);
     await bench.place("Port (S parameters)", 26, 4, 2);

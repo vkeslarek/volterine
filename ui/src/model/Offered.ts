@@ -61,11 +61,13 @@ export class Offers {
       return "";
     }
     const module = catalog.module(component.model);
-    const values = part.common.slice(0, SAID).flatMap((name) => {
-      const value = component.params[name];
-      const unit = module?.params.find((each) => each.name === name)?.unit ?? "";
-      return value === undefined ? [] : [Caption.value(value, unit)];
-    });
+    const values = Object.keys(part.starts)
+      .slice(0, SAID)
+      .flatMap((name) => {
+        const value = component.params[name];
+        const unit = module?.params.find((each) => each.name === name)?.unit ?? "";
+        return value === undefined ? [] : [Caption.value(value, unit)];
+      });
     return values.length === 0 ? part.title : `${part.title} (${values.join(", ")})`;
   }
 }

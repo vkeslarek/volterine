@@ -27,6 +27,7 @@
   "parts": [
     {
       "id": "nmos",
+      "names": ["transistor", "fet"],
       "title": "NMOS",
       "letter": "M",
       "symbol": "nmos",
@@ -111,6 +112,7 @@
     },
     {
       "id": "pmos",
+      "names": ["transistor", "fet"],
       "title": "PMOS",
       "letter": "M",
       "symbol": "pmos",

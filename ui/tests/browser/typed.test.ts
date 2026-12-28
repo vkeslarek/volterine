@@ -120,7 +120,6 @@ describe("typed wires", () => {
     await bench.start();
     await bench.open("light", 1500, 900);
     await bench.newProject("typed");
-    await bench.unfold();
   });
 
   afterAll(async () => {
@@ -230,7 +229,6 @@ describe("typed wires", () => {
   it("draws the other logic parts and the logic input", async () => {
     await bench.open("light", 1500, 900);
     await bench.newProject("others");
-    await bench.unfold();
     await bench.place("Pulse voltage", 0, 6);
     await bench.place("Logic input", 10, 3);
     await bench.place("Buffer", 20, 3);
@@ -252,7 +250,6 @@ describe("typed wires", () => {
   it("refuses a wrong join by paste, move and slide, and drags keep the types", async () => {
     await bench.open("light", 1500, 900);
     await bench.newProject("joins");
-    await bench.unfold();
     await bench.place("Clock", 0, 0);
     await bench.place("Inverter (NOT)", 24, 0);
     await bench.place("Resistor", 12, 8);

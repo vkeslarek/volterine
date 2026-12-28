@@ -11,6 +11,7 @@
   "parts": [
     {
       "id": "clock",
+      "names": ["oscillator", "square wave"],
       "title": "Clock",
       "letter": "U",
       "symbol": "clock",
@@ -22,6 +23,7 @@
     },
     {
       "id": "logic-constant",
+      "names": ["high", "low", "tie"],
       "title": "Logic constant",
       "letter": "U",
       "symbol": "logic-constant",
@@ -32,6 +34,7 @@
     },
     {
       "id": "buffer",
+      "names": ["gate"],
       "title": "Buffer",
       "letter": "U",
       "symbol": "gate-buffer",
@@ -42,6 +45,7 @@
     },
     {
       "id": "inverter",
+      "names": ["not gate"],
       "title": "Inverter (NOT)",
       "letter": "U",
       "symbol": "gate-inverter",
@@ -52,6 +56,7 @@
     },
     {
       "id": "and",
+      "names": ["gate"],
       "title": "AND",
       "letter": "U",
       "symbol": "gate-and",
@@ -63,6 +68,7 @@
     },
     {
       "id": "or",
+      "names": ["gate"],
       "title": "OR",
       "letter": "U",
       "symbol": "gate-or",
@@ -74,6 +80,7 @@
     },
     {
       "id": "d-flip-flop",
+      "names": ["flip-flop", "latch", "dff", "divider"],
       "title": "D flip-flop",
       "letter": "U",
       "symbol": "d-flip-flop",

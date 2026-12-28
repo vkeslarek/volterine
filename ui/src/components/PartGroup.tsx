@@ -1,24 +1,22 @@
 import { ChevronRight } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-/** A group of the palette that opens and closes; `forced` keeps it open during a search. */
-export function PartGroup(props: { name: string; initially: boolean; forced: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(props.initially);
-  const shown = props.forced || open;
+/** A group of the palette, or a fold of groups, that opens and closes in place. */
+export function PartGroup(props: {
+  name: string;
+  open: boolean;
+  toggle: () => void;
+  /** Whether it holds groups and not parts. */
+  folding?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section>
-      <button
-        type="button"
-        className="group"
-        aria-expanded={shown}
-        onClick={() => {
-          setOpen(!shown);
-        }}
-      >
+      <button type="button" className="group" aria-expanded={props.open} onClick={props.toggle}>
         <ChevronRight size={13} />
         {props.name}
       </button>
-      {shown ? <div className="parts">{props.children}</div> : null}
+      {props.open ? <div className={props.folding === true ? "folded" : "parts"}>{props.children}</div> : null}
     </section>
   );
 }

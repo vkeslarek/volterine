@@ -5,6 +5,7 @@
   "parts": [
     {
       "id": "opamp",
+      "names": ["operational amplifier"],
       "title": "Op-amp (ideal)",
       "letter": "X",
       "symbol": "opamp",

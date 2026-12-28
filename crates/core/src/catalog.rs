@@ -23,6 +23,9 @@ pub struct Part {
     pub group: String,
     /// What the palette calls it.
     pub title: String,
+    /// Other names a person may look for it by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
     /// The letter of SPICE, which also starts the names of its instances.
     pub letter: String,
     /// The id of its symbol.
@@ -149,12 +152,26 @@ pub struct Supply {
     pub symbol: String,
 }
 
+/// A heading of the palette that no type of wire names.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heading {
+    /// What it says.
+    pub title: String,
+    /// The character before it.
+    pub sign: String,
+}
+
 /// The files of `catalog/palette/` together.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Palette {
     /// The groups, in the order shown.
     pub groups: Vec<String>,
+    /// The fold of each group that lies in one.
+    pub folds: IndexMap<String, String>,
+    /// The heading of each group that has one of its own.
+    pub headings: IndexMap<String, Heading>,
     /// The namespace under `std::spice` of every module named.
     pub namespaces: IndexMap<String, String>,
     /// The file of the carried library that holds each module Piperine's standard library lacks.

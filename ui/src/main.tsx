@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
+import { Shelves } from "./model/Shelf";
 import "./theme.css";
 
 import { StrictMode } from "react";
@@ -19,7 +20,8 @@ import { Studio } from "./model/Studio";
 const remembered = window.localStorage.getItem("volterine-theme");
 const theme = THEMES.find((each) => each === remembered) ?? "system";
 const parent = window.localStorage.getItem("volterine-parent") ?? undefined;
-const studio = new Studio(Shells.current(), theme, parent);
+const shelf = Shelves.read(window.localStorage.getItem("volterine-shelf"));
+const studio = new Studio(Shells.current(), theme, parent, shelf);
 const root = document.getElementById("root");
 if (root !== null) {
   createRoot(root).render(

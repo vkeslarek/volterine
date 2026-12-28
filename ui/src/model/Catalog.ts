@@ -54,6 +54,8 @@ export interface Part {
   readonly id: string;
   readonly group: string;
   readonly title: string;
+  /** Other names a person may look for it by. */
+  readonly names?: readonly string[] | undefined;
   readonly letter: string;
   readonly symbol: string;
   readonly models: readonly string[];
@@ -127,9 +129,20 @@ export interface Terminal {
   readonly pointing: number;
 }
 
+/** A heading of the palette that no type of wire names. */
+export interface OwnHeading {
+  readonly title: string;
+  /** The character before it. */
+  readonly sign: string;
+}
+
 /** What the catalog holds. */
 export interface CatalogData {
   readonly groups: readonly string[];
+  /** The fold of each group that lies in one. */
+  readonly folds?: Readonly<Record<string, string>> | undefined;
+  /** The heading of each group that has one of its own. */
+  readonly headings?: Readonly<Record<string, OwnHeading>> | undefined;
   readonly parts: readonly Part[];
   readonly symbols: Readonly<Record<string, SymbolShape>>;
   readonly modules: Readonly<Record<string, ModuleSpec>>;
@@ -318,6 +331,11 @@ export class CatalogReader {
     const waveforms = json.field("waveforms");
     return new Catalog({
       groups: json.field("groups").list((each) => each.text()),
+      folds: json.field("folds").record((each) => each.text()),
+      headings: json.field("headings").record((each) => ({
+        title: each.field("title").text(),
+        sign: each.field("sign").text(),
+      })),
       parts: json.field("parts").list((each) => CatalogReader.part(each)),
       symbols: json.field("symbols").record((each) => CatalogReader.symbol(each)),
       modules: json.field("modules").record((each) => CatalogReader.module(each)),
@@ -387,6 +405,7 @@ export class CatalogReader {
       id: json.field("id").text(),
       group: json.field("group").text(),
       title: json.field("title").text(),
+      names: json.field("names").optional((each) => each.list((value) => value.text())),
       letter: json.field("letter").text(),
       symbol: json.field("symbol").text(),
       models: texts("models"),

@@ -113,7 +113,6 @@ describe("the application in a browser", () => {
 
   it("properties show common params and find the others", async () => {
     await bench.newProject("params");
-    await bench.unfold();
     await bench.place("NMOS", 8, 4);
     await bench.click(8, 4);
     await bench.page.locator(".properties").getByLabel("Model").selectOption("Bsim4");
@@ -130,7 +129,6 @@ describe("the application in a browser", () => {
 
   it("a source takes a waveform and a transistor another model", async () => {
     await bench.newProject("models");
-    await bench.unfold();
     await bench.place("DC voltage", 0, 6);
     await bench.click(0, 6);
     await bench.page.locator(".properties").getByLabel("Shape").selectOption("pulse");

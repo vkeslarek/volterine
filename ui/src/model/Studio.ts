@@ -8,6 +8,7 @@ import { Projects } from "./Projects";
 import { Results } from "./Results";
 import { PlotHover } from "./PlotHover";
 import { Runner } from "./Runner";
+import type { Shelf } from "./Shelf";
 import type { Theme } from "./State";
 import { Store } from "./Store";
 
@@ -33,8 +34,8 @@ export class Studio {
   public readonly hover: PlotHover;
 
   /** A studio over `backend`. */
-  public constructor(backend: Backend, theme: Theme = "system", parent?: string) {
-    this.store = new Store(theme, parent);
+  public constructor(backend: Backend, theme: Theme = "system", parent?: string, shelf?: Shelf) {
+    this.store = new Store(theme, parent, shelf);
     this.backend = backend;
     this.editing = new Editing(this.store);
     this.projects = new Projects(this.store, backend, this.editing);
