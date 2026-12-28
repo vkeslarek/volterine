@@ -287,6 +287,14 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-036
+- **Decision**: Each wire has a type, so that a sheet can be purely analog or purely digital; ADC and DAC parts join the two; the digital wire has a slightly different colour, a dark blue; new parts and boxes take their inspiration from MATLAB, and the library is to be very complete. The logic parts with electrical terminals, accepted on 2026-12-27, are withdrawn. (AD-034 and AD-035 are on `feature/operating-point`.)
+- **Reason**: The user, 2026-12-28: "cada wire tenha tipos para podermos fazer circuitos puramente analógicos ou puramente digitais, tendo componentes ADC e DAC para intercâmbio, sendo que o wire digital deveria ter uma cor um pouquinho diferente (tipo um azul escuro??). Eu gostaria que pegasse inspiração no matlab para criar novos componentes e caixinhas [...] uma biblioteca bem completa".
+- **Trade-off**: The logic modules half written with electrical ends are rewritten with digital ports; a gate no longer loads or drives a circuit without a converter.
+- **Scope**: `typed-wires-and-library`; `analyses-and-results` (AR-37 withdrawn, delivery 3 is the transformer and the port)
+- **Date**: 2026-12-28
+- **Status**: active; how it is done (`.specs/features/typed-wires-and-library/`) is **approved by the user, 2026-12-28, with the five recommendations**
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
@@ -304,3 +312,10 @@ The user's first.
 - **Delivery 1**: implemented on `feature/results-area`; awaits an independent verification and the person's native measure
   (`tasks.md`, "The native measure")
 - **Next step**: the deliveries of its design, section 10, in order; each on its own branch, verified by someone who did not write it, then merged
+
+### Feature specified and approved (2026-12-28)
+
+- **Feature**: `.specs/features/typed-wires-and-library` (spec and design), written on 2026-12-28 after AD-036
+- **Awaits**: the user's reading and the five questions of its design, section 12; nothing of it is built before
+- **Meanwhile**: the logic parts of `feature/transformer-and-logic` stop; its transformer and port go on (design section 10 there
+  says what of the logic modules is reused)
