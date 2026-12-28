@@ -1,3 +1,6 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { Bench } from "./Bench";
@@ -14,7 +17,7 @@ describe("the application in a browser", () => {
   afterEach(async (context) => {
     if (context.task.result?.state === "fail") {
       await bench.page.screenshot({
-        path: `/var/tmp/volterine/shots/fail-${context.task.name.slice(0, 20).replaceAll(" ", "-")}.png`,
+        path: join(tmpdir(), `volterine-fail-${context.task.name.slice(0, 20).replaceAll(" ", "-")}.png`),
       });
     }
   });
