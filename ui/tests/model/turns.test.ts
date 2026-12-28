@@ -125,9 +125,11 @@ class Table {
     for (let joins = 0; joins < 12; joins += 1) {
       const terminals = new Sheet(design, CATALOG).terminals();
       const from = terminals[dice.below(terminals.length)];
-      const level = terminals.find((each) => each.at[1] === from?.at[1] && each.component !== from.component);
+      const level = terminals.find(
+        (each) => each.at[1] === from?.at[1] && Sheet.owner(each.id) !== Sheet.owner(from?.id ?? ""),
+      );
       const to = dice.below(3) === 0 ? terminals[dice.below(terminals.length)] : level;
-      if (from !== undefined && to !== undefined && from.component !== to.component) {
+      if (from !== undefined && to !== undefined && Sheet.owner(from.id) !== Sheet.owner(to.id)) {
         design = Table.wired(design, from.at, to.at, dice.below(2) === 0);
       }
     }
