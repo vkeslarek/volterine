@@ -16,8 +16,9 @@ const SAID = 3;
 const CLEAR = 1.6;
 const UNDER = 1.8;
 
-/** Pixels the buttons need above the ghost. */
+/** Pixels the buttons need above the ghost, and those kept clear over the hint line at the foot of the sheet. */
 const ROOM = 44;
+const FOOT = 36;
 
 /** The ghost at a wire's end. */
 export interface Offered {
@@ -60,10 +61,10 @@ export class Offers {
   }
 
   /**
-   * Where the buttons of the offer go on the screen: over the ghost, or under it near the top of the sheet; nothing
-   * without a converter in view or for an offer made for another drawing.
+   * Where the buttons of the offer go on a screen of the size `area`: over the ghost, or under it near the top of the
+   * sheet, and never out of view, though the ghost is. The sides are held by the theme. Nothing without a converter in view or for an offer made for another drawing.
    */
-  public static bar(sheet: Sheet, offer: Offered, viewport: Viewport): Bar | undefined {
+  public static bar(sheet: Sheet, offer: Offered, viewport: Viewport, area: Point): Bar | undefined {
     const converted = Offers.current(offer);
     if (converted === undefined || offer.over !== sheet.design) {
       return undefined;
@@ -71,7 +72,10 @@ export class Offers {
     const [left, top, right, bottom] = sheet.catalog.bounds(converted.component);
     const [x, above] = viewport.screen([(left + right) / 2, top - CLEAR]);
     const below = above < ROOM;
-    const y = below ? viewport.screen([left, bottom + UNDER])[1] : above;
+    const wanted = below ? viewport.screen([left, bottom + UNDER])[1] : above;
+    // The buttons hang under their point, or stand on it.
+    const [least, most] = below ? [0, area[1] - FOOT - ROOM] : [ROOM, area[1] - FOOT];
+    const y = Math.max(least, Math.min(wanted, most));
     const title = sheet.catalog.part(converted.component.part)?.title ?? "";
     return { at: [x, y], below, title, more: offer.choices.length > 1 };
   }

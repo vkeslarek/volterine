@@ -289,3 +289,24 @@ describe("a part the wire reaches through a converter", () => {
     expect(hand.sheet.design.wires).toEqual([]);
   });
 });
+
+describe("the buttons of an offer whose ghost is out of view", () => {
+  const area: Point = [800, 500];
+
+  it.each<[string, Point]>([
+    ["above", [0, -2000]],
+    ["below", [0, 2000]],
+    ["to the side", [-3000, 0]],
+  ])("stay in view, the ghost gone %s", (_, by) => {
+    const hand = new Hand(Made.laid(["source", 0, 0], ["wire", 24, 0]));
+    hand.press(Made.at(hand.sheet, "H1.q"));
+    hand.press(Made.at(hand.sheet, "R1.p"));
+    const { tool } = hand.studio.store.get();
+    const offer = tool.kind === "wire" ? tool.offer : undefined;
+    const bar = offer === undefined ? undefined : Offers.bar(hand.sheet, offer, new Viewport().panned(by), area);
+    const [, y = Number.NaN] = bar?.at ?? [];
+    const [top, bottom] = bar?.below === true ? [y, y + 36] : [y - 36, y];
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(bottom).toBeLessThanOrEqual(area[1]);
+  });
+});

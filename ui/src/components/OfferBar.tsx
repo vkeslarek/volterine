@@ -9,7 +9,8 @@ import type { Viewport } from "../model/Viewport";
 export function OfferBar(props: { sheet: Sheet; viewport: Viewport }) {
   const studio = useStudio();
   const offer = useView((state) => (state.tool.kind === "wire" ? state.tool.offer : undefined));
-  const bar = offer === undefined ? undefined : Offers.bar(props.sheet, offer, props.viewport);
+  const area = useView((state) => state.area);
+  const bar = offer === undefined ? undefined : Offers.bar(props.sheet, offer, props.viewport, area);
   if (bar === undefined) {
     return null;
   }
