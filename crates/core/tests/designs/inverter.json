@@ -1,0 +1,31 @@
+{
+  "format": "volterine-design",
+  "version": 1,
+  "components": [
+    {"name": "M1", "part": "nmos", "model": "Mos1", "at": [20, 10], "turn": 0, "mirror": false, "params": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "110u", "lambda": "0.04"}},
+    {"name": "M2", "part": "pmos", "model": "Mos1", "at": [20, 0], "turn": 0, "mirror": false, "params": {"l": "1u", "w": "20u", "vto": "-0.7", "kp": "50u", "lambda": "0.05"}},
+    {"name": "V1", "part": "voltage-dc", "model": "VoltageSource", "at": [40, 0], "turn": 1, "mirror": false, "params": {"dc": "3.3"}},
+    {"name": "V2", "part": "voltage-dc", "model": "VoltageSource", "at": [0, 0], "turn": 1, "mirror": false, "params": {"dc": "0"}}
+  ],
+  "wires": [
+    [-3, -3, 0, -3],
+    [-3, 10, -3, -3],
+    [18, 0, 18, 10],
+    [18, 10, -3, 10],
+    [22, 3, 22, 7]
+  ],
+  "grounds": [
+    [0, 3],
+    [22, 13],
+    [40, 3]
+  ],
+  "labels": [
+    {"name": "vdd", "at": [22, -3]},
+    {"name": "vdd", "at": [40, -3]}
+  ],
+  "probes": [
+    {"name": "pull_down", "measures": "current", "terminal": "M1.d"},
+    {"name": "switched", "measures": "voltage", "at": [22, 7]}
+  ],
+  "run": {"analysis": "dc", "temperature": "27", "transient": {"stop": "20u"}, "ac": {"from": "1k", "to": "10M", "per_decade": "10"}, "dc": {"sweep": "V2.dc", "from": "0", "to": "3.3", "step": "0.3"}}
+}

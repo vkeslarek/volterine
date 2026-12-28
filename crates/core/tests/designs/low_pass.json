@@ -1,0 +1,26 @@
+{
+  "format": "volterine-design",
+  "version": 1,
+  "components": [
+    {"name": "C1", "part": "capacitor", "model": "Capacitor", "at": [12, 0], "turn": 1, "mirror": false, "params": {"c": "1n"}},
+    {"name": "R1", "part": "resistor", "model": "Resistor", "at": [6, -3], "turn": 0, "mirror": false, "params": {"r": "1k"}},
+    {"name": "V1", "part": "voltage-pulse", "model": "VoltageSource", "at": [0, 0], "turn": 1, "mirror": false, "params": {"acmag": "1"}, "waveform": {"model": "pulse", "params": {"v1": "0", "v2": "1", "td": "1u", "tr": "1n", "tf": "1n", "pw": "5u", "per": "10u"}}}
+  ],
+  "wires": [
+    [0, -3, 3, -3],
+    [9, -3, 12, -3]
+  ],
+  "grounds": [
+    [0, 3],
+    [12, 3]
+  ],
+  "labels": [
+    {"name": "vin", "at": [0, -3]},
+    {"name": "vout", "at": [12, -3]}
+  ],
+  "probes": [
+    {"name": "charging", "measures": "current", "terminal": "R1.p"},
+    {"name": "filtered", "measures": "voltage", "at": [12, -3]}
+  ],
+  "run": {"analysis": "transient", "temperature": "27", "transient": {"stop": "20u"}, "ac": {"from": "1k", "to": "10M", "per_decade": "10"}, "dc": {"sweep": "V1.dc", "from": "0", "to": "1", "step": "0.1"}}
+}

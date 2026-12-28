@@ -1,0 +1,42 @@
+{
+  "format": "volterine-design",
+  "version": 1,
+  "components": [
+    {"name": "C1", "part": "capacitor", "model": "Capacitor", "at": [10, 0], "turn": 0, "mirror": false, "params": {"c": "10u"}},
+    {"name": "Q1", "part": "npn", "model": "Bjt", "at": [40, 0], "turn": 0, "mirror": false, "params": {"is": "1e-15", "bf": "200", "vaf": "100"}},
+    {"name": "R1", "part": "resistor", "model": "Resistor", "at": [20, 0], "turn": 0, "mirror": false, "params": {"r": "47k"}},
+    {"name": "R2", "part": "resistor", "model": "Resistor", "at": [20, 10], "turn": 0, "mirror": false, "params": {"r": "10k"}},
+    {"name": "R3", "part": "resistor", "model": "Resistor", "at": [30, 0], "turn": 0, "mirror": false, "params": {"r": "2.2k"}},
+    {"name": "R4", "part": "resistor", "model": "Resistor", "at": [50, 10], "turn": 1, "mirror": false, "params": {"r": "470"}},
+    {"name": "V1", "part": "voltage-dc", "model": "VoltageSource", "at": [60, 0], "turn": 1, "mirror": false, "params": {"dc": "12"}},
+    {"name": "V2", "part": "voltage-sine", "model": "VoltageSource", "at": [0, 0], "turn": 1, "mirror": false, "params": {"acmag": "1"}, "waveform": {"model": "sine", "params": {"vo": "0", "va": "10m", "freq": "1k"}}}
+  ],
+  "wires": [
+    [42, 3, 50, 3],
+    [50, 3, 50, 7]
+  ],
+  "grounds": [
+    [0, 3],
+    [23, 10],
+    [50, 13],
+    [60, 3]
+  ],
+  "labels": [
+    {"name": "base", "at": [13, 0]},
+    {"name": "base", "at": [17, 10]},
+    {"name": "base", "at": [23, 0]},
+    {"name": "base", "at": [38, 0]},
+    {"name": "collector", "at": [33, 0]},
+    {"name": "collector", "at": [42, -3]},
+    {"name": "vcc", "at": [17, 0]},
+    {"name": "vcc", "at": [27, 0]},
+    {"name": "vcc", "at": [60, -3]},
+    {"name": "vin", "at": [0, -3]},
+    {"name": "vin", "at": [7, 0]}
+  ],
+  "probes": [
+    {"name": "amplified", "measures": "voltage", "at": [42, -3]},
+    {"name": "collector_current", "measures": "current", "terminal": "Q1.c"}
+  ],
+  "run": {"analysis": "op", "temperature": "27", "transient": {"stop": "5m"}, "ac": {"from": "1k", "to": "10M", "per_decade": "10"}, "dc": {"sweep": "V1.dc", "from": "0", "to": "1", "step": "0.1"}}
+}
