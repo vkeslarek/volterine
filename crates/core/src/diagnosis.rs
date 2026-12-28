@@ -231,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fault_of_wiring_from_piperine_is_said_in_plain_words() {
+    fn a_fault_of_wiring_from_the_simulator_is_said_in_plain_words() {
         assert_eq!(Refused::BODIES.len(), WIRING.len());
         let (design, netlist) = (Design::empty(), Netlist::default());
         for (code, body) in Refused::BODIES {

@@ -593,27 +593,32 @@ fn a_file_with_the_line_ends_of_windows_is_still_volterines() {
     assert_eq!(file.read(), None);
 }
 
-/// A sheet with every logic part and both converters, but for the nets the caller names.
-fn logic() -> Drawing {
-    Drawing::new()
-        .part("K1", "clock", [0, 0])
-        .part("H1", "logic-constant", [0, 10])
-        .part("B1", "buffer", [10, 0])
-        .part("N1", "inverter", [10, 10])
-        .part("G1", "and", [20, 0])
-        .part("O1", "or", [20, 10])
-        .part("F1", "d-flip-flop", [30, 0])
-        .part("X1", "logic-output", [40, 0])
-        .part("R1", "resistor", [50, 0])
-        .part("I1", "logic-input", [60, 0])
-        .net(
-            "level",
-            &["H1.q", "B1.a", "N1.a", "G1.a[1]", "O1.a[0]", "O1.a[1]", "F1.reset"],
-        )
-        .net("back", &["F1.q_bar", "F1.d"])
-        .net("edge", &["B1.y", "F1.clk"])
-        .net("set", &["N1.y", "X1.d"])
-        .net("gnd", &["R1.n", "I1.a"])
+/// The sheet of logic parts the names are tried beside.
+struct LogicSheet;
+
+impl LogicSheet {
+    /// A sheet with every logic part and both converters, but for the nets the caller names.
+    fn every_part() -> Drawing {
+        Drawing::new()
+            .part("K1", "clock", [0, 0])
+            .part("H1", "logic-constant", [0, 10])
+            .part("B1", "buffer", [10, 0])
+            .part("N1", "inverter", [10, 10])
+            .part("G1", "and", [20, 0])
+            .part("O1", "or", [20, 10])
+            .part("F1", "d-flip-flop", [30, 0])
+            .part("X1", "logic-output", [40, 0])
+            .part("R1", "resistor", [50, 0])
+            .part("I1", "logic-input", [60, 0])
+            .net(
+                "level",
+                &["H1.q", "B1.a", "N1.a", "G1.a[1]", "O1.a[0]", "O1.a[1]", "F1.reset"],
+            )
+            .net("back", &["F1.q_bar", "F1.d"])
+            .net("edge", &["B1.y", "F1.clk"])
+            .net("set", &["N1.y", "X1.d"])
+            .net("gnd", &["R1.n", "I1.a"])
+    }
 }
 
 #[test]
@@ -644,7 +649,7 @@ fn no_name_of_a_carried_module_is_taken_from_the_drawing() {
     }
     // Every carried part on one sheet, and on it all the names at once, so that one check covers each kind of use.
     let every = || {
-        logic()
+        LogicSheet::every_part()
             .part("T1", "transformer", [0, 30])
             .part("T2", "transformer-tapped", [20, 30])
             .part("P1", "port", [40, 30])
