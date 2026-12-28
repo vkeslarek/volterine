@@ -1,0 +1,101 @@
+/** A copied part of a sheet, and pasting it with new names. */
+
+import type { Component, Design } from "./Design";
+import { Geometry, type Point, type Segment } from "./Geometry";
+import { Keys, type Selection } from "./Keys";
+import { Names } from "./Names";
+import { Sheet, type Edited } from "./Sheet";
+
+/** What was copied, with the point the pointer holds it by. */
+export class Fragment {
+  /** The elements, as a design of their own. */
+  public readonly design: Design;
+  /** The point it is carried by. */
+  public readonly anchor: Point;
+
+  /** A fragment. */
+  private constructor(design: Design, anchor: Point) {
+    this.design = design;
+    this.anchor = anchor;
+  }
+
+  /** The elements of `selection`; nothing when it is empty. */
+  public static copy(sheet: Sheet, selection: Selection): Fragment | undefined {
+    const design = sheet.design;
+    const components = design.components.filter((component) => selection.has(Keys.component(component)));
+    const names = new Set(components.map((component) => component.name));
+    const copied: Design = {
+      ...design,
+      components,
+      wires: design.wires.filter((wire) => selection.has(Keys.wire(wire))),
+      grounds: design.grounds.filter((ground) => selection.has(Keys.ground(ground))),
+      labels: design.labels.filter((label) => selection.has(Keys.label(label))),
+      probes: design.probes.filter((probe) =>
+        probe.terminal === undefined ? selection.has(Keys.probe(probe)) : names.has(Sheet.owner(probe.terminal)),
+      ),
+    };
+    const box = new Sheet(copied, sheet.catalog).bounds();
+    if (box === undefined) {
+      return undefined;
+    }
+    return new Fragment(copied, Geometry.snap((box[0] + box[2]) / 2, (box[1] + box[3]) / 2));
+  }
+
+  /** The fragment as it lies when its anchor is at `at`. */
+  public placedAt(at: Point): Design {
+    const by = Geometry.between(this.anchor, at);
+    const moved = (point: Point): Point => Geometry.add(point, by);
+    return {
+      ...this.design,
+      components: this.design.components.map((component) => ({ ...component, at: moved(component.at) })),
+      wires: this.design.wires.map((wire): Segment => {
+        const [start, end] = Geometry.ends(wire);
+        return Geometry.segment(moved(start), moved(end));
+      }),
+      grounds: this.design.grounds.map(moved),
+      labels: this.design.labels.map((label) => ({ ...label, at: moved(label.at) })),
+      probes: this.design.probes.map((probe) => (probe.at === undefined ? probe : { ...probe, at: moved(probe.at) })),
+    };
+  }
+
+  /** `sheet` with the fragment at `at`, parts and probes under new names. */
+  public paste(sheet: Sheet, at: Point): Edited {
+    const placed = this.placedAt(at);
+    const taken = sheet.componentNames();
+    const renamed = new Map<string, string>();
+    const components = placed.components.map((component): Component => {
+      const letter = sheet.catalog.part(component.part)?.letter ?? "X";
+      const name = Names.next(letter, taken);
+      taken.push(name);
+      renamed.set(component.name, name);
+      return { ...component, name };
+    });
+    const probeNames = sheet.design.probes.map((probe) => probe.name);
+    const probes = placed.probes.map((probe) => {
+      const name = probeNames.includes(probe.name) ? Names.next("probe", probeNames) : probe.name;
+      probeNames.push(name);
+      if (probe.terminal === undefined) {
+        return { ...probe, name };
+      }
+      const [owner = "", port = ""] = probe.terminal.split(".");
+      return { ...probe, name, terminal: `${renamed.get(owner) ?? owner}.${port}` };
+    });
+    const design = sheet.design;
+    const merged: Design = {
+      ...design,
+      components: [...design.components, ...components],
+      wires: [...design.wires, ...placed.wires],
+      grounds: [...design.grounds, ...placed.grounds],
+      labels: [...design.labels, ...placed.labels],
+      probes: [...design.probes, ...probes],
+    };
+    const keys = [
+      ...components.map((component) => Keys.component(component)),
+      ...placed.wires.map((wire) => Keys.wire(wire)),
+      ...placed.grounds.map((ground) => Keys.ground(ground)),
+      ...placed.labels.map((label) => Keys.label(label)),
+      ...probes.map((probe) => Keys.probe(probe)),
+    ];
+    return { design: sheet.normal(merged), keys };
+  }
+}

@@ -25,6 +25,8 @@ export default defineConfig(
     linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: "error" },
     rules: {
       "@typescript-eslint/switch-exhaustiveness-check": "error",
+      // The rule of owners asks for classes that hold static methods only.
+      "@typescript-eslint/no-extraneous-class": "off",
       "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
       "no-restricted-syntax": owners("", "Give this function a class that owns it."),
     },

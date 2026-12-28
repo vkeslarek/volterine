@@ -1,0 +1,171 @@
+/** The drawing as data, as `design.json` holds it and the backend takes it, and its reader. */
+
+import { Json } from "./Json";
+import type { Point, Segment } from "./Geometry";
+
+/** Params by name, each with its value as typed. */
+export type Params = Readonly<Record<string, string>>;
+
+/** The waveform of a source. */
+export interface Waveform {
+  readonly model: string;
+  readonly params: Params;
+}
+
+/** One part on the sheet. */
+export interface Component {
+  readonly name: string;
+  readonly part: string;
+  readonly model: string;
+  readonly at: Point;
+  readonly turn: number;
+  readonly mirror: boolean;
+  readonly params: Params;
+  readonly waveform?: Waveform;
+}
+
+/** A name given to the net at a point. */
+export interface Label {
+  readonly name: string;
+  readonly at: Point;
+}
+
+/** What a probe reads. */
+export type Measures = "voltage" | "current";
+
+/** A quantity to read, with its name. */
+export interface Probe {
+  readonly name: string;
+  readonly measures: Measures;
+  readonly terminal?: string;
+  readonly at?: Point;
+}
+
+/** The analyses of the run dialog. */
+export const ANALYSES = ["op", "dc", "ac", "transient"] as const;
+
+/** One analysis. */
+export type Analysis = (typeof ANALYSES)[number];
+
+/** The settings of the run dialog, every value as typed. */
+export interface RunSettings {
+  readonly analysis: Analysis;
+  readonly temperature: string;
+  readonly transient: { readonly stop: string };
+  readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
+  readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
+}
+
+/** A drawing and the settings of its runs. */
+export interface Design {
+  readonly format: string;
+  readonly version: number;
+  readonly components: readonly Component[];
+  readonly wires: readonly Segment[];
+  readonly grounds: readonly Point[];
+  readonly labels: readonly Label[];
+  readonly probes: readonly Probe[];
+  readonly run: RunSettings;
+}
+
+/** Reads a design from an answer of the backend. */
+export class DesignReader {
+  /** A drawing with nothing on it, with the settings of a new project. */
+  public static empty(): Design {
+    return {
+      format: "volterine-design",
+      version: 1,
+      components: [],
+      wires: [],
+      grounds: [],
+      labels: [],
+      probes: [],
+      run: {
+        analysis: "op",
+        temperature: "27",
+        transient: { stop: "1m" },
+        ac: { from: "10", to: "10M", per_decade: "10" },
+        dc: { sweep: "", from: "0", to: "5", step: "0.1" },
+      },
+    };
+  }
+
+  /** The design in `json`. */
+  public static read(json: Json): Design {
+    return {
+      format: json.field("format").text(),
+      version: json.field("version").number(),
+      components: json.field("components").list((each) => DesignReader.component(each)),
+      wires: json.field("wires").list((each) => DesignReader.segment(each)),
+      grounds: json.field("grounds").list((each) => DesignReader.point(each)),
+      labels: json.field("labels").list((each) => ({
+        name: each.field("name").text(),
+        at: DesignReader.point(each.field("at")),
+      })),
+      probes: json.field("probes").list((each) => DesignReader.probe(each)),
+      run: DesignReader.run(json.field("run")),
+    };
+  }
+
+  /** A point. */
+  public static point(json: Json): Point {
+    const [x, y] = json.list((each) => each.number());
+    return [x ?? 0, y ?? 0];
+  }
+
+  /** A wire. */
+  private static segment(json: Json): Segment {
+    const [x1, y1, x2, y2] = json.list((each) => each.number());
+    return [x1 ?? 0, y1 ?? 0, x2 ?? 0, y2 ?? 0];
+  }
+
+  /** A component. */
+  private static component(json: Json): Component {
+    const waveform = json.field("waveform").optional((each) => ({
+      model: each.field("model").text(),
+      params: DesignReader.params(each.field("params")),
+    }));
+    return {
+      name: json.field("name").text(),
+      part: json.field("part").text(),
+      model: json.field("model").text(),
+      at: DesignReader.point(json.field("at")),
+      turn: json.field("turn").number(),
+      mirror: json.field("mirror").boolean(),
+      params: DesignReader.params(json.field("params")),
+      ...(waveform === undefined ? {} : { waveform }),
+    };
+  }
+
+  /** Params; none when the field is missing. */
+  private static params(json: Json): Params {
+    return json.optional((each) => each.record((value) => value.text())) ?? {};
+  }
+
+  /** A probe. */
+  private static probe(json: Json): Probe {
+    const terminal = json.field("terminal").optional((each) => each.text());
+    const at = json.field("at").optional((each) => DesignReader.point(each));
+    return {
+      name: json.field("name").text(),
+      measures: json.field("measures").choice(["voltage", "current"]),
+      ...(terminal === undefined ? {} : { terminal }),
+      ...(at === undefined ? {} : { at }),
+    };
+  }
+
+  /** The run settings. */
+  private static run(json: Json): RunSettings {
+    const texts = (field: Json, name: string): string => field.field(name).text();
+    const transient = json.field("transient");
+    const ac = json.field("ac");
+    const dc = json.field("dc");
+    return {
+      analysis: json.field("analysis").choice(ANALYSES),
+      temperature: texts(json, "temperature"),
+      transient: { stop: texts(transient, "stop") },
+      ac: { from: texts(ac, "from"), to: texts(ac, "to"), per_decade: texts(ac, "per_decade") },
+      dc: { sweep: texts(dc, "sweep"), from: texts(dc, "from"), to: texts(dc, "to"), step: texts(dc, "step") },
+    };
+  }
+}

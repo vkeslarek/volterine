@@ -1,0 +1,50 @@
+/** Reading events of the page into the numbers the model works with. */
+
+import type { Point } from "./Geometry";
+import type { Stroke } from "./Keyboard";
+import type { Press } from "./Pointing";
+
+/** A place of the pointer as an event gives it. */
+export interface Client {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly currentTarget: Element;
+}
+
+/** Translation of events. */
+export class Screen {
+  /** The point of an event inside the element that hears it. */
+  public static point(event: Client): Point {
+    const box = event.currentTarget.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  }
+
+  /** A button press. */
+  public static press(
+    event: Client & { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
+  ): Press {
+    const control = event.ctrlKey || event.metaKey;
+    return { screen: Screen.point(event), button: event.button, control, shift: event.shiftKey };
+  }
+
+  /** A key press. */
+  public static stroke(event: KeyboardEvent): Stroke {
+    return { key: event.key, control: event.ctrlKey || event.metaKey, shift: event.shiftKey };
+  }
+
+  /** Whether a key press belongs to a field being typed in, or to a control it would press. */
+  public static isTyping(event: KeyboardEvent): boolean {
+    const { target } = event;
+    if (!(target instanceof HTMLElement)) {
+      return false;
+    }
+    const field = target.closest("input, select, textarea") !== null;
+    return field || (target.closest("button, summary") !== null && (event.key === " " || event.key === "Enter"));
+  }
+
+  /** The zoom factor of one turn of the wheel. */
+  public static zoomFactor(event: WheelEvent): number {
+    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
+    return Math.exp(-Math.max(-300, Math.min(300, pixels)) * 0.0015);
+  }
+}

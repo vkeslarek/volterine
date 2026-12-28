@@ -1,0 +1,55 @@
+/** Numbers as a person types them: digits with an optional exponent or a suffix of MSL. */
+
+/** What a suffix multiplies by. */
+const SUFFIXES: Readonly<Record<string, number>> = {
+  T: 1e12,
+  G: 1e9,
+  M: 1e6,
+  k: 1e3,
+  m: 1e-3,
+  u: 1e-6,
+  µ: 1e-6,
+  μ: 1e-6,
+  n: 1e-9,
+  p: 1e-12,
+  f: 1e-15,
+  a: 1e-18,
+};
+
+/** The prefixes a result is written with. */
+const PREFIXES: readonly (readonly [number, string])[] = [
+  [1e9, "G"],
+  [1e6, "M"],
+  [1e3, "k"],
+  [1, ""],
+  [1e-3, "m"],
+  [1e-6, "µ"],
+  [1e-9, "n"],
+  [1e-12, "p"],
+  [1e-15, "f"],
+];
+
+/** Reading and writing of quantities. */
+export class Quantity {
+  /** The number `text` names; nothing when it is not a number with an optional suffix. */
+  public static read(text: string): number | undefined {
+    const trimmed = text.trim();
+    const match = /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|([TGMkmuµμnpfa]))?$/.exec(trimmed);
+    if (match === null) {
+      return undefined;
+    }
+    const [, number = "", exponent = "", suffix] = match;
+    const value = Number(`${number}${exponent}`) * (suffix === undefined ? 1 : (SUFFIXES[suffix] ?? 1));
+    return Number.isFinite(value) ? value : undefined;
+  }
+
+  /** `value` with a prefix and its `unit`, to four significant digits. */
+  public static written(value: number, unit: string): string {
+    if (value === 0 || !Number.isFinite(value)) {
+      return `${String(value)} ${unit}`.trim();
+    }
+    const [size, prefix] = PREFIXES.find(([size]) => Math.abs(value) >= size * 0.99995) ?? [1e-15, "f"];
+    const digits = Number((value / size).toPrecision(4));
+    return `${String(digits)} ${prefix}${unit}`.trim();
+  }
+}

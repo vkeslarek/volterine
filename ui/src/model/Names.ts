@@ -1,0 +1,19 @@
+/** Names of new elements: a letter and the lowest free number. */
+
+/** The naming of elements. */
+export class Names {
+  /** The first of `stem1`, `stem2`, ... that is not in `taken`. */
+  public static next(stem: string, taken: Iterable<string>): string {
+    const used = new Set(taken);
+    let number = 1;
+    while (used.has(`${stem}${String(number)}`)) {
+      number += 1;
+    }
+    return `${stem}${String(number)}`;
+  }
+
+  /** Whether `name` may name an element: letters, digits and `_`, not first a digit. */
+  public static isLegal(name: string): boolean {
+    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+  }
+}

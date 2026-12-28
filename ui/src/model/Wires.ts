@@ -1,0 +1,108 @@
+/** The normal form of wires and the joints they make. */
+
+import { Geometry, type Point, type Segment } from "./Geometry";
+
+/** The straight wires of a sheet. */
+export class WireSet {
+  /**
+   * `wires` in normal form: overlapping and touching wires on one line are united, then split wherever a point of `marks`
+   * (a terminal or a label) or another wire's end joins them. Wires that only cross stay whole.
+   */
+  public static normal(wires: readonly Segment[], marks: readonly Point[]): Segment[] {
+    const pieces = wires.filter((wire) => wire[0] !== wire[2] || wire[1] !== wire[3]);
+    const runs = WireSet.united(pieces);
+    const marked = new Set(marks.map((mark) => Geometry.key(mark)));
+    const ends = new Set(pieces.flatMap((piece) => Geometry.ends(piece).map((end) => Geometry.key(end))));
+    const candidates = [...marks, ...pieces.flatMap((piece) => Geometry.ends(piece))];
+    const joints = candidates.filter((point) => {
+      const key = Geometry.key(point);
+      const through = runs.filter((run) => Geometry.liesOn(run, point));
+      const crossed = through.some((run) => WireSet.upright(run)) && through.some((run) => !WireSet.upright(run));
+      return marked.has(key) || (ends.has(key) && crossed);
+    });
+    return runs.flatMap((run) => WireSet.split(run, joints)).sort((left, right) => WireSet.compare(left, right));
+  }
+
+  /** How many wire ends and terminals meet at each point; three or more get a dot. */
+  public static dots(wires: readonly Segment[], terminals: readonly Point[]): Point[] {
+    const count = new Map<string, { point: Point; meet: number }>();
+    for (const point of [...wires.flatMap((wire) => Geometry.ends(wire)), ...terminals]) {
+      const key = Geometry.key(point);
+      count.set(key, { point, meet: (count.get(key)?.meet ?? 0) + 1 });
+    }
+    return [...count.values()].filter((entry) => entry.meet >= 3).map((entry) => entry.point);
+  }
+
+  /** Whether a wire runs up and down. */
+  private static upright(wire: Segment): boolean {
+    return wire[0] === wire[2];
+  }
+
+  /** The wires united where they lie on one line and overlap or touch. */
+  private static united(wires: readonly Segment[]): Segment[] {
+    const lines = new Map<string, { upright: boolean; line: number; spans: [number, number][] }>();
+    for (const wire of wires) {
+      const upright = WireSet.upright(wire);
+      const line = upright ? wire[0] : wire[1];
+      const [from, to] = upright ? [wire[1], wire[3]] : [wire[0], wire[2]];
+      const key = `${String(upright)}:${String(line)}`;
+      const found = lines.get(key) ?? { upright, line, spans: [] };
+      found.spans.push([Math.min(from, to), Math.max(from, to)]);
+      lines.set(key, found);
+    }
+    return [...lines.values()].flatMap(({ upright, line, spans }) =>
+      WireSet.merged(spans).map(([from, to]): Segment => (upright ? [line, from, line, to] : [from, line, to, line])),
+    );
+  }
+
+  /** Intervals of one line, merged. */
+  private static merged(spans: [number, number][]): [number, number][] {
+    const sorted = [...spans].sort((left, right) => left[0] - right[0]);
+    const merged: [number, number][] = [];
+    for (const [from, to] of sorted) {
+      const last = merged.at(-1);
+      if (last !== undefined && from <= last[1]) {
+        last[1] = Math.max(last[1], to);
+      } else {
+        merged.push([from, to]);
+      }
+    }
+    return merged;
+  }
+
+  /** `run` cut at the joints inside it. */
+  private static split(run: Segment, joints: readonly Point[]): Segment[] {
+    const upright = WireSet.upright(run);
+    const inside = joints
+      .filter((point) => Geometry.liesOn(run, point))
+      .map((point) => (upright ? point[1] : point[0]));
+    const [start, end] = upright ? [run[1], run[3]] : [run[0], run[2]];
+    const cuts = [...new Set([start, ...inside, end])].sort((left, right) => left - right);
+    return cuts.slice(1).map((to, place) => {
+      const from = cuts[place] ?? to;
+      return upright ? [run[0], from, run[0], to] : [from, run[1], to, run[1]];
+    });
+  }
+
+  /** An order of wires that does not depend on how they were drawn. */
+  private static compare(left: Segment, right: Segment): number {
+    return left[0] - right[0] || left[1] - right[1] || left[2] - right[2] || left[3] - right[3];
+  }
+}
+
+/** The two legs of a wire being drawn. */
+export class WireRoute {
+  /**
+   * The wires from `from` to `to`: one leg along x and one along y, x first unless `swapped`; a straight route has one.
+   */
+  public static legs(from: Point, to: Point, swapped: boolean): Segment[] {
+    const corner: Point = swapped ? [from[0], to[1]] : [to[0], from[1]];
+    const legs: [Point, Point][] = [
+      [from, corner],
+      [corner, to],
+    ];
+    return legs
+      .filter(([start, end]) => !Geometry.same(start, end))
+      .map(([start, end]) => Geometry.segment(start, end));
+  }
+}

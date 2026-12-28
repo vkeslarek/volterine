@@ -1,0 +1,130 @@
+/** Opening, saving, closing and analysing projects. */
+
+import { Answers } from "./Answers";
+import type { Backend } from "./Backend";
+import { CatalogReader } from "./Catalog";
+import type { Editing } from "./Editing";
+import { States } from "./State";
+import type { Store } from "./Store";
+import { TOOLS } from "./Tool";
+
+/** The projects in the tabs. */
+export class Projects {
+  /** Where the state is. */
+  private readonly store: Store;
+  /** The core. */
+  private readonly backend: Backend;
+  /** For the view of a project just opened. */
+  private readonly editing: Editing;
+
+  /** The projects of the state in `store`. */
+  public constructor(store: Store, backend: Backend, editing: Editing) {
+    this.store = store;
+    this.backend = backend;
+    this.editing = editing;
+  }
+
+  /** Runs `work` and shows its refusal as the notice; answers whether it went well. */
+  public async attempt(work: () => Promise<void>): Promise<boolean> {
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      this.store.set({ notice: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  }
+
+  /** Reads the catalog. */
+  public async boot(): Promise<void> {
+    await this.attempt(async () => {
+      const catalog = CatalogReader.read(await this.backend.call("catalog", {}));
+      this.store.set({ catalog });
+    });
+  }
+
+  /** Makes a project `name` in `parent` and opens it. */
+  public async create(parent: string, name: string): Promise<boolean> {
+    return this.attempt(async () => {
+      this.show(await this.backend.call("create_project", { parent, name }));
+    });
+  }
+
+  /** Opens the project of `directory`; one that is open already is brought to view. */
+  public async open(directory: string): Promise<boolean> {
+    return this.attempt(async () => {
+      this.show(await this.backend.call("open_project", { directory }));
+    });
+  }
+
+  /** Brings a tab to view. */
+  public activate(directory: string): void {
+    this.store.set({ active: directory, tool: TOOLS.select, gesture: undefined, notice: undefined });
+  }
+
+  /** Writes the design and its source. */
+  public async save(directory = this.store.get().active): Promise<boolean> {
+    const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
+    if (tab === undefined) {
+      return false;
+    }
+    return this.attempt(async () => {
+      const answer = await this.backend.call("save_project", { directory, design: tab.design });
+      this.store.update({ saved: tab.design, issues: Answers.issues(answer) }, directory);
+    });
+  }
+
+  /** Closes a tab; one with changes asks first unless `discard` is set. */
+  public close(directory: string, discard = false): void {
+    const { tabs, active, run } = this.store.get();
+    const tab = tabs.find((candidate) => candidate.directory === directory);
+    if (tab === undefined) {
+      return;
+    }
+    if (!discard && States.dirty(tab)) {
+      this.store.set({ dialog: { kind: "close", directory } });
+      return;
+    }
+    const rest = tabs.filter((candidate) => candidate !== tab);
+    const next = active === directory ? (rest.at(-1)?.directory ?? "") : active;
+    const kept = run?.directory === directory ? undefined : run;
+    this.store.set({ tabs: rest, active: next, run: kept, dialog: { kind: "none" } });
+  }
+
+  /** Saves and closes. */
+  public async saveAndClose(directory: string): Promise<void> {
+    if (await this.save(directory)) {
+      this.close(directory, true);
+    }
+  }
+
+  /** Asks for the faults and nets of the drawing in view. */
+  public async analyze(): Promise<void> {
+    const tab = this.store.tab();
+    if (tab === undefined) {
+      return;
+    }
+    await this.attempt(async () => {
+      const answer = Answers.analyzed(await this.backend.call("analyze", { design: tab.design }));
+      this.store.update(answer, tab.directory);
+    });
+  }
+
+  /** Whether some tab has changes that are not on disk. */
+  public unsaved(): boolean {
+    return this.store.get().tabs.some((tab) => States.dirty(tab));
+  }
+
+  /** Adds the project of an answer as a tab, or brings its tab to view. */
+  private show(answer: Parameters<typeof Answers.project>[0]): void {
+    const project = Answers.project(answer);
+    const { tabs } = this.store.get();
+    const present = tabs.some((tab) => tab.directory === project.directory);
+    const added = present ? tabs : [...tabs, States.tab(project.directory, project.design)];
+    this.store.set({ tabs: added, dialog: { kind: "none" } });
+    this.activate(project.directory);
+    if (!present && project.design.components.length > 0) {
+      this.editing.fit();
+    }
+  }
+}

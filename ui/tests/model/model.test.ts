@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+
+import { Fragment } from "../../src/model/Clipboard";
+import { Geometry, type Point } from "../../src/model/Geometry";
+import { History } from "../../src/model/History";
+import { Keys } from "../../src/model/Keys";
+import { Moving, Transforms } from "../../src/model/Moving";
+import { Quantity } from "../../src/model/Quantity";
+import { Sheet } from "../../src/model/Sheet";
+import { Studio } from "../../src/model/Studio";
+import { States } from "../../src/model/State";
+import { Viewport } from "../../src/model/Viewport";
+import { WireRoute, WireSet } from "../../src/model/Wires";
+import { Bench } from "./support";
+
+const STILL = { turn: 0, mirror: false };
+
+describe("the model", () => {
+  const catalog = Bench.catalog();
+  const two = catalog.data.parts[0];
+  const three = catalog.data.parts[1];
+  if (two === undefined || three === undefined) {
+    throw new Error("the bench has two parts");
+  }
+
+  it("a quarter turn is clockwise and names take the lowest free number", () => {
+    expect(Geometry.turned([1, 0], 1)).toEqual([0, 1]);
+    expect(Geometry.placed([-3, 0], { turn: 1, mirror: false }, [10, 10])).toEqual([10, 7]);
+    const first = Bench.sheet().place(two, [0, 0], STILL).design;
+    const second = Bench.sheet(first).place(two, [0, 4], STILL).design;
+    expect(second.components.map((each) => each.name)).toEqual(["R1", "R2"]);
+    const without = Bench.sheet(second).removed(new Set(["component:R1"]));
+    expect(Bench.sheet(without).place(two, [0, 8], STILL).design.components.at(-1)?.name).toBe("R1");
+  });
+
+  it("every point snaps to the grid at any zoom", () => {
+    const screens: Point[] = [
+      [0, 0],
+      [101.7, 333.3],
+      [999, 2],
+    ];
+    for (const zoom of [0.2, 0.73, 1, 1.6, 3.3, 5]) {
+      const view = new Viewport(zoom, 17.3, -41.9);
+      for (const screen of screens) {
+        const grid = view.grid(screen);
+        expect(grid.every((value) => Number.isInteger(value))).toBe(true);
+        const back = view.screen(grid);
+        expect(Math.abs(back[0] - screen[0])).toBeLessThanOrEqual(view.scale() / 2 + 1e-9);
+      }
+    }
+  });
+
+  it("zoom keeps the point under the cursor", () => {
+    let view = new Viewport(1, 100, 50);
+    const cursor: Point = [420, 310];
+    const under = view.world(cursor);
+    for (const factor of [1.3, 1.3, 0.5, 10, 0.001, 2]) {
+      view = view.zoomedAt(cursor, factor);
+      expect(view.world(cursor)[0]).toBeCloseTo(under[0], 9);
+      expect(view.world(cursor)[1]).toBeCloseTo(under[1], 9);
+      expect(view.zoom).toBeGreaterThanOrEqual(0.2);
+      expect(view.zoom).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it("wires follow a moved part and stay straight", () => {
+    const placed = Bench.sheet().place(two, [0, 0], STILL).design;
+    const wired = Bench.sheet(placed).wired([[3, 0, 9, 0]]);
+    const moved = new Moving(Bench.sheet(wired), new Set(["component:R1"]), Transforms.shift([0, 4])).apply();
+    expect(moved.design.components[0]?.at).toEqual([0, 4]);
+    expect(moved.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
+    const ends = moved.design.wires.flatMap((wire) => Geometry.ends(wire).map((end) => Geometry.key(end)));
+    expect(ends).toContain("3,4");
+    expect(ends).toContain("9,0");
+    const turned = new Moving(Bench.sheet(wired), new Set(["component:R1"]), Transforms.turn([0, 0])).apply();
+    expect(turned.design.wires.every((wire) => wire[0] === wire[2] || wire[1] === wire[3])).toBe(true);
+  });
+
+  it("a two-terminal part laid on a wire takes the place of the piece between its terminals", () => {
+    const wired = Bench.sheet().wired([[-8, 0, 8, 0]]);
+    const placed = Bench.sheet(wired).place(two, [0, 0], STILL).design;
+    expect(placed.wires).toEqual([
+      [-8, 0, -3, 0],
+      [3, 0, 8, 0],
+    ]);
+  });
+
+  it("crossing wires stay apart and an end on a wire joins it", () => {
+    const crossed = WireSet.normal(
+      [
+        [-4, 0, 4, 0],
+        [0, -4, 0, 4],
+      ],
+      [],
+    );
+    expect(crossed).toHaveLength(2);
+    const joined = WireSet.normal(
+      [
+        [-4, 0, 4, 0],
+        [0, 0, 0, 4],
+      ],
+      [],
+    );
+    expect(joined).toHaveLength(3);
+    expect(WireSet.dots(joined, [])).toEqual([[0, 0]]);
+  });
+
+  it("a hundred changes are undone and redone", () => {
+    const studio = new Studio({
+      call: () => Promise.reject(new Error("unused")),
+      chooseFolder: undefined,
+      guardClosing: () => () => undefined,
+    });
+    const empty = Bench.sheet().design;
+    studio.store.set({ catalog, tabs: [States.tab("/p", empty)], active: "/p" });
+    for (let count = 0; count < 100; count += 1) {
+      studio.editing.apply(studio.store.sheet()?.grounded([count, 0]));
+    }
+    for (let count = 0; count < 100; count += 1) {
+      studio.editing.undo();
+    }
+    expect(studio.store.tab()?.design.grounds).toHaveLength(0);
+    for (let count = 0; count < 100; count += 1) {
+      studio.editing.redo();
+    }
+    expect(studio.store.tab()?.design.grounds).toHaveLength(100);
+    expect(History.empty().canUndo()).toBe(false);
+  });
+
+  it("a route turns at a click and ends on a wire", () => {
+    expect(WireRoute.legs([0, 0], [4, 3], false)).toEqual([
+      [0, 0, 4, 0],
+      [4, 0, 4, 3],
+    ]);
+    expect(WireRoute.legs([0, 0], [4, 3], true)).toEqual([
+      [0, 0, 0, 3],
+      [0, 3, 4, 3],
+    ]);
+    const studio = new Studio({
+      call: () => Promise.reject(new Error("unused")),
+      chooseFolder: undefined,
+      guardClosing: () => () => undefined,
+    });
+    const design = Bench.sheet().wired([[10, -5, 10, 5]]);
+    studio.store.set({ catalog, tabs: [States.tab("/p", design, new Viewport(1, 0, 0))], active: "/p" });
+    studio.store.set({ tool: { kind: "wire", swapped: false } });
+    const press = (screen: Point) => {
+      studio.pointing.down({ screen, button: 0, control: false, shift: false });
+      studio.pointing.up(screen);
+    };
+    press([0, 0]);
+    press([50, 20]);
+    expect(studio.store.get().tool).toMatchObject({ kind: "wire", from: [5, 2] });
+    press([100, 20]);
+    expect(studio.store.get().tool).toEqual({ kind: "wire", swapped: false });
+  });
+
+  it("a pasted part takes a new name and its probe follows", () => {
+    const placed = Bench.sheet().place(three, [0, 0], STILL).design;
+    const probed = Bench.sheet(placed).probed([-2, 0])?.design ?? placed;
+    const sheet = Bench.sheet(probed);
+    const chosen = probed.components.map((each) => Keys.component(each));
+    const fragment = Fragment.copy(sheet, new Set(chosen));
+    const pasted = fragment?.paste(sheet, [20, 20]).design;
+    expect(pasted?.components.map((each) => each.name)).toEqual(["M1", "M2"]);
+    expect(pasted?.probes.map((each) => each.terminal)).toEqual(["M1.g", "M2.g"]);
+    expect(new Sheet(pasted ?? probed, catalog).terminals()).toHaveLength(6);
+  });
+
+  it("values are numbers with a suffix of MSL", () => {
+    expect(Quantity.read("10k")).toBe(10000);
+    expect(Quantity.read("2.2u")).toBeCloseTo(2.2e-6, 12);
+    expect(Quantity.read("1e-3")).toBe(0.001);
+    for (const wrong of ["1K", "10 k", "k", "1.2.3", ""]) {
+      expect(Quantity.read(wrong)).toBeUndefined();
+    }
+    expect(Quantity.written(0.0012, "A")).toBe("1.2 mA");
+  });
+});
