@@ -274,3 +274,17 @@ fn a_fault_of_a_metered_circuit_names_no_meter() {
     let said = answer.to_string();
     assert!(!said.contains("_meter"), "{said}");
 }
+
+#[test]
+fn a_missing_file_is_said_in_words() {
+    let ports = [("d", 3.0), ("g", 2.0), ("s", 0.0), ("b", 0.0)];
+    let hung = Hung::of("nmos4", "Mos1", &[], &ports, "27");
+    let folder = ResultFolder::of(std::path::Path::new(&hung.directory), "op");
+    std::fs::remove_file(ResultFolder::operating(&folder)).expect("the operating point's parts");
+    let arguments = json!({ "directory": hung.directory, "run": hung.run });
+    let said = Bench::call(&hung.application, "operating_point", arguments).to_string();
+    assert!(
+        said.contains("the file is not there") && !said.contains("os error"),
+        "{said}"
+    );
+}
