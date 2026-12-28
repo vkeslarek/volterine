@@ -1,7 +1,10 @@
 //! The largest step of a run in time when the person sets none: taken from the fastest thing the drawing says about
-//! time, so that no edge or period is stepped over.
+//! time, so that no edge, period or reflection is stepped over.
+
+use std::f64::consts::TAU;
 
 use serde_json::{Value, json};
+use volterine_core::catalog::TimeRule;
 use volterine_core::design::{Analysis, Design, Measures, Probe};
 use volterine_core::time_step::TimeStep;
 
@@ -14,6 +17,14 @@ struct Timed {
 }
 
 impl Timed {
+    /// The value of the drawn line at `at`.
+    fn at(times: &[f64], values: &[f64], at: f64) -> f64 {
+        let next = times.partition_point(|time| *time < at).clamp(1, times.len() - 1);
+        let (from, to) = (times[next - 1], times[next]);
+        let share = if to > from { (at - from) / (to - from) } else { 1.0 };
+        values[next - 1] + (values[next] - values[next - 1]) * share
+    }
+
     /// A transient to `stop` of `drawing`, with a voltage probe at `output`.
     fn of(drawing: Drawing, output: &str, stop: &str) -> Timed {
         let at = drawing.terminal(output).at;
@@ -28,6 +39,18 @@ impl Timed {
         design.run.analysis = Analysis::Transient;
         design.run.transient.stop = stop.to_string();
         Timed { design }
+    }
+
+    /// Gives the source an exponential edge of the time constant `tau`, which then stays.
+    fn exponential(mut self, tau: &str) -> Timed {
+        let waveform = self.design.components[0].waveform.as_mut().expect("a waveform");
+        waveform.model = "exponential".to_string();
+        let params = [("v1", "0"), ("v2", "1"), ("tau1", tau), ("td2", "1m"), ("tau2", tau)];
+        waveform.params = params
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+            .collect();
+        self
     }
 
     /// Sets params of the waveform of the source.
@@ -51,21 +74,8 @@ impl Timed {
         let signals = summary["signals"].as_array().expect("signals");
         let found = signals.iter().find(|signal| signal["name"] == "vout");
         let column = found.expect("the probe")["column"].as_u64().expect("a column");
-        // A window holds some rows at a time.
-        let (mut times, mut values) = (Vec::new(), Vec::new());
-        loop {
-            let arguments = json!({
-                "directory": directory, "analysis": "transient", "run": summary["run"], "columns": [column],
-                "first": times.len(), "count": 100_000,
-            });
-            let answer = Bench::numbers(&application, "table", arguments);
-            let rows = answer[0] as usize;
-            if rows == 0 {
-                return (times, values);
-            }
-            times.extend_from_slice(&answer[1..=rows]);
-            values.extend_from_slice(&answer[1 + rows..=2 * rows]);
-        }
+        let mut read = Bench::columns(&application, &directory, &summary, &[column]).into_iter();
+        (read.next().expect("the scale"), read.next().expect("the probe"))
     }
 
     /// What the run dialog says of the step.
@@ -145,9 +155,156 @@ fn every_edge_of_a_fast_sine_reaches_a_logic_input() {
 #[test]
 fn a_very_short_pulse_is_not_stepped_over() {
     let timed = Timed::of(Timed::loaded("voltage-pulse"), "V1.p", "5m").waveform(&[("pw", "1u"), ("td", "0.5m")]);
-    assert_eq!(timed.said()["shown"], "20 ns, from V1");
     let (_, values) = timed.run();
     assert_eq!(Timed::rises(&values, 0.5), 5);
+}
+
+#[test]
+fn a_narrow_pulse_in_a_long_run_costs_no_points_of_its_own() {
+    // The simulator lands on the corners of the source: its width bounds no step.
+    let timed = Timed::of(Timed::loaded("voltage-pulse"), "V1.p", "8m").waveform(&[("v2", "1"), ("pw", "100n")]);
+    assert_eq!(timed.step(8e-3).step, None);
+    assert_eq!(timed.step(8e-3).hint, "", "a source paces the run");
+    let (times, values) = timed.run();
+    assert!(times.len() < 20_000, "{} points", times.len());
+    assert_eq!(Timed::rises(&values, 0.5), 8);
+    let high = times
+        .iter()
+        .zip(&values)
+        .find(|(time, _)| (**time - 1.05e-3).abs() < 40e-9);
+    assert!(high.is_none_or(|(_, value)| (value - 1.0).abs() < 1e-9), "{high:?}");
+}
+
+#[test]
+fn the_reflections_of_a_line_are_where_they_belong_with_the_field_empty() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-pulse", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .set("R1", "r", "10")
+        .part("T1", "line-lossless", [20, 0])
+        .set("T1", "z0", "50")
+        .set("T1", "td", "5n")
+        .part("R2", "resistor", [30, 0])
+        .set("R2", "r", "1k")
+        .net("feed", &["V1.p", "R1.p"])
+        .net("near", &["R1.n", "T1.p1"])
+        .net("far", &["T1.p2", "R2.p"])
+        .net("gnd", &["V1.n", "T1.n1", "T1.n2", "R2.n"]);
+    let timed = Timed::of(drawing, "R2.p", "900n").waveform(&[
+        ("v2", "1"),
+        ("tr", "0.1n"),
+        ("tf", "0.1n"),
+        ("pw", "0.9u"),
+        ("per", "1u"),
+    ]);
+    let (times, values) = timed.run();
+    // The sum of the reflections between the plateaus: 1.21 V, 0.86 V, ...
+    let (load, source) = (950.0 / 1050.0, -40.0 / 60.0);
+    for arrival in 0..8 {
+        let at = f64::from(2 * arrival + 2) * 5e-9;
+        let expected: f64 = (0..=arrival)
+            .map(|k| (50.0 / 60.0) * (1.0 + load) * f64::powi(load * source, k))
+            .sum();
+        let value = Timed::at(&times, &values, at);
+        assert!((value - expected).abs() < 1e-3, "at {at}: {value} is not {expected}");
+    }
+    let first = times
+        .iter()
+        .zip(&values)
+        .find(|(_, value)| **value > 0.8)
+        .expect("the wave arrives");
+    assert!((first.0 - 5.05e-9).abs() < 0.3e-9, "half way at {}", first.0);
+}
+
+#[test]
+fn a_damped_sine_is_followed_to_its_death() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-sine", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["V1.p", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"]);
+    let timed = Timed::of(drawing, "R1.p", "200u").waveform(&[("freq", "100"), ("phase", "90"), ("theta", "1M")]);
+    let (times, values) = timed.run();
+    let area: f64 = times
+        .windows(2)
+        .zip(values.windows(2))
+        .map(|(t, v)| (t[1] - t[0]) * (v[0] + v[1]) / 2.0)
+        .sum();
+    assert!((area - 1e-6).abs() < 1e-8, "{area}");
+}
+
+#[test]
+fn a_modulated_sine_is_drawn_through_its_fastest_swing() {
+    let drawing = |part: &str| {
+        Drawing::new()
+            .part("V1", part, [0, 0])
+            .part("R1", "resistor", [10, 0])
+            .net("a", &["V1.p", "R1.p"])
+            .net("gnd", &["V1.n", "R1.n"])
+    };
+    // FM: the library's index is the lesser of `mdi` and `fc / fm`, so the swing is from 0 to 200 kHz. AM: `fm` is
+    // the higher of its two.
+    let fm = |t: f64| (TAU * 100e3 * t + 2.0 * (TAU * 50e3 * t).sin()).sin();
+    let am = |t: f64| (1.0 + 0.5 * (TAU * 100e3 * t).sin()) * (TAU * 1e3 * t).sin();
+    let cases: [(&str, &[(&str, &str)], &dyn Fn(f64) -> f64); 2] = [
+        (
+            "frequency_modulated",
+            &[("vo", "0"), ("va", "1"), ("fc", "100k"), ("mdi", "2"), ("fm", "50k")],
+            &fm,
+        ),
+        (
+            "amplitude_modulated",
+            &[("vo", "0"), ("vmo", "1"), ("vma", "0.5"), ("fc", "1k"), ("fm", "100k")],
+            &am,
+        ),
+    ];
+    for (model, params, exact) in cases {
+        let mut timed = Timed::of(drawing("voltage-sine"), "R1.p", "100u");
+        let waveform = timed.design.components[0].waveform.as_mut().expect("a waveform");
+        waveform.model = model.to_string();
+        waveform.params = params
+            .iter()
+            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+            .collect();
+        let (times, values) = timed.run();
+        let worst = (0..10_000)
+            .map(|k| f64::from(k) * 1e-8)
+            .map(|at| (Timed::at(&times, &values, at) - exact(at)).abs())
+            .fold(0.0, f64::max);
+        assert!(worst < 4e-3, "{model}: the drawn line is {worst} from the source");
+    }
+}
+
+#[test]
+fn every_time_of_a_waveform_or_part_is_known_to_the_rule() {
+    let catalog = Bench::catalog();
+    let waveforms = &catalog.palette.waveforms;
+    let timed = |unit: &str| ["s", "Hz", "1/s"].contains(&unit);
+    for model in &waveforms.models {
+        let module = catalog.module(model).expect("a waveform of the library");
+        let rules = waveforms
+            .times
+            .get(model)
+            .into_iter()
+            .flatten()
+            .flat_map(TimeRule::params);
+        let known: Vec<&str> = rules
+            .chain(waveforms.followed.get(model).into_iter().flatten().map(String::as_str))
+            .collect();
+        for param in module.params.iter().filter(|param| timed(&param.unit)) {
+            assert!(known.contains(&param.name.as_str()), "{model}: `{}`", param.name);
+        }
+    }
+    for part in &catalog.palette.parts {
+        let rules = part.times.iter().flat_map(TimeRule::params);
+        let known: Vec<&str> = rules.chain(part.followed.iter().map(String::as_str)).collect();
+        for model in &part.models {
+            let params = catalog.module(model).into_iter().flat_map(|module| &module.params);
+            for param in params.filter(|param| timed(&param.unit) && part.common.contains(&param.name)) {
+                assert!(known.contains(&param.name.as_str()), "{}: `{}`", part.id, param.name);
+            }
+        }
+    }
 }
 
 #[test]
@@ -164,8 +321,8 @@ fn a_circuit_with_no_waveform_keeps_the_simulators_own_step() {
 
 #[test]
 fn a_step_that_asks_for_too_many_points_is_left_to_the_person() {
-    let timed = Timed::of(Timed::loaded("voltage-pulse"), "R1.n", "100m").waveform(&[("pw", "1n")]);
-    let problem = timed.step(0.1).problem.expect("a problem");
+    let timed = Timed::of(Timed::loaded("voltage-sine"), "R1.n", "10").exponential("10n");
+    let problem = timed.step(10.0).problem.expect("a problem");
     assert!(
         problem.contains("V1") && problem.contains("million points"),
         "{problem}"
@@ -179,6 +336,6 @@ fn a_step_that_asks_for_too_many_points_is_left_to_the_person() {
     assert!(refused.to_string().contains("million points"), "{refused}");
     // A step of the person's own is taken as it is.
     let mut chosen = timed.design.clone();
-    chosen.run.transient.max_step = "1u".to_string();
+    chosen.run.transient.max_step = "100m".to_string();
     Timed { design: chosen }.run();
 }

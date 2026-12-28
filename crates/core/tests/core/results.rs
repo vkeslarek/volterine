@@ -398,8 +398,6 @@ fn a_run_cancelled_half_way_keeps_what_came() {
     let mut design = LowPass::design();
     // Long enough to be cancelled: a hundred thousand periods of the pulse.
     design.run.transient.stop = "1".to_string();
-    // The step the simulator would take: the app's own, from the pulse, is refused over so long a time.
-    design.run.transient.max_step = "10m".to_string();
     let project = LowPass::of(&design);
     let start = Bench::call(
         &project.application,
@@ -552,8 +550,6 @@ fn the_analysis_asked_for_runs_whatever_the_settings_are_on() {
 fn a_transient_goes_past_the_two_million_steps_of_the_simulator() {
     let mut design = LowPass::design();
     design.run.transient.stop = "1000".to_string();
-    // The step the simulator would take: the app's own, from the pulse, is refused over so long a time.
-    design.run.transient.max_step = "10".to_string();
     let project = LowPass::of(&design);
     let start = Bench::call(
         &project.application,

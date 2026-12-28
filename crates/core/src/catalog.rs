@@ -46,6 +46,10 @@ pub struct Part {
     /// The times its params speak of, which the largest step of a run in time is taken from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub times: Vec<TimeRule>,
+    /// Its params in seconds or hertz that bound no step: the simulator lands on their edges, or its own control of
+    /// the step follows the charge they store.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub followed: Vec<String>,
     /// Ports that may be left with nothing on them, such as an output nobody reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_be_open: Vec<String>,
@@ -162,24 +166,41 @@ pub struct Waveforms {
     /// The times the params of each speak of.
     #[serde(default)]
     pub times: IndexMap<String, Vec<TimeRule>>,
+    /// The params in seconds or hertz of each that bound no step: the simulator lands on the corners they make.
+    #[serde(default)]
+    pub followed: IndexMap<String, Vec<String>>,
     /// What is written under a source that has each, as a part's caption; the unit `*` is the source's.
     pub captions: IndexMap<String, Vec<String>>,
 }
 
-/// How params say a time.
+/// How params say a time that the simulator does not land on by itself.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TimeRule {
     /// A param that is a time.
     Time(String),
-    /// What is left of a time, the first, after another.
-    Between([String; 2]),
     /// A param that is a frequency: its period.
     Frequency(String),
-    /// A frequency and a share of its period in percent: the two parts of the period.
-    Shares([String; 2]),
-    /// Points, each a time and a value, parted by commas: the spacing of their times.
-    Points(String),
+    /// A param that is a rate, per second: the time it takes.
+    Rate(String),
+    /// A carrier frequency, an index and the frequency that modulates it: the period at the fastest of the swing,
+    /// `carrier + min(index, carrier / modulation) * modulation`, as the library clamps it.
+    Modulated([String; 3]),
+    /// The delay of a line: its first param, else the second, wavelengths, over the third, a frequency.
+    LineDelay([String; 3]),
+    /// The delay of a line by inductance and capacitance per length, and its length: `length * sqrt(l * c)`.
+    WaveDelay([String; 3]),
+}
+
+impl TimeRule {
+    /// The params the rule reads.
+    pub fn params(&self) -> impl Iterator<Item = &str> {
+        let found: &[String] = match self {
+            TimeRule::Time(name) | TimeRule::Frequency(name) | TimeRule::Rate(name) => std::slice::from_ref(name),
+            TimeRule::Modulated(names) | TimeRule::LineDelay(names) | TimeRule::WaveDelay(names) => names,
+        };
+        found.iter().map(String::as_str)
+    }
 }
 
 /// A supply symbol: a net label drawn as a bar.

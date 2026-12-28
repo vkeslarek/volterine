@@ -1,5 +1,6 @@
-//! The largest step of a run in time, when the person sets none: a fiftieth of the shortest time the drawing speaks of.
-//! Which params of a waveform or a part are times is data of the catalog; nothing is named here.
+//! The largest step of a run in time, when the person sets none: a part of the shortest time the drawing speaks of and
+//! the simulator does not land on. Which params of a waveform or a part are such times is data of the catalog; nothing
+//! is named here.
 
 use serde::Serialize;
 
@@ -8,8 +9,18 @@ use crate::design::{Component, Design, Params};
 use crate::netlist::NaturalOrder;
 use crate::quantity::Quantity;
 
-/// Steps to the shortest time.
+/// Steps to a time a wave turns in: a period or a time constant.
 const PARTS: f64 = 50.0;
+
+/// Steps to the delay of a line, whose delayed edges no source tells the simulator of. A half puts the plateaus of the
+/// reflections right; a tenth also puts their edges within 2 % of the delay.
+const DELAY_PARTS: f64 = 10.0;
+
+/// The index of a frequency modulation when none is written, the library's.
+const MODULATION_INDEX: f64 = 90.0;
+
+/// The wavelengths and the frequency of a line that writes neither, the library's.
+const WAVELENGTHS: (f64, f64) = (0.25, 1e9);
 
 /// Steps to the whole run when the simulator is given no step: its own largest is the stop over 100.
 pub const RUN_PARTS: f64 = 100.0;
@@ -17,29 +28,36 @@ pub const RUN_PARTS: f64 = 100.0;
 /// The most points a run is asked for without the person choosing the step.
 pub const MOST_POINTS: f64 = 5e6;
 
-/// The shortest time of a drawing.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Fastest {
+/// A time of a drawing, and the steps it asks for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Paced {
     /// In seconds.
     pub time: f64,
+    /// The steps to it.
+    pub parts: f64,
+}
+
+/// The time of a drawing that asks for the finest step.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fastest {
+    /// The time and the steps it asks for.
+    pub paced: Paced,
     /// The part that says it.
     pub from: String,
 }
 
 impl Fastest {
-    /// The shortest time any waveform or part of `design` speaks of; none when nothing does.
+    /// What asks the finest step of all the waveforms and parts of `design`; none when nothing does.
     pub fn of(design: &Design, catalog: &Catalog) -> Option<Fastest> {
         let mut components: Vec<&Component> = design.components.iter().collect();
         components.sort_by_key(|component| NaturalOrder::key(&component.name));
         let mut fastest: Option<Fastest> = None;
         for component in components {
-            for time in Fastest::times(component, catalog) {
-                let shorter = fastest.as_ref().is_none_or(|found| time < found.time);
-                if time > 0.0 && time.is_finite() && shorter {
-                    fastest = Some(Fastest {
-                        time,
-                        from: component.name.clone(),
-                    });
+            for paced in Fastest::times(component, catalog) {
+                let shorter = fastest.as_ref().is_none_or(|found| paced.step() < found.paced.step());
+                if paced.time > 0.0 && paced.time.is_finite() && shorter {
+                    let from = component.name.clone();
+                    fastest = Some(Fastest { paced, from });
                 }
             }
         }
@@ -47,14 +65,14 @@ impl Fastest {
     }
 
     /// The times of one part: those of its waveform, and those of the part itself.
-    fn times(component: &Component, catalog: &Catalog) -> Vec<f64> {
+    fn times(component: &Component, catalog: &Catalog) -> Vec<Paced> {
         let Some(part) = catalog.part(&component.part) else {
             return Vec::new();
         };
         let of_part = part
             .times
             .iter()
-            .flat_map(|rule| rule.times(&component.params, &part.starts));
+            .filter_map(|rule| rule.paced(&component.params, &part.starts));
         let of_waveform = component.waveform.iter().flat_map(|waveform| {
             let rules = catalog.palette.waveforms.times.get(&waveform.model);
             let starts = catalog.palette.waveforms.starts.get(&waveform.model);
@@ -62,10 +80,17 @@ impl Fastest {
             rules
                 .into_iter()
                 .flatten()
-                .flat_map(|rule| rule.times(&waveform.params, starts.unwrap_or(&none)))
-                .collect::<Vec<f64>>()
+                .filter_map(|rule| rule.paced(&waveform.params, starts.unwrap_or(&none)))
+                .collect::<Vec<Paced>>()
         });
         of_part.chain(of_waveform).collect()
+    }
+}
+
+impl Paced {
+    /// The step it asks for.
+    fn step(self) -> f64 {
+        self.time / self.parts
     }
 }
 
@@ -87,12 +112,14 @@ impl TimeStep {
     pub fn of(design: &Design, catalog: &Catalog, span: f64) -> TimeStep {
         let whole = span / RUN_PARTS;
         let Some(fastest) = Fastest::of(design, catalog) else {
-            return TimeStep::plain(
-                whole,
-                "Nothing on the sheet says how fast it moves: for an oscillator the largest step matters.",
-            );
+            let hint = if TimeStep::is_paced(design, catalog) {
+                ""
+            } else {
+                "Nothing on the sheet says how fast it moves: for an oscillator the largest step matters."
+            };
+            return TimeStep::plain(whole, hint);
         };
-        let step = fastest.time / PARTS;
+        let step = fastest.paced.step();
         if step >= whole {
             return TimeStep::plain(whole, "");
         }
@@ -103,7 +130,7 @@ impl TimeStep {
                 "The fastest thing here, {} ({}), asks for a step of {written} and so for {:.0} million points: set \
                  the largest step, or a shorter time",
                 fastest.from,
-                Quantity::said(fastest.time, "s"),
+                Quantity::said(fastest.paced.time, "s"),
                 points / 1e6,
             )
         });
@@ -113,6 +140,15 @@ impl TimeStep {
             hint: String::new(),
             problem,
         }
+    }
+
+    /// Whether a source or a clock paces the run.
+    fn is_paced(design: &Design, catalog: &Catalog) -> bool {
+        design.components.iter().any(|component| {
+            let part = catalog.part(&component.part);
+            let clocked = part.is_some_and(|part| part.followed.iter().any(|name| name == "frequency"));
+            component.waveform.is_some() || clocked
+        })
     }
 
     /// The simulator's own step, a hundredth of the run.
@@ -132,39 +168,35 @@ impl TimeStep {
 }
 
 impl TimeRule {
-    /// The times this rule finds in `params`, a param not set there taken from `starts`.
-    pub fn times(&self, params: &Params, starts: &Params) -> Vec<f64> {
-        let text = |name: &str| params.get(name).or_else(|| starts.get(name));
-        let number = |name: &str| {
-            text(name)
-                .and_then(|text| Quantity::read(text))
-                .map(|quantity| quantity.value())
+    /// The time this rule finds in `params`, a param not set there taken from `starts`, and the steps it asks for.
+    pub fn paced(&self, params: &Params, starts: &Params) -> Option<Paced> {
+        let read = |text: &String| Quantity::read(text).map(|quantity| quantity.value());
+        let number = |name: &str| params.get(name).or_else(|| starts.get(name)).and_then(read);
+        // A line reads what is written on it: what is left out is the library's to say.
+        let written = |name: &str| params.get(name).and_then(read);
+        let wave = |time: f64| Paced { time, parts: PARTS };
+        let delay = |time: f64| Paced {
+            time,
+            parts: DELAY_PARTS,
         };
         match self {
-            TimeRule::Time(name) => number(name).into_iter().collect(),
-            TimeRule::Between([whole, part]) => match (number(whole), number(part)) {
-                (Some(whole), Some(part)) => vec![whole - part],
-                _ => Vec::new(),
-            },
-            TimeRule::Frequency(name) => number(name).map(|frequency| 1.0 / frequency).into_iter().collect(),
-            TimeRule::Shares([frequency, share]) => match (number(frequency), number(share)) {
-                (Some(frequency), Some(share)) => {
-                    let high = share / 100.0 / frequency;
-                    vec![high, 1.0 / frequency - high]
-                }
-                _ => Vec::new(),
-            },
-            TimeRule::Points(name) => {
-                let times: Vec<f64> = text(name)
-                    .into_iter()
-                    .flat_map(|points| points.split(','))
-                    .filter_map(|point| Quantity::read(point.split_whitespace().next()?))
-                    .map(|quantity| quantity.value())
-                    .collect();
-                times
-                    .windows(2)
-                    .filter_map(|pair| Some(pair.last()? - pair.first()?))
-                    .collect()
+            TimeRule::Time(name) => number(name).map(wave),
+            TimeRule::Frequency(name) => number(name).map(|frequency| wave(1.0 / frequency.abs())),
+            TimeRule::Rate(name) => number(name).map(|rate| wave(1.0 / rate.abs())),
+            TimeRule::Modulated([carrier, index, modulation]) => {
+                let (carrier, modulation) = (number(carrier)?.abs(), number(modulation)?.abs());
+                let index = number(index).unwrap_or(MODULATION_INDEX);
+                let swing = index.min(carrier / modulation).max(0.0);
+                Some(wave(1.0 / (carrier + swing * modulation)))
+            }
+            TimeRule::LineDelay([time, length, frequency]) => {
+                let (wavelengths, at) = WAVELENGTHS;
+                let by_length = written(length).unwrap_or(wavelengths) / written(frequency).unwrap_or(at);
+                Some(delay(written(time).unwrap_or(by_length)))
+            }
+            TimeRule::WaveDelay([inductance, capacitance, length]) => {
+                let product = number(inductance)? * number(capacitance)?;
+                Some(delay(number(length)? * product.sqrt()))
             }
         }
     }

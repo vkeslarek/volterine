@@ -25,7 +25,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
           label="largest step (s)"
           value={transient.max_step ?? ""}
           placeholder={step?.shown}
-          hint="Left empty, it is a fiftieth of the fastest time on the sheet."
+          hint="Left empty, it follows the sources and delay lines of the sheet."
           fault={(transient.max_step ?? "") === "" ? step?.problem : undefined}
           commit={(max_step) => {
             change({ transient: { ...transient, max_step } });

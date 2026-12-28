@@ -100,12 +100,18 @@
       "amplitude_modulated": ["AM {vmo:*}", "{fc:Hz}"]
     },
     "times": {
-      "pulse": [{"time": "per"}, {"time": "pw"}, {"between": ["per", "pw"]}],
-      "sine": [{"frequency": "freq"}],
+      "sine": [{"frequency": "freq"}, {"rate": "theta"}],
       "exponential": [{"time": "tau1"}, {"time": "tau2"}],
-      "piecewise_linear": [{"points": "points"}],
-      "frequency_modulated": [{"frequency": "fc"}],
-      "amplitude_modulated": [{"frequency": "fc"}]
+      "frequency_modulated": [{"modulated": ["fc", "mdi", "fm"]}],
+      "amplitude_modulated": [{"frequency": "fc"}, {"frequency": "fm"}]
+    },
+    "followed": {
+      "pulse": ["td", "tr", "tf", "pw", "per"],
+      "sine": ["td"],
+      "exponential": ["td1", "td2"],
+      "piecewise_linear": ["r", "td"],
+      "frequency_modulated": ["td"],
+      "amplitude_modulated": ["td"]
     },
     "starts": {
       "pulse": {"v1": "0", "v2": "1", "td": "0", "tr": "1n", "tf": "1n", "pw": "0.5m", "per": "1m"},
@@ -308,6 +314,7 @@
       "symbol": "diode",
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
+      "followed": ["tt"],
       "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
     },
     {
@@ -330,6 +337,7 @@
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
       "starts": {"is": "100n", "n": "1.05", "rs": "0.1", "cjo": "100p", "bv": "40"},
+      "followed": ["tt"],
       "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
     },
     {
@@ -341,6 +349,7 @@
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
       "starts": {"is": "1e-18", "n": "2", "rs": "3", "cjo": "20p"},
+      "followed": ["tt"],
       "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
     },
     {
@@ -352,6 +361,7 @@
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
       "starts": {"cjo": "100p", "vj": "0.75", "mj": "0.8"},
+      "followed": ["tt"],
       "common": ["cjo", "vj", "mj", "tt", "bv", "rs", "is", "n", "m"]
     },
     {
@@ -364,6 +374,7 @@
       "voltages": [["c", "e"], ["b", "e"], ["b", "c"]], "ports": ["c", "b", "e"],
       "ties": {"s": "gnd"},
       "sets": {"polarity": ["Npn"]},
+      "followed": ["tf"],
       "common": ["area", "m", "is", "bf", "nf", "vaf", "ikf", "rb", "rc", "re", "cje", "cjc", "tf"]
     },
     {
@@ -376,6 +387,7 @@
       "polarity": -1, "voltages": [["c", "e"], ["b", "e"], ["b", "c"]], "ports": ["c", "b", "e"],
       "ties": {"s": "gnd"},
       "sets": {"polarity": ["Pnp"]},
+      "followed": ["tf"],
       "common": ["area", "m", "is", "bf", "nf", "vaf", "ikf", "rb", "rc", "re", "cje", "cjc", "tf"]
     },
     {
@@ -735,6 +747,7 @@
       "models": ["LosslessTransmissionLine"],
       "voltages": [["p1", "n1"], ["p2", "n2"]], "ports": ["p1", "n1", "p2", "n2"], "caption": ["{z0:Ω}", "{td:s}"],
       "starts": {"z0": "50", "td": "1n"},
+      "times": [{"linedelay": ["td", "nl", "f"]}],
       "common": ["z0", "td", "f", "nl"]
     },
     {
@@ -746,6 +759,7 @@
       "models": ["LossyTransmissionLine"],
       "voltages": [["p1", "n1"], ["p2", "n2"]], "ports": ["p1", "n1", "p2", "n2"], "caption": ["len {len:}"],
       "starts": {"r": "1", "l": "250n", "c": "100p", "len": "1"},
+      "times": [{"wavedelay": ["l", "c", "len"]}],
       "common": ["r", "l", "g", "c", "len"]
     },
     {
@@ -809,7 +823,7 @@
       "turn": 0,
       "ports": ["q"], "caption": ["{frequency:Hz}"],
       "starts": {"frequency": "1k", "duty": "50", "delay": "0", "starts": "Low"},
-      "times": [{"shares": ["frequency", "duty"]}],
+      "followed": ["frequency", "delay"],
       "common": ["frequency", "duty", "delay", "starts"]
     },
     {
@@ -832,6 +846,7 @@
       "models": ["Buffer"],
       "ports": ["a", "y"],
       "starts": {"delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -843,6 +858,7 @@
       "models": ["Inverter"],
       "ports": ["a", "y"],
       "starts": {"delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -855,6 +871,7 @@
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "ports": ["a", "y"],
       "starts": {"inputs": "2", "delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -867,6 +884,7 @@
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "ports": ["a", "y"],
       "starts": {"inputs": "2", "delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -878,6 +896,7 @@
       "models": ["DFlipFlop"],
       "ports": ["d", "clk", "reset", "q", "q_bar"],
       "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "0"},
+      "followed": ["delay"],
       "common": ["edge", "reset_at", "delay"]
     },
     {
@@ -900,6 +919,7 @@
       "models": ["LogicOutput"],
       "ports": ["d", "y"], "caption": ["{low:} to {high:V}"],
       "starts": {"low": "0", "high": "5", "output_resistance": "50", "delay": "0", "edge_time": "1n"},
+      "followed": ["delay", "edge_time"],
       "common": ["high", "low", "output_resistance", "delay", "edge_time"]
     }
   ]

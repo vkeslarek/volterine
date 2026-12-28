@@ -98,16 +98,23 @@ impl Bench {
 
     /// Every row of the columns of a result: the scale, then each column.
     pub fn columns(application: &Application, directory: &str, summary: &Value, columns: &[u64]) -> Vec<Vec<f64>> {
-        let arguments = json!({
-            "directory": directory, "analysis": summary["analysis"], "run": summary["run"], "columns": columns,
-            "first": 0, "count": 100_000,
-        });
-        let answer = Bench::numbers(application, "table", arguments);
-        let rows = answer[0] as usize;
-        assert_eq!(Value::from(rows), summary["rows"], "every row is read");
-        (0..=columns.len())
-            .map(|column| answer[1 + column * rows..1 + (column + 1) * rows].to_vec())
-            .collect()
+        // A window holds some rows at a time.
+        let mut found = vec![Vec::new(); columns.len() + 1];
+        loop {
+            let arguments = json!({
+                "directory": directory, "analysis": summary["analysis"], "run": summary["run"], "columns": columns,
+                "first": found[0].len(), "count": 100_000,
+            });
+            let answer = Bench::numbers(application, "table", arguments);
+            let rows = answer[0] as usize;
+            if rows == 0 {
+                assert_eq!(Value::from(found[0].len()), summary["rows"], "every row is read");
+                return found;
+            }
+            for (column, values) in found.iter_mut().enumerate() {
+                values.extend_from_slice(&answer[1 + column * rows..1 + (column + 1) * rows]);
+            }
+        }
     }
 
     /// A result as its scale, its traces (an AC sweep's in decibels and degrees) and its readings.

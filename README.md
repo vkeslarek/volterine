@@ -167,7 +167,8 @@ voltage, and a logic input does the reverse.
 - **Run** an operating point, a DC sweep, AC, a transient, noise, S parameters, poles and zeros, a transfer function,
   sensitivity or a periodic steady state. `F5` opens the settings, filled from the drawing; several ticked analyses run
   one after another. `Ctrl`+`Enter` runs again without the settings. What stops a run is said before it starts. The
-  largest step of a transient is taken from the fastest thing the drawing says about time, and can be set.
+  largest step of a transient follows the periods and time constants of the sources and the delays of the lines, and can
+  be set.
 - **Read results** under the sheet or over the whole window: zoom with the wheel or a box, two cursors with their
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
