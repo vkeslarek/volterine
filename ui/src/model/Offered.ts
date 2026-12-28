@@ -80,6 +80,12 @@ export class Offers {
     return { at: [x, y], below, title, more: offer.choices.length > 1 };
   }
 
+  /** `offer` for `design`, which differs from the drawing it was made for in the settings of the runs alone. */
+  public static rebased(offer: Offered, design: Design): Offered {
+    const choices = offer.choices.map((each) => ({ ...each, design: { ...each.design, run: design.run } }));
+    return { ...offer, over: design, choices };
+  }
+
   /** The converter in view. */
   public static current(offer: Offered): Converted | undefined {
     return offer.choices[offer.chosen];

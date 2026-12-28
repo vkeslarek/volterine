@@ -310,3 +310,19 @@ describe("the buttons of an offer whose ghost is out of view", () => {
     expect(bottom).toBeLessThanOrEqual(area[1]);
   });
 });
+
+describe("the settings of the runs, changed with a converter offered", () => {
+  it("leave the converter offered, and placed with them", () => {
+    const hand = new Hand(Made.laid(["source", 0, 0], ["wire", 24, 0]));
+    hand.press(Made.at(hand.sheet, "H1.q"));
+    hand.press(Made.at(hand.sheet, "R1.p"));
+    hand.studio.runner.settings({ temperature: "85" });
+    const { tool } = hand.studio.store.get();
+    const offer = tool.kind === "wire" ? tool.offer : undefined;
+    const bar = offer === undefined ? undefined : Offers.bar(hand.sheet, offer, new Viewport(), [800, 500]);
+    expect(bar).toBeDefined();
+    expect(hand.key("Enter")).toBe(true);
+    expect(hand.sheet.design.components.map((each) => each.part)).toEqual(["source", "wire", "out"]);
+    expect(hand.sheet.design.run.temperature).toBe("85");
+  });
+});

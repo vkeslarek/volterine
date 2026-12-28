@@ -2,8 +2,9 @@
 
 import { Answers, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
-import type { RecordChoice, RunSettings } from "./Design";
+import type { Design, RecordChoice, RunSettings } from "./Design";
 import type { Editing } from "./Editing";
+import { Offers } from "./Offered";
 import type { Projects } from "./Projects";
 import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
@@ -52,7 +53,7 @@ export class Runner {
   public settings(changes: Partial<RunSettings>): void {
     const tab = this.store.tab();
     if (tab !== undefined) {
-      this.store.update({ design: { ...tab.design, run: { ...tab.design.run, ...changes } } });
+      this.revise({ ...tab.design, run: { ...tab.design.run, ...changes } });
     }
   }
 
@@ -63,8 +64,21 @@ export class Runner {
       const { analysis, temperature, transient, ac, dc } = tab.design.run;
       const settings = { analysis, temperature, transient, ac, dc };
       const next = choice === undefined ? settings : { ...settings, record: choice };
-      this.store.update({ design: { ...tab.design, run: next } });
+      this.revise({ ...tab.design, run: next });
     }
+  }
+
+  /**
+   * Takes `design`, which changes the settings of the runs alone: a converter offered for the drawing still is, and
+   * carries them.
+   */
+  private revise(design: Design): void {
+    const { tool } = this.store.get();
+    const before = this.store.tab()?.design;
+    if (tool.kind === "wire" && tool.offer !== undefined && tool.offer.over === before) {
+      this.store.set({ tool: { ...tool, offer: Offers.rebased(tool.offer, design) } });
+    }
+    this.store.update({ design });
   }
 
   /**
