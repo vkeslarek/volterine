@@ -218,6 +218,68 @@ fn a_port_makes_the_noise_of_its_impedance() {
     );
 }
 
+#[test]
+fn a_port_keeps_its_bias_and_its_load_while_s_is_measured() {
+    // An NMOS stage biased at 1.5 V through the port at its gate, the drain at 5 V through 200 ohm and loaded by the
+    // other port: it works in the triode region, at the drain voltage that solves the square law.
+    let drawing = Drawing::new()
+        .part("P1", "port", [0, 0])
+        .set("P1", "number", "1")
+        .set("P1", "dc", "1.5")
+        .part("M1", "nmos", [10, 0])
+        .set("M1", "w", "200u")
+        .set("M1", "l", "1u")
+        .set("M1", "vto", "0.7")
+        .set("M1", "kp", "110u")
+        .part("V1", "voltage-dc", [20, 0])
+        .set("V1", "dc", "5")
+        .part("R1", "resistor", [30, 0])
+        .set("R1", "r", "200")
+        .part("P2", "port", [40, 0])
+        .set("P2", "number", "2")
+        .net("g", &["P1.p", "M1.g"])
+        .net("d", &["M1.d", "R1.n", "P2.p"])
+        .net("vdd", &["V1.p", "R1.p"])
+        .net("gnd", &["V1.n", "M1.s"]);
+    let fields = [("from", "1k"), ("to", "10k")];
+    let (trial, summary) = Trial::ran(drawing, "M1.d", Analysis::Sp, &fields);
+    // Thevenin at the drain: 1 V behind 40 ohm, the port's 50 ohm in the operating point.
+    let gain: f64 = 110e-6 * 200.0;
+    let overdrive = 1.5 - 0.7;
+    let (a, b) = (20.0 * gain, -(1.0 + 40.0 * gain * overdrive));
+    let drain = (-b - (b * b - 4.0 * a).sqrt()) / (2.0 * a);
+    let output = gain * (overdrive - drain);
+    let forward = 2.0 * gain * drain / (1.0 / 50.0 + 1.0 / 200.0 + output);
+    Near::relative(forward, 1.186_83, 1e-5, "what ngspice gives");
+    let s21 = trial.signal(&summary, "S21");
+    Near::relative(s21[1][0], forward, 1e-5, "S21");
+    Near::relative(s21[2][0].abs(), 180.0, 1e-6, "its angle");
+}
+
+#[test]
+fn a_port_biases_a_diode() {
+    let drawing = Drawing::new()
+        .part("P1", "port", [0, 0])
+        .set("P1", "dc", "0.8")
+        .part("D1", "diode", [10, 0])
+        .set("D1", "is", "10f")
+        .set("D1", "n", "1")
+        .net("a", &["P1.p", "D1.a"])
+        .net("gnd", &["D1.k"]);
+    let fields = [("from", "1k"), ("to", "2k")];
+    let (trial, summary) = Trial::ran(drawing, "D1.a", Analysis::Sp, &fields);
+    let thermal = BOLTZMANN * KELVIN / 1.602_176_621_3e-19;
+    let mut voltage: f64 = 0.7;
+    for _ in 0..50 {
+        let current = 1e-14 * (voltage / thermal).exp();
+        voltage -= (voltage + 50.0 * current - 0.8) / (1.0 + 50.0 * current / thermal);
+    }
+    let resistance = thermal / (1e-14 * (voltage / thermal).exp());
+    let reflected = (resistance - 50.0) / (resistance + 50.0);
+    let s11 = trial.signal(&summary, "S11");
+    Near::relative(s11[1][0], reflected.abs(), 1e-3, "S11");
+}
+
 /// The circuits of the tests.
 struct Circuits;
 
