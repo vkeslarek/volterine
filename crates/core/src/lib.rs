@@ -8,7 +8,11 @@ pub mod application;
 
 pub mod catalog;
 pub mod design;
+pub mod design_file;
+pub mod generator;
 pub mod issue;
 pub mod netlist;
 pub mod piperine;
+pub mod project_folder;
+pub mod quantity;
 pub mod refusal;
