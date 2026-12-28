@@ -60,6 +60,8 @@
         {"id": "max_step", "title": "Largest step", "unit": "s", "kind": "number", "optional": true, "more": true}
       ],
       "refuses": [
+        {"keeps_past": true, "why": "it keeps the past of its waves, and Piperine's periodic state starts without it: use a long transient"},
+        {"waveforms": ["pulse", "piecewise_linear"], "why": "it keeps the time of its next corner, so no period is found: use a sine, or a long transient"},
         {"models": ["Bjt", "Vbic", "Jfet2", "Hfet1"], "why": "it keeps the time of its last step, so no period repeats"},
         {"models": ["LossyTransmissionLine", "Hisim2"], "why": "it takes far too long: hours where the others take seconds"},
         {"models": ["Clock", "LogicInput"], "why": "it cannot follow logic that switches, so no period is found"}

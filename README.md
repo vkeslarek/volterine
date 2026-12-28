@@ -276,7 +276,8 @@ Volterine is at the start. Today:
   same plot as the voltages; there are no tracks of their own. AC, noise, S parameters, poles and zeros, the transfer
   function and sensitivity hold logic at its operating point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
-  lossy line, or with logic that switches (a clock or a logic input); the dialog says which part.
+  lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), or with logic that
+  switches (a clock or a logic input); the dialog says which part.
 - No subcircuits, no symbols of your own, no library of real parts by number.
 - Results are not exported to a file: rows are copied from the table.
 - A design is not made from code.

@@ -280,6 +280,84 @@ fn a_port_biases_a_diode() {
     Near::relative(s11[1][0], reflected.abs(), 1e-3, "S11");
 }
 
+#[test]
+fn a_periodic_run_with_a_line_is_refused_on_the_line() {
+    // A matched line: the load sees half the source, one delay later. Piperine's periodic state starts the line with no
+    // past and calls it done, so the app must not run it.
+    let drawing = Drawing::new()
+        .part("V1", "voltage-sine", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .set("R1", "r", "50")
+        .part("T1", "line-lossless", [20, 0])
+        .set("T1", "z0", "50")
+        .set("T1", "td", "100n")
+        .part("R2", "resistor", [30, 0])
+        .set("R2", "r", "50")
+        .net("feed", &["V1.p", "R1.p"])
+        .net("near", &["R1.n", "T1.p1"])
+        .net("far", &["T1.p2", "R2.p"])
+        .net("gnd", &["V1.n", "T1.n1", "T1.n2", "R2.n"]);
+    let mut design = Trial::asked(drawing, "R2.p", Analysis::Pss, &[]);
+    let source = design.components[0].waveform.as_mut().expect("a sine");
+    source.params.insert("freq".to_string(), "1M".to_string());
+    let trial = Trial::of(&design);
+    let start = Bench::call(&trial.application, "start_run", json!({ "directory": trial.directory }));
+    let answer = Bench::finish(&trial.application, &start);
+    if answer["state"] == "done" {
+        let summary = Bench::summary(&trial.application, &trial.directory, "pss");
+        let curve = trial.signal(&summary, "vout");
+        let worst = curve[0]
+            .iter()
+            .zip(&curve[1])
+            .map(|(time, value)| (value - 0.5 * (TAU * 1e6 * (time - 100e-9)).sin()).abs());
+        panic!("done, {} V from the closed form", worst.fold(0.0, f64::max));
+    }
+    let message = answer["issues"][0]["message"].as_str().expect("a message");
+    assert!(message.contains("T1") && message.contains("past"), "{message}");
+    assert_eq!(answer["issues"][0]["element"], "T1");
+}
+
+#[test]
+fn a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source() {
+    let sources = [
+        ("voltage-pulse", "pulse", vec![]),
+        (
+            "voltage-sine",
+            "piecewise_linear",
+            vec![("points", "0 0, 0.5m 1, 1m 0"), ("r", "0")],
+        ),
+    ];
+    for (part, model, params) in sources {
+        let drawing = Drawing::new()
+            .part("V1", part, [0, 0])
+            .part("R1", "resistor", [10, 0])
+            .net("a", &["V1.p", "R1.p"])
+            .net("gnd", &["V1.n", "R1.n"]);
+        let mut design = Trial::asked(drawing, "R1.p", Analysis::Pss, &[("period", "1m")]);
+        let waveform = design.components[0].waveform.as_mut().expect("a waveform");
+        if waveform.model != model {
+            waveform.model = model.to_string();
+            waveform.params = params
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+                .collect();
+        }
+        let problems = Trial::problems(&design, "pss");
+        let named = problems
+            .iter()
+            .find(|message| message.contains("V1") && message.contains("cannot treat"));
+        let message = named.unwrap_or_else(|| panic!("{model}: {problems:?}"));
+        assert!(message.contains("sine") && message.contains("transient"), "{message}");
+    }
+    let drawing = Drawing::new().part("R1", "resistor", [10, 0]).net("gnd", &["R1.n"]);
+    let design = Trial::asked(drawing, "R1.p", Analysis::Pss, &[]);
+    let problems = Trial::problems(&design, "pss").join(" ");
+    assert!(
+        problems.contains("such as a sine") && !problems.contains("pulse"),
+        "{problems}"
+    );
+}
+
 /// The circuits of the tests.
 struct Circuits;
 

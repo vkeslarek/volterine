@@ -10,7 +10,9 @@ use piperine_api::{
     Advanced, CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
     Settings, Shown, Table, TableCell,
 };
-use piperine_language::pom::{Declaration, Design, Direction, Reflect, ReflectedModule, ReflectedParam, ReflectedPort};
+use piperine_language::pom::{
+    Declaration, Design, Direction, Reflect, ReflectedExpression, ReflectedModule, ReflectedParam, ReflectedPort,
+};
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
 };
@@ -87,6 +89,40 @@ pub struct PortSpec {
     pub array: bool,
 }
 
+/// The solver's functions that read what a quantity was some time before.
+const PAST_READERS: [&str; 3] = ["delay", "delay_within", "convolve"];
+
+/// The instances within instances that are looked into for them.
+const PAST_DEPTH: usize = 4;
+
+/// Whether a module of the library reads the past of its quantities: by what its behaviours, and those of the modules
+/// it instantiates, call.
+struct Past;
+
+impl Past {
+    /// Whether `module` does, looking `depth` instances down.
+    fn read_by(module: ReflectedModule<'_>, depth: usize) -> bool {
+        let mut pending: Vec<ReflectedExpression<'_>> = module
+            .behaviors()
+            .into_iter()
+            .flat_map(|behavior| behavior.statements())
+            .flat_map(|statement| statement.children())
+            .collect();
+        while let Some(expression) = pending.pop() {
+            let target = expression.target();
+            if target
+                .and_then(|found| found.name())
+                .is_some_and(|name| PAST_READERS.contains(&name))
+            {
+                return true;
+            }
+            pending.extend(expression.children());
+        }
+        let inner = module.instances().into_iter().filter_map(|instance| instance.module());
+        depth > 0 && inner.into_iter().any(|each| Past::read_by(each, depth - 1))
+    }
+}
+
 /// One module of the standard library.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ModuleSpec {
@@ -98,6 +134,8 @@ pub struct ModuleSpec {
     pub ports: Vec<PortSpec>,
     /// Its params in order.
     pub params: Vec<ParamSpec>,
+    /// Whether it reads what its quantities were some time before, as a line does.
+    pub keeps_past: bool,
 }
 
 impl ModuleSpec {
@@ -583,6 +621,7 @@ impl Piperine {
     /// The spec of one reflected module.
     fn module(module: ReflectedModule<'_>, enums: &[EnumSpec]) -> ModuleSpec {
         ModuleSpec {
+            keeps_past: Past::read_by(module, PAST_DEPTH),
             name: module.name().unwrap_or_default().to_string(),
             namespace: Piperine::namespace(&module.qualified_name()),
             ports: module.ports().into_iter().map(Piperine::port).collect(),

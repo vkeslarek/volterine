@@ -60,7 +60,14 @@ pub struct FieldSpec {
 #[serde(deny_unknown_fields)]
 pub struct Exception {
     /// Their modules.
+    #[serde(default)]
     pub models: Vec<String>,
+    /// Those the library says read the past of their quantities.
+    #[serde(default)]
+    pub keeps_past: bool,
+    /// The waveforms of sources.
+    #[serde(default)]
+    pub waveforms: Vec<String>,
     /// Why, as a person reads it.
     pub why: String,
 }

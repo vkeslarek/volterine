@@ -132,16 +132,13 @@ impl<'design> Forms<'design> {
         } else {
             Vec::new()
         };
-        for (component, why) in self.excepted(&spec.refuses) {
-            let message = format!(
-                "{} cannot treat {} (a {}): {why}",
-                spec.title, component.name, component.model
-            );
+        for (component, what, why) in self.excepted(&spec.refuses) {
+            let message = format!("{} cannot treat {} ({what}): {why}", spec.title, component.name);
             problems.push(Issue::element(&component.name, message));
         }
         let warnings = self
             .excepted(&spec.warns)
-            .map(|(component, why)| format!("{} is a {}: {why}", component.name, component.model))
+            .map(|(component, what, why)| format!("{} is {what}: {why}", component.name))
             .collect();
         Form {
             analysis: spec.id,
@@ -154,24 +151,39 @@ impl<'design> Forms<'design> {
         }
     }
 
-    /// The parts that one of `exceptions` names, each with the reason.
+    /// The parts that one of `exceptions` names, each with what of it is named and the reason.
     fn excepted<'list>(
         &self,
         exceptions: &'list [Exception],
-    ) -> impl Iterator<Item = (&'design Component, &'list str)> {
-        let mut found: Vec<(&Component, &str)> = self
+    ) -> impl Iterator<Item = (&'design Component, String, &'list str)> {
+        let mut found: Vec<(&Component, String, &str)> = self
             .design
             .components
             .iter()
             .filter_map(|component| {
-                let held = exceptions
+                let (what, held) = exceptions
                     .iter()
-                    .find(|exception| exception.models.contains(&component.model))?;
-                Some((component, held.why.as_str()))
+                    .find_map(|exception| Some((self.named(component, exception)?, exception)))?;
+                Some((component, what, held.why.as_str()))
             })
             .collect();
-        found.sort_by_key(|(component, _)| NaturalOrder::key(&component.name));
+        found.sort_by_key(|(component, ..)| NaturalOrder::key(&component.name));
         found.into_iter()
+    }
+
+    /// What of `component` the exception names: its model, or the waveform of its source.
+    fn named(&self, component: &Component, exception: &Exception) -> Option<String> {
+        let past = exception.keeps_past
+            && self
+                .catalog
+                .module(&component.model)
+                .is_some_and(|module| module.keeps_past);
+        if past || exception.models.contains(&component.model) {
+            return Some(format!("a {}", component.model));
+        }
+        let waveform = component.waveform.as_ref()?;
+        let named = exception.waveforms.contains(&waveform.model);
+        named.then(|| format!("a source with a {} waveform", waveform.model.replace('_', " ")))
     }
 
     /// One field with its value.
@@ -454,7 +466,7 @@ impl<'design> Forms<'design> {
         }
         if periods.is_empty() && problems.is_empty() {
             problems.push(Issue::sheet(
-                "No source of the drawing repeats: a periodic steady state needs a sine or a pulse",
+                "No source of the drawing repeats: a periodic steady state needs a source that repeats, such as a sine",
             ));
         }
         (longest > 0.0).then_some(longest)
