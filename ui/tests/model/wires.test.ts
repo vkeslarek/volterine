@@ -45,6 +45,52 @@ describe("wires as connections", () => {
     return edited?.design ?? design;
   };
 
+  /** Two wires that only cross at (0,0), each between the pins of two resistors, and a resistor apart. */
+  const crossed = (): Design => {
+    const places: Point[] = [
+      [-9, 0],
+      [9, 0],
+      [0, -9],
+      [0, 9],
+      [30, 0],
+    ];
+    const laid = places.reduce(
+      (design, at, place) => Bench.laid(design, two.id, at, place === 2 || place === 3 ? 1 : 0),
+      Bench.sheet().design,
+    );
+    return {
+      ...laid,
+      wires: [
+        [-6, 0, 6, 0],
+        [0, -6, 0, 6],
+      ],
+    };
+  };
+
+  it("a removal elsewhere does not weld a crossing that a probe is on", () => {
+    const design: Design = { ...crossed(), probes: [{ id: "v", name: "v", measures: "voltage", at: [0, 0] }] };
+    const after = Bench.sheet(design).removed(new Set(["component:R5"]));
+    expect(after.wires).toEqual(design.wires);
+    expect(after.probes).toEqual(design.probes);
+    const without = Bench.sheet(design).removed(new Set(["component:R5"]));
+    expect(Drawing.nets(Bench.sheet(without))).toEqual(
+      Drawing.nets(Bench.sheet(crossed())).filter((net) => !net.includes("R5")),
+    );
+  });
+
+  it("a crossing is drawn as one only where nothing joins it", () => {
+    const bare = Bench.sheet(crossed());
+    expect([bare.crossings(), bare.joints()]).toEqual([[[0, 0]], []]);
+    const probed: Design = { ...crossed(), probes: [{ id: "v", name: "v", measures: "voltage", at: [0, 0] }] };
+    expect(Bench.sheet(probed).crossings()).toEqual([[0, 0]]);
+    for (const joined of [
+      { ...crossed(), labels: [{ name: "a", at: [0, 0] as const }] },
+      { ...crossed(), grounds: [[0, 0] as const] },
+    ]) {
+      expect([Bench.sheet(joined).crossings(), Bench.sheet(joined).joints()]).toEqual([[], [[0, 0]]]);
+    }
+  });
+
   it("a part moved, turned and flipped keeps its connections, the wires square", () => {
     const design = pair();
     const changes: Transform[] = [

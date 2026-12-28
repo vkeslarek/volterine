@@ -40,9 +40,20 @@ signal, takes its type from the terminal it starts at, and converters join the w
 | 7 | Tables: lookup, ROM, truth table, state machine, state space | Fill in a table, or point at a file | Next |
 | 8 | Switches and power electronics | A half bridge with its gate driver, a motor and a controller | Next |
 | 9 | Shared digital nets and thermal wires | Tri-state buses; how hot a part gets | Next |
-| 10 | Releases: see below | Download it and start | Next |
+| 10 | Polish: how it feels and how fast it is, see below | Work without reading a manual or waiting | Next |
+| 11 | Releases: see below | Download it and start | Next |
 
-### Piece 10: a program to download
+### Piece 10: polish
+
+Before anything is released, somebody who did not write the program uses all of it, as a newcomer and as a daily user, and measures
+it: what one must guess, what takes too many moves, what is told in words and should be seen or grabbed, what stutters or waits on
+large drawings, long results and big libraries. What is found is put in order of worth, approved, and repaired here.
+
+### Piece 11: a program to download
+
+It waits for Piperine to be ready: the first release stands on a released Piperine with its faster analog solver and its libraries of
+modules compiled beforehand, so that a downloaded Volterine does not make a person wait for models to compile. Until then it is built
+from source.
 
 It closes the feature.
 
