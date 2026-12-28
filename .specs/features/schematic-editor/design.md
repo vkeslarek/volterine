@@ -369,7 +369,14 @@ The stub of a design with problems is the header and `// Not generated: 2 proble
 What a param is comes from Piperine; what a person reads for it comes from `catalog/titles.json` (title and unit by module
 group) and else from the first phrase and the `[unit]` of its doc comment (`param_title.rs`); a test requires every param
 shown first to have a title. In `palette.json`, `turn` places sources upright, `constant` offers a battery no waveform and
-`signal` is the unit of a source's waveform. At start, in the background, `Catalog` reflects every module the palette names (3.4 s)
+`signal` is the unit of a source's waveform. `caption` (of a part) and
+`waveforms.captions` say what is written under a symbol: phrases with `{param:unit}`, each left out when its param is unset;
+the model is named only when it is not the part's first.
+
+**A failed run** (`Diagnosis`). What Piperine names in a fault (read from each entry of its list; each entry is text) becomes
+the issue's parts and wires, marked on the sheet until the drawing changes (`Flags`). One table gives a plain sentence per
+code (`E0503`), with Piperine's text folded below; an unknown code shows Piperine's own text. Net names made by the app are
+not shown. Electrical checks are Piperine's own. At start, in the background, `Catalog` reflects every module the palette names (3.4 s)
 and joins it with two files. The palette is drawn at once from them; until the reflection is there, Properties says "Reading the
 models" and a save waits:
 
