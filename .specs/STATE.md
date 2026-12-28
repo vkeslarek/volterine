@@ -184,6 +184,34 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-025
+- **Decision**: The feature after the editor is analyses and results: noise, S parameters, poles and zeros, transfer function,
+  sensitivity and periodic steady state; plots of several kinds with cursors, zoom, arithmetic, export, Smith, polar and table;
+  operating point on the sheet; transformer and logic parts. Kinds of plot for Monte Carlo and sweeps are made ready here.
+- **Reason**: The user, 2026-12-27: "all of it goes in the first"; "I would leave several types of plots ready so that Monte Carlo
+  and optimisation can be viewed, but Monte Carlo goes in the other feature" (translated).
+- **Trade-off**: A large feature; it is delivered in pieces that can be used.
+- **Scope**: `analyses-and-results`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-026
+- **Decision**: Logic parts are MSL modules carried by Volterine and written into the generated project, with ordinary electrical
+  terminals, digital inside; supply, threshold and delay are params.
+- **Reason**: Piperine's std has no gates; the user accepted this form.
+- **Trade-off**: Volterine holds MSL of its own to test.
+- **Scope**: `catalog/`, `Generator`
+- **Date**: 2026-12-27
+- **Status**: active
+
+### AD-027
+- **Decision**: No library of real parts (1N4148, 2N2222), no RF or microstrip parts, no Verilog-A, no subcircuits now.
+- **Reason**: The user plans one unified library later, with the symbols tied to the models.
+- **Trade-off**: The person types a model's params.
+- **Scope**: all
+- **Date**: 2026-12-27
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`
@@ -194,3 +222,10 @@ The user's first.
 - **Blockers**: none
 - **Uncommitted files**: none
 - **Branch**: main
+
+### Next feature, waiting for approval
+
+- **Feature**: `.specs/features/analyses-and-results`
+- **Phase / Task**: spec and design written, NOT approved by the user; no tasks yet
+- **Next step**: the user's answers to the five questions of its design.md section 11
+- **Branch**: `docs/analyses-and-results`
