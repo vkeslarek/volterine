@@ -70,7 +70,7 @@ It is the same on `main`, so it does not decide the verdict, but it changes a ci
 
 A slide that is stopped without a word is as the spec asks: TW-12 wants no drag to change a net, and TW-07 speaks of a wire ended.
 
-**The gate**, once, on 7c43580: green. Format, clippy, 77 tests of the core and the guards,
+**The gate**, once, on 7c43580: green. Format, clippy, 78 tests of the core, the shells and the guards,
 lint, 107 tests of the model, build, 76 in the browser.
 
 ## Frictions, which do not fail the delivery
