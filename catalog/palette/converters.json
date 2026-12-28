@@ -6,7 +6,7 @@
   "parts": [
     {
       "id": "logic-input",
-      "names": ["analog to digital", "threshold", "comparator", "a to d", "a/d"],
+      "names": ["analog to digital", "threshold", "comparator", "a to d", "a/d", "adc"],
       "title": "Logic input",
       "letter": "U",
       "symbol": "logic-input",
@@ -17,7 +17,7 @@
     },
     {
       "id": "logic-output",
-      "names": ["digital to analog", "driver", "d to a", "d/a", "led driver"],
+      "names": ["digital to analog", "driver", "d to a", "d/a", "led driver", "dac"],
       "title": "Logic output",
       "letter": "U",
       "symbol": "logic-output",

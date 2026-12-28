@@ -259,7 +259,31 @@ describe("what a person types in a hurry", () => {
   });
 
   it("does not read two letters in the middle of a word", () => {
-    expect(titles("is")).toEqual([]);
+    // `is` is a name of the DC current; the resistors, which hold those letters inside a word, are not found.
+    expect(titles("is")).toEqual(["DC current"]);
+  });
+
+  it.each([
+    ["mos", "NMOS"],
+    ["n mos", "NMOS"],
+    ["clk", "Clock"],
+    ["ff", "D flip-flop"],
+    ["adc", "Logic input"],
+    ["dac", "Logic output"],
+    ["vs", "DC voltage"],
+    ["tline", "Lossless line"],
+  ])("finds for %s first %s", (search, title) => {
+    expect(titles(search)[0]).toBe(title);
+  });
+
+  it("knows when only the names of params answer", () => {
+    const shop = Shop.catalog([Shop.part("Vth0 meter", "Gates")]);
+    const listed = (search: string) =>
+      PaletteView.listed(PaletteView.apart(PaletteView.search(shop, search), undefined));
+    expect(PaletteView.onlyParams(0, listed("threshold"))).toBe(true);
+    expect(PaletteView.onlyParams(0, listed("vth0"))).toBe(false);
+    expect(PaletteView.onlyParams(1, listed("threshold"))).toBe(false);
+    expect(PaletteView.onlyParams(0, listed("nothing of this"))).toBe(false);
   });
 
   it("takes blanks alone for no search", () => {

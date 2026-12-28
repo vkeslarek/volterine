@@ -171,7 +171,8 @@ export class PaletteView {
         const hit = PaletteView.hit(catalog, part, wanted);
         return hit === undefined ? [] : [{ part, ...hit, byParam: hit.rank >= BY_PARAM }];
       })
-      .sort((left, right) => left.rank - right.rank);
+      // Parts that answer equally well keep the order of the catalog, which has the plain part of a family first.
+      .sort((left, right) => PaletteView.strength(left.rank) - PaletteView.strength(right.rank));
     return PaletteView.grouped(ranked);
   }
 
@@ -183,11 +184,11 @@ export class PaletteView {
 
   /**
    * The order of two parts found: the one whose name answers more strongly, a title and another name being alike; of
-   * two alike the one the wire joins directly; then by rank.
+   * two alike the one the wire joins directly; else as they came.
    */
   private static before(left: Found, right: Found): number {
     const strength = PaletteView.strength(left.rank) - PaletteView.strength(right.rank);
-    return strength || Number(left.through === true) - Number(right.through === true) || left.rank - right.rank;
+    return strength || Number(left.through === true) - Number(right.through === true);
   }
 
   /** How strongly a rank answers; the words found apart, and params, stay behind. */
@@ -264,6 +265,11 @@ export class PaletteView {
   public static marked(chosen: number | undefined, tools: number, found: readonly Found[]): number | undefined {
     const named = tools > 0 || found[0]?.byParam === false;
     return chosen ?? (named ? 0 : undefined);
+  }
+
+  /** Whether there are parts found, and all by the name of a param alone, so that only the arrows take one. */
+  public static onlyParams(tools: number, found: readonly Found[]): boolean {
+    return found.length > 0 && PaletteView.marked(undefined, tools, found) === undefined;
   }
 
   /** `text` in lower case, hyphens and other marks between words read as one space. */

@@ -43,6 +43,9 @@ export function SearchHits(props: {
     ));
   return (
     <>
+      {PaletteView.onlyParams(tools.length, PaletteView.listed(apart)) ? (
+        <p className="hint">Only parameter names match: choose with the arrows.</p>
+      ) : null}
       <ToolHits catalog={props.catalog} tools={tools} marked={props.tool} taken={props.taken} />
       {groups(apart.joining)}
       {apart.others.length === 0 ? null : (

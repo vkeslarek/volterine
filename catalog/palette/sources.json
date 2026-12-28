@@ -42,7 +42,7 @@
     {
       "id": "voltage-dc",
       "holds_voltage": true,
-      "names": ["supply", "source", "voltage source"],
+      "names": ["supply", "source", "voltage source", "vs"],
       "title": "DC voltage",
       "letter": "V",
       "symbol": "voltage-dc",
@@ -118,7 +118,7 @@
     },
     {
       "id": "current-dc",
-      "names": ["source", "current source"],
+      "names": ["source", "current source", "is"],
       "title": "DC current",
       "letter": "I",
       "symbol": "current-dc",

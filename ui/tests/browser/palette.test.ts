@@ -227,6 +227,7 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     await bench.page.keyboard.type("vth0");
     await Sight.picture(`${theme}-search`);
     expect(await bench.page.locator(".palette .entry.marked").count()).toBe(0);
+    await bench.page.getByText("choose with the arrows").waitFor();
     await bench.page.keyboard.press("Enter");
     expect(await Sight.hint()).not.toContain("Click to place");
     expect(await bench.search.inputValue()).toBe("vth0");

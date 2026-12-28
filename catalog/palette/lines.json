@@ -7,7 +7,7 @@
   "parts": [
     {
       "id": "line-lossless",
-      "names": ["transmission line"],
+      "names": ["transmission line", "tline"],
       "title": "Lossless line",
       "letter": "T",
       "symbol": "line-lossless",
@@ -18,7 +18,7 @@
     },
     {
       "id": "line-lossy",
-      "names": ["transmission line"],
+      "names": ["transmission line", "tline"],
       "title": "Lossy line",
       "letter": "O",
       "symbol": "line-lossy",
@@ -29,7 +29,7 @@
     },
     {
       "id": "line-rc",
-      "names": ["transmission line"],
+      "names": ["transmission line", "tline"],
       "title": "Uniform RC line",
       "letter": "U",
       "symbol": "line-rc",

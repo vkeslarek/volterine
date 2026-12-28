@@ -11,7 +11,7 @@
   "parts": [
     {
       "id": "clock",
-      "names": ["oscillator", "square wave"],
+      "names": ["oscillator", "square wave", "clk"],
       "title": "Clock",
       "letter": "U",
       "symbol": "clock",
@@ -80,7 +80,7 @@
     },
     {
       "id": "d-flip-flop", "memory": true,
-      "names": ["flip-flop", "latch", "dff", "divider"],
+      "names": ["flip-flop", "latch", "dff", "divider", "ff"],
       "title": "D flip-flop",
       "letter": "U",
       "symbol": "d-flip-flop",
