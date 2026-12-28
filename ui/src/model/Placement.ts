@@ -133,8 +133,8 @@ export class Placement {
     const { catalog, design } = this.sheet;
     for (const component of design.components) {
       this.cover.add(catalog.bounds(component));
-      const { name, value } = PartText.of(component, catalog);
-      for (const line of [name, value]) {
+      const { name, values } = PartText.of(component, catalog);
+      for (const line of [name, ...values]) {
         this.cover.add(Placement.lettered(line));
       }
     }

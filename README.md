@@ -43,7 +43,7 @@ its models and can take a minute with the large transistor models; later runs co
 
 ## What it does
 
-- **Parts:** resistors, capacitors, inductors, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
+- **Parts:** resistors, capacitors, inductors, transformers (also centre-tapped, with a core that does not saturate), numbered ports, DC, pulse, sine and AC sources, diodes (Zener, Schottky, LED, varactor),
   BJTs, MOSFETs, JFETs, MESFETs, an ideal operational amplifier, controlled sources, switches, transmission lines, ground
   and supply symbols. Click a part and click the grid, or drag it. Search by name or SPICE letter.
 - **Wiring:** click a terminal or a wire to start; `Space` swaps the two legs; a double click ends on a free point. Parts
@@ -82,7 +82,7 @@ its models and can take a minute with the large transistor models; later runs co
 my-amplifier/
 ├── Piperine.toml     the Piperine project
 ├── design.json       the schematic, readable and friendly to git
-└── src/lib.msl       the MSL that Volterine generates
+└── src/lib.msl       the MSL that Volterine generates, beside the modules of the parts it carries
 ```
 
 The generated source is an ordinary Piperine project, so everything Piperine does from the command line works on it
@@ -90,7 +90,7 @@ without Volterine. The path goes one way: a schematic becomes code, and code doe
 
 ## What is missing
 
-Own symbols, subcircuits, transformers, export of results, and opening a design from code.
+Own symbols, subcircuits, S parameters, export of results, and opening a design from code.
 
 ## Tests
 

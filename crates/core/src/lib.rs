@@ -12,6 +12,7 @@ mod diagnosis;
 pub mod generator;
 mod identities;
 pub mod issue;
+pub mod library;
 pub mod model_readings;
 pub mod netlist;
 pub mod param_title;

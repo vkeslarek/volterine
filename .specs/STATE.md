@@ -298,12 +298,28 @@ The user's first.
 - **Status**: active
 
 ### AD-035
-- **Decision**: The main values of each model, their titles and the rule of its region are data in `catalog/readings.json`;
-  a test holds every name it reads to the list Piperine gives. Transistor currents and voltages are written with their
-  physical signs; "All values" shows what the model reports.
-- **Reason**: No model is named in code; a model reports the voltages of a P device as those of its N twin.
-- **Trade-off**: The signs and names of each family had to be checked against runs, and a new model needs an entry.
+- **Decision**: The currents and voltages of a part in Properties come from the solved circuit, through a 0 V source in
+  series with each terminal; the small-signal values and the rule of the region are data in `catalog/readings.json`, each
+  value held to a finite difference of the terminal current.
+- **Reason**: Models report by their own conventions; a sign or factor worked out from a report was wrong in several.
+- **Trade-off**: The operating point runs a circuit of its own, and a new model needs an entry and a proof.
 - **Scope**: `catalog/readings.json`, `model_readings.rs`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-036
+- **Decision**: Each wire has a type, so that a sheet can be purely analog or purely digital; ADC and DAC parts join the two; the digital wire has a slightly different colour, a dark blue; new parts and boxes take their inspiration from MATLAB, and the library is to be very complete. The logic parts with electrical terminals, accepted on 2026-12-27, are withdrawn. (AD-034 and AD-035 are on `feature/operating-point`.)
+- **Reason**: The user, 2026-12-28: "cada wire tenha tipos para podermos fazer circuitos puramente analógicos ou puramente digitais, tendo componentes ADC e DAC para intercâmbio, sendo que o wire digital deveria ter uma cor um pouquinho diferente (tipo um azul escuro??). Eu gostaria que pegasse inspiração no matlab para criar novos componentes e caixinhas [...] uma biblioteca bem completa".
+- **Trade-off**: The logic modules half written with electrical ends are rewritten with digital ports; a gate no longer loads or drives a circuit without a converter.
+- **Scope**: `typed-wires-and-library`; `analyses-and-results` (AR-37 withdrawn, delivery 3 is the transformer and the port)
+- **Date**: 2026-12-28
+- **Status**: active; how it is done (`.specs/features/typed-wires-and-library/`) is **approved by the user, 2026-12-28, with the five recommendations**
+
+### AD-037
+- **Decision**: A part that `std::spice` lacks is a module of `catalog/library/`, one file to a module, named as the file; a project gets the files its design uses and no other, and loses those it stops using. A file is Volterine's only by its content: its first line holds the digest of the rest; any other is left and is a fault of the save. A carried module is written by its whole path, never imported, so that it takes no name from a drawing. What a part may leave open and which param numbers it are data of the palette.
+- **Reason**: AR-38 asks for the files used only, and a file for each module gives that with no list to keep.
+- **Trade-off**: The design's three files (`magnetic`, `logic`, `port`) are not what is written; a carried file cannot yet use another.
+- **Scope**: `catalog/library/`, `library.rs`, `project_folder.rs`
 - **Date**: 2026-12-28
 - **Status**: active
 
@@ -325,3 +341,10 @@ The user's first.
   (`tasks.md`, "The native measure")
 - **Delivery 2**: implemented on `feature/operating-point`; awaits an independent verification
 - **Next step**: the deliveries of its design, section 10, in order; each on its own branch, verified by someone who did not write it, then merged
+
+### Feature specified and approved (2026-12-28)
+
+- **Feature**: `.specs/features/typed-wires-and-library` (spec and design), written on 2026-12-28 after AD-036
+- **Awaits**: the user's reading and the five questions of its design, section 12; nothing of it is built before
+- **Meanwhile**: the logic parts of `feature/transformer-and-logic` stop; its transformer and port go on (design section 10 there
+  says what of the logic modules is reused)

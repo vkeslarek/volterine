@@ -2,10 +2,16 @@
 
 **Approved**: by the user, 2026-12-28, with the five recommendations of `design.md` section 11.
 
+**Amended 2026-12-28**: the user withdrew the logic parts with electrical terminals. AR-37 is withdrawn, and AR-38 to AR-40
+hold for the transformer and the port alone; wires with a type and a library of logic, signal and converter parts replace
+them in `.specs/features/typed-wires-and-library/`, which is approved. Deliveries 4 to 6 stay (its design, section 9,
+says what types change in them).
+
 ## Problem Statement
 
 Volterine runs four analyses and shows one plot inside the run dialog. Piperine runs ten. A designer needs the others, a place
-where results stay beside the drawing, plots that measure, and the transformer and the logic parts.
+where results stay beside the drawing, plots that measure, and the transformer. (The logic parts went to
+`typed-wires-and-library`, 2026-12-28.)
 
 ## Goals
 
@@ -86,10 +92,10 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 
 35. The palette SHALL have a transformer of two windings and one with a centre tap, set by primary inductance, turns ratio, coupling and winding resistances (AR-35)
 36. The palette SHALL have a port, numbered in the order placed, with its impedance and a source's waveform and AC magnitude; it SHALL work as a source behind that impedance in every analysis but S parameters (AR-36)
-37. The palette SHALL have a Logic group with the parts of design.md section 7 in the IEEE shapes, their inputs and outputs ordinary terminals that join any part; supply, threshold, hysteresis, resistances and delays SHALL be params, with a caption for the supply (AR-37)
+37. *Withdrawn by the user, 2026-12-28; replaced by TW-01 to TW-09, TW-23 and TW-25 of `typed-wires-and-library`.* ~~The palette SHALL have a Logic group with the parts of design.md section 7 in the IEEE shapes, their inputs and outputs ordinary terminals that join any part; supply, threshold, hysteresis, resistances and delays SHALL be params, with a caption for the supply~~ (AR-37)
 38. The MSL of these parts SHALL be written into `src/` of the project, only the files used, so that `piperine check` and `piperine run` work there without Volterine (AR-38)
 39. A fault inside such a part SHALL be shown on the part (AR-39)
-40. The truth table of each combinational part and a sequence for each part with memory SHALL be held by a test that runs them in Piperine (AR-40)
+40. The transformer and the port SHALL be held by a test that runs them in Piperine against their formulas; the truth tables and sequences of the logic parts are TW-29 of `typed-wires-and-library` since 2026-12-28 (AR-40)
 
 ### P1: Speed (on the user's laptop, native window)
 
@@ -104,6 +110,17 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 46. IF a run would leave less than 2 GB free on the disk of the project THEN it SHALL stop, keep what came and say so (AR-46)
 47. IF a result file is missing or damaged (of any kind, its length not the one the rows give) THEN the plot SHALL say that the result is gone, name the file and offer to run, and the project SHALL open (AR-47)
 48. IF `plots.json` is not valid or newer THEN the app SHALL name the fault, open the project with an empty board and leave the file until the person saves a board (AR-48)
+
+## Departures
+
+- **A floating secondary may be answered** (verification of delivery 3, F1). A transformer's secondary with no path to
+  ground has no voltage to ground, only across its ends. The Piperine that Volterine pins looks for an exact zero pivot, so
+  rounding decides: some loads are refused, naming the part, and others are answered, where the voltage across the load is
+  right and the voltage of each end to ground means nothing. The same holds for any floating loop of older parts. The cure
+  is to move the pin to a Piperine that finds it from the structure (`E0503: no path to gnd`, a warning of `check` and an
+  error of `run`). Volterine builds no electrical check of its own (the user's decision).
+- **A negative coupling is refused.** A transformer's coupling is above 0 and at most 1. The design allowed a negative one;
+  the dots say which way a winding goes, and swapping its ends turns it.
 
 ## Sources
 

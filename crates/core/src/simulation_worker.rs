@@ -207,13 +207,20 @@ impl SimulationWorker {
         Ok(circuit)
     }
 
-    /// Writes at `circuit` a project that has the manifest of the one at `directory` and `source`.
+    /// Writes at `circuit` a project that has the manifest of the one at `directory`, the files beside its source and
+    /// `source`.
     fn project(directory: &Path, circuit: &Path, source: &str) -> Result<(), Vec<SimulationFault>> {
         let failed = |error: std::io::Error| {
             let message = format!("the circuit cannot be written in `{}`: {error}", circuit.display());
             vec![SimulationFault::new("host", message)]
         };
         std::fs::create_dir_all(circuit.join("src")).map_err(failed)?;
+        for entry in std::fs::read_dir(directory.join("src")).map_err(failed)? {
+            let file = entry.map_err(failed)?.path();
+            if let Some(name) = file.file_name().filter(|_| file.is_file()) {
+                std::fs::copy(&file, circuit.join("src").join(name)).map_err(failed)?;
+            }
+        }
         std::fs::copy(directory.join("Piperine.toml"), circuit.join("Piperine.toml")).map_err(failed)?;
         std::fs::write(circuit.join("src").join("lib.msl"), source).map_err(failed)
     }

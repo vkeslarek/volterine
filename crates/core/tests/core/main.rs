@@ -7,6 +7,7 @@ mod faults;
 mod generator;
 mod netlist;
 mod operating;
+mod parts;
 mod project;
 mod proof;
 mod results;

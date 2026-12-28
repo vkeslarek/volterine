@@ -13,7 +13,7 @@ export const PlacedPart = memo(function PlacedPart(props: { catalog: Catalog; co
   if (part === undefined || shape === undefined) {
     return null;
   }
-  const { name, value } = PartText.of(component, catalog);
+  const { name, values } = PartText.of(component, catalog);
   const across = name.middle ? " middle" : "";
   return (
     <g className={`symbol placed ${props.state}`} data-name={component.name}>
@@ -21,9 +21,11 @@ export const PlacedPart = memo(function PlacedPart(props: { catalog: Catalog; co
       <text className={`name${across}`} x={name.x} y={name.y}>
         {name.text}
       </text>
-      <text className={`value${across}`} x={value.x} y={value.y}>
-        {value.text}
-      </text>
+      {values.map((value, place) => (
+        <text key={place} className={`value${across}`} x={value.x} y={value.y}>
+          {value.text}
+        </text>
+      ))}
     </g>
   );
 });

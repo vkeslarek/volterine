@@ -111,8 +111,8 @@ class Covering {
     const drawn: Box[] = [
       ...design.components.map((component) => catalog.bounds(component)),
       ...design.components.flatMap((component) => {
-        const { name, value } = PartText.of(component, catalog);
-        return [name, value].filter((line) => line.text !== "").map((line) => Covering.text(line));
+        const { name, values } = PartText.of(component, catalog);
+        return [name, ...values].filter((line) => line.text !== "").map((line) => Covering.text(line));
       }),
       ...design.wires.map(([x1, y1, x2, y2]): Box => {
         return [Math.min(x1, x2) - 0.05, Math.min(y1, y2) - 0.05, Math.max(x1, x2) + 0.05, Math.max(y1, y2) + 0.05];
@@ -323,7 +323,7 @@ describe("the sources at t = 0", () => {
     const under = (vo: string) => {
       const [component] = Ladder.of(1).components;
       const waveform = { model: "sine", params: { vo, va: "1", freq: "1k" } };
-      return component === undefined ? "" : Caption.of({ ...component, part: "source", waveform }, read);
+      return component === undefined ? "" : Caption.lines({ ...component, part: "source", waveform }, read).join(" ");
     };
     expect(under("2.5")).toBe("2.5 V + 1 V 1 kHz");
     expect(under("0")).toBe("1 V 1 kHz");

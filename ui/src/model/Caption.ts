@@ -1,4 +1,4 @@
-/** The line of text under a component's name: the values that matter most, with their units. */
+/** The text under a component's name: the values that matter most, with their units. */
 
 import type { Catalog } from "./Catalog";
 import type { Component, Params } from "./Design";
@@ -9,21 +9,20 @@ const VALUE = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([TGMkmunpfa])?$/;
 /** Captions of components. */
 export class Caption {
   /**
-   * The text under `component`: the model when it is not the part's own, then what the catalog says to show of its
-   * params, or of its waveform's when it has one.
+   * The lines under `component`: the model when it is not the part's own, then what the catalog says to show of its
+   * params, or of its waveform's when it has one. They are one line unless the part stacks them.
    */
-  public static of(component: Component, catalog: Catalog): string {
+  public static lines(component: Component, catalog: Catalog): string[] {
     const part = catalog.part(component.part);
     if (part === undefined) {
-      return "";
+      return [];
     }
     const { waveform } = component;
     const phrases = waveform === undefined ? part.caption : (catalog.data.waveforms.captions[waveform.model] ?? []);
     const params = waveform === undefined ? component.params : waveform.params;
     const model = component.model === part.models[0] ? [] : [component.model];
-    return [...model, ...phrases.flatMap((phrase) => Caption.phrase(phrase, params, part.signal ?? ""))]
-      .join(" ")
-      .replace(/,$/, "");
+    const said = [...model, ...phrases.flatMap((phrase) => Caption.phrase(phrase, params, part.signal ?? ""))];
+    return part.stacked ? said : [said.join(" ").replace(/,$/, "")];
   }
 
   /**
