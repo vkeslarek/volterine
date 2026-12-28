@@ -814,7 +814,7 @@
       "common": ["level"]
     },
     {
-      "id": "buffer",
+      "id": "buffer", "loop_param": "looped",
       "group": "Logic",
       "title": "Buffer",
       "letter": "U",
@@ -825,7 +825,7 @@
       "common": ["delay"]
     },
     {
-      "id": "inverter",
+      "id": "inverter", "loop_param": "looped",
       "group": "Logic",
       "title": "Inverter (NOT)",
       "letter": "U",
@@ -836,7 +836,7 @@
       "common": ["delay"]
     },
     {
-      "id": "and",
+      "id": "and", "loop_param": "looped",
       "group": "Logic",
       "title": "AND",
       "letter": "U",
@@ -848,7 +848,7 @@
       "common": ["delay"]
     },
     {
-      "id": "or",
+      "id": "or", "loop_param": "looped",
       "group": "Logic",
       "title": "OR",
       "letter": "U",
@@ -860,7 +860,7 @@
       "common": ["delay"]
     },
     {
-      "id": "d-flip-flop",
+      "id": "d-flip-flop", "memory": true,
       "group": "Logic",
       "title": "D flip-flop",
       "letter": "U",

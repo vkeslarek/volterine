@@ -139,13 +139,13 @@ describe("the types of nets", () => {
     expect(Joining.refusal(after, after)).toBeUndefined();
   });
 
-  it("names the ground laid on a wire, not a part that another ground joins to it, and offers the constant", () => {
+  it("names the ground laid on a wire, not a part that another ground joins to it, and takes it off an output", () => {
     const parts = Logic.laid(["source", 0, 0], ["wire", 20, 0]);
     const elsewhere = new Sheet(parts.grounded([23, 0]).design, parts.catalog);
     const before = Logic.wired(elsewhere, [3, 0, 8, 0]);
     const after = new Sheet(before.grounded([8, 0]).design, before.catalog);
     expect(Joining.refusal(before, after)).toBe(
-      "`H1.q` is a made output and a ground symbol is plain: a wire cannot join them; to hold it at a level use source.",
+      "`H1.q` is a made output and a ground symbol is plain: a wire cannot join them; take the ground symbol away.",
     );
   });
 

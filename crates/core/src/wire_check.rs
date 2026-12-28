@@ -212,7 +212,11 @@ impl<'drawing> WireCheck<'drawing> {
             || format!("{mark} is {}", self.title_of(marks)),
             |terminal| self.described(terminal),
         );
-        let way_out = self.way_out(offender, strong.map(|each| each.wire_type.as_str()));
+        let driven = near.terminals.iter().any(|place| self.terminals[*place].drives);
+        let way_out = match strong {
+            Some(strong) => self.converted(offender, &strong.wire_type),
+            None => self.held(offender, driven, marked.grounded),
+        };
         let message = format!(
             "{} and {second}: a wire cannot join them{way_out}",
             self.described(offender)
@@ -229,23 +233,29 @@ impl<'drawing> WireCheck<'drawing> {
         found.map_or_else(String::new, |each| each.title.to_lowercase())
     }
 
-    /// What joins `offender` to a net held by a terminal of the type `other`, or by a ground or a supply when that is
-    /// none: the converter, or for a mark the constant.
-    fn way_out(&self, offender: &Terminal, other: Option<&str>) -> String {
-        let types = &self.catalog.wire_types;
-        let Some(own) = types.of(&offender.wire_type) else {
-            return String::new();
-        };
-        let title = |part: &str| self.catalog.part(part).map(|found| found.title.clone());
-        if other.is_none()
-            && let Some(constant) = own.constant.as_deref().and_then(title)
-        {
-            return format!("; to hold it at a level use {constant}");
+    /// What to do with `offender` on a ground or a supply: hold its wire at a level with the constant of its type, or
+    /// take the mark away when something drives the wire already.
+    fn held(&self, offender: &Terminal, driven: bool, grounded: bool) -> String {
+        let constant = self.catalog.wire_types.of(&offender.wire_type).and_then(|own| {
+            let part = self.catalog.part(own.constant.as_deref()?)?;
+            Some(part.title.clone())
+        });
+        match constant {
+            Some(constant) if !driven => format!("; to hold it at a level use {constant}"),
+            Some(_) => {
+                let mark = if grounded { "ground symbol" } else { "supply" };
+                format!("; take the {mark} away")
+            }
+            None => self.converted(offender, &self.catalog.wire_types.grounds_and_supplies),
         }
-        let other = other.unwrap_or(&types.grounds_and_supplies);
-        let converter = own.converters.get(other).and_then(|found| {
+    }
+
+    /// The converter that joins `offender` to a net of the type `other`.
+    fn converted(&self, offender: &Terminal, other: &str) -> String {
+        let own = self.catalog.wire_types.of(&offender.wire_type);
+        let converter = own.and_then(|own| own.converters.get(other)).and_then(|found| {
             let list = if offender.drives { &found.from } else { &found.to };
-            list.first().and_then(|part| title(part))
+            Some(self.catalog.part(list.first()?)?.title.clone())
         });
         converter.map_or_else(String::new, |name| format!("; put {name} between them"))
     }

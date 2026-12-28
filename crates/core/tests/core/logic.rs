@@ -7,7 +7,7 @@ use volterine_core::design::{Analysis, Design, RecordChoice};
 use crate::support::{Bench, Drawing};
 
 /// The curves of a run, by the name of what they read.
-struct Curves {
+pub struct Curves {
     /// The times of the rows.
     time: Vec<f64>,
     /// The values of each probe.
@@ -16,7 +16,7 @@ struct Curves {
 
 impl Curves {
     /// Runs `drawing` for `stop` of time.
-    fn of(mut design: Design, stop: &str) -> Curves {
+    pub fn of(mut design: Design, stop: &str) -> Curves {
         design.run.analysis = Analysis::Transient;
         design.run.transient.stop = stop.to_string();
         let folder = tempfile::tempdir().expect("a folder");
@@ -45,19 +45,19 @@ impl Curves {
     }
 
     /// The values of the probe `name`.
-    fn values(&self, name: &str) -> &[f64] {
+    pub fn values(&self, name: &str) -> &[f64] {
         let found = self.traces.iter().find(|trace| trace.0 == name);
         &found.unwrap_or_else(|| panic!("no curve {name}")).1
     }
 
     /// The value of `name` at `time`: that of the last row not after it.
-    fn at(&self, name: &str, time: f64) -> f64 {
+    pub fn at(&self, name: &str, time: f64) -> f64 {
         let row = self.time.partition_point(|each| *each <= time);
         self.values(name)[row.saturating_sub(1)]
     }
 
     /// The times at which `name` crosses the middle between 0 and 1, and whether it rises there.
-    fn edges(&self, name: &str) -> Vec<(f64, bool)> {
+    pub fn edges(&self, name: &str) -> Vec<(f64, bool)> {
         let values = self.values(name);
         (1..values.len())
             .filter(|row| (values[row - 1] < 0.5) != (values[*row] < 0.5))

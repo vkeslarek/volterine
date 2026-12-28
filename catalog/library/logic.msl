@@ -9,9 +9,13 @@ pub enum ClockEdge { Rising, Falling }
 /// When a reset acts.
 pub enum ResetTiming { AtOnce, AtClock }
 
-/// The delay of a digital part acts in a transient only: an operating point and a sweep show the settled output.
-fn timed(delay: f64) -> f64 {
-    if analysis(Analysis::Transient) { delay } else { 0.0 }
+/// The delay a digital part waits now. A gate reads it where it schedules its output, for the time is not known where an
+/// output is only defined.
+/// It acts in a transient only: an operating point and a sweep show the settled
+/// output. At time 0 a transient shows it too, and the delay counts from then on. Only a part on a closed loop of parts
+/// with no memory, which `looped` says, waits it from the start, for nothing there is settled.
+fn timed(delay: f64, looped: bool) -> f64 {
+    if analysis(Analysis::Transient) && (looped || now() > 0.0) { delay } else { 0.0 }
 }
 
 /// For every part that keeps a value. It holds its first value through the start of a run and takes an edge only after it,
@@ -35,8 +39,9 @@ pub module Clock(out q: Bit = match starts { LogicLevel::High => true, LogicLeve
     delay: f64 = 0.0 where delay >= 0.0;
     /// Level before the first edge.
     starts: LogicLevel = LogicLevel::Low;
-    // An edge at time 0 comes a picosecond later, so that the level before it is that of the operating point.
-    let lead = if delay > 0.0 { delay } else { 1p };
+    // Every edge comes a picosecond late, so that the level before one at time 0 is that of the operating point, and
+    // clocks set to meet do meet.
+    let lead = delay + 1p;
     let first = every(lead, 1.0 / frequency);
     let second = every(lead + (match starts { LogicLevel::Low => duty, LogicLevel::High => 100.0 - duty }) / (100.0 * frequency), 1.0 / frequency);
 }
@@ -61,38 +66,74 @@ pub module LogicConstant(out q: Bit) {
 pub module Buffer(in a: Bit, out y: Bit = false) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    y = a after timed(delay);
+    /// Whether the drawing has it on a closed loop of parts with no memory.
+    looped: bool = false;
+    signal value: Bit;
+    value = a;
+}
+
+digital for Buffer {
+    on value.changed() || init() {
+        y <- value after timed(delay, looped);
+    }
 }
 
 /// The output is high while the input is low.
 pub module Inverter(in a: Bit, out y: Bit = true) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    y = !a after timed(delay);
+    /// Whether the drawing has it on a closed loop of parts with no memory.
+    looped: bool = false;
+    signal value: Bit;
+    value = !a;
+}
+
+digital for Inverter {
+    on value.changed() || init() {
+        y <- value after timed(delay, looped);
+    }
 }
 
 /// High while every input is high.
 pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether the drawing has it on a closed loop of parts with no memory.
+    looped: bool = false;
     signal upto: [Bit; N + 1];
     upto[0] = true;
     for k in 0..N {
         upto[k + 1] = upto[k] && a[k];
     }
-    y = upto[N] after timed(delay);
+    signal value: Bit;
+    value = upto[N];
+}
+
+digital<N> for AndGate<N> {
+    on value.changed() || init() {
+        y <- value after timed(delay, looped);
+    }
 }
 
 /// High while any input is high.
 pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether the drawing has it on a closed loop of parts with no memory.
+    looped: bool = false;
     signal upto: [Bit; N + 1];
     upto[0] = false;
     for k in 0..N {
         upto[k + 1] = upto[k] || a[k];
     }
-    y = upto[N] after timed(delay);
+    signal value: Bit;
+    value = upto[N];
+}
+
+digital<N> for OrGate<N> {
+    on value.changed() || init() {
+        y <- value after timed(delay, looped);
+    }
 }
 
 /// `q` takes `d` at each edge of `clk`; a high `reset` clears it.
@@ -112,11 +153,11 @@ digital for DFlipFlop {
         let clocked = (now() > 0.0 || started) && match edge { ClockEdge::Rising => clk.rise(), ClockEdge::Falling => clk.fall() };
         let clears = match reset_at { ResetTiming::AtOnce => reset, ResetTiming::AtClock => reset && clocked };
         if clears {
-            q <- false after timed(delay);
-            q_bar <- true after timed(delay);
+            q <- false after timed(delay, false);
+            q_bar <- true after timed(delay, false);
         } else if clocked && !reset {
-            q <- d after timed(delay);
-            q_bar <- !d after timed(delay);
+            q <- d after timed(delay, false);
+            q_bar <- !d after timed(delay, false);
         }
     }
 }

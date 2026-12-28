@@ -43,6 +43,13 @@ pub struct Part {
     /// A param that numbers the parts that share it: a placed one takes the lowest number free.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbered: Option<String>,
+    /// Whether what the part gives waits for an edge and not only for what is on its inputs: no loop goes through it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub memory: bool,
+    /// The param of its modules that tells a part with a delay that it is on a closed loop. The drawing sets it, so no
+    /// person sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_param: Option<String>,
     /// Ports without a pin, each joined to another port or to `gnd`.
     #[serde(default)]
     pub ties: IndexMap<String, String>,
@@ -236,6 +243,21 @@ impl Catalog {
             .into_iter()
             .map(|module| (module.name.clone(), module))
             .collect();
+        for part in &palette.parts {
+            for model in part.loop_param.iter().flat_map(|_| &part.models) {
+                let told = modules.get_mut(model).and_then(|module| {
+                    let place = module
+                        .params
+                        .iter()
+                        .position(|param| Some(&param.name) == part.loop_param.as_ref())?;
+                    Some(module.params.remove(place))
+                });
+                if told.is_none() {
+                    let name = part.loop_param.as_deref().unwrap_or_default();
+                    return Err(Refusal::new(format!("`{model}` has no param `{name}`")));
+                }
+            }
+        }
         let titles = ParamTitles::written()?;
         for module in modules.values_mut() {
             for param in &mut module.params {
