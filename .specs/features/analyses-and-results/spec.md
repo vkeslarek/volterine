@@ -65,8 +65,10 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 
 22. WHEN an operating point has been run THEN a switch in the top bar SHALL show nothing, voltages, or voltages and currents on the sheet: one voltage for each net, one current for each two-terminal part with an arrow in its direction (AR-22)
 23. A value SHALL never cover a symbol, a wire or a name; one without room, and every one at a zoom under 0.6, SHALL be left out and shown on hover (AR-23)
-24. WHEN a part is selected THEN Properties SHALL show its values at the operating point: the main ones by title and unit (for a transistor its currents, voltages, `gm`, output conductance and region), the others closed under "All values" with a search (AR-24)
+24. WHEN a part is selected THEN Properties SHALL show its values at the operating point: the main ones by title and unit (for a transistor the currents into and the voltages between its terminals, then `gm`, output conductance and region where its model gives them; design.md section 5), the others closed under "All values" with a search (AR-24)
 25. WHEN the drawing changes THEN the values SHALL be greyed until the next run, and those of nets and parts that no longer exist SHALL go (AR-25)
+
+    An operating point takes a source with a waveform at its value at time 0, and SHALL say so with those values; WHEN every source gives nothing then it SHALL say that the circuit is at rest and name a source to change
 
 ### P1: The analyses
 

@@ -153,19 +153,46 @@ phase_margin(v(out)/v(in))     no value: the gain never crosses 0 dB
 
 `Values` beside Run: off, voltages, voltages and currents. A voltage is small text in the colour of voltage probes, no box, three
 significant digits (`6.13 V`), one for each net; a current is under the part's value with an arrow. `Placement` tries the free
-places along the longest wire of a net and beside its terminals against what is drawn; without a free one the value is left for
-hover. Ground shows nothing. Properties shows the device:
+places along the wires of a net and beside its terminals, then a little farther, against what is drawn; without a free one the
+value is left for hover. Ground shows nothing. F leaves room for the values.
 
-```
-Q1   NPN transistor            At the operating point
-Collector current   ic   2.67 mA        Region        active
-Base current        ib   12.8 µA        Transconductance  gm   103 mS
-> All values (54)
-```
+**Where each number of Properties comes from.**
 
-Which values come first, their titles and units, and the rule of the region are data for each model, `catalog/readings.json`:
-`{"Mos1": {"first": ["id", "vgs", "vds", "gm", "gds"], "region": [["vgs < von", "cut off"], ["vds < vdsat", "linear"], ["else", "saturation"]]}}`.
-A test holds each name to Piperine's own list. A model without an entry shows all values.
+| What | From | How |
+| --- | --- | --- |
+| Current into each terminal | the solved circuit | a voltage source of 0 V, the *meter*, in series with each terminal of a part that names `voltages` in `palette.json` or has more than two ports |
+| Voltage between terminals (VDS, VGS, VBS; VCE, VBE ...) | the solved circuit | the pairs are `voltages` of the part in `palette.json` |
+| gm, output conductance, gmb, threshold, saturation voltage | the model | `catalog/readings.json` |
+| Voltages inside the series resistances | the model | under "All values", with that title |
+
+No sign or factor of a current or voltage is worked out from a model. The meters are in the circuit that is run
+(`target/operating/`, kept as `results/op/circuit/`), not in the project's `src/`; a fault names the terminal, not the meter.
+
+A small-signal value is the model's, so that of the transistor inside its series resistances. Its sign and multiplier are
+data (`value`, and `exchanged` for a model that goes on reporting by the port names after drain and source changed places), and
+each is held by a finite difference of the terminal current in three operating points, N and P, and with a multiplier
+(`tests/core/proof.rs`; BSIM, HiSIM and SOI in `tests/heavy_models.rs`). A value that does not agree is not shown.
+
+**Region.** A voltage times the part's `polarity` is written as of its N twin. Drain and source are taken as they conduct: the
+lower of the two is the source (`reversed` is added when that is the port `d`).
+
+| Family | Told | When |
+| --- | --- | --- |
+| channel | cut off | gate to the lower end at or under the threshold, so at both ends, and under 1 mA of drain current |
+| | off, conducting | the same with 1 mA or more (a body diode) |
+| | linear | otherwise, `VDS` under the saturation voltage, or under gate overdrive for a model that reports none |
+| | saturation | otherwise |
+| junctions | cut off | every terminal under 1 µA |
+| | active | the forward junction carries, the reverse under a hundredth of it |
+| | reverse active | the other way round |
+| | saturation | both carry |
+
+A junction's current is what the model reports (`cbe`, `cbc`; VBIC from `gpi`, `gmu` and `kT/q`). When neither accounts for what
+the terminals carry, or a model gives no threshold, no region is said.
+
+**The wait.** A run asks for the circuit's currents and voltages alone, so it is no longer than before. The models' values need
+a second run that prints them all; it is started the first time a part is looked at (selected), kept in `values.json` beside the
+result, and the panel shows the same lines before and after, with `…` for a number on its way.
 
 ## 6. The analyses in the dialog
 

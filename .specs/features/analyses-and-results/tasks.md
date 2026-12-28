@@ -73,9 +73,15 @@ Behaviours of delivery 2, each held by a test:
 
 Departures of delivery 2 from the design:
 
-- A transistor's currents and voltages are written with their physical signs (the model reports the voltages of a P
-  device as those of its N twin); "All values" shows what the model reports, unchanged.
-- The values of the devices are in `operating.json` beside the result, read once for each run, not in `result.json`.
+- Properties' currents and voltages of a transistor are those of the circuit, measured at each terminal; the model's own are
+  under "All values". The operating point's circuit has a 0 V source in series with each such terminal.
+- The values of the models are read when a part is first looked at, by a second run, into `values.json`.
+- `Hicum2` shows no `gm` nor output conductance, `Bsim1` and `Bsim2` only `gm`, the SOI models no body transconductance: what they
+  report does not agree with the circuit, or is not there.
+- No region is told for `Bsim1`, `Bsim2`, `Jfet2`, `Mesfet` and `Mesa`: they report no threshold.
+- `Mesa`'s values are shown for the N type only.
+- The heavy models' proof (`cargo test --release -p volterine-core --test heavy_models`) is outside the gate: no test of it
+  compiles one.
 - A rename changes the circuit that is written, so the values stay on their nets and parts but are greyed, as the results
   area marks its result.
 - A value without a free place is told on hover only; it is not moved onto a leader line.
