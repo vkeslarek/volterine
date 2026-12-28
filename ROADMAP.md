@@ -54,7 +54,7 @@ It closes the feature.
   circuit into native code, so it needs a Rust compiler and a linker on the machine. The package has to carry them, which makes it
   large, or fetch them once at the first run. Models compiled ahead of time would shorten the first run. The choice is made when the
   piece is specified, after measuring size and start time, and with the licences of what is carried.
-- **An icon** for the window, the menu and the page.
+- **An entry in the menu of applications**, with the icon (`assets/icon.svg`, already on the window and the page).
 
 ## Later
 
