@@ -52,7 +52,7 @@ the filter and the headings read `types.json` and the catalog, so those parts ta
 | T18 | A wire ended where it cannot join: the ghost of the converter with name and values; Enter or a click places and joins, Tab the next, Esc back; one Undo | TW-07, TW-24, TW-43 | vitest `offering`; browser `palette`: moves counted, one Undo gives the sheet of before |
 | T19 | The palette by type: headings with colour and shape, transistors folded, one group open, keyboard | TW-31 | vitest `palette`; browser `palette` |
 | T20 | Search over titles, letters, other names from data, params' titles and the simulator's names; Enter places the first; speed with 200 parts | TW-33 | vitest `palette`: each way of finding, and 200 parts made up in the test under 16 ms a search |
-| T21 | Favourites and the eight last placed, kept for the person | TW-34 | vitest `favourites`; browser: kept over a reload and over two projects |
+| T21 | Favourites and the eight last placed, kept for the person | TW-34 | vitest `palette`; browser: kept over a reload and over two projects |
 | T22 | The palette filtered to what joins the wire in hand; a part chosen is placed on the wire's end | TW-35 | vitest `offering`, `palette`; browser `palette` |
 | T23 | Use in headless Chrome, light and dark; README and `docs/keys.md` | all | pictures read |
 | T24 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
