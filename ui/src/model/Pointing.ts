@@ -254,7 +254,7 @@ export class Pointing {
     const world = viewport.world(press.screen);
     const connector = sheet.connectorAt(world, Reach.connector(viewport));
     const hit = sheet.elementAt(world, Reach.wire(viewport));
-    const probe = hit?.startsWith(Keys.probe({ name: "", measures: "voltage" })) === true;
+    const probe = hit?.startsWith(Keys.probe({ id: "", name: "", measures: "voltage" })) === true;
     if (connector !== undefined && !press.shift && !probe) {
       this.store.set({ tool: { kind: "wire", from: connector, swapped: false, once: true } });
       return;

@@ -22,7 +22,10 @@ export interface Signal {
   readonly name: string;
   readonly unit: string;
   readonly kind: SignalKind;
+  /** By the identity of their parts. */
   readonly terminals: readonly string[];
+  /** The identity of the probe that reads it; none for a net. */
+  readonly probe: string | undefined;
   readonly column: number;
   readonly phase: number | undefined;
   readonly unwrapped: number | undefined;
@@ -105,6 +108,7 @@ export class ResultAnswers {
       name: json.field("name").text(),
       unit: json.field("unit").text(),
       kind: json.field("kind").choice(SIGNAL_KINDS),
+      probe: json.field("probe").optional((probe) => probe.text()),
       terminals: json.field("terminals").list((terminal) => terminal.text()),
       column: json.field("column").number(),
       phase: json.field("phase").optional((phase) => phase.number()),

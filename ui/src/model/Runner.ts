@@ -4,6 +4,7 @@ import { Answers, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
 import type { RecordChoice, RunSettings } from "./Design";
 import type { Projects } from "./Projects";
+import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
 import { States } from "./State";
 import type { Store } from "./Store";
@@ -63,9 +64,9 @@ export class Runner {
 
   /**
    * Saves and starts a run, or a check, and follows it to its end in the results area; the dialog closes. A run under
-   * way is ended first.
+   * way is ended first. A run does `again` when it is given, else the analysis of the settings.
    */
-  public async start(command: "start_run" | "start_check"): Promise<void> {
+  public async start(command: "start_run" | "start_check", again?: ResultAnalysis): Promise<void> {
     const directory = this.store.get().active;
     if (this.store.tab() === undefined) {
       return;
@@ -81,15 +82,17 @@ export class Runner {
         this.store.set({ run: undefined });
         return;
       }
-      const { job, analysis } = Answers.job(await this.backend.call(command, { directory }));
+      const asking = again === undefined ? { directory } : { directory, analysis: again };
+      const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.store.get().run !== asked) {
         await this.backend.call("cancel_job", { job });
         return;
       }
       this.store.set({ run: { directory, checking, analysis, job, status: undefined } });
+      // The one time the run changes what is in view: in its own project, at its start.
       if (analysis !== undefined) {
-        this.results.show(analysis);
+        this.results.show(analysis, directory);
       }
       await this.follow(directory, job);
     });
@@ -125,7 +128,6 @@ export class Runner {
       this.store.set({ run: { ...run, status } });
       if (run.analysis !== undefined) {
         await this.results.refresh(directory);
-        this.results.show(run.analysis);
       }
     } while (status.state === "running");
     const design = this.store.get().tabs.find((tab) => tab.directory === directory)?.design;

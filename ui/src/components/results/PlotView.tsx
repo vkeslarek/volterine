@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
+import { useSubjects } from "../../hooks/useSubjects";
 import { useInks, useSize, useTraces, useValues } from "../../hooks/usePlot";
 import type { PlotState } from "../../model/Plot";
 import { PlotLayout } from "../../model/PlotLayout";
@@ -17,12 +18,13 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
   const { summary, plot } = props;
   const { curves, wrapped, x: range, logarithmicX } = plot;
   const holder = useRef<HTMLDivElement>(null);
+  const subjects = useSubjects();
   const [width, height] = useSize(holder);
   const inks = useInks(holder);
   const ratio = window.devicePixelRatio;
   const frames = useMemo(
-    () => PlotLayout.frames({ curves, wrapped }, summary, width, height),
-    [curves, wrapped, summary, width, height],
+    () => PlotLayout.frames({ curves, wrapped }, summary, width, height, subjects),
+    [curves, wrapped, summary, width, height, subjects],
   );
   const x = useMemo(() => PlotLayout.across({ x: range, logarithmicX }, summary), [range, logarithmicX, summary]);
   const traces = useTraces(summary, frames, x, ratio);

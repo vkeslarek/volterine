@@ -40,7 +40,9 @@ export class Screen {
       return false;
     }
     const field = target.closest("input, select, textarea") !== null;
-    return field || (target.closest("button, summary") !== null && (event.key === " " || event.key === "Enter"));
+    // A bare space or Enter presses a focused control; with Ctrl they are keys of the window.
+    const bare = !event.ctrlKey && !event.metaKey && (event.key === " " || event.key === "Enter");
+    return field || (bare && target.closest("button, summary") !== null);
   }
 
   /** Whether an event is on a field of text, where the web view's own menu serves. */

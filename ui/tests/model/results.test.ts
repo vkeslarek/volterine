@@ -3,7 +3,10 @@
 import { describe, expect, it } from "vitest";
 
 import { AxisForm } from "../../src/model/AxisForm";
-import { Curves } from "../../src/model/Curve";
+import { Curves, type CurveName } from "../../src/model/Curve";
+import { DesignReader, type Design } from "../../src/model/Design";
+import { Fields } from "../../src/model/Fields";
+import { Subjects } from "../../src/model/Subjects";
 import { Plot } from "../../src/model/Plot";
 import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
@@ -15,13 +18,15 @@ import { Table, type TableColumn } from "../../src/model/Table";
 import { AxisScale } from "../../src/plot/AxisScale";
 import { Raster } from "../../src/plot/Raster";
 import { Traces, type Columns } from "../../src/plot/Trace";
+import { Bench as ModelBench } from "./support";
 
 /** Results for the tests. */
 class Results {
   /** A signal recorded as column `column`. */
   public static signal(name: string, kind: Signal["kind"], terminals: string[], column: number): Signal {
     const unit = kind === "current" ? "A" : "V";
-    return { name, unit, kind, terminals, column, phase: undefined, unwrapped: undefined };
+    const probe = kind === "net" ? undefined : name;
+    return { name, unit, kind, terminals, probe, column, phase: undefined, unwrapped: undefined };
   }
 
   /** A transient result of `signals`, from 0 to 1 s. */
@@ -114,7 +119,7 @@ describe("the raster", () => {
 });
 
 describe("the cursors", () => {
-  const reading = { name: "vout", unit: "V", colour: 0, a: 1, b: 3, holdsA: true, holdsB: true };
+  const reading = { key: "vout", name: "vout", unit: "V", colour: 0, a: 1, b: 3, holdsA: true, holdsB: true };
 
   it("read the differences, the slope and the frequency", () => {
     const facts = CursorFacts.between(1e-3, 3e-3, "s", [reading]);
@@ -132,47 +137,155 @@ describe("the cursors", () => {
   });
 });
 
+/** A drawing for the choices of curves: R1 then C1 to ground, a probe on the output and one on the current. */
+class Drawn {
+  public static readonly design: Design = Drawn.of();
+
+  private static of(): Design {
+    let design = ModelBench.laid(DesignReader.empty(), "two", [0, 0]);
+    design = ModelBench.laid(design, "two", [12, 0]);
+    design = ModelBench.sheet(design).wired([[3, 0, 9, 0]]);
+    const sheet = ModelBench.sheet(design);
+    const [first, second] = design.components.map((component) => component.id);
+    return {
+      ...sheet.labelled([6, 0], "out").design,
+      probes: [
+        { id: "p1", name: "vout", measures: "voltage", at: [6, 0] },
+        { id: "p2", name: "iout", measures: "current", terminal: `${design.components[0]?.name ?? ""}.p` },
+        { id: "p3", name: "again", measures: "voltage", at: [3, 0] },
+      ],
+      labels: [{ name: "out", at: [6, 0] }],
+      components: design.components.map((component) => ({
+        ...component,
+        id: component.id === first ? "r1" : component.id === second ? "r2" : component.id,
+      })),
+    };
+  }
+
+  public static subjects(design: Design = Drawn.design): Subjects {
+    return new Subjects(ModelBench.sheet(design));
+  }
+
+  /** The signals a run of `design` as it is records. */
+  public static signals(): Signal[] {
+    const out = ["r1.n", "r2.p"];
+    return [
+      { ...Results.signal("vout", "voltage", out, 0), probe: "p1" },
+      { ...Results.signal("iout", "current", ["r1.p"], 1), probe: "p2" },
+      Results.signal("out", "net", out, 0),
+      Results.signal("R1.p", "net", ["r1.p"], 2),
+    ];
+  }
+
+  public static probe(place: number): CurveName {
+    const probe = Drawn.design.probes[place];
+    if (probe === undefined) {
+      throw new Error(`the drawing has no probe ${String(place)}`);
+    }
+    return Subjects.probe(probe);
+  }
+}
+
 describe("a curve", () => {
-  const net = Results.signal("out", "net", ["R1.n", "C1.p"], 0);
-  const current = Results.signal("iout", "current", ["R1.p"], 1);
+  const signals = Drawn.signals();
+  const subjects = Drawn.subjects();
+  const vout = Drawn.probe(0);
+  const iout = Drawn.probe(1);
+  const again = Drawn.probe(2);
+  const out: CurveName = { subject: { kind: "net", terminals: ["r1.n", "r2.p"], label: "out" }, called: "out" };
 
-  it("is found again after its net is renamed, by a terminal", () => {
-    const curve = Curves.of(net);
-    const renamed = Results.signal("vfiltered", "net", ["C1.p", "R1.n"], 3);
-    expect(Curves.find(curve, [current, renamed])).toBe(renamed);
-    expect(Curves.find(curve, [current])).toBeUndefined();
+  it("of a probe follows the probe to another net", () => {
+    const moved = {
+      ...Drawn.design,
+      probes: [{ id: "p1", name: "vout", measures: "voltage" as const, at: [-3, 0] as const }],
+    };
+    expect(Drawn.subjects(moved).signal(vout, signals)?.column).toBe(2);
+    expect(subjects.signal(vout, signals)?.column).toBe(0);
   });
 
-  it("starts with the probes, else with the labelled nets", () => {
-    const named = Results.signal("R1.n", "net", ["R1.n"], 2);
-    expect(Curves.first([net, current]).map((curve) => curve.name)).toEqual(["iout"]);
-    expect(Curves.first([named, net]).map((curve) => curve.name)).toEqual(["out"]);
+  it("is called what its probe, its net or its part is called now", () => {
+    const renamed = {
+      ...Drawn.design,
+      probes: Drawn.design.probes.map((probe) => (probe.id === "p1" ? { ...probe, name: "output" } : probe)),
+      labels: [{ name: "filtered", at: [6, 0] as const }],
+    };
+    const now = Drawn.subjects(renamed);
+    expect([now.name(vout), now.name(out)]).toEqual(["output", "filtered"]);
+    const relabelled = { ...Drawn.design, labels: [] };
+    expect(Drawn.subjects(relabelled).name(out)).toBe(`${Drawn.design.components[0]?.name ?? ""}.n`);
   });
 
-  it("is put in a plot once, with the least free colour, and taken out with its cursors", () => {
-    let plot = Plot.added(Plot.of([]), Curves.of(net));
-    plot = Plot.added(plot, Curves.of(net));
-    plot = Plot.added(plot, Curves.of(current));
-    expect(plot.curves.map((curve) => curve.colour)).toEqual([0, 1]);
-    plot = { ...plot, a: { at: 0.5, curve: Curves.of(net) } };
-    plot = Plot.toggled(plot, Curves.of(net));
-    expect([plot.curves.map((curve) => curve.name), plot.a]).toEqual([["iout"], undefined]);
+  it("of a current probe goes on when its part is renamed", () => {
+    const [part] = Drawn.design.components;
+    if (part === undefined) {
+      throw new Error("no part");
+    }
+    const renamed = Fields.renamedComponent(ModelBench.sheet(Drawn.design), part, "Rs");
+    if ("fault" in renamed) {
+      throw new Error(renamed.fault);
+    }
+    expect(Drawn.subjects(renamed.design).signal(iout, signals)?.column).toBe(1);
+  });
+
+  it("is said to be gone with its probe, and is back at undo", () => {
+    const deleted = { ...Drawn.design, probes: [] };
+    const [entry] = Legend.entries([{ ...vout, colour: 2 }], signals, Drawn.subjects(deleted));
+    expect([entry?.name, entry?.missing, entry?.curve.colour]).toEqual(["vout", "removed from the drawing", 2]);
+    expect(Legend.entries([{ ...vout, colour: 2 }], signals, subjects)[0]?.missing).toBeUndefined();
   });
 
   it("stays in the legend, said to be missing, when the result lacks it", () => {
-    const [entry] = Legend.entries([{ ...Curves.of(net), colour: 2 }], [current]);
-    expect([entry?.name, entry?.present, entry?.curve.colour]).toEqual(["out", false, 2]);
+    const [entry] = Legend.entries([{ ...vout, colour: 0 }], [], subjects);
+    expect([entry?.name, entry?.missing]).toEqual(["vout", "not in this result"]);
+  });
+
+  it("is one for each of two probes on one net, and both go at a press on the net", () => {
+    let plot = Plot.probed(Plot.of([]), vout, subjects);
+    plot = Plot.probed(plot, again, subjects);
+    expect(plot.curves.map((curve) => subjects.name(curve))).toEqual(["vout", "again"]);
+    expect(Plot.removed(plot, vout).curves.map((curve) => subjects.name(curve))).toEqual(["again"]);
+    expect(Plot.switched(plot, out, subjects).curves).toEqual([]);
+  });
+
+  it("of a net gives its place to the probe laid on it", () => {
+    let plot = Plot.added(Plot.of([]), out);
+    plot = { ...plot, a: { at: 0.5, curve: out } };
+    plot = Plot.probed(plot, vout, subjects);
+    expect(plot.curves.map((curve) => [subjects.name(curve), curve.colour])).toEqual([["vout", 0]]);
+    expect(plot.a?.curve).toEqual(vout);
+  });
+
+  it("starts with the probes, else with the labelled nets", () => {
+    const [, current, net, made] = signals;
+    if (current === undefined || net === undefined || made === undefined) {
+      throw new Error("no signals");
+    }
+    expect(Curves.first([net, current]).map((curve) => curve.called)).toEqual(["iout"]);
+    expect(Curves.first([made, net]).map((curve) => curve.called)).toEqual(["out"]);
+  });
+
+  it("is put in a plot once, with the least free colour, and taken out with its cursors", () => {
+    let plot = Plot.added(Plot.of([]), out);
+    plot = Plot.added(plot, out);
+    plot = Plot.added(plot, iout);
+    expect(plot.curves.map((curve) => curve.colour)).toEqual([0, 1]);
+    plot = { ...plot, a: { at: 0.5, curve: out } };
+    plot = Plot.toggled(plot, out);
+    expect([plot.curves.map((curve) => curve.called), plot.a]).toEqual([["iout"], undefined]);
   });
 
   it("is read under the name the legend gives it", () => {
-    const plot = Plot.of([{ name: "C1.p", kind: "net", terminals: ["C1.p"], colour: 0 }]);
-    const [frame] = PlotLayout.frames(plot, Results.of([net]), 800, 300);
-    expect(frame?.drawn.map((drawn) => drawn.curve.name)).toEqual(["out"]);
+    const plot = Plot.of([{ ...out, called: "old", colour: 0 }]);
+    const [frame] = PlotLayout.frames(plot, Results.of(signals), 800, 300, subjects);
+    expect(frame?.drawn.map((drawn) => drawn.name)).toEqual(["out"]);
   });
 
   it("of another unit goes to the right axis", () => {
-    const plot = Plot.of(Curves.first([current, Results.signal("vout", "voltage", ["C1.p"], 2)]));
-    const [frame] = PlotLayout.frames(plot, Results.of([current, net]), 800, 300);
+    const plot = Plot.of([
+      { ...iout, colour: 0 },
+      { ...vout, colour: 1 },
+    ]);
+    const [frame] = PlotLayout.frames(plot, Results.of(signals), 800, 300, subjects);
     expect(frame?.drawn.map((drawn) => [drawn.unit, drawn.side])).toEqual([
       ["A", "right"],
       ["V", "left"],
@@ -180,10 +293,41 @@ describe("a curve", () => {
   });
 });
 
+describe("a value that is not there", () => {
+  it("is written as a dash, a zero in decibels as -inf, and neither gives a difference", () => {
+    expect(PlotLayout.shown("magnitude", 0)).toBe(-Infinity);
+    expect(CursorFacts.written(-Infinity, "dB")).toBe("-inf dB");
+    const reading = { key: "a", name: "a", unit: "V", colour: 0, a: 1, b: Number.NaN, holdsA: true, holdsB: true };
+    const facts = CursorFacts.between(1e-3, 3e-3, "s", [reading]);
+    expect(facts.map((fact) => fact.text)).toEqual(["2 ms", "—", "—", "500 Hz"]);
+  });
+
+  it("is a gap in the raster, and the other values of its column of pixels still show", () => {
+    const columns: Columns = {
+      kind: "columns",
+      span: { from: 0, to: 1, logarithmic: false },
+      least: Float64Array.of(-Infinity, -Infinity),
+      greatest: Float64Array.of(-Infinity, 0.5),
+    };
+    const raster = new Raster(2, 10);
+    const unit = new AxisScale({ from: 0, to: 1 });
+    raster.fill(columns, unit, unit, 7, 1);
+    const painted = (pixel: number) => Array.from({ length: 10 }, (_, row) => raster.pixels[row * 2 + pixel]);
+    expect(painted(0)).not.toContain(7);
+    expect(painted(1)).toContain(7);
+  });
+
+  it("has a slope in decibels without a prefix", () => {
+    const reading = { key: "a", name: "a", unit: "dB", colour: 0, a: 0, b: -20, holdsA: true, holdsB: true };
+    const facts = CursorFacts.between(0, 1000, "Hz", [reading]);
+    expect(facts[2]?.text).toBe("-0.02 dB/Hz");
+  });
+});
+
 describe("a plot under the pointer", () => {
-  const summary = Results.of([Results.signal("out", "net", ["R1.n"], 0)]);
+  const summary = Results.of([Drawn.signals()[0] ?? Results.signal("out", "net", [], 0)]);
   const plot = Plot.of(Curves.first(summary.signals));
-  const frames = PlotLayout.frames(plot, summary, 700, 300);
+  const frames = PlotLayout.frames(plot, summary, 700, 300, Drawn.subjects());
   const panes = PlotLayout.panes(plot, summary, frames, new Map(), ["red"]);
   const [pane] = panes;
 

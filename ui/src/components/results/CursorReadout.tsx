@@ -1,7 +1,5 @@
-import { X } from "lucide-react";
-
-import { useStudio } from "../../hooks/useStudio";
-import { Plot, type PlotState } from "../../model/Plot";
+import { MarkerRow } from "./MarkerRow";
+import type { PlotState } from "../../model/Plot";
 import type { Frame } from "../../model/PlotLayout";
 import { CursorFacts } from "../../model/Readings";
 import type { ResultSummary } from "../../model/ResultAnswers";
@@ -15,10 +13,14 @@ export function CursorReadout(props: {
   atA: ReadonlyMap<number, number>;
   atB: ReadonlyMap<number, number>;
 }) {
-  const studio = useStudio();
   const { summary, plot } = props;
+  // The column is there before the first cursor, so that the plot keeps its width and the pointer its place.
   if (plot.a === undefined && plot.b === undefined && plot.markers.length === 0) {
-    return null;
+    return (
+      <aside className="readout" aria-label="Cursors">
+        <p className="hint">A and B over the plot put a cursor, M a marker.</p>
+      </aside>
+    );
   }
   const unit = summary.scale?.unit ?? "";
   const readings = Readouts.curves(plot, props.frames, props.atA, props.atB);
@@ -34,7 +36,7 @@ export function CursorReadout(props: {
         </thead>
         <tbody>
           {readings.map((reading) => (
-            <tr key={`${reading.name} ${reading.unit}`}>
+            <tr key={reading.key}>
               <th>
                 <span className={`swatch trace-${String(reading.colour % 6)}`} />
                 {reading.name}
@@ -54,34 +56,7 @@ export function CursorReadout(props: {
         ))}
       </dl>
       {plot.markers.map((marker) => (
-        <div key={marker.name} className="marker-row">
-          <input
-            aria-label={`Name of ${marker.name}`}
-            defaultValue={marker.name}
-            onBlur={(event) => {
-              const next = event.target.value.trim();
-              if (next !== "") {
-                studio.results.change((current) => Plot.renamed(current, marker.name, next));
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.currentTarget.blur();
-              }
-            }}
-          />
-          <span className="mono">{CursorFacts.written(marker.at, unit)}</span>
-          <button
-            type="button"
-            className="tool"
-            aria-label={`Remove ${marker.name}`}
-            onClick={() => {
-              studio.results.change((current) => Plot.unmarked(current, marker.name));
-            }}
-          >
-            <X size={12} />
-          </button>
-        </div>
+        <MarkerRow key={marker.name} summary={summary} frames={props.frames} marker={marker} />
       ))}
     </aside>
   );

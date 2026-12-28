@@ -1262,7 +1262,7 @@ progress {
 
 .readout {
   flex: none;
-  max-width: 340px;
+  width: 300px;
   overflow: auto;
   padding: var(--s2);
   border-left: 1px solid var(--line);

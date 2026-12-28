@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSize } from "../../hooks/usePlot";
 import { useRows } from "../../hooks/useRows";
 import { useStudio } from "../../hooks/useStudio";
+import { useSubjects } from "../../hooks/useSubjects";
 import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { CursorFacts } from "../../model/Readings";
@@ -16,7 +17,8 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
   const [, height] = useSize(holder);
   const [first, setFirst] = useState(0);
   const [chosen, setChosen] = useState<readonly [number, number] | undefined>(undefined);
-  const columns = useMemo(() => Table.columns(plot, summary), [plot, summary]);
+  const subjects = useSubjects();
+  const columns = useMemo(() => Table.columns(plot, summary, subjects), [plot, summary, subjects]);
   // The head takes a row, and only whole rows are shown: a table taller than its view would push its head away.
   const body = Math.max(ROW, height - ROW);
   const count = Math.floor(body / ROW);
@@ -74,8 +76,8 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
               <th>
                 {title} ({unit})
               </th>
-              {columns.map((column) => (
-                <th key={column.column}>
+              {columns.map((column, each) => (
+                <th key={`${String(each)} ${String(column.column)}`}>
                   {column.title} ({column.unit})
                 </th>
               ))}
@@ -94,7 +96,7 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
               >
                 <td>{CursorFacts.written(at, unit)}</td>
                 {columns.map((column, each) => (
-                  <td key={column.column}>
+                  <td key={`${String(each)} ${String(column.column)}`}>
                     {Table.cell(page.rows[each + 1]?.[place] ?? Number.NaN, column.unit, column.kind)}
                   </td>
                 ))}

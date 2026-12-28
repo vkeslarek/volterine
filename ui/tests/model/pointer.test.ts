@@ -92,12 +92,13 @@ class Circuit {
 
 describe("a drag", () => {
   it("starts after four pixels, so a click with a tremor moves nothing", () => {
-    const desk = new Desk(Circuit.make());
+    const made = Circuit.make();
+    const desk = new Desk(made);
     const press = desk.screen(10.49, 10.49);
     desk.pointing.down({ screen: press, button: 0, control: false, shift: false });
     desk.pointing.move([press[0] + 3, press[1]]);
     desk.pointing.up([press[0] + 3, press[1]]);
-    expect(desk.design).toEqual(Circuit.make());
+    expect(desk.design).toEqual(made);
   });
 
   it("that comes back to where it was pressed leaves the drawing and the history as they were", () => {
@@ -164,12 +165,13 @@ describe("a drag", () => {
   });
 
   it("is dropped by Esc and by a button that goes up elsewhere", () => {
-    const desk = new Desk(Circuit.make());
+    const made = Circuit.make();
+    const desk = new Desk(made);
     desk.down(10, 10);
     desk.move(10, 4);
     desk.pointing.cancel();
     desk.up(10, 4);
-    expect(desk.design).toEqual(Circuit.make());
+    expect(desk.design).toEqual(made);
     desk.studio.store.set({ tool: { kind: "place", part: "two", turn: 0, mirror: false }, dragging: true });
     desk.pointing.release();
     expect(desk.studio.store.get().dragging).toBe(false);

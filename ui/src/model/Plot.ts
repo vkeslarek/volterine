@@ -2,6 +2,7 @@
 
 import type { Range } from "../plot/AxisScale";
 import { Curves, type Curve, type CurveName } from "./Curve";
+import type { Subjects } from "./Subjects";
 
 /** A cursor: a place of the scale, on a curve. */
 export interface Cursor {
@@ -77,6 +78,43 @@ export class Plot {
   public static toggled(plot: PlotState, name: CurveName): PlotState {
     const present = plot.curves.some((curve) => Curves.same(curve, name));
     return present ? Plot.removed(plot, name) : Plot.added(plot, name);
+  }
+
+  /**
+   * `plot` with the curve of the quantity `name` reads, or without every curve that reads it: what a press on the
+   * drawing does.
+   */
+  public static switched(plot: PlotState, name: CurveName, subjects: Subjects): PlotState {
+    const quantity = subjects.quantity(name);
+    const reading = plot.curves.filter(
+      (curve) => Curves.same(curve, name) || (quantity !== undefined && subjects.quantity(curve) === quantity),
+    );
+    return reading.length === 0
+      ? Plot.added(plot, name)
+      : reading.reduce((left, curve) => Plot.removed(left, curve), plot);
+  }
+
+  /**
+   * `plot` with the curve of a probe just placed. A curve of the same quantity that is no probe's gives it its place,
+   * colour and cursors: the person has now named it.
+   */
+  public static probed(plot: PlotState, name: CurveName, subjects: Subjects): PlotState {
+    const quantity = subjects.quantity(name);
+    const replaced = plot.curves.find(
+      (curve) => curve.subject.kind !== "probe" && quantity !== undefined && subjects.quantity(curve) === quantity,
+    );
+    if (replaced === undefined) {
+      return Plot.added(plot, name);
+    }
+    const retargeted = <Held extends Cursor>(cursor: Held): Held =>
+      Curves.same(cursor.curve, replaced) ? { ...cursor, curve: name } : cursor;
+    return {
+      ...plot,
+      curves: plot.curves.map((curve) => (curve === replaced ? { ...name, colour: curve.colour } : curve)),
+      a: plot.a === undefined ? undefined : retargeted(plot.a),
+      b: plot.b === undefined ? undefined : retargeted(plot.b),
+      markers: plot.markers.map((marker) => retargeted(marker)),
+    };
   }
 
   /** `plot` showing everything again. */

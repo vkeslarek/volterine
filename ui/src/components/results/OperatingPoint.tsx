@@ -1,11 +1,17 @@
 import { useState } from "react";
 
+import { useView } from "../../hooks/useStudio";
+import { useSubjects } from "../../hooks/useSubjects";
 import { ReadingsOrder, type Order } from "../../model/ReadingsOrder";
 import type { ResultSummary } from "../../model/ResultAnswers";
+import { States } from "../../model/State";
 
 /** The values of an operating point as a table that sorts. */
 export function OperatingPoint(props: { summary: ResultSummary }) {
   const [order, setOrder] = useState<Order>({ by: "name", falling: false });
+  const subjects = useSubjects();
+  const design = useView((state) => States.active(state)?.design);
+  const readings = design === undefined ? [] : ReadingsOrder.named(props.summary.readings, design, subjects);
   const head = (by: Order["by"], title: string) => (
     <th aria-sort={order.by === by ? (order.falling ? "descending" : "ascending") : "none"}>
       <button
@@ -29,8 +35,8 @@ export function OperatingPoint(props: { summary: ResultSummary }) {
           </tr>
         </thead>
         <tbody>
-          {ReadingsOrder.sorted(props.summary.readings, order).map((reading) => (
-            <tr key={`${reading.signal.kind} ${reading.signal.name}`}>
+          {ReadingsOrder.sorted(readings, order).map((reading, place) => (
+            <tr key={`${String(place)} ${reading.signal.name}`}>
               <td>{reading.signal.name}</td>
               <td>{ReadingsOrder.written(reading)}</td>
             </tr>

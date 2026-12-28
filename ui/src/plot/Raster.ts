@@ -59,8 +59,9 @@ export class Raster {
     const row = (value: number): number => (1 - y.share(value)) * height;
     let before: [number, number] | undefined;
     for (let pixel = 0; pixel < this.width; pixel += 1) {
-      let low = least[pixel] ?? Infinity;
       let high = greatest[pixel] ?? -Infinity;
+      // Zero in decibels has no place: a column of nothing else is a gap, one with other values shows those.
+      let low = least[pixel] === -Infinity ? high : (least[pixel] ?? Infinity);
       if (!(low <= high) || !Number.isFinite(low) || !Number.isFinite(high)) {
         before = undefined;
         continue;

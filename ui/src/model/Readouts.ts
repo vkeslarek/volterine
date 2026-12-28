@@ -1,12 +1,22 @@
 /** What each curve of a plot reads at the two cursors. */
 
 import { Curves } from "./Curve";
-import type { PlotState } from "./Plot";
+import type { Cursor, PlotState } from "./Plot";
 import { PlotLayout, type Frame } from "./PlotLayout";
-import type { CurveReading } from "./Readings";
+import { CursorFacts, type CurveReading } from "./Readings";
 
 /** Gathering readings. */
 export class Readouts {
+  /** The value of the curve a marker stands on, as the first pane of the plot writes it. */
+  public static marked(marker: Cursor, frames: readonly Frame[], values: ReadonlyMap<number, number>): string {
+    const [frame] = frames;
+    const drawn = frame?.drawn.find((each) => Curves.same(each.curve, marker.curve));
+    if (frame === undefined || drawn === undefined) {
+      return "—";
+    }
+    return CursorFacts.written(PlotLayout.shown(frame.kind, values.get(drawn.column) ?? Number.NaN), drawn.unit);
+  }
+
   /** A reading for each curve of each pane, from the values by column at cursor A and at cursor B. */
   public static curves(
     plot: PlotState,
@@ -24,7 +34,8 @@ export class Readouts {
           return place === 0 && cursor !== undefined && Curves.same(cursor.curve, drawn.curve);
         };
         return {
-          name: drawn.curve.name,
+          key: `${Curves.key(drawn.curve)} ${drawn.unit}`,
+          name: drawn.name,
           unit: drawn.unit,
           colour: drawn.curve.colour,
           a: value(atA),

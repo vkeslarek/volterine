@@ -152,8 +152,13 @@ export function useValues(
     const columns = PlotLayout.columns(frames);
     return async () => {
       const values = await studio.results.values(directory, summary, columns, at);
-      return new Map(columns.map((column, place) => [column, values[place] ?? Number.NaN]));
+      return {
+        run: summary.run,
+        values: new Map(columns.map((column, place) => [column, values[place] ?? Number.NaN])),
+      };
     };
   }, [studio, directory, summary, frames, at]);
-  return useLatest(ask) ?? new Map();
+  const fetched = useLatest(ask);
+  // What another run held is no value of this one.
+  return fetched?.run === summary.run ? fetched.values : new Map();
 }

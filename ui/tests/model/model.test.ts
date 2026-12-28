@@ -190,6 +190,12 @@ describe("the model", () => {
     expect(DesignReader.read(new Json(text))).toEqual(text);
   });
 
+  it("takes the name of an element written before elements had identities as its identity", () => {
+    const probe = { name: "vout", measures: "voltage", at: [0, 0] };
+    const read = DesignReader.read(new Json({ ...DesignReader.empty(), probes: [probe] }));
+    expect(read.probes).toEqual([{ ...probe, id: "vout" }]);
+  });
+
   it("values are numbers with a suffix of MSL", () => {
     expect(Quantity.read("10k")).toBe(10000);
     expect(Quantity.read("2.2u")).toBeCloseTo(2.2e-6, 12);

@@ -134,7 +134,7 @@ describe("moving leaves the person's path alone", () => {
   });
 
   it("a voltage probe dragged grows a wire and keeps reading its net, and back gives the same drawing", () => {
-    const probed: Probe = { name: "probe1", measures: "voltage", at: [6, 0] };
+    const probed: Probe = { id: "probe1", name: "probe1", measures: "voltage", at: [6, 0] };
     const design = { ...line(), probes: [probed] };
     const moved = Scene.moved(design, ["probe:probe1"], [0, -4]);
     expect(moved?.probes[0]?.at).toEqual([6, -4]);
@@ -232,7 +232,7 @@ describe("a voltage probe only looks, and a path keeps out of the parts", () => 
   const probed = (): Design => {
     const ends = Scene.held(Bench.sheet().design, [[-13, 0], 0], [[13, 0], 0], [[-13, 8], 0], [[13, 8], 0]);
     const wired = Scene.wired(ends, [-10, 0, 10, 0], [-10, 8, 10, 8], [0, -4, 0, 0]);
-    return { ...wired, probes: [{ name: "probe1", measures: "voltage", at: [0, -4] }] };
+    return { ...wired, probes: [{ id: "probe1", name: "probe1", measures: "voltage", at: [0, -4] }] };
   };
 
   it("a probe dropped on another net takes its measurement there, and the lead it hung from goes", () => {
@@ -315,7 +315,7 @@ class Gamble {
     const pick = (): Point => ends[dice.below(ends.length)] ?? [0, 0];
     const grounded = Bench.sheet(design).grounded(pick()).design;
     const labelled = Bench.sheet(grounded).labelled(pick(), "tag").design;
-    return { ...labelled, probes: [{ name: "probe1", measures: "voltage", at: pick() }] };
+    return { ...labelled, probes: [{ id: "probe1", name: "probe1", measures: "voltage", at: pick() }] };
   }
 
   /** One or two parts, or a mark. */

@@ -1,16 +1,21 @@
 import { useState } from "react";
 
-import { useStudio } from "../../hooks/useStudio";
+import { useStudio, useView } from "../../hooks/useStudio";
+import { useSubjects } from "../../hooks/useSubjects";
 import { Curves } from "../../model/Curve";
 import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { SignalRows } from "../../model/SignalRows";
+import { States } from "../../model/State";
 
 /** Every signal the run recorded: a press puts its curve in the plot or takes it out. */
 export function SignalList(props: { summary: ResultSummary; plot: PlotState }) {
   const studio = useStudio();
   const [search, setSearch] = useState("");
-  const groups = SignalRows.groups(props.summary.signals, props.plot, search);
+  const subjects = useSubjects();
+  const design = useView((state) => States.active(state)?.design);
+  const listed = design === undefined ? [] : SignalRows.listed(props.summary.signals, design, subjects);
+  const groups = SignalRows.groups(listed, props.plot, search);
   return (
     <nav className="signals" aria-label="Signals">
       <input
@@ -26,16 +31,16 @@ export function SignalList(props: { summary: ResultSummary; plot: PlotState }) {
           <h3>{group.title}</h3>
           {group.rows.map((row) => (
             <button
-              key={`${row.signal.kind} ${row.signal.name}`}
+              key={Curves.key(row.choice)}
               type="button"
               className="signal"
               aria-pressed={row.colour !== undefined}
               onClick={() => {
-                studio.results.toggle(Curves.of(row.signal));
+                studio.results.toggle(row.choice);
               }}
             >
               <span className={row.colour === undefined ? "swatch off" : `swatch trace-${String(row.colour % 6)}`} />
-              <span className="name">{row.signal.name}</span>
+              <span className="name">{row.name}</span>
               <span className="unit">{row.signal.unit}</span>
             </button>
           ))}

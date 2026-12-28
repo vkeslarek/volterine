@@ -43,7 +43,7 @@ export function ResultsArea() {
           {plot.table ? (
             <TableView key={summary.run} summary={summary} plot={plot} />
           ) : (
-            <PlotView summary={summary} plot={plot} />
+            <PlotView key={`${tab.directory} ${summary.analysis}`} summary={summary} plot={plot} />
           )}
         </div>
       ) : null}

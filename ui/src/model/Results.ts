@@ -5,6 +5,7 @@ import type { Backend } from "./Backend";
 import { Connectivity } from "./Connectivity";
 import { Curves, type CurveName } from "./Curve";
 import type { Probe } from "./Design";
+import { Subjects } from "./Subjects";
 import type { Point } from "./Geometry";
 import { Plot, type PlotState } from "./Plot";
 import { PlotLayout, type Frame } from "./PlotLayout";
@@ -100,9 +101,12 @@ export class Results {
     return asked.done;
   }
 
-  /** Shows the result of `analysis`. */
-  public show(analysis: ResultAnalysis): void {
-    this.view({ shown: analysis });
+  /**
+   * Shows the result of `analysis` in the project of `directory`: what the person chose, or what the run they started
+   * gives, once.
+   */
+  public show(analysis: ResultAnalysis, directory = this.store.get().active): void {
+    this.view({ shown: analysis }, directory);
   }
 
   /** Changes the plot in view. */
@@ -137,18 +141,23 @@ export class Results {
     this.area({ height: Math.round(Math.max(LEAST, Math.min(room - LEAST, height))) });
   }
 
-  /** Adds the curves of probes just placed to the plot in view, while the area shows. */
+  /**
+   * Gives probes just placed their curves in every plot of the project, shown or not: the one in view has them at once
+   * and the others at their next look.
+   */
   public probed(probes: readonly Probe[]): void {
-    const sheet = this.store.sheet();
-    if (sheet === undefined || !this.store.get().results.open) {
+    const tab = this.store.tab();
+    const subjects = new Subjects(this.store.sheet());
+    if (tab === undefined) {
       return;
     }
-    for (const probe of probes) {
-      const name = Results.nameOfProbe(sheet, probe);
-      if (name !== undefined) {
-        this.change((plot) => Plot.added(plot, name));
-      }
-    }
+    const plots = Object.fromEntries(
+      Object.entries(tab.results.plots).map(([analysis, plot]) => {
+        const next = probes.reduce((left, probe) => Plot.probed(left, Subjects.probe(probe), subjects), plot);
+        return [analysis, next];
+      }),
+    );
+    this.view({ plots });
   }
 
   /**
@@ -176,9 +185,9 @@ export class Results {
   public plotElement(sheet: Sheet, key: string): boolean {
     const [kind = "", rest = ""] = key.split(":");
     if (kind === "wire") {
-      const name = Results.nameOfNet(sheet, key);
+      const name = Results.netOfWire(sheet, key);
       if (name !== undefined) {
-        this.toggle(name);
+        this.switch(name);
       }
       return name !== undefined;
     }
@@ -202,6 +211,12 @@ export class Results {
     this.change((plot) => Plot.toggled(plot, name));
   }
 
+  /** As [`Results.toggle`] from the drawing, where every curve of the quantity pressed goes. */
+  private switch(name: CurveName): void {
+    const subjects = new Subjects(this.store.sheet());
+    this.change((plot) => Plot.switched(plot, name, subjects));
+  }
+
   /** The traces of `columns` of the result `summary` over `frames`, from `from` to `to` in `pixels` columns. */
   public async window(
     directory: string,
@@ -214,7 +229,7 @@ export class Results {
     if (columns.length === 0 || summary.rows === 0) {
       return new Map();
     }
-    const numbers = await this.backend.bytes("window", {
+    const asked = {
       directory,
       analysis: summary.analysis,
       run: summary.run,
@@ -223,7 +238,11 @@ export class Results {
       to: span.to,
       pixels,
       logarithmic: span.logarithmic,
-    });
+    };
+    const numbers = await this.read(directory, summary, () => this.backend.bytes("window", asked));
+    if (numbers === undefined) {
+      return new Map();
+    }
     const traces = Traces.read(numbers, columns.length, span);
     return new Map(columns.map((column, place) => [column, traces[place] ?? Results.nothing()]));
   }
@@ -240,7 +259,8 @@ export class Results {
     }
     const logarithmic = summary.scale?.logarithmic ?? false;
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, from: at, logarithmic };
-    return ResultAnswers.values(await this.backend.call("values", request));
+    const ask = async () => ResultAnswers.values(await this.backend.call("values", request));
+    return (await this.read(directory, summary, ask)) ?? [];
   }
 
   /** The rows from `first` of `columns`: the scale, then each column. */
@@ -252,7 +272,10 @@ export class Results {
     count: number,
   ): Promise<Float64Array[]> {
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, first, count };
-    const numbers = await this.backend.bytes("table", request);
+    const numbers = await this.read(directory, summary, () => this.backend.bytes("table", request));
+    if (numbers === undefined) {
+      return [];
+    }
     const rows = numbers[0] ?? 0;
     return Array.from({ length: columns.length + 1 }, (_, column) =>
       numbers.subarray(1 + column * rows, 1 + (column + 1) * rows),
@@ -295,50 +318,53 @@ export class Results {
     });
   }
 
+  /**
+   * What `ask` answers about the result `summary`. A refusal asks for the results again: when the result has been
+   * replaced or cannot be read, the area says that itself and there is no answer.
+   */
+  private async read<Answer>(
+    directory: string,
+    summary: ResultSummary,
+    ask: () => Promise<Answer>,
+  ): Promise<Answer | undefined> {
+    try {
+      return await ask();
+    } catch (error) {
+      await this.refresh(directory);
+      const tab = this.store.get().tabs.find((each) => each.directory === directory);
+      const now = tab?.results.list.find((each) => each.analysis === summary.analysis);
+      if (now?.run !== summary.run || now.gone !== undefined) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
   /** A trace with nothing in it. */
   private static nothing(): Trace {
     return { kind: "samples", x: new Float64Array(), y: new Float64Array() };
   }
 
-  /** The name a probe's curve has. */
-  private static nameOfProbe(sheet: Sheet, probe: Probe): CurveName | undefined {
-    if (probe.measures === "current") {
-      return probe.terminal === undefined
-        ? undefined
-        : { name: probe.name, kind: "current", terminals: [probe.terminal] };
-    }
-    if (probe.at === undefined) {
-      return undefined;
-    }
-    const nets = Connectivity.of(sheet);
-    return { name: probe.name, kind: "voltage", terminals: nets.terminalsOf(nets.netAt(probe.at)) };
-  }
-
-  /** The name the curve of the net of a selected wire has. */
-  private static nameOfNet(sheet: Sheet, key: string): CurveName | undefined {
+  /** The choice of the net of a selected wire. */
+  private static netOfWire(sheet: Sheet, key: string): CurveName | undefined {
     const [, numbers = ""] = key.split(":");
     const [x = 0, y = 0] = numbers.split(",").map(Number);
-    const nets = Connectivity.of(sheet);
-    const net = nets.netAt([x, y]);
-    if (nets.isGround(net)) {
-      return undefined;
-    }
-    const label = sheet.design.labels.find((each) => nets.netAt(each.at) === net);
-    const terminals = nets.terminalsOf(net);
-    const name = label?.name ?? terminals[0];
-    return name === undefined ? undefined : { name, kind: "net", terminals };
+    return new Subjects(sheet).net(Connectivity.of(sheet).netAt([x, y]));
   }
 
   /** The current of the first of `terminals` that the result in view recorded, in or out of the plot. */
   private plotTerminals(terminals: readonly string[], what: string): void {
+    const subjects = new Subjects(this.store.sheet());
+    const lasting = terminals.map((id) => subjects.identified(id));
     const signals = Results.shown(this.store.tab())?.signals ?? [];
     const current = signals.find(
-      (signal) => signal.kind === "current" && terminals.some((id) => signal.terminals.includes(id)),
+      (signal) => signal.kind === "current" && lasting.some((id) => signal.terminals.includes(id)),
     );
-    if (current === undefined) {
+    const [terminal] = current?.terminals ?? [];
+    if (terminal === undefined) {
       this.tell(`No current of ${what} was recorded: put a current probe on it and run again.`);
     } else {
-      this.toggle(Curves.of(current));
+      this.switch(subjects.terminal(terminal));
     }
   }
 
@@ -379,10 +405,10 @@ export class Results {
         plots[summary.analysis] = Plot.of(Curves.first(summary.signals));
       }
     }
-    const kept = list.some((each) => each.analysis === tab.results.shown);
+    // A look at the results never changes what is in view: it only chooses when nothing has been.
     const asked = list.find((each) => each.analysis === tab.design.run.analysis);
-    const shown = kept ? tab.results.shown : (asked ?? list.at(-1))?.analysis;
-    const first = tab.results.list.length === 0 && list.length > 0;
+    const first = tab.results.shown === undefined && list.length > 0;
+    const shown = tab.results.shown ?? (asked ?? list.at(-1))?.analysis;
     this.view({ list, shown, plots }, directory);
     if (first && this.store.get().active === directory) {
       this.area({ open: true });

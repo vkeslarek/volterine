@@ -4,6 +4,8 @@ import { Quantity } from "./Quantity";
 
 /** The value of one curve at both cursors; `NaN` where a cursor is not. */
 export interface CurveReading {
+  /** What tells its line from the others. */
+  readonly key: string;
   readonly name: string;
   readonly unit: string;
   readonly colour: number;
@@ -22,12 +24,33 @@ export interface Fact {
 
 /** Writing what the cursors read. */
 export class CursorFacts {
-  /** A value of a unit as it is written; decibels and degrees have no prefix. */
+  /** Whether a unit is written without a prefix. */
+  private static isBare(unit: string): boolean {
+    return unit === "dB" || unit === "°";
+  }
+
+  /**
+   * A value of a unit as it is written; decibels and degrees have no prefix. The decibels of zero are `-inf`; where
+   * there is no value a dash stands.
+   */
   public static written(value: number, unit: string): string {
+    if (value === -Infinity) {
+      return `-inf ${unit}`.trim();
+    }
     if (!Number.isFinite(value)) {
       return "—";
     }
-    return unit === "dB" || unit === "°" ? `${value.toFixed(2)} ${unit}` : Quantity.written(value, unit);
+    return CursorFacts.isBare(unit) ? `${value.toFixed(2)} ${unit}` : Quantity.written(value, unit);
+  }
+
+  /** `rise / width` with its unit; a slope of decibels or degrees has no prefix. */
+  private static slope(rise: number, width: number, unit: string, scale: string): string {
+    const slope = rise / width;
+    if (!Number.isFinite(slope)) {
+      return "—";
+    }
+    const over = `${unit}/${scale === "" ? "x" : scale}`;
+    return CursorFacts.isBare(unit) ? `${String(Number(slope.toPrecision(4)))} ${over}` : Quantity.written(slope, over);
   }
 
   /** `Δx`, `Δy`, `Δy/Δx` and `1/Δx` between cursor A and cursor B, on the curves they stand on. */
@@ -45,10 +68,10 @@ export class CursorFacts {
     const to = readings.find((reading) => reading.holdsB);
     const facts: Fact[] = [{ name: "Δx", text: CursorFacts.written(width, unit) }];
     if (from !== undefined && to !== undefined && from.unit === to.unit) {
-      const rise = to.b - from.a;
+      // A difference with a value that is not there, or is infinite, is no number.
+      const rise = Number.isFinite(to.b - from.a) ? to.b - from.a : Number.NaN;
       facts.push({ name: "Δy", text: CursorFacts.written(rise, from.unit) });
-      const slope = `${from.unit}/${unit === "" ? "x" : unit}`;
-      facts.push({ name: "Δy/Δx", text: width === 0 ? "—" : Quantity.written(rise / width, slope) });
+      facts.push({ name: "Δy/Δx", text: CursorFacts.slope(rise, width, from.unit, unit) });
     }
     const inverse = unit === "s" ? "Hz" : unit === "Hz" ? "s" : "";
     facts.push({ name: "1/Δx", text: width === 0 ? "—" : Quantity.written(1 / Math.abs(width), inverse) });

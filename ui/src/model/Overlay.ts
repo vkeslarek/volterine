@@ -71,7 +71,7 @@ export class OverlayMarks {
   ): string {
     const lines = frame.drawn.map((drawn) => {
       const value = PlotLayout.shown(frame.kind, values.get(drawn.column) ?? Number.NaN);
-      return `${drawn.curve.name}: ${CursorFacts.written(value, drawn.unit)}`;
+      return `${drawn.name}: ${CursorFacts.written(value, drawn.unit)}`;
     });
     return [`${scale.name} ${CursorFacts.written(at, scale.unit)}`, ...lines].join("\n");
   }

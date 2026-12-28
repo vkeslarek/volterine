@@ -14,6 +14,8 @@ export interface Waveform {
 
 /** One part on the sheet. */
 export interface Component {
+  /** What tells it from every other part, whatever its name. */
+  readonly id: string;
   readonly name: string;
   readonly part: string;
   readonly model: string;
@@ -35,6 +37,8 @@ export type Measures = "voltage" | "current";
 
 /** A quantity to read, with its name. */
 export interface Probe {
+  /** As [`Component.id`]. */
+  readonly id: string;
   readonly name: string;
   readonly measures: Measures;
   readonly terminal?: string;
@@ -132,8 +136,10 @@ export class DesignReader {
       model: each.field("model").text(),
       params: DesignReader.params(each.field("params")),
     }));
+    const name = json.field("name").text();
     return {
-      name: json.field("name").text(),
+      id: DesignReader.identity(json, name),
+      name,
       part: json.field("part").text(),
       model: json.field("model").text(),
       at: DesignReader.point(json.field("at")),
@@ -142,6 +148,11 @@ export class DesignReader {
       params: DesignReader.params(json.field("params")),
       ...(waveform === undefined ? {} : { waveform }),
     };
+  }
+
+  /** The identity of an element; its name stands for it in a file written before elements had one. */
+  private static identity(json: Json, name: string): string {
+    return json.field("id").optional((each) => each.text()) ?? name;
   }
 
   /** Params; none when the field is missing. */
@@ -153,8 +164,10 @@ export class DesignReader {
   private static probe(json: Json): Probe {
     const terminal = json.field("terminal").optional((each) => each.text());
     const at = json.field("at").optional((each) => DesignReader.point(each));
+    const name = json.field("name").text();
     return {
-      name: json.field("name").text(),
+      id: DesignReader.identity(json, name),
+      name,
       measures: json.field("measures").choice(["voltage", "current"]),
       ...(terminal === undefined ? {} : { terminal }),
       ...(at === undefined ? {} : { at }),

@@ -4,6 +4,7 @@ import { type Catalog, type Part, type Terminal } from "./Catalog";
 import { Connectivity, SegmentIndex } from "./Connectivity";
 import type { Component, Design, Label, Measures, Probe } from "./Design";
 import { Geometry, type Box, type Orientation, type Point, type Segment } from "./Geometry";
+import { Identity } from "./Identity";
 import { Keys, type Selection } from "./Keys";
 import { Names } from "./Names";
 import { Obstacles } from "./Obstacles";
@@ -117,6 +118,7 @@ export class Sheet {
     const model = part.models[0] ?? "";
     const waveform = this.catalog.startingWaveform(part);
     return {
+      id: Identity.fresh(),
       name: Names.next(part.letter, this.componentNames()),
       part: part.id,
       model,
@@ -266,9 +268,9 @@ export class Sheet {
     );
     let probe: Probe | undefined;
     if (terminal !== undefined) {
-      probe = { name, measures: "current", terminal: terminal.id };
+      probe = { id: Identity.fresh(), name, measures: "current", terminal: terminal.id };
     } else if (onWire || onGround) {
-      probe = { name, measures: "voltage", at };
+      probe = { id: Identity.fresh(), name, measures: "voltage", at };
     }
     if (probe === undefined) {
       return undefined;

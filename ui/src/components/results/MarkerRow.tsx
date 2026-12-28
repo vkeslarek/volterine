@@ -1,0 +1,47 @@
+import { X } from "lucide-react";
+
+import { useValues } from "../../hooks/usePlot";
+import { useStudio } from "../../hooks/useStudio";
+import { Plot, type Marker } from "../../model/Plot";
+import type { Frame } from "../../model/PlotLayout";
+import { CursorFacts } from "../../model/Readings";
+import type { ResultSummary } from "../../model/ResultAnswers";
+import { Readouts } from "../../model/Readouts";
+
+/** One marker: its name, which may be typed, its place and the value of its curve there. */
+export function MarkerRow(props: { summary: ResultSummary; frames: readonly Frame[]; marker: Marker }) {
+  const studio = useStudio();
+  const { marker, frames, summary } = props;
+  const values = useValues(summary, frames, marker.at);
+  return (
+    <div className="marker-row">
+      <input
+        aria-label={`Name of ${marker.name}`}
+        defaultValue={marker.name}
+        onBlur={(event) => {
+          const next = event.target.value.trim();
+          if (next !== "") {
+            studio.results.change((current) => Plot.renamed(current, marker.name, next));
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <span className="mono">{CursorFacts.written(marker.at, summary.scale?.unit ?? "")}</span>
+      <span className="mono">{Readouts.marked(marker, frames, values)}</span>
+      <button
+        type="button"
+        className="tool"
+        aria-label={`Remove ${marker.name}`}
+        onClick={() => {
+          studio.results.change((current) => Plot.unmarked(current, marker.name));
+        }}
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
+}

@@ -69,8 +69,9 @@ export class Traces {
       for (let place = Math.max(0, Math.floor(first)); place < Math.min(count, Math.ceil(last)); place += 1) {
         const low = trace.least[place] ?? Number.NaN;
         const high = trace.greatest[place] ?? Number.NaN;
-        if (Number.isFinite(low) && Number.isFinite(high)) {
-          take(low, high);
+        // A column that holds a zero in decibels reaches down without end: its greatest value still counts.
+        if (Number.isFinite(high)) {
+          take(Number.isFinite(low) ? low : high, high);
         }
       }
     }

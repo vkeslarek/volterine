@@ -2,8 +2,8 @@
 
 import type { PlotState } from "./Plot";
 import { Legend } from "./Legend";
-import { Curves } from "./Curve";
 import type { ResultSummary } from "./ResultAnswers";
+import type { Subjects } from "./Subjects";
 import { CursorFacts } from "./Readings";
 import { PlotLayout, type PaneKind } from "./PlotLayout";
 
@@ -23,9 +23,9 @@ export interface TableColumn {
 /** Laying out a table. */
 export class Table {
   /** A column for each curve of the plot that the result has; magnitude and phase in an AC sweep. */
-  public static columns(plot: PlotState, summary: ResultSummary): TableColumn[] {
-    return Legend.entries(plot.curves, summary.signals).flatMap((entry): TableColumn[] => {
-      const signal = Curves.find(entry.curve, summary.signals);
+  public static columns(plot: PlotState, summary: ResultSummary, subjects: Subjects): TableColumn[] {
+    return Legend.entries(plot.curves, summary.signals, subjects).flatMap((entry): TableColumn[] => {
+      const { signal } = entry;
       if (signal === undefined) {
         return [];
       }
@@ -68,9 +68,10 @@ export class Table {
     const head = [scale, ...columns.map((column) => `${column.title} (${column.unit})`)];
     const [x = new Float64Array(), ...values] = rows;
     const lines = Array.from(x, (at, place) => {
-      const cells = columns.map((column, each) =>
-        String(PlotLayout.shown(column.kind, values[each]?.[place] ?? Number.NaN)),
-      );
+      const cells = columns.map((column, each) => {
+        const value = PlotLayout.shown(column.kind, values[each]?.[place] ?? Number.NaN);
+        return value === -Infinity ? "-inf" : String(value);
+      });
       return [String(at), ...cells].join("\t");
     });
     return [head.join("\t"), ...lines].join("\n");

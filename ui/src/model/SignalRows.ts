@@ -1,12 +1,24 @@
-/** The signals of a result as the list at its left shows them: probes, nets and currents, searched by name. */
+/**
+ * The signals of a result as the list at its left and the table of an operating point show them: the probes of the
+ * drawing with what each reads now, the currents no probe reads any more, and the nets, all named from the drawing.
+ */
 
-import { Curves } from "./Curve";
+import { Curves, type CurveName } from "./Curve";
+import type { Design } from "./Design";
 import type { PlotState } from "./Plot";
 import type { Signal } from "./ResultAnswers";
+import { Subjects } from "./Subjects";
+
+/** One signal of a result under the name it has now, with the choice a press on it makes. */
+export interface Listed {
+  readonly group: "Probes" | "Nets";
+  readonly choice: CurveName;
+  readonly name: string;
+  readonly signal: Signal;
+}
 
 /** One signal in the list. */
-export interface SignalRow {
-  readonly signal: Signal;
+export interface SignalRow extends Listed {
   /** The colour number of its curve; absent when the plot does not show it. */
   readonly colour: number | undefined;
 }
@@ -19,18 +31,32 @@ export interface SignalGroup {
 
 /** Grouping signals. */
 export class SignalRows {
-  /** The groups of `signals` whose names hold `search`, each row saying whether `plot` shows it. */
-  public static groups(signals: readonly Signal[], plot: PlotState, search: string): SignalGroup[] {
+  /** The signals of a result over the drawing `design`. */
+  public static listed(signals: readonly Signal[], design: Design, subjects: Subjects): Listed[] {
+    const probes = [...design.probes].sort((left, right) => left.name.localeCompare(right.name));
+    const read = probes.flatMap((probe): Listed[] => {
+      const choice = Subjects.probe(probe);
+      const signal = subjects.signal(choice, signals);
+      return signal === undefined ? [] : [{ group: "Probes", choice, name: probe.name, signal }];
+    });
+    const shown = new Set(read.map((each) => each.signal));
+    const left = signals
+      .filter((signal) => (signal.kind === "current" && !shown.has(signal)) || signal.kind === "net")
+      .map((signal): Listed => {
+        const choice = Curves.of({ ...signal, probe: undefined });
+        const group = signal.kind === "net" ? "Nets" : "Probes";
+        return { group, choice, name: subjects.recorded(signal), signal };
+      });
+    return [...read, ...left];
+  }
+
+  /** The groups of `listed` whose names hold `search`, each row saying whether `plot` shows it. */
+  public static groups(listed: readonly Listed[], plot: PlotState, search: string): SignalGroup[] {
     const wanted = search.trim().toLowerCase();
-    const found = signals.filter((signal) => signal.name.toLowerCase().includes(wanted));
-    const rows = found.map((signal) => ({
-      signal,
-      colour: plot.curves.find((curve) => Curves.find(curve, signals) === signal)?.colour,
-    }));
-    const groups = [
-      { title: "Probes", rows: rows.filter((row) => row.signal.kind !== "net") },
-      { title: "Nets", rows: rows.filter((row) => row.signal.kind === "net") },
-    ];
+    const rows = listed
+      .filter((each) => each.name.toLowerCase().includes(wanted))
+      .map((each) => ({ ...each, colour: plot.curves.find((curve) => Curves.same(curve, each.choice))?.colour }));
+    const groups = ["Probes", "Nets"].map((title) => ({ title, rows: rows.filter((row) => row.group === title) }));
     return groups.filter((group) => group.rows.length > 0);
   }
 }

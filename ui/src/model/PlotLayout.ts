@@ -3,10 +3,11 @@
 import { AxisScale } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
-import { Curves, type Curve } from "./Curve";
+import type { Curve } from "./Curve";
 import { Legend } from "./Legend";
 import type { PlotState } from "./Plot";
 import type { ResultSummary, Signal } from "./ResultAnswers";
+import type { Subjects } from "./Subjects";
 
 /** The pane of a plot: one for curves, or the magnitude and the phase of a Bode plot. */
 export type PaneKind = "curves" | "magnitude" | "phase";
@@ -14,6 +15,8 @@ export type PaneKind = "curves" | "magnitude" | "phase";
 /** One curve as a pane draws it: the column it reads and the axis. */
 export interface Drawn {
   readonly curve: Curve;
+  /** What the curve is called now. */
+  readonly name: string;
   readonly signal: Signal;
   readonly column: number;
   readonly side: Side;
@@ -32,9 +35,6 @@ export interface Frame {
 /** The room around the frames, in CSS pixels. */
 const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
 
-/** The least value in decibels that is drawn: below it is silence. */
-const FLOOR = -400;
-
 /** Pixels between two ticks, about. */
 const ACROSS = 90;
 const DOWN = 34;
@@ -42,6 +42,9 @@ const DOWN = 34;
 /** The unit of decibels and of degrees. */
 export const DECIBELS = "dB";
 export const DEGREES = "°";
+
+/** A curve with the name and the signal it has now. */
+type Shown = Pick<Drawn, "curve" | "name" | "signal">;
 
 /** Building the layout of a plot. */
 export class PlotLayout {
@@ -51,12 +54,12 @@ export class PlotLayout {
     summary: ResultSummary,
     width: number,
     height: number,
+    subjects: Subjects,
   ): Frame[] {
     // Each curve is named as the legend names it: the readout and the values at the pointer read it from here.
-    const shown = Legend.entries(plot.curves, summary.signals).flatMap((entry) => {
-      const signal = Curves.find(entry.curve, summary.signals);
-      return signal === undefined ? [] : [{ curve: { ...entry.curve, name: entry.name }, signal }];
-    });
+    const shown = Legend.entries(plot.curves, summary.signals, subjects).flatMap(({ curve, name, signal }) =>
+      signal === undefined ? [] : [{ curve, name, signal }],
+    );
     const bode = summary.signals.some((signal) => signal.phase !== undefined);
     const panes: { kind: PaneKind; drawn: Drawn[] }[] = bode
       ? [
@@ -96,13 +99,12 @@ export class PlotLayout {
     return [...new Set(frames.flatMap((frame) => frame.drawn.map((drawn) => drawn.column)))];
   }
 
-  /** The value a column of a pane shows for a value of the file. */
+  /** The value a column of a pane shows for a value of the file: a magnitude of zero is `-Infinity` decibels. */
   public static shown(kind: PaneKind, value: number): number {
     if (kind !== "magnitude") {
       return value;
     }
-    const decibels = 20 * Math.log10(value);
-    return Number.isNaN(decibels) ? decibels : Math.max(FLOOR, decibels);
+    return 20 * Math.log10(value);
   }
 
   /** The panes with their curves as they are drawn, from the traces fetched, by column. */
@@ -176,18 +178,18 @@ export class PlotLayout {
   }
 
   /** The magnitude of a curve of an AC sweep. */
-  private static magnitude(each: { curve: Curve; signal: Signal }): Drawn {
+  private static magnitude(each: Shown): Drawn {
     return { ...each, column: each.signal.column, side: "left", unit: DECIBELS };
   }
 
   /** The phase of a curve of an AC sweep. */
-  private static phase(each: { curve: Curve; signal: Signal }, wrapped: boolean): Drawn {
+  private static phase(each: Shown, wrapped: boolean): Drawn {
     const column = (wrapped ? each.signal.phase : each.signal.unwrapped) ?? each.signal.column;
     return { ...each, column, side: "left", unit: DEGREES };
   }
 
   /** Curves of one pane: the first unit on the left, volts before amperes, any other on the right. */
-  private static sided(shown: readonly { curve: Curve; signal: Signal }[]): Drawn[] {
+  private static sided(shown: readonly Shown[]): Drawn[] {
     const units = shown.map((each) => each.signal.unit);
     const first = units.includes("V") ? "V" : units[0];
     return shown.map((each) => ({
