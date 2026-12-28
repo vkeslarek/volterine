@@ -11,6 +11,7 @@ export function OfferGhost(props: { sheet: Sheet; offer: Offered }) {
     return null;
   }
   const { component } = converted;
+  // The frame goes a unit further down, past the value written under the part.
   const box = sheet.catalog.bounds(component);
   const laid = Offers.laid(sheet, converted);
   return (
@@ -23,7 +24,7 @@ export function OfferGhost(props: { sheet: Sheet; offer: Offered }) {
         x={box[0] - 0.4}
         y={box[1] - 0.4}
         width={box[2] - box[0] + 0.8}
-        height={box[3] - box[1] + 0.8}
+        height={box[3] - box[1] + 1.8}
         rx={0.4}
       />
       <g className="ghost">

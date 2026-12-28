@@ -29,9 +29,7 @@ export function Browse(props: { catalog: Catalog; wire: Reachable | undefined })
         setOpen({ fold: inside, group: open.group === group.name ? undefined : group.name });
       }}
     >
-      {group.parts.map((part) => (
-        <PaletteEntry key={part.id} catalog={catalog} part={part} wire={wire} />
-      ))}
+      {entries(group)}
     </PartGroup>
   );
   const fold = (each: Fold) =>
@@ -50,13 +48,21 @@ export function Browse(props: { catalog: Catalog; wire: Reachable | undefined })
     ) : (
       each.groups.map((group) => parts(group, undefined))
     );
+  const entries = (group: Group) =>
+    group.parts.map((part) => <PaletteEntry key={part.id} catalog={catalog} part={part} wire={wire} />);
+  // A heading whose one group has its own name needs no second line to open.
+  const alone = (each: Section) => each.folds.length === 1 && each.folds[0]?.name === each.title;
   const section = (each: Section) => (
     <div key={each.title} role="group" aria-label={each.title}>
       <h2 className="section">
         <TypeSign type={each.type} sign={each.sign} />
         {each.title}
       </h2>
-      {each.folds.map(fold)}
+      {alone(each) ? (
+        <div className="parts">{each.folds.flatMap((only) => only.groups).flatMap(entries)}</div>
+      ) : (
+        each.folds.map(fold)
+      )}
     </div>
   );
   return <>{sections.map(section)}</>;
