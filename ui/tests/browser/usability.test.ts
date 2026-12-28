@@ -26,6 +26,7 @@ class Hand {
   /** A source standing upright with its middle at (`x`, 6). */
   public static source(name: string, x: number): Component {
     return {
+      id: name,
       name,
       part: "voltage-dc",
       model: "VoltageSource",
@@ -40,8 +41,18 @@ class Hand {
   public static async loop(name: string): Promise<void> {
     await Hand.load(name, {
       components: [
-        { name: "R1", part: "resistor", model: "Resistor", at: [14, -2], turn: 0, mirror: false, params: { r: "1k" } },
         {
+          id: "R1",
+          name: "R1",
+          part: "resistor",
+          model: "Resistor",
+          at: [14, -2],
+          turn: 0,
+          mirror: false,
+          params: { r: "1k" },
+        },
+        {
+          id: "V1",
           name: "V1",
           part: "voltage-sine",
           model: "VoltageSource",
@@ -156,7 +167,9 @@ describe("the hand on the sheet", () => {
     await bench.page.mouse.click(x, y - 8);
     await bench.page.keyboard.type("out");
     await bench.page.keyboard.press("Enter");
-    expect((await bench.saved("probes")).probes).toEqual([{ name: "out", measures: "current", terminal: "R1.n" }]);
+    expect((await bench.saved("probes")).probes).toMatchObject([
+      { name: "out", measures: "current", terminal: "R1.n" },
+    ]);
     // The current probe goes from terminal to terminal and grows no wire.
     const before = await Hand.wires("probes");
     await Hand.drag([18, -3.2], [12, -3.2]);

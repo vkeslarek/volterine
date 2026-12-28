@@ -155,7 +155,7 @@ describe("the application in a browser", () => {
     await bench.click(11, 0);
     await bench.enter(bench.field("Name"), "charge");
     const design = await bench.saved("probe");
-    expect(design.probes).toEqual([
+    expect(design.probes).toMatchObject([
       { name: "charge", measures: "current", terminal: "R1.n" },
       { name: "vout", measures: "voltage", at: [13, 0] },
     ]);
@@ -319,6 +319,7 @@ describe("the application in a browser", () => {
     await bench.newProject("many");
     const design = await bench.saved("many");
     const components = Array.from({ length: 500 }, (_, place) => ({
+      id: `R${String(place + 1)}`,
       name: `R${String(place + 1)}`,
       part: "resistor",
       model: "Resistor",

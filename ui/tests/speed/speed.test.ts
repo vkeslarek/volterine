@@ -43,6 +43,7 @@ describe("the speed of the results area", () => {
     await measured.start(true, ["measure", String(ROWS)]);
     const page = await measured.open();
     await expect.poll(() => measured.output, { timeout: 500_000, interval: 500 }).toContain("\nmeasured");
+    expect(measured.output).not.toContain("did not show");
     const session = await page.context().newCDPSession(page);
     const heap = await session.send("Runtime.getHeapUsage");
     console.log(measured.output.replace(/^Volterine is open at .*\n/, ""));
