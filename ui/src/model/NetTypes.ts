@@ -24,6 +24,8 @@ export interface Member {
 export interface Clash {
   readonly stranger: Member;
   readonly holder: Member;
+  /** Whether something that a wire or a pin joins to the stranger drives the net already. */
+  readonly driven: boolean;
 }
 
 /** How a connection point is drawn. */
@@ -138,9 +140,10 @@ export class NetTypes {
       return members
         .filter((member) => !type.joins.includes(member.wireType))
         .flatMap((stranger) => {
-          const near = holders.find((holder) => drawn.netAt(holder.at) === drawn.netAt(stranger.at));
-          const holder = near ?? holders[0];
-          return holder === undefined ? [] : [{ stranger, holder }];
+          const near = (other: Member) => drawn.netAt(other.at) === drawn.netAt(stranger.at);
+          const holder = holders.find(near) ?? holders[0];
+          const driven = members.some((other) => other.drives && near(other));
+          return holder === undefined ? [] : [{ stranger, holder, driven }];
         });
     });
   }

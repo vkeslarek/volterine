@@ -52,7 +52,7 @@ export class Joining {
     return `\`${member.id}\` is ${article} ${title} ${member.drives ? "output" : "input"}`;
   }
 
-  /** What would join the two: a converter, or for a mark the part that holds a level. */
+  /** What would join the two: a converter, or for a mark the part that holds a level, or its own removal. */
   private static wayOut(sheet: Sheet, clash: Clash): string {
     const { wireTypes } = sheet.catalog.data;
     const { stranger, holder } = clash;
@@ -61,7 +61,8 @@ export class Joining {
       part === undefined ? undefined : sheet.catalog.part(part)?.title;
     const constant = title(own?.constant);
     if (holder.mark && constant !== undefined) {
-      return `; to hold it at a level use ${constant}`;
+      const mark = holder.id === "a ground symbol" ? "ground symbol" : "supply";
+      return clash.driven ? `; take the ${mark} away` : `; to hold it at a level use ${constant}`;
     }
     const pair = own?.converters[holder.wireType];
     const converter = title((stranger.drives ? pair?.from : pair?.to)?.[0]);

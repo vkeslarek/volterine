@@ -85,8 +85,9 @@ impl<'a> Diagnosis<'a> {
                 let mut parts = named.parts.clone();
                 parts.sort_by_key(|name| NaturalOrder::key(name));
                 let parts = parts.join(", ");
+                let keep = if named.parts.len() == 1 { "keeps" } else { "keep" };
                 let message = format!(
-                    "{parts} keep changing without time passing. A loop needs a delay in one of its parts; with one, \
+                    "{parts} {keep} changing without time passing. A loop needs a delay in one of its parts; with one, \
                      run it as a transient, since such a loop has no resting state."
                 );
                 (message, Some(own))

@@ -183,7 +183,26 @@ fn a_ground_on_a_digital_wire_is_named_and_not_a_part_another_ground_joins_to_it
         .net("gnd", &["R1.n"])
         .net("gnd", &["U1.y"]);
     let faults = Said::of(&drawing);
-    let expected = "`U1.y` is a digital output and a ground symbol is electrical: a wire cannot join them; to hold it at \
-                    a level use Logic constant";
+    let expected = "`U1.y` is a digital output and a ground symbol is electrical: a wire cannot join them; take the \
+                    ground symbol away";
     assert!(faults.iter().any(|fault| fault == expected), "{faults:?}");
+}
+
+#[test]
+fn a_ground_on_an_undriven_input_offers_the_constant_and_on_a_driven_one_its_removal() {
+    let driven = Said::inverted()
+        .part("U2", "inverter", [40, 0])
+        .net("gnd", &["U1.y"])
+        .wire([23, 0, 37, 0]);
+    let faults = Said::of(&driven);
+    assert!(
+        faults
+            .iter()
+            .any(|fault| fault.ends_with("take the ground symbol away")),
+        "{faults:?}"
+    );
+    assert!(
+        !faults.iter().any(|fault| fault.contains("Logic constant")),
+        "{faults:?}"
+    );
 }

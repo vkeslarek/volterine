@@ -5,6 +5,7 @@
 mod catalog_files;
 mod generator;
 mod logic;
+mod logic_start;
 mod netlist;
 mod parts;
 mod project;
