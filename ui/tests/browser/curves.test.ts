@@ -224,9 +224,10 @@ describe("the curves of the results", () => {
     await Area.probe(13, 0);
     expect(await bench.run("AC")).toContain("Done");
     await Area.stopAt("1000", false);
+    // The transient's own words, such as `0.2 s, 40 points`: the AC's speak of points too, before it has any.
     await expect
       .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
-      .toContain("points");
+      .toMatch(/^[\d.]+ s, [1-9]/);
     await bench.results.getByRole("tab", { name: "AC" }).click();
     await bench.page.waitForTimeout(600);
     expect(await bench.results.getByRole("tab", { name: "AC" }).getAttribute("aria-selected")).toBe("true");
