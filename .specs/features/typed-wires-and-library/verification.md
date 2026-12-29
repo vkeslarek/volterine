@@ -938,3 +938,44 @@ On 4ee5817. **Verdict: FAIL**, for P1 alone. The rule is right in every part; th
 320 of the model; `typed`, `usability` and `buses` (27) and `app` (17) in the browser: all pass, none over 20 s. For P1, one line in the
 test of the terminals on an AND is enough: no mark over the name of a Multiplexer.
 Not checked: the whole gate, the native window, the ghost beyond the author's picture.
+
+# The join of tables, logic tracks and open pins: verification
+
+On 757b046. **Verdict: PASS**, with one small repair by the verifier (the groups of the palette). The whole gate was not run again.
+
+## Open pins, second round
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| P1 | cured | 192 parts, those of tables included, in the eight turns: no name or value on a mark, none over its own body. 212 of 1536 are pushed, never more than half a step. With a wire out of each pin the lines cross as many wires as before. Of two equal parts three steps apart, 162 of 4608 pairs now touch by their texts (MOSFETs with a bulk, counters) |
+| P2 | cured | A label alone on a pin leaves its mark |
+| P4 | cured | The words of the symbol and of the hover agree in the three parts (by the test of the model) |
+| P3 | no harm | See below |
+
+500 parts, 2500 open pins or more, twenty moves each, against `main`; the nodes are 13 507 against 8 007:
+
+| | nodes restyled | style and layout | script |
+| --- | --- | --- | --- |
+| pan | 27 057 against 16 057 | 87 ms against 145 | 239 ms against 189 |
+| zoom | 270 109 against 160 109 | 1799 ms against 1817 | 246 ms against 175 |
+| drag of a part | 125 against 199 | 31 ms against 23 | 585 ms against 776 |
+
+A pan makes the same 42 changes of the page as before, and a drag 86 against 270. The times are of one run each.
+
+## As one program
+
+A clock, a counter and a ROM of 16 words on a bus, with a state machine of three states beside them, run and shown as tracks: `word` has a mean of
+22.5 and a greatest value of 45, as computed by hand; `bit(v(st), 2)` of a bus of two bits is refused with "the signal has bits 0 to 1". A word of
+999 in 8 bits is refused at its cell, the result stays with "before the last change", and a run says why it fails. Saved so, closed and opened again:
+the refused word, the two plots, their tracks and the measurements are the same; mended and run, the mean is 22.94, as it must be. A row dropped from the states
+is a problem that one Undo takes away; five states make the bus three bits wide, and an address of another width is refused with the part to put
+between. A project with a board saved by the build of `main` opens without a change to save, with the same plots, tracks and value, and runs.
+
+## The groups with a wire in hand
+
+A number that grows with each delivery is not the right rule, and 64 was not readable: 49 parts, four screens of the palette, and with a digital wire the
+switches came first, Logic out of sight. The rule now has no number: **one group is open at a time, as without a wire; a wire in hand has the first group of its own type
+open until the person opens another.** The one line in the test of the digital wire holds it. `FEW` is gone.
+
+Run after the repair: the palette of the model (37) and nine files of the browser (90), all pass.
+Left, light: the texts of close parts above; "CTR" and "FSM" touch the edge of a body turned once, as "CTR" did before.
