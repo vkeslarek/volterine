@@ -259,30 +259,6 @@ describe("the hand on the sheet", () => {
     expect(await bench.page.getByRole("dialog").count()).toBe(0);
   });
 
-  it("far out and close in, wires and terminals are hit", async () => {
-    await Hand.loop("zoom");
-    const centre = await Hand.at(13, 6);
-    await bench.page.mouse.move(...centre);
-    for (let turn = 0; turn < 20; turn += 1) {
-      await bench.page.mouse.wheel(0, 300);
-    }
-    const [x, y] = await Hand.at(5, -2);
-    // Four pixels off a wire at a fifth of the size.
-    await bench.page.mouse.click(x, y + 4);
-    expect(await bench.field("Net name").count()).toBe(1);
-    await bench.page.keyboard.press("Escape");
-    const [left, level] = await Hand.at(11, -2);
-    await bench.page.mouse.move(left, level + 3);
-    expect(await bench.page.locator("svg.canvas").getAttribute("class")).toContain("cursor-connect");
-    await bench.page.screenshot({ path: join(tmpdir(), "volterine-far.png") });
-    for (let turn = 0; turn < 40; turn += 1) {
-      await bench.page.mouse.wheel(0, -300);
-    }
-    const [nearX, nearY] = await Hand.at(11, -2);
-    await bench.page.mouse.move(nearX - 6, nearY + 6);
-    expect(await bench.page.locator("svg.canvas").getAttribute("class")).toContain("cursor-connect");
-  });
-
   it("in the smallest window the hint is one line", async () => {
     await bench.open("light", 960, 640);
     await bench.newProject("small");

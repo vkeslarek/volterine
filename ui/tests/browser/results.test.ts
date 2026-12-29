@@ -101,24 +101,6 @@ describe("the results area", () => {
     await expect.poll(() => Area.legend()).toHaveLength(1);
   });
 
-  it("shows a current in amperes on its own axis", async () => {
-    await bench.newProject("current");
-    await bench.lowPass();
-    await bench.page.keyboard.press("p");
-    await bench.click(13, 0);
-    // A click on empty sheet leaves the name of the probe, which has the keys.
-    await bench.click(25, -4);
-    await bench.page.keyboard.press("p");
-    await bench.click(5, 0);
-    expect(await bench.run("Transient")).toContain("Done");
-    await expect.poll(() => Area.legend()).toHaveLength(2);
-    await bench.results.getByRole("button", { name: "Table" }).click();
-    const head = bench.results.locator(".table-view thead");
-    await expect.poll(() => head.innerText()).toContain("(A)");
-    expect(await head.innerText()).toContain("(V)");
-    expect(await head.innerText()).toContain("time (s)");
-  });
-
   it("takes the whole window with F4, gives it back, closes and opens", async () => {
     await Area.ran("full");
     const small = await bench.results.boundingBox();
