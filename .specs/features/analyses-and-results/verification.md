@@ -336,7 +336,8 @@ of the gate were not run.
 
 - **D6-10: a run of S parameters can still put a plot over another.** `Board.started` looks for a free place for the first plot,
   7 wide, and puts the Smith chart in the 5 columns beside it without looking. With a transient plot at column 9, row 1, 4 by 7,
-  the chart lands on it. 78 looks at a board found plots over one another. The place to look for is one of the two together, 12
+  the chart lands on it. It is the
+  only cause: without S parameters 800 more boards, 1727 runs and 20 507 undos gave no overlap; with them all 36 began at such a run. The place to look for is one of the two together, 12
   wide.
 - **D6-11: ArrowDown does nothing where there is a gap under the plot** (174 of 1717 presses with a neighbour below; ArrowUp 19 of
   2084). A plot 14 high at the left, one 7 high at its right, one of the whole width below: ArrowDown on the right one gives the
