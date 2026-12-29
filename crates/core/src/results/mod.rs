@@ -74,8 +74,23 @@ impl ResultFolder {
         folder.join(format!("s{number}.f64"))
     }
 
-    /// The path of the pyramid of the column `number` in `folder`.
-    pub fn pyramid(folder: &Path, number: usize) -> PathBuf {
-        folder.join(format!("s{number}.pyramid.f64"))
+    /// The path of the empty file that says that every sample of the column `number` in `folder` is a finite number.
+    pub fn finite(folder: &Path, number: usize) -> PathBuf {
+        folder.join(format!("s{number}.finite"))
+    }
+
+    /// The path of what was measured of where the column `number` in `folder` spends the scale.
+    pub fn spread(folder: &Path, number: usize, logarithmic: bool) -> PathBuf {
+        let across = if logarithmic { "decades" } else { "linear" };
+        folder.join(format!("s{number}.spread.{across}.f64"))
+    }
+
+    /// The path of the level `level` of the pyramid of the column `number` in `folder`; the finest is level 0.
+    pub fn pyramid(folder: &Path, number: usize, level: usize) -> PathBuf {
+        if level == 0 {
+            folder.join(format!("s{number}.pyramid.f64"))
+        } else {
+            folder.join(format!("s{number}.pyramid{level}.f64"))
+        }
     }
 }

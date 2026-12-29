@@ -56,6 +56,8 @@ export class Results {
   private readonly asking = new Map<string, Asked>();
   /** What was refused of each request that was, so that it is not made again until what it asks changes. */
   private readonly refused = new Map<string, unknown>();
+  /** Where columns of results spend their scale, as answered, so that only a new column is asked. */
+  private readonly measured = new Map<string, Spread>();
   /** The statistics, counted one at a time. */
   private readonly counting = new Turns();
 
@@ -390,12 +392,26 @@ export class Results {
     if (columns.length === 0 || summary.rows === 0) {
       return new Map();
     }
-    const request = { directory, analysis: summary.analysis, run: summary.run, columns, logarithmic, plot };
-    const numbers = await this.read(directory, summary, ["spread", request], () =>
-      this.backend.bytes("spread", request),
+    const key = (column: number) => JSON.stringify([directory, summary.run, summary.analysis, logarithmic, column]);
+    const asked = columns.filter((column) => !this.measured.has(key(column)));
+    if (asked.length > 0) {
+      const request = { directory, analysis: summary.analysis, run: summary.run, columns: asked, logarithmic, plot };
+      const numbers = await this.read(directory, summary, ["spread", request], () =>
+        this.backend.bytes("spread", request),
+      );
+      if (numbers === undefined) {
+        return new Map();
+      }
+      for (const [column, spread] of Peaks.read(numbers, asked)) {
+        this.measured.set(key(column), spread);
+      }
+    }
+    return new Map(
+      columns.flatMap((column) => {
+        const spread = this.measured.get(key(column));
+        return spread === undefined ? [] : [[column, spread]];
+      }),
     );
-    // Nothing: a newer request ended this one.
-    return numbers === undefined || numbers.length === 0 ? new Map() : Peaks.read(numbers, columns);
   }
 
   /**

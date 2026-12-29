@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 
 import { AxisForm } from "../../src/model/AxisForm";
 import { Board } from "../../src/model/Board";
+import { Computed } from "../../src/model/Computed";
 import { Curves, type CurveName } from "../../src/model/Curve";
 import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
 import { Subjects } from "../../src/model/Subjects";
 import { Plot } from "../../src/model/Plot";
+import { Measures } from "../../src/model/Measures";
 import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
@@ -18,6 +20,7 @@ import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
 import { Table, type TableColumn } from "../../src/model/Table";
 import { AxisScale } from "../../src/plot/AxisScale";
+import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { States } from "../../src/model/State";
 import { Studio } from "../../src/model/Studio";
@@ -271,6 +274,71 @@ describe("a curve", () => {
     ]);
     studio.results.plotElement(sheet, Keys.component(part));
     expect(curves()).toBe(1);
+  });
+
+  it("asks where it spends its scale once: a curve added to a plot asks for itself alone", async () => {
+    const asked: unknown[] = [];
+    const studio = new Studio({
+      call: () => Promise.reject(new Error("no core")),
+      chooseFolder: undefined,
+      bytes: (_, commandArguments) => {
+        asked.push(commandArguments["columns"]);
+        const columns = Array.isArray(commandArguments["columns"]) ? commandArguments["columns"].length : 0;
+        return Promise.resolve(new Float64Array(4 * columns));
+      },
+      guardClosing: () => () => undefined,
+    });
+    const summary = Results.of(Drawn.signals());
+    const first = await studio.results.spreads("/p", summary, [0], false, 1);
+    const both = await studio.results.spreads("/p", summary, [0, 1], false, 1);
+    expect([asked, [...first.keys()], [...both.keys()]]).toEqual([[[0], [1]], [0], [0, 1]]);
+  });
+
+  it("asks a measurement shown in two places once", async () => {
+    let asked = 0;
+    const studio = new Studio({
+      call: () => {
+        asked += 1;
+        return Promise.resolve(new Json({ number: { value: 2, unit: "V" } }));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const target = { directory: "/p", summary: Results.of(Drawn.signals()), design: Drawn.design };
+    const both = await Promise.all([1, 2].map(() => studio.computing.measure(target, "mean(vout)")));
+    await studio.computing.measure(target, "mean(vout)", [0, 0.5]);
+    expect([asked, both.map((answer) => answer.kind)]).toEqual([2, ["number", "number"]]);
+  });
+
+  it("is written between quotes in a text when its name is not a plain word", () => {
+    const probes = Drawn.design.probes.map((each) => (each.name === "vout" ? { ...each, name: "my out [1]" } : each));
+    const subjects = Drawn.subjects({ ...Drawn.design, probes });
+    const curve = { subject: { kind: "probe", id: "p1" }, called: "vout", colour: 0 } as const;
+    const asked = { kind: "picked", name: "rms", curves: [curve], numbers: [] } as const;
+    expect(Measures.text({ id: 1, between: false, asked }, subjects)).toBe('rms("my out [1]")');
+  });
+
+  it("is offered the measurements that fit its analysis", () => {
+    const needs = ["any", "time", "response", "density"] as const;
+    const functions = needs.map((each) => ({
+      name: each,
+      title: each,
+      measure: true,
+      curves: 1,
+      numbers: [],
+      required: 0,
+      needs: each,
+    }));
+    const offered = (analysis: ResultSummary["analysis"], unit: string) => {
+      const summary = { ...Results.of([]), analysis, scale: { name: "x", unit, logarithmic: false } };
+      return Computed.measurements(functions, summary).map((each) => each.name);
+    };
+    expect([offered("transient", "s"), offered("ac", "Hz"), offered("noise", "Hz")]).toEqual([
+      ["any", "time"],
+      ["any", "response"],
+      ["any", "density"],
+    ]);
   });
 
   it("is said to be gone with its probe, and is back at undo", () => {

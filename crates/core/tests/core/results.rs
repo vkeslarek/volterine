@@ -13,7 +13,6 @@ use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
-use volterine_core::results::reader::{ColumnQuery, ResultReader};
 use volterine_core::results::store::{ResultStore, Span};
 
 use crate::support::{Bench, Drawing};
@@ -174,6 +173,23 @@ fn a_window_is_the_plain_computation_on_uneven_rows() {
             }
         }
     }
+    // A window of 5 000 rows asked for more pixels than half of them is given as the rows themselves, and reads them:
+    // a time and a value of each. Of the index only the part that finds them is read, and nothing of the pyramid.
+    let mut fresh = rising.store();
+    let span = Span {
+        from: rising.scale[1000],
+        to: rising.scale[5999],
+        pixels: 8000,
+        logarithmic: false,
+    };
+    let answer = fresh.window(&[0], span).expect("the rows");
+    let rows = answer[1] as u64;
+    assert!((5000..=5002).contains(&rows), "{rows} rows");
+    let read = fresh.numbers_read();
+    assert!(
+        (2 * rows..2 * rows + 2_200).contains(&read),
+        "{read} read for {rows} rows"
+    );
 }
 
 #[test]
@@ -217,15 +233,23 @@ fn a_peak_of_one_row_in_ten_million_shows_at_every_zoom() {
     let end = (count - 1) as f64;
     for zoom in 0..=24 {
         let width = (end * 10_f64.powf(-f64::from(zoom) / 4.0)).max(10.0);
-        for place in [0.03, 0.5, 0.97] {
+        // Few pixels are answered from the coarsest levels, many from the finer ones.
+        for (place, pixels) in [(0.03, 1500), (0.5, 50), (0.97, 4)] {
             let from = (peak as f64 - width * place).max(0.0);
             let span = Span {
                 from,
                 to: from + width,
-                pixels: 1500,
+                pixels,
                 logarithmic: false,
             };
+            let before = store.numbers_read();
             let answer = store.window(&[0], span).expect("a window");
+            // What a pixel reads does not grow with the rows it holds.
+            let read = store.numbers_read() - before;
+            assert!(
+                read <= 600 * pixels as u64 + 32_768,
+                "zoom {zoom}, {pixels} pixels: {read} read"
+            );
             let highest = if answer[0] == 0.0 {
                 let rows = answer[1] as usize;
                 answer[2 + rows..].iter().copied().fold(0.0, f64::max)
@@ -236,6 +260,29 @@ fn a_peak_of_one_row_in_ten_million_shows_at_every_zoom() {
         }
     }
     assert_eq!(store.values(&[0], peak as f64, false).expect("a value"), [9.0]);
+}
+
+#[test]
+fn a_result_saved_with_one_level_of_its_pyramid_is_given_the_others_when_it_opens() {
+    let written = Written::of(100_000, |place| place as f64, |place| Noise::at(place) - 0.5);
+    let span = Span {
+        from: 0.0,
+        to: 99_999.0,
+        pixels: 20,
+        logarithmic: false,
+    };
+    let expected = written.store().window(&[0], span).expect("a window");
+    for level in 1..5 {
+        std::fs::remove_file(ResultFolder::pyramid(written.folder.path(), 0, level)).expect("removed");
+    }
+    // Where they cannot be made, a folder standing where one is to be written, what there is is read.
+    let block = ResultFolder::pyramid(written.folder.path(), 0, 1).with_extension("part");
+    std::fs::create_dir(&block).expect("a folder in the way");
+    assert_eq!(written.store().window(&[0], span).expect("a window"), expected);
+    std::fs::remove_dir(&block).expect("removed");
+    let mut store = written.store();
+    assert_eq!(store.window(&[0], span).expect("a window"), expected);
+    assert!(store.numbers_read() < 20_000, "{} read", store.numbers_read());
 }
 
 #[test]
@@ -465,6 +512,12 @@ fn the_sample_of_the_speed_measure_reads_as_a_result() {
     assert_eq!(summary["rows"], 5_000);
     assert_eq!(summary["signals"].as_array().map(Vec::len), Some(6));
     let design = std::fs::read_to_string(directory.join("design.json")).expect("the drawing");
+    // The list reads the manifest, the lengths of the files and the two ends of the scale: no column, however long.
+    let reader = volterine_core::results::reader::ResultReader::default();
+    let drawn = serde_json::from_str(&design).expect("a drawing");
+    let listed = reader.list(&directory, &drawn, Bench::catalog(), &[]);
+    assert_eq!((listed[0].rows, listed[0].signals.len()), (5_000, 6));
+    assert!(reader.numbers_read() <= 4, "{} read", reader.numbers_read());
     let design: serde_json::Value = serde_json::from_str(&design).expect("a drawing");
     for (place, signal) in summary["signals"].as_array().expect("the signals").iter().enumerate() {
         assert_eq!(
@@ -509,7 +562,7 @@ fn a_file_that_disagrees_with_the_rows_is_named_damaged() {
         ResultFolder::scale(folder),
         ResultFolder::index(folder),
         ResultFolder::column(folder, 0),
-        ResultFolder::pyramid(folder, 0),
+        ResultFolder::pyramid(folder, 0, 0),
     ];
     for path in files {
         let whole = std::fs::read(&path).expect("the file");
@@ -643,6 +696,18 @@ fn a_spread_of_a_slope_leaves_half_a_percent_out_at_each_end_and_of_no_number_is
         (spread[2] - 0.005).abs() < 1e-6 && (spread[3] - 0.995).abs() < 1e-6,
         "{spread:?}"
     );
+    // A long curve is measured on the blocks of its pyramid, and what was found is kept beside the result.
+    let long = Written::of(1_000_000, |place| place as f64, |place| place as f64 / 999_999.0);
+    let mut store = long.store();
+    let spread = store.spread(&[0], false).expect("a spread");
+    assert!(
+        (spread[2] - 0.005).abs() < 2e-5 && (spread[3] - 0.995).abs() < 2e-5,
+        "{spread:?}"
+    );
+    assert!(store.numbers_read() < 300_000, "{} read", store.numbers_read());
+    let mut again = long.store();
+    assert_eq!(again.spread(&[0], false).expect("a spread"), spread);
+    assert!(again.numbers_read() < 100, "{} read", again.numbers_read());
     let nothing = Written::of(10, |place| place as f64, |_| f64::NAN);
     let spread = nothing.store().spread(&[0], false).expect("a spread");
     assert!(spread.iter().all(|value| value.is_nan()), "{spread:?}");
@@ -681,6 +746,11 @@ fn a_spread_of_short_pulses_over_zero_rests_at_zero_itself() {
         })
         .collect();
     let spread = Rows::spread(&rows);
+    assert_eq!(spread, [0.0, 5.0, 0.0, 0.0]);
+    // So do three rows in every thousand of a long result, each inside one block of its pyramid.
+    let pulse = |place| if place % 1000 < 3 { 5.0 } else { 0.0 };
+    let long = Written::of(300_000, |place| place as f64, pulse);
+    let spread = long.store().spread(&[0], false).expect("a spread");
     assert_eq!(spread, [0.0, 5.0, 0.0, 0.0]);
 }
 
@@ -867,65 +937,6 @@ fn the_bounds_of_any_signal_are_inside_it_hold_where_it_rests_and_hold_most_of_i
 }
 
 #[test]
-fn a_column_is_measured_in_pieces_and_a_newer_request_ends_an_older_one() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let analysis = Analysis::Transient.simulator_name();
-    let results = ResultFolder::of(folder.path(), analysis);
-    std::fs::create_dir_all(&results).expect("the folder");
-    let rows = 3_000_000;
-    let mut writer = ColumnWriter::new(&results, &[ColumnSource::Value(0)]).expect("a writer");
-    for place in 0..rows {
-        writer.row(place as f64, &[Noise::at(place)]).expect("a row");
-    }
-    writer.flush().expect("written");
-    let mut manifest = Manifest::new(analysis, RunOrder::default(), String::new());
-    manifest.state = ResultState::Done;
-    manifest.rows = rows;
-    manifest.run = "one".to_string();
-    manifest.signals = Written::signals();
-    manifest.write(&results).expect("a manifest");
-    let reader = ResultReader::default();
-    let query = |logarithmic| ColumnQuery {
-        directory: folder.path().to_path_buf(),
-        analysis: analysis.to_string(),
-        run: "one".to_string(),
-        columns: vec![0],
-        from: 1.0,
-        to: 0.0,
-        pixels: 0,
-        logarithmic,
-        first: 0,
-        count: 0,
-        plot: 0,
-    };
-    // Opens the store, so that what follows is the measure alone.
-    reader.values(&query(false)).expect("a value");
-    let older_done = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let older = scope.spawn(|| {
-            let answer = reader.spread(&query(false)).expect("an answer");
-            older_done.store(true, std::sync::atomic::Ordering::SeqCst);
-            answer
-        });
-        std::thread::sleep(Duration::from_millis(100));
-        let asked = Instant::now();
-        reader.values(&query(false)).expect("a value while measuring");
-        assert!(
-            !older_done.load(std::sync::atomic::Ordering::SeqCst),
-            "a value waited {:?} for the measure",
-            asked.elapsed()
-        );
-        let newer = reader.spread(&query(true)).expect("the newer answer");
-        assert_eq!(newer.len(), 4);
-        assert_eq!(
-            older.join().expect("no panic"),
-            Vec::<f64>::new(),
-            "the older request went on"
-        );
-    });
-}
-
-#[test]
 fn a_table_tells_a_number_without_end_from_none() {
     let odd = [f64::INFINITY, f64::NEG_INFINITY, f64::NAN];
     let written = Written::of(100, |place| place as f64, |place| *odd.get(place).unwrap_or(&1.0));
@@ -944,7 +955,7 @@ fn a_stored_block_with_a_number_without_end_keeps_the_curve() {
     let endless = |place: usize| if place == 40 { f64::INFINITY } else { place as f64 };
     let written = Written::of(70_000, |place| place as f64, endless);
     // As an earlier version wrote the block of that row: with the number in it.
-    let file = ResultFolder::pyramid(written.folder.path(), 0);
+    let file = ResultFolder::pyramid(written.folder.path(), 0, 0);
     let mut bytes = std::fs::read(&file).expect("the blocks");
     bytes[2 * 2 * 8 + 8..2 * 2 * 8 + 16].copy_from_slice(&f64::INFINITY.to_le_bytes());
     std::fs::write(&file, bytes).expect("written");

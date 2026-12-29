@@ -14,10 +14,14 @@ export interface Target {
 
 /** The requests of computations. */
 export class Computing {
+  /** The most measurements held: a view that is dragged asks each at every place. */
+  private static readonly MOST = 200;
   /** The core. */
   private readonly backend: Backend;
   /** The functions, asked once. */
   private listed: Promise<FunctionEntry[]> | undefined;
+  /** The measurements asked, by what was asked: a formula shown in two places is asked once. */
+  private readonly asked = new Map<string, Promise<Answered>>();
 
   /** Requests over `backend`. */
   public constructor(backend: Backend) {
@@ -39,7 +43,20 @@ export class Computing {
   public async measure(target: Target, text: string, range?: readonly [number, number]): Promise<Answered> {
     const asked = Computing.asked(target, text);
     const ranged = range === undefined ? asked : { ...asked, from: range[0], to: range[1] };
-    return Computed.answered(await this.backend.call("measurement", ranged));
+    const key = JSON.stringify(ranged);
+    const held = this.asked.get(key);
+    if (held !== undefined) {
+      return held;
+    }
+    const answer = this.backend.call("measurement", ranged).then((json) => Computed.answered(json));
+    this.asked.set(key, answer);
+    const [oldest] = this.asked.keys();
+    if (this.asked.size > Computing.MOST && oldest !== undefined) {
+      this.asked.delete(oldest);
+    }
+    // One that was refused may be asked again: the refusal is kept where the requests are.
+    answer.catch(() => this.asked.delete(key));
+    return answer;
   }
 
   /** The arguments every request has. */

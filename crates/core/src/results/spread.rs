@@ -163,10 +163,11 @@ impl Nearest {
     }
 }
 
+/// One line of a curve: its least and greatest value and the length of the scale it spans.
+pub(crate) type Line = (f64, f64, f64);
+
 /// The search for the two bounds of one column, narrowed pass by pass.
 pub(crate) struct SpreadSearch {
-    /// The logarithm of the scale is what is measured.
-    logarithmic: bool,
     /// The length of the scale the rows span.
     length: f64,
     /// The lower bound's histogram.
@@ -176,42 +177,43 @@ pub(crate) struct SpreadSearch {
 }
 
 impl SpreadSearch {
-    /// A search over the values from `least` to `greatest`, the length of each line in the logarithm of the scale when
-    /// `logarithmic`.
-    pub(crate) fn over(least: f64, greatest: f64, logarithmic: bool) -> SpreadSearch {
+    /// A search over the values from `least` to `greatest`.
+    pub(crate) fn over(least: f64, greatest: f64) -> SpreadSearch {
         SpreadSearch {
-            logarithmic,
             length: 0.0,
             lower: Histogram::over(least, greatest),
             upper: Histogram::over(least, greatest),
         }
     }
 
+    /// The length of the scale from `from` to `to` as it is measured.
+    pub(crate) fn length_of(logarithmic: bool, from: f64, to: f64) -> f64 {
+        if logarithmic {
+            (to / from).ln().abs()
+        } else {
+            (to - from).abs()
+        }
+    }
+
     /// The lines between the rows of the scale `at` and their `values`: the least and the greatest of each, and the
     /// length of the scale it spans.
-    fn lines<'rows>(
+    pub(crate) fn lines<'rows>(
         logarithmic: bool,
         at: &'rows [f64],
         values: &'rows [f64],
-    ) -> impl Iterator<Item = (f64, f64, f64)> + 'rows {
+    ) -> impl Iterator<Item = Line> + 'rows {
         at.windows(2).zip(values.windows(2)).filter_map(move |(places, ends)| {
-            let length = if logarithmic {
-                (places[1] / places[0]).ln().abs()
-            } else {
-                (places[1] - places[0]).abs()
-            };
+            let length = SpreadSearch::length_of(logarithmic, places[0], places[1]);
             let numbers = length.is_finite() && ends[0].is_finite() && ends[1].is_finite();
             numbers.then(|| (ends[0].min(ends[1]), ends[0].max(ends[1]), length))
         })
     }
 
-    /// Takes the lines between the rows of one pass.
-    pub(crate) fn take(&mut self, at: &[f64], values: &[f64]) {
-        for (low, high, length) in SpreadSearch::lines(self.logarithmic, at, values) {
-            self.length += length;
-            self.lower.take(low, high, length);
-            self.upper.take(low, high, length);
-        }
+    /// Takes one line of a pass: its least and greatest value and the length of the scale it spans.
+    pub(crate) fn add(&mut self, (low, high, length): Line) {
+        self.length += length;
+        self.lower.take(low, high, length);
+        self.upper.take(low, high, length);
     }
 
     /// Ends a pass: each histogram narrows to the bin of its bound, to be filled again.
@@ -224,19 +226,16 @@ impl SpreadSearch {
     }
 
     /// The last pass, which finds the values the curve has in the bins of the bounds.
-    pub(crate) fn finish(self) -> Bounds {
+    pub(crate) fn finish(&self) -> Bounds {
         Bounds {
             lower: Nearest::about(&self.lower, false),
             upper: Nearest::about(&self.upper, true),
-            search: self,
         }
     }
 }
 
 /// The last pass of a search.
 pub(crate) struct Bounds {
-    /// What was narrowed.
-    search: SpreadSearch,
     /// The least value the curve has at the lower bound.
     lower: Nearest,
     /// The greatest at the upper.
@@ -244,12 +243,10 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
-    /// Takes the lines between the rows.
-    pub(crate) fn take(&mut self, at: &[f64], values: &[f64]) {
-        for (low, high, _) in SpreadSearch::lines(self.search.logarithmic, at, values) {
-            self.lower.take(low, high);
-            self.upper.take(low, high);
-        }
+    /// Takes one line.
+    pub(crate) fn add(&mut self, (low, high, _): Line) {
+        self.lower.take(low, high);
+        self.upper.take(low, high);
     }
 
     /// The lower and the upper bound, both values of the curve; those of `extent` where it has no line.

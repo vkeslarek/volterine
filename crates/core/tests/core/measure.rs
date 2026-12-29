@@ -330,6 +330,8 @@ fn arithmetic_follows_the_units() {
         ],
     );
     written.holds("maximum(u * flow)", 18.0, "W", 1e-15);
+    // A name that is not a plain word stands between quotes wherever a name does.
+    written.holds("maximum(\"u\" * \"flow\")", 18.0, "W", 1e-15);
     written.holds("mean(u / flow)", 2.0, "\u{3a9}", 1e-15);
     written.holds("maximum(u - 2.5) + 1m", 3.501, "V", 1e-15);
     written.holds("maximum(-u^2 / 4k)", -0.001, "V\u{b2}", 1e-15);
@@ -341,6 +343,29 @@ fn arithmetic_follows_the_units() {
     written.holds("maximum(exp(ln(u * 2 / u)) * cos(0 * pi) + u / u - 1)", 2.0, "", 1e-15);
     let (value, unit) = written.number("maximum(u * u * flow)");
     assert_eq!((value, unit.as_str()), (108.0, "V^2\u{b7}A"));
+}
+
+#[test]
+fn a_greatest_of_a_long_signal_reads_no_row_and_a_measure_is_read_once() {
+    let at: Vec<f64> = (0..100_000).map(f64::from).collect();
+    let rising = at.iter().map(|place| place / 99_999.0).collect();
+    let written = Written::timed(&at, vec![Signal::of("u", "V", rising)]);
+    let read = |text: &str| {
+        let before = written.reader.numbers_read();
+        let (value, _) = written.number(text);
+        (value, written.reader.numbers_read() - before)
+    };
+    for (text, expected) in [("maximum(u)", 1.0), ("peak_to_peak(u)", 1.0)] {
+        let (value, numbers) = read(text);
+        assert!(
+            (value - expected).abs() < 1e-15 && numbers < 2_000,
+            "{text}: {value}, {numbers} read"
+        );
+    }
+    let (mean, first) = read("mean(u)");
+    let (again, second) = read("mean(u)");
+    assert!(first >= 200_000 && second <= 4, "{first}, then {second} read");
+    assert!((mean - 0.5).abs() < 1e-12 && (again - mean).abs() < 1e-15);
 }
 
 #[test]
@@ -368,6 +393,7 @@ fn a_wrong_expression_says_where_and_why() {
         ("maximum(bandwidth(u))", "u", "`bandwidth` is of a run over frequency."),
         ("u^u", "u^u", "A power is one number without unit."),
         ("3.3.3", "3.3.3", "`3.3.3` is no number."),
+        ("maximum(\"u)", "\"", "A `\"` is missing."),
     ];
     for (text, part, message) in faults {
         assert_eq!(written.fault(text), (part.to_string(), message.to_string()), "{text}");
@@ -471,6 +497,33 @@ fn edges_of_a_trapezoid() {
         (later["number"]["value"].as_f64().expect("a time") - 0.08e-3).abs() < 1e-8,
         "{later}"
     );
+}
+
+#[test]
+fn a_duty_of_a_wave_whose_ring_crosses_its_middle_is_not_given_bare() {
+    // 95 % high at 20 kHz, ringing by 68 % after each edge and dying in 20 us, and in 5 us.
+    let at: Vec<f64> = (0..5_000).map(|row| f64::from(row) * 1e-7).collect();
+    for (ring, decay) in [(200e3, 20e-6), (400e3, 5e-6)] {
+        let wave = at
+            .iter()
+            .map(|time| {
+                let since = (time / 50e-6).fract() * 50e-6;
+                let high = since < 47.5e-6;
+                let edge = if high { since } else { since - 47.5e-6 };
+                let left = 0.68 * (-edge / decay).exp() * (TAU * ring * edge).cos();
+                if high { 1.0 - left } else { left }
+            })
+            .collect();
+        let written = Written::timed(&at, vec![Signal::of("u", "V", wave)]);
+        let answer = written.answer("duty(u)", None);
+        let right = answer["number"]["value"]
+            .as_f64()
+            .is_some_and(|found| (found - 95.0).abs() < 1.2);
+        let said = answer["number"]["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("rings"));
+        assert!(right || said, "{answer}");
+    }
 }
 
 #[test]
@@ -723,6 +776,14 @@ fn the_frequency_measurements_of_a_two_pole_amplifier() {
         1e-3,
     );
     assert!(written.reason("gain_margin(gain_out)").contains("never reaches -180"));
+    // A margin of any curve but a loop gain means nothing, which the reading says.
+    let margin = written.answer("phase_margin(gain_out)", None);
+    assert!(
+        margin["number"]["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("loop gain")),
+        "{margin}"
+    );
     assert!(written.fault("phase_margin(db20(gain_out))").1.contains("not its dB"));
     assert!(written.fault("maximum(gain_out)").1.contains("`mag()` or `db20()`"));
     written.holds(
@@ -773,18 +834,21 @@ fn the_total_of_a_noise_density() {
         .map(|place| 10.0 * 10f64.powf(f64::from(place) / 10.0))
         .collect();
     let white = vec![4e-9; frequencies.len()];
-    let pink = frequencies.iter().map(|each| 1e-6 / each.sqrt()).collect();
+    let pink: Vec<f64> = frequencies.iter().map(|each| 1e-6 / each.sqrt()).collect();
     let written = Written::of(
         Design::empty(),
         ("frequency", "Hz", true),
         &frequencies,
         vec![
             Signal::of("white", "V/\u{221a}Hz", white),
-            Signal::of("pink", "V/\u{221a}Hz", pink),
+            Signal::of("pink", "V/\u{221a}Hz", pink.clone()),
+            Signal::of("Output noise", "V/\u{221a}Hz", pink),
         ],
     );
     written.holds("total(white)", 4e-9 * (1e5 - 10.0_f64).sqrt(), "V", 1e-9);
     written.holds("total(pink)", 1e-6 * (1e4_f64).ln().sqrt(), "V", 1e-9);
+    // As the list of measurements writes a curve whose name has a space.
+    written.holds("total(\"Output noise\")", 1e-6 * (1e4_f64).ln().sqrt(), "V", 1e-9);
     written.holds("total(white, 100, 1k)", 4e-9 * 900f64.sqrt(), "V", 1e-9);
     // A band the sweep does not hold is refused, not answered for the part it holds.
     for band in ["1, 10", "1, 1k", "100, 1G"] {
@@ -800,6 +864,22 @@ fn the_total_of_a_noise_density() {
     let flat = vec![4e-9; wide.len()];
     let signal = Signal::of("white", "V/\u{221a}Hz", flat);
     let widest = Written::of(Design::empty(), ("frequency", "Hz", true), &wide, vec![signal]);
+    // A top between two much lower points may have been stepped over, and the total says so; a flat one says nothing.
+    let peak = vec![1e-9, 3e-9, 1e-9, 1e-9];
+    let sharp = Written::of(
+        Design::empty(),
+        ("frequency", "Hz", true),
+        &[10.0, 20.0, 30.0, 40.0],
+        vec![Signal::of("peaked", "V/\u{221a}Hz", peak)],
+    );
+    let said = sharp.answer("total(peaked)", None);
+    assert!(
+        said["number"]["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("points per decade")),
+        "{said}"
+    );
+    assert!(widest.answer("total(white)", None)["number"]["note"].is_null());
     for band in ["1, 10", "1, 20"] {
         let reason = widest.reason(&format!("total(white, {band})"));
         assert!(reason.contains("from 1e1 Hz"), "{band}: {reason}");

@@ -96,7 +96,7 @@ pub struct ColumnQuery {
     /// The rows of a table.
     #[serde(default)]
     pub count: usize,
-    /// The plot that asks, so that its newer request ends its own older one alone.
+    /// The plot that asks, so that a newer count of it takes the place of an older one.
     #[serde(default)]
     pub plot: u64,
 }
@@ -106,11 +106,16 @@ pub struct ColumnQuery {
 pub struct ResultReader {
     /// Those opened, by their folder.
     stores: Mutex<HashMap<PathBuf, ResultStore>>,
-    /// How many times each plot asked its spreads: a newer request of a plot ends its older one.
-    spreads_asked: Mutex<HashMap<(PathBuf, String, u64), Arc<AtomicU64>>>,
+    /// The numbers read of the files of results.
+    pub(crate) counted: Arc<AtomicU64>,
 }
 
 impl ResultReader {
+    /// How many numbers were read of the files of results so far: what the work of an answer is counted by.
+    pub fn numbers_read(&self) -> u64 {
+        self.counted.load(Ordering::SeqCst)
+    }
+
     /// The stores.
     fn stores(&self) -> MutexGuard<'_, HashMap<PathBuf, ResultStore>> {
         self.stores.lock().unwrap_or_else(PoisonError::into_inner)
@@ -165,7 +170,7 @@ impl ResultReader {
         let manifest =
             Manifest::read(folder)?.ok_or_else(|| Refusal::new(format!("the result of `{analysis}` is gone")))?;
         let mut stores = self.stores();
-        let store = ResultReader::current(&mut stores, folder, manifest)?;
+        let store = ResultReader::current(&mut stores, folder, manifest, &self.counted)?;
         let manifest = &store.manifest;
         let dropped = manifest.state == ResultState::Running && !alive;
         let state = if dropped { ResultState::Stopped } else { manifest.state };
@@ -193,6 +198,7 @@ impl ResultReader {
         stores: &'stores mut HashMap<PathBuf, ResultStore>,
         folder: &Path,
         manifest: Manifest,
+        counted: &Arc<AtomicU64>,
     ) -> Result<&'stores mut ResultStore, Refusal> {
         let kept = stores
             .remove(folder)
@@ -203,7 +209,7 @@ impl ResultReader {
                 store.grow()?;
                 store
             }
-            None => ResultStore::open(folder, manifest)?,
+            None => ResultStore::counted(folder, manifest, counted)?,
         };
         Ok(stores.entry(folder.to_path_buf()).or_insert(store))
     }
@@ -224,7 +230,7 @@ impl ResultReader {
             return Err(Refusal::new("the result was replaced by another run"));
         }
         let mut stores = self.stores();
-        work(ResultReader::current(&mut stores, &folder, manifest)?)
+        work(ResultReader::current(&mut stores, &folder, manifest, &self.counted)?)
     }
 
     /// What a view of a span sees, as [`ResultStore::window`] gives it.
@@ -238,24 +244,16 @@ impl ResultReader {
         self.with(query, |store| store.window(&query.columns, span))
     }
 
-    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it; nothing when a newer request of the same
-    /// plot came. The rows are read while the stores are free for others.
+    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it. The columns are read while the stores are
+    /// free for others.
     pub fn spread(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
-        let asked = {
-            let mut all = self.spreads_asked.lock().unwrap_or_else(PoisonError::into_inner);
-            let key = (query.directory.clone(), query.analysis.clone(), query.plot);
-            Arc::clone(all.entry(key).or_default())
-        };
-        let turn = asked.fetch_add(1, Ordering::SeqCst) + 1;
         let mut answer = Vec::with_capacity(query.columns.len() * 4);
         for column in &query.columns {
             let measuring = self.with(query, |store| store.measuring(*column, query.logarithmic))?;
             let spread = match measuring {
                 crate::results::store::Measuring::Known(spread) => spread,
                 crate::results::store::Measuring::Due(measure) => {
-                    let Some(spread) = measure.run(|| asked.load(Ordering::SeqCst) == turn)? else {
-                        return Ok(Vec::new());
-                    };
+                    let spread = measure.run()?;
                     self.with(query, |store| {
                         store.keep(&measure, spread);
                         Ok(())
