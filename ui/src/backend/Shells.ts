@@ -44,8 +44,9 @@ export class DesktopBackend implements Backend {
   }
 
   /** Asks before the window closes with work not saved. */
-  public guardClosing(unsaved: () => boolean): () => void {
+  public guardClosing(unsaved: () => boolean, settled: () => Promise<void>): () => void {
     const listening = getCurrentWindow().onCloseRequested(async (event) => {
+      await settled();
       if (unsaved() && !(await confirm("There are changes that are not saved. Close anyway?", { kind: "warning" }))) {
         event.preventDefault();
       }

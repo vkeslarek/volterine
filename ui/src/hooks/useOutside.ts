@@ -85,7 +85,10 @@ export function useStartUp(): void {
   const studio = useStudio();
   useEffect(() => {
     void studio.projects.boot().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
-    return studio.backend.guardClosing(() => studio.projects.unsaved());
+    return studio.backend.guardClosing(
+      () => studio.projects.unsaved(),
+      () => studio.projects.settled(),
+    );
   }, [studio]);
 }
 
