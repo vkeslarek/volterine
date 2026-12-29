@@ -29,6 +29,12 @@ class Motor {
     await bench.page.keyboard.press("Escape");
   }
 
+  /** The words written on the symbol of the part `name`, but for its own name. */
+  public static async drawn(name: string): Promise<string[]> {
+    const words = await bench.page.locator(`svg.canvas g[data-name='${name}'] text:not(.name)`).allTextContents();
+    return words.filter((word) => word !== name);
+  }
+
   /** The properties of the part at a point of the sheet. */
   public static async told(x: number, y: number): Promise<string> {
     await bench.click(x, y);
@@ -103,6 +109,10 @@ describe("a motor on a half bridge", () => {
         [37, 10],
       ],
     ]);
+    // A constant is drawn with what it holds: the level as 0 or 1.
+    expect(await Motor.drawn("U1")).toContain("1");
+    expect(await Motor.drawn("B1")).toContain("0");
+    expect(await Motor.drawn("B1")).not.toContain("1");
     expect(await Motor.told(20, 8)).toContain("Both switches of a leg on at once stop the run");
     await bench.page.keyboard.press("Escape");
 

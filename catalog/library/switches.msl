@@ -111,14 +111,18 @@ pub module ThresholdSwitch(a: VSignal, b: VSignal, control: VSignal, y: VSignal)
     /// Level of `control` above which `a` is given.
     threshold: f64 = 0.5;
     signal over: Tracked;
-    let turns = cross(over);
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
 }
 
 analog for ThresholdSwitch {
     potential(over) +> v(control) - threshold;
+    potential(under) +> threshold - v(control);
     potential(y) +> if v(control) > threshold { v(a) } else { v(b) };
 }
 
 digital for ThresholdSwitch {
-    on turns {}
+    on rises {}
+    on falls {}
 }

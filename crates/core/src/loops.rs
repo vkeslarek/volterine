@@ -178,6 +178,16 @@ impl<'drawing> Islands<'drawing> {
     }
 }
 
+impl Loops {
+    /// The nets of `netlist` held at a voltage: the ground, the supplies and what ideal sources hold against them.
+    pub(crate) fn held_nets(design: &Design, netlist: &Netlist, catalog: &Catalog) -> BTreeSet<String> {
+        let placed = design.components.iter();
+        let placed: Vec<Placed<'_>> = placed.filter_map(|each| Placed::of(each, netlist, catalog)).collect();
+        let held = Islands::of(&placed, catalog).held;
+        held.into_iter().map(ToString::to_string).collect()
+    }
+}
+
 /// The ways of the values of a drawing: from each output to the inputs on its net, and through the analog circuit from
 /// the parts that drive it to the parts that read it. A part that keeps a value passes nothing on.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

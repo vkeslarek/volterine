@@ -93,6 +93,19 @@ impl Sheet {
             )
             .load("R6", "10", "s5")
             .read("timed", "R6.p")
+            .part(
+                "Fa",
+                "signal-ramp",
+                &[("slope", "-973.3"), ("initial", "1")],
+                &[("y", "fall")],
+            )
+            .part(
+                "S9",
+                "threshold-switch",
+                &[],
+                &[("a", "three"), ("b", "seven"), ("control", "fall"), ("y", "s9")],
+            )
+            .read("under", "S9.y")
             .part("K1", "signal-constant", &[("value", "3")], &[("y", "three")])
             .part("K2", "signal-constant", &[("value", "7")], &[("y", "seven")])
             .part("Rp", "signal-ramp", &[("slope", "200")], &[("y", "rise")])
@@ -262,7 +275,12 @@ impl Sheet {
             .part(
                 "Mp",
                 "pm-motor",
-                &[("initial_speed", "100"), ("inertia", "10m"), ("friction", "0")],
+                &[
+                    ("initial_speed", "100"),
+                    ("inertia", "10m"),
+                    ("friction", "0"),
+                    ("initial_current_a", "1"),
+                ],
                 &[
                     ("a", "ma"),
                     ("b", "mb"),
@@ -303,6 +321,39 @@ impl Sheet {
                 &[("a", "ja"), ("b", "ib"), ("c", "ic"), ("speed", "wi"), ("load", "none")],
             )
             .read("induction_speed", "Mi.speed")
+            .part(
+                "Gs",
+                "three-phase-source",
+                &[],
+                &[("a", "da"), ("b", "db"), ("c", "dc"), ("neutral", "gnd")],
+            )
+            .part(
+                "Ip",
+                "induction-motor",
+                &[],
+                &[("a", "da"), ("b", "db"), ("c", "dc"), ("speed", "wd"), ("load", "none")],
+            )
+            .read("as_placed", "Ip.speed")
+            .part(
+                "Gp",
+                "three-phase-source",
+                &[("voltage", "5")],
+                &[("a", "pa"), ("b", "pb"), ("c", "pc"), ("neutral", "gnd")],
+            )
+            .part(
+                "Pp",
+                "pm-motor",
+                &[],
+                &[
+                    ("a", "pa"),
+                    ("b", "pb"),
+                    ("c", "pc"),
+                    ("speed", "wq"),
+                    ("angle", "aq"),
+                    ("load", "none"),
+                ],
+            )
+            .read("magnets_as_placed", "Pp.speed")
     }
 
     /// A speed loop: the error switches a relay, the relay's level the gates of a half bridge, and it feeds a motor.
@@ -445,6 +496,12 @@ impl Held {
         self.at("over", 2.4e-3, 7.0, 1e-9);
         self.at("over", 2.6e-3, 3.0, 1e-9);
         self.at("selected", 1e-3, 7.0, 1e-9);
+        // Falling through the threshold, between two steps of the run.
+        let passes = 0.5 / 973.3;
+        for (time, wanted) in [(passes - 1e-7, 3.0), (passes + 1e-7, 7.0)] {
+            let found = self.curves.at("under", time);
+            self.near("the switch on a falling control", found, wanted, 1e-9);
+        }
     }
 
     /// The diodes, the source, the transformer and the loads.
@@ -501,13 +558,18 @@ impl Held {
         }
         // Magnets at 100 rad/s with 4 pairs of poles: 4 V of back voltage at 400 rad/s on 10 ohm and the winding.
         let winding = (10.5_f64).hypot(400.0 * 1e-3);
-        let (least, most) = self.span("emf", 0.0, 10e-3);
+        self.at("emf", 0.0, -10.0, 1e-9);
+        let (least, most) = self.span("emf", 1e-3, 10e-3);
         self.near("the back voltage", most.max(-least), 4.0 * 10.0 / winding, 1e-2);
         let torque = -1.5 * 4.0 * 4.0 * 10.5 / (winding * winding) / 100.0;
         let turned = self.curves.between("magnet_speed", 10e-3) - self.curves.between("magnet_speed", 5e-3);
         self.near("the magnets' brake", turned / 5e-3 * 10e-3, torque, 0.02);
         self.at("angle", 10e-3, 100.0 * 10e-3, 2e-3);
         self.induction();
+        self.at("fed", 0.0, self.curves.between("taken", 0.0), 1e-9);
+        self.at("as_placed", 10e-3, 142.0, 1e-2);
+        // By Runge-Kutta on the equations, apart from the simulator.
+        self.at("magnets_as_placed", 2e-3, -54.05, 1e-2);
         let held = self.mean("held", 8e-3, 10e-3);
         self.near("the speed the loop holds", held, 100.0, 0.02);
     }
@@ -575,7 +637,7 @@ fn every_switch_and_power_part_does_what_it_says() {
     held.supplies();
     held.bridges();
     held.machines();
-    let read = Motors::read(&resting, &["Md"]);
+    let read = Motors::read(&resting, &["Md", "Mi", "P2"]);
     let damping = 0.05 * 0.05 + 10e-6;
     for (title, unit, wanted) in [
         ("Speed", "rad/s", 6.0 * 0.05 / damping),
@@ -585,6 +647,15 @@ fn every_switch_and_power_part_does_what_it_says() {
         let line = lines.iter().find(|line| line["title"] == title);
         let line = line.unwrap_or_else(|| panic!("no {title}: {}", read[0]));
         assert_eq!(line["unit"], unit);
+        held.near(title, line["value"].as_f64().expect("a number"), wanted, 1e-6);
+    }
+    for (place, title, wanted) in [
+        (1, "Speed", 785.398_163_397_448_3),
+        (2, "Power taken", 10.0 * 0.25_f64.powi(4)),
+    ] {
+        let lines = read[place]["main"].as_array().expect("values");
+        let line = lines.iter().find(|line| line["title"] == title);
+        let line = line.unwrap_or_else(|| panic!("no {title}: {}", read[place]));
         held.near(title, line["value"].as_f64().expect("a number"), wanted, 1e-6);
     }
     assert!(held.wrong.is_empty(), "{}", held.wrong.join("\n"));
@@ -628,6 +699,26 @@ fn what_these_parts_cannot_do_is_said() {
         .drawing;
     let said = Refused::of(&drawing.design);
     assert!(said.contains("H1: both switches of the leg are on"), "{said}");
+
+    // Two switches in series across the supply, both on: named, as a bridge is.
+    let drawing = Sheet::new()
+        .part("Vs", "voltage-dc", &[("dc", "12")], &[("p", "vcc"), ("n", "gnd")])
+        .part("Hi", "logic-constant", &[("level", "High")], &[("q", "both")])
+        .part(
+            "Q1",
+            "diode-switch",
+            &[],
+            &[("c", "vcc"), ("e", "mid"), ("gate", "both")],
+        )
+        .part(
+            "Q2",
+            "diode-switch",
+            &[],
+            &[("c", "mid"), ("e", "gnd"), ("gate", "both")],
+        )
+        .drawing;
+    let said = Refused::of(&drawing.design);
+    assert!(said.contains("Q1_and_Q2: both switches are on"), "{said}");
 
     // The speed loop has no point it rests in: the loop through the motor and the relay is named.
     let mut looped = Sheet::new()

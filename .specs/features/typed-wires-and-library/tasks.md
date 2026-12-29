@@ -149,7 +149,10 @@ change in no time, as design.md gives them only resistances and a diode drop.
 | Ideal switch | An on and an off resistance, both above 0, so that no drawing of switches is singular: a short is a large current and an opened coil a very high voltage, which the help says |
 | Shoot-through | Both switches of a leg on once an instant has settled stops the run, naming the bridge |
 | Gate drive | The switch that turns on waits the dead time; the PWM's carrier is a triangle at 1 when the run starts |
-| Machines at the start | A DC motor starts a transient at its initial speed with no current and shows its steady speed at an operating point; a motor of magnets holds its rotor at angle 0 and its initial speed at both |
+| Machines at the start | A DC motor starts a transient at its initial speed with no current and shows its steady speed at an operating point. A motor fed by alternating voltages has no such point: the start, an operating point and a DC sweep hold its currents, speed and angle at their own params, 0 unless set |
+| Two switches across a supply | Two switches with diode in series across nets held at a voltage, both on, stop the run, named both; any other pair in series may both be on |
+| A starved constant-power load | Its power taken is one of its readings |
+| A value drawn | A symbol that is one value writes it in its body, which grows with the text |
 | A load | The load terminal of a motor is a signal input like any other: something drives it, a constant 0 for none |
 | Constant-power load | Below its lowest voltage the current falls to nothing at 0 V, so that Newton finds the point from nothing |
 | A port of a fixed width | A number written in a port's type is its width on the sheet |

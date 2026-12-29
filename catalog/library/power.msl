@@ -59,6 +59,18 @@ digital for DiodeSwitch {
     on turns {}
 }
 
+/// Stops the run when two switches in series across a supply are both on.
+pub module LegGuard(in upper: Bit, in lower: Bit) {
+    signal both: Bit;
+    both = upper && lower;
+}
+
+digital for LegGuard {
+    on settle() && both {
+        fatal("both switches are on: the supply is shorted");
+    }
+}
+
 /// Two switches in series across a supply, `out` between them.
 pub module HalfBridge(plus: Electrical, minus: Electrical, out_node: Electrical, in high: Bit, in low: Bit) {
     /// Resistance of a closed switch and of a conducting diode [ohm].
@@ -267,6 +279,7 @@ pub module ConstantPowerLoad(p: Electrical, n: Electrical) {
 analog for ConstantPowerLoad {
     let across = v(p, n);
     let part = across / lowest_voltage;
+    let taken = if across.abs() > lowest_voltage { power } else { power * part * part * part * part };
     i(p, n) +> if across.abs() > lowest_voltage { power / across } else { power / lowest_voltage * part * part * part };
 }
 
@@ -308,8 +321,8 @@ pub fn back(flux: f64, pole_pairs: f64, angle: f64) -> f64 {
     -flux * pole_pairs * angle.sin()
 }
 
-/// A synchronous motor with permanent magnets, its three windings joined in a star inside. It stands at its initial
-/// speed and angle zero at an operating point and when a transient starts.
+/// A synchronous motor with permanent magnets, its three windings joined in a star inside. An operating point, a DC
+/// sweep and the start of a transient hold its currents, speed and angle at their initial values.
 pub module PmMotor(a: Electrical, b: Electrical, c: Electrical, speed: VSignal, angle: VSignal, load: VSignal) {
     /// Resistance of a phase [ohm].
     resistance: f64 = 0.5 where resistance > 0.0;
@@ -325,6 +338,12 @@ pub module PmMotor(a: Electrical, b: Electrical, c: Electrical, speed: VSignal, 
     friction: f64 = 10u where friction >= 0.0;
     /// Speed when a transient starts [rad/s].
     initial_speed: f64 = 0.0;
+    /// Angle of the rotor when a transient starts [rad].
+    initial_angle: f64 = 0.0;
+    /// Current into a when a transient starts [A].
+    initial_current_a: f64 = 0.0;
+    /// Current into b when a transient starts [A]; c takes what is left.
+    initial_current_b: f64 = 0.0;
     signal star: Electrical;
     signal rotor: State;
     signal turned: State;
@@ -340,16 +359,20 @@ analog for PmMotor {
     let back_b = back(flux_linkage, pole_pairs as f64, electrical - THIRD);
     let back_c = back(flux_linkage, pole_pairs as f64, electrical - 2.0 * THIRD);
     let torque = back_a * i(a, star) + back_b * i(b, star) + back_c * i(c, star);
-    v(a, star) +> resistance * i(a, star) + ddt(flux_a) + back_a * angular_speed;
-    v(b, star) +> resistance * i(b, star) + ddt(flux_b) + back_b * angular_speed;
-    v(c, star) +> resistance * i(c, star) + ddt(flux_c) + back_c * angular_speed;
     flux(flux_a) +> inductance * i(a, star);
     flux(flux_b) +> inductance * i(b, star);
     flux(flux_c) +> inductance * i(c, star);
+    // The star has no other way for its current, so c is held by its voltage and takes what a and b leave.
     if is_static() {
+        i(a, star) +> initial_current_a;
+        i(b, star) +> initial_current_b;
+        v(c, star) +> 0.0;
         pos(rotor) +> initial_speed;
-        pos(turned) +> 0.0;
+        pos(turned) +> initial_angle;
     } else {
+        v(a, star) +> resistance * i(a, star) + ddt(flux_a) + back_a * angular_speed;
+        v(b, star) +> resistance * i(b, star) + ddt(flux_b) + back_b * angular_speed;
+        v(c, star) +> resistance * i(c, star) + ddt(flux_c) + back_c * angular_speed;
         rate(rotor) +> ddt(rotor) - (torque - friction * angular_speed - v(load)) / inertia;
         rate(turned) +> ddt(turned) - angular_speed;
     }
@@ -357,7 +380,9 @@ analog for PmMotor {
     potential(angle) +> pos(turned);
 }
 
-/// An induction motor with a squirrel cage, its stator fed at three terminals with no neutral.
+/// An induction motor with a squirrel cage, its stator fed at three terminals with no neutral. An operating point, a
+/// DC sweep and the start of a transient hold its stator currents and speed at their initial values and no current in
+/// the cage.
 pub module InductionMotor(a: Electrical, b: Electrical, c: Electrical, speed: VSignal, load: VSignal) {
     /// Resistance of a stator phase [ohm].
     stator_resistance: f64 = 1.0 where stator_resistance > 0.0;
@@ -377,6 +402,10 @@ pub module InductionMotor(a: Electrical, b: Electrical, c: Electrical, speed: VS
     friction: f64 = 100u where friction >= 0.0;
     /// Speed when a transient starts [rad/s].
     initial_speed: f64 = 0.0;
+    /// Current into a when a transient starts [A].
+    initial_current_a: f64 = 0.0;
+    /// Current into b when a transient starts [A]; c takes what is left.
+    initial_current_b: f64 = 0.0;
     signal rotor: State;
     signal stator_alpha: State;
     signal stator_beta: State;
@@ -399,13 +428,18 @@ analog for InductionMotor {
     let volts_beta = v(b, c) / 3.0.sqrt();
     i(a, c) +> current_alpha;
     i(b, c) +> -0.5 * current_alpha + 0.5 * 3.0.sqrt() * current_beta;
-    rate(stator_alpha) +> ddt(stator_alpha) - (volts_alpha - stator_resistance * current_alpha);
-    rate(stator_beta) +> ddt(stator_beta) - (volts_beta - stator_resistance * current_beta);
-    rate(rotor_alpha) +> ddt(rotor_alpha) - (-rotor_resistance * cage_alpha - turn_rate * pos(rotor_beta));
-    rate(rotor_beta) +> ddt(rotor_beta) - (-rotor_resistance * cage_beta + turn_rate * pos(rotor_alpha));
-    if analysis(Analysis::Transient) && is_static() {
+    if is_static() {
+        let held_beta = (initial_current_a + 2.0 * initial_current_b) / 3.0.sqrt();
+        pos(stator_alpha) +> stator * initial_current_a;
+        pos(stator_beta) +> stator * held_beta;
+        pos(rotor_alpha) +> magnetising * initial_current_a;
+        pos(rotor_beta) +> magnetising * held_beta;
         pos(rotor) +> initial_speed;
     } else {
+        rate(stator_alpha) +> ddt(stator_alpha) - (volts_alpha - stator_resistance * current_alpha);
+        rate(stator_beta) +> ddt(stator_beta) - (volts_beta - stator_resistance * current_beta);
+        rate(rotor_alpha) +> ddt(rotor_alpha) - (-rotor_resistance * cage_alpha - turn_rate * pos(rotor_beta));
+        rate(rotor_beta) +> ddt(rotor_beta) - (-rotor_resistance * cage_beta + turn_rate * pos(rotor_alpha));
         rate(rotor) +> ddt(rotor) - (torque - friction * angular_speed - v(load)) / inertia;
     }
     potential(speed) +> angular_speed;

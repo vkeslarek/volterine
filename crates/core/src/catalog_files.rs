@@ -62,6 +62,9 @@ struct GroupFile {
     /// The module that says the first point has settled; one group gives it.
     #[serde(default)]
     settled: Option<String>,
+    /// The module that stops a run when both switches of a leg are on; one group gives it.
+    #[serde(default)]
+    leg_guard: Option<String>,
     /// The element that reads the current into a terminal; one group gives it.
     #[serde(default)]
     meter: Option<Meter>,
@@ -90,6 +93,8 @@ struct Gathered {
     supplies: Vec<Supply>,
     /// The module that says the first point has settled and the file that gave it.
     settled: Option<(String, String)>,
+    /// The module that guards a leg and the file that gave it.
+    leg_guard: Option<(String, String)>,
     /// The element that reads a current and the file that gave it.
     meter: Option<(String, Meter)>,
     /// The module that bounds the step while a source moves and the file that gave it.
@@ -109,6 +114,7 @@ impl Gathered {
         self.supplies.extend(file.supplies);
         Gathered::once(path, "the waveforms are", &mut self.waveforms, file.waveforms)?;
         Gathered::once(path, "`settled` is", &mut self.settled, file.settled)?;
+        Gathered::once(path, "`leg_guard` is", &mut self.leg_guard, file.leg_guard)?;
         Gathered::once(path, "`meter` is", &mut self.meter, file.meter)?;
         Gathered::once(path, "`edge_step` is", &mut self.edge_step, file.edge_step)?;
         for mut part in file.parts {
@@ -245,6 +251,7 @@ impl CatalogFiles {
             waveforms,
             meter,
             settled: gathered.settled.map(|(_, module)| module),
+            leg_guard: gathered.leg_guard.map(|(_, module)| module),
             model_starts: gathered.model_starts,
             edge_step,
             supplies: gathered.supplies,
