@@ -38,7 +38,7 @@ export interface Frame {
 }
 
 /** The room around the frames, in CSS pixels. */
-const MARGIN = { left: 58, right: 14, axis: 54, top: 14, bottom: 18, between: 30 } as const;
+const MARGIN = { left: 58, right: 14, axis: 54, top: 16, bottom: 16, between: 30 } as const;
 
 /** The heights of the lines of the results area around the drawing, and the border of a plot, in CSS pixels. */
 const ROWS = { head: 28, tools: 24, legend: 22, bar: 18, border: 3 } as const;

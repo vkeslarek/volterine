@@ -2561,19 +2561,17 @@ rect.mark.terminal {
   padding: 2px 0;
 }
 
+/* One line, "name value": the name takes what the value and the two buttons leave. */
 .measure-name {
-  flex-basis: 100%;
+  flex: 1;
+  min-width: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .measures li em {
-  flex: 1;
+  flex-basis: 100%;
   color: var(--warn);
-}
-
-.measures li strong {
-  flex: 1;
 }
 
 .measures li small {

@@ -158,7 +158,7 @@ export class CanvasRenderer implements Renderer {
     }
     context.textBaseline = "bottom";
     // Above the number of the top tick, which is centred on the frame's edge.
-    context.fillText(axis.title, edge, box.top - 8);
+    context.fillText(axis.title, edge, box.top - 6);
   }
 
   /** The pixel of a CSS colour. */

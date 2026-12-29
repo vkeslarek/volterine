@@ -193,7 +193,7 @@ export class VectorPainter {
     const ticks = axis.ticks.map((tick) =>
       VectorPainter.text(tick.label, edge, box.top + (1 - tick.share) * box.height + 4, anchor, colour),
     );
-    return [...ticks, VectorPainter.text(axis.title, edge, box.top - 8, anchor, colour)];
+    return [...ticks, VectorPainter.text(axis.title, edge, box.top - 7, anchor, colour)];
   }
 
   /** One curve as a path. */
