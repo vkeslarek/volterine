@@ -33,7 +33,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
   const shaped =
     part.repeats === undefined
       ? ""
-      : part.repeats.power === true
+      : part.repeats.ofTwo === true
         ? (component.params[part.repeats.param] ?? part.starts[part.repeats.param] ?? "")
         : String(sheet.catalog.count(part, component));
   return (

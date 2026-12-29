@@ -74,7 +74,7 @@ impl<'part> Sizing<'part> {
             .elements(&repeats.param)
             .filter(|number| fits(number) && allowed(number));
         let number = number.unwrap_or(repeats.least);
-        if repeats.power { 1 << number } else { number }
+        if repeats.of_two { 1 << number } else { number }
     }
 
     /// What the generic `size` is, for the element `place` of the repeated port.
@@ -85,7 +85,7 @@ impl<'part> Sizing<'part> {
                     .part
                     .repeats
                     .as_ref()
-                    .is_some_and(|repeats| repeats.param == *name && !repeats.power);
+                    .is_some_and(|repeats| repeats.param == *name && !repeats.of_two);
                 if repeated {
                     self.count()
                 } else {

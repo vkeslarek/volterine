@@ -62,7 +62,7 @@ export interface Repeats {
   /** The only counts allowed, when not every one between the two is. */
   readonly among?: readonly number[] | undefined;
   /** Whether the elements are two to the power of the param. */
-  readonly power?: boolean | undefined;
+  readonly ofTwo?: boolean | undefined;
   /** The setting whose bits the elements share: the param then lists the width of each. */
   readonly groupsOf?: string | undefined;
 }
@@ -527,7 +527,7 @@ export class CatalogReader {
         least: each.field("least").number(),
         most: each.field("most").number(),
         among: each.field("among").optional((value) => value.list((each) => each.number())) ?? [],
-        power: each.field("power").optional((value) => value.boolean()) ?? false,
+        ofTwo: each.field("of_two").optional((value) => value.boolean()) ?? false,
         groupsOf: each.field("groups_of").optional((value) => value.text()),
       })),
       sizes: json.field("sizes").optional((each) => each.record((value) => CatalogReader.size(value))) ?? {},

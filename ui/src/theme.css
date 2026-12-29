@@ -2252,7 +2252,7 @@ rect.mark.terminal {
   color-scheme: light;
 }
 
-.adder {
+.curve-adder {
   display: flex;
   align-items: center;
   gap: var(--s2);

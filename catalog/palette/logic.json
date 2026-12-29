@@ -392,7 +392,7 @@
       "symbol": "decoder",
       "models": ["DecoderOutput"],
       "ports": ["a", "y"],
-      "repeats": {"array": "y", "param": "bits", "title": "Bits", "least": 1, "most": 4, "power": true},
+      "repeats": {"array": "y", "param": "bits", "title": "Bits", "least": 1, "most": 4, "of_two": true},
       "sizes": {"S": "bits"},
       "each": {"array": "y", "at": "at"},
       "starts": {"bits": "2", "active": "High"},

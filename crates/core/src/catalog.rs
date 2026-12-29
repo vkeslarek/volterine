@@ -185,16 +185,16 @@ pub struct Repeats {
     pub param: String,
     /// What the panel calls that param.
     pub title: String,
-    /// The fewest elements, or with `power` the least value of the param.
+    /// The fewest elements, or with `of_two` the least value of the param.
     pub least: u32,
-    /// The most elements, or with `power` the greatest value of the param.
+    /// The most elements, or with `of_two` the greatest value of the param.
     pub most: u32,
     /// The only counts allowed, when not every one between the two is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub among: Vec<u32>,
     /// Whether the elements are two to the power of the param.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub power: bool,
+    pub of_two: bool,
     /// The setting whose bits the elements share: the param then lists the width of each, low bits first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups_of: Option<String>,

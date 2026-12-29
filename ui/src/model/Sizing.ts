@@ -107,12 +107,12 @@ export class Sizing {
       written <= repeats.most &&
       ((repeats.among?.length ?? 0) === 0 || repeats.among?.includes(written) === true);
     const found = fits ? written : repeats.least;
-    return repeats.power === true ? 2 ** found : found;
+    return repeats.ofTwo === true ? 2 ** found : found;
   }
 
   /** What the generic `size` is, for the element `place` of the repeated port. */
   private value(size: Size, place: number): number {
-    const repeated = (name: string): boolean => this.part.repeats?.param === name && this.part.repeats.power !== true;
+    const repeated = (name: string): boolean => this.part.repeats?.param === name && this.part.repeats.ofTwo !== true;
     switch (size.kind) {
       case "param":
         return repeated(size.param) ? this.count() : (this.number(size.param) ?? 1);
