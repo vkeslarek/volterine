@@ -12,7 +12,7 @@ import { Subjects } from "./Subjects";
 
 /** One signal of a result under the name it has now, with the choice a press on it makes. */
 export interface Listed {
-  readonly group: "Probes" | "Nets";
+  readonly group: "Probes" | "Nets" | "Results";
   readonly choice: CurveName;
   readonly name: string;
   readonly signal: Signal;
@@ -47,10 +47,15 @@ export class SignalRows {
         const group = signal.kind === "net" ? "Nets" : "Probes";
         return { group, choice, name: subjects.recorded(signal), signal };
       });
-    return [...read, ...left].sort(
+    // What is nothing of the drawing is listed as the result orders it, after what is.
+    const measures = signals
+      .filter((signal) => signal.kind === "quantity")
+      .map((signal): Listed => ({ group: "Results", choice: Curves.of(signal), name: signal.name, signal }));
+    const drawn = [...read, ...left].sort(
       (one, other) =>
         Number(one.group === "Nets") - Number(other.group === "Nets") || Names.compare(one.name, other.name),
     );
+    return [...drawn, ...measures];
   }
 
   /** The groups of `listed` whose names hold `search`, each row saying whether `plot` shows it. */
@@ -59,7 +64,10 @@ export class SignalRows {
     const rows = listed
       .filter((each) => each.name.toLowerCase().includes(wanted))
       .map((each) => ({ ...each, colour: plot.curves.find((curve) => Curves.same(curve, each.choice))?.colour }));
-    const groups = ["Probes", "Nets"].map((title) => ({ title, rows: rows.filter((row) => row.group === title) }));
+    const groups = ["Probes", "Nets", "Results"].map((title) => ({
+      title,
+      rows: rows.filter((row) => row.group === title),
+    }));
     return groups.filter((group) => group.rows.length > 0);
   }
 }

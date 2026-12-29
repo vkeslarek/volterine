@@ -45,6 +45,9 @@ class Results {
       elapsed: 1,
       stale: false,
       gone: undefined,
+      superseded: false,
+      table: undefined,
+      references: [],
     };
   }
 }

@@ -63,4 +63,10 @@ digital for LogicOutput {
 
 analog for LogicOutput {
     i(y) +> (v(y) - ramp) / output_resistance;
+    // No step jumps over an edge: see `EdgeStep`.
+    if ramp != (if driven { high } else { low }) {
+        let part = edge_time / 200.0;
+        let finest = simparam("finest_edge_step").unwrap_or(0.0);
+        bound_step(if finest > part { finest } else { part });
+    }
 }

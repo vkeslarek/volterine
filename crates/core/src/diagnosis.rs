@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::design::Design;
+use crate::generator::GeneratedSource;
 use crate::issue::Issue;
 use crate::loops::Loops;
 use crate::netlist::{NaturalOrder, Net, Netlist};
@@ -44,8 +45,8 @@ pub(crate) struct Diagnosis<'a> {
     design: &'a Design,
     /// Its nets.
     netlist: &'a Netlist,
-    /// The element that wrote each line of the source.
-    lines: &'a [Option<String>],
+    /// The source that ran: the element that wrote each line, and the meters' names.
+    source: &'a GeneratedSource,
     /// The ways of its values.
     loops: Loops,
 }
@@ -60,12 +61,12 @@ struct Named<'a> {
 }
 
 impl<'a> Diagnosis<'a> {
-    /// The faults of a run of `design`, whose nets are `netlist` and whose source lines were written by `lines`.
-    pub(crate) fn new(design: &'a Design, netlist: &'a Netlist, lines: &'a [Option<String>]) -> Diagnosis<'a> {
+    /// The faults of a run of `design`, whose nets are `netlist` and which ran `source`.
+    pub(crate) fn new(design: &'a Design, netlist: &'a Netlist, source: &'a GeneratedSource) -> Diagnosis<'a> {
         Diagnosis {
             design,
             netlist,
-            lines,
+            source,
             loops: Loops::default(),
         }
     }
@@ -83,7 +84,7 @@ impl<'a> Diagnosis<'a> {
         }
         let by_line = fault
             .line
-            .and_then(|line| self.lines.get(line.checked_sub(1)?)?.clone());
+            .and_then(|line| self.source.line_elements.get(line.checked_sub(1)?)?.clone());
         let element = by_line.or_else(|| named.parts.first().cloned());
         let what: Vec<String> = fault.names.iter().filter_map(|name| self.said(name)).collect();
         let sentence = SENTENCES
@@ -178,12 +179,31 @@ impl<'a> Diagnosis<'a> {
 
     /// The net called `name` in the source.
     fn net(&self, name: &str) -> Option<&'a Net> {
+        let behind = self
+            .metered(name)
+            .and_then(|terminal| self.netlist.terminal_nets.get(terminal));
+        let name = behind.map_or(name, String::as_str);
         self.netlist.nets.iter().find(|net| net.name == name)
+    }
+
+    /// The terminal whose meter or meter's net is `name`.
+    fn metered(&self, name: &str) -> Option<&'a str> {
+        let found = self
+            .source
+            .meters
+            .iter()
+            .find(|meter| meter.instance == name || meter.metered == name);
+        found.map(|meter| meter.terminal.as_str())
     }
 
     /// Adds what `text` names: a part with the net of the terminal named, or a net with its parts.
     fn read(&self, text: &str, named: &mut Named<'a>) {
         for (first, port) in Diagnosis::paths(text) {
+            // A meter and its net are the terminal they are in series with.
+            let (first, port) = match self.metered(first).and_then(|terminal| terminal.split_once('.')) {
+                Some(terminal) => terminal,
+                None => (first, port),
+            };
             let (parts, net) = if self.design.component(first).is_some() {
                 let net = self.netlist.terminal_nets.get(&format!("{first}.{port}"));
                 (vec![first.to_string()], net.and_then(|name| self.net(name)))
@@ -232,7 +252,8 @@ impl<'a> Diagnosis<'a> {
             let end = after
                 .find(|each: char| !each.is_ascii_alphanumeric() && each != '_')
                 .unwrap_or(after.len());
-            let made = self.net(&after[..end]).filter(|net| net.made);
+            let name = &after[..end];
+            let made = self.net(name).filter(|net| net.made || self.metered(name).is_some());
             rest = &after[end..];
             match made {
                 Some(_) if rest.starts_with(" (") => {
@@ -304,13 +325,14 @@ mod tests {
     fn a_fault_of_wiring_from_the_simulator_is_said_in_plain_words() {
         assert_eq!(Refused::BODIES.len(), WIRING.len());
         let (design, netlist) = (Design::empty(), Netlist::default());
+        let source = crate::generator::GeneratedSource::default();
         for (code, body) in Refused::BODIES {
             let faults = Refused::faults(body);
             let fault = faults
                 .iter()
                 .find(|fault| fault.code.as_deref() == Some(*code))
                 .unwrap_or_else(|| panic!("{code}: {faults:?}"));
-            let issue = Diagnosis::new(&design, &netlist, &[]).issue(fault);
+            let issue = Diagnosis::new(&design, &netlist, &source).issue(fault);
             let (_, said) = WIRING.iter().find(|(known, _)| known == code).expect("a sentence");
             assert_eq!(issue.message, *said, "{code}");
             assert!(issue.detail.is_some_and(|detail| !detail.is_empty()), "{code}");

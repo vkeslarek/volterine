@@ -5,10 +5,13 @@ import { Divider } from "./Divider";
 import { NoResult } from "./NoResult";
 import { OperatingPoint } from "./OperatingPoint";
 import { PlotView } from "./PlotView";
+import { PoleZeroMap } from "./PoleZeroMap";
+import { ReflectionChart } from "./ReflectionChart";
 import { ResultNotes } from "./ResultNotes";
 import { ResultsHead } from "./ResultsHead";
 import { RunState } from "./RunState";
 import { SignalList } from "./SignalList";
+import { TablePanel } from "./TablePanel";
 import { TableView } from "./TableView";
 
 /** The results under the sheet, or over the whole window. */
@@ -37,14 +40,21 @@ export function ResultsArea() {
       <RunState />
       {summary === undefined ? <NoResult /> : <ResultNotes summary={summary} />}
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
-      {readable && summary.analysis !== "op" && plot !== undefined ? (
+      {readable && summary.analysis !== "op" ? (
         <div className="results-body">
-          <SignalList summary={summary} plot={plot} />
-          {plot.table ? (
-            <TableView key={summary.run} summary={summary} plot={plot} />
-          ) : (
-            <PlotView key={`${tab.directory} ${summary.analysis}`} summary={summary} plot={plot} />
+          {plot === undefined ? null : (
+            <>
+              <SignalList summary={summary} plot={plot} />
+              {summary.analysis === "sp" ? <ReflectionChart key={summary.run} summary={summary} /> : null}
+              {plot.table ? (
+                <TableView key={summary.run} summary={summary} plot={plot} />
+              ) : (
+                <PlotView key={`${tab.directory} ${summary.analysis}`} summary={summary} plot={plot} />
+              )}
+            </>
           )}
+          {summary.analysis === "pz" && summary.table !== undefined ? <PoleZeroMap table={summary.table} /> : null}
+          {summary.table === undefined ? null : <TablePanel table={summary.table} />}
         </div>
       ) : null}
     </section>

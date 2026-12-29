@@ -36,7 +36,7 @@ impl DesignFile {
         let ordered = DesignFile::ordered(design, catalog);
         let sections = [
             DesignFile::line("format", &ordered.format)?,
-            DesignFile::line("version", &ordered.version)?,
+            DesignFile::line("version", &Design::VERSION)?,
             DesignFile::list("components", &ordered.components)?,
             DesignFile::list("wires", &ordered.wires)?,
             DesignFile::list("grounds", &ordered.grounds)?,

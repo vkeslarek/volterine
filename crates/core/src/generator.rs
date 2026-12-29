@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 
 use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
+use crate::edges::Edge;
 use crate::issue::Issue;
 use crate::kept_names::KeptNames;
 use crate::library::{CarriedFile, Library};
@@ -60,8 +61,23 @@ pub struct GeneratedSource {
     pub probe_signals: Vec<PrintSignal>,
     /// The signals of every net.
     pub net_signals: Vec<PrintSignal>,
+    /// The meters in series with the terminals of the parts of more than two, for an operating point.
+    pub meters: Vec<TerminalMeter>,
     /// The files of the library that the source uses, to be written beside it.
     pub carried: Vec<CarriedFile>,
+    /// The faults of a save: files in the way of the ones the source needs, which the drawing cannot show by itself.
+    pub in_the_way: Vec<Issue>,
+}
+
+/// An element of 0 V in series with a terminal: what enters the terminal is its current.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TerminalMeter {
+    /// `component.port`.
+    pub terminal: String,
+    /// The instance of the meter.
+    pub instance: String,
+    /// The net of its own, between it and the terminal.
+    pub metered: String,
 }
 
 /// What the stream of the changes of a net is named after.
@@ -69,6 +85,8 @@ const CHANGES: &str = "level_";
 
 /// The nets of a design with the branches that current probes add.
 struct Wiring<'design> {
+    /// Whether nothing is emitted.
+    quiet: bool,
     /// The nets.
     netlist: &'design Netlist,
     /// The types of their wires.
@@ -77,6 +95,8 @@ struct Wiring<'design> {
     senses: BTreeMap<String, String>,
     /// The terminals of lists that read a net of another type through a part, by their ids.
     readings: BTreeMap<String, Reading>,
+    /// The meter of each terminal that has one, by terminal.
+    meters: BTreeMap<String, TerminalMeter>,
     /// How the drawing says that the first point has settled, when a part of it waits for that.
     settled: Option<Settled>,
 }
@@ -108,10 +128,19 @@ struct Settled {
 }
 
 impl Wiring<'_> {
-    /// The net of a pin of an instance.
+    /// The net of a pin of an instance: behind its meter, else behind a probe's branch.
     fn pin(&self, terminal: &str) -> Option<&str> {
-        let read = self.readings.get(terminal).map(|reading| &reading.net);
-        read.or_else(|| self.senses.get(terminal))
+        if let Some(meter) = self.meters.get(terminal) {
+            return Some(&meter.metered);
+        }
+        let read = self.readings.get(terminal).map(|reading| reading.net.as_str());
+        read.or_else(|| self.upstream(terminal))
+    }
+
+    /// The net a terminal is reached from, a meter aside.
+    fn upstream(&self, terminal: &str) -> Option<&str> {
+        let sensed = self.senses.get(terminal);
+        sensed
             .or_else(|| self.netlist.terminal_nets.get(terminal))
             .map(String::as_str)
     }
@@ -228,6 +257,17 @@ pub struct Generator<'catalog> {
     catalog: &'catalog Catalog,
 }
 
+/// Which of the sources of a design is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Variant {
+    /// The one the project keeps.
+    Saved,
+    /// With meters at the terminals, for an operating point.
+    Metered,
+    /// Without what it emits, for a periodic steady state.
+    Quiet,
+}
+
 impl<'catalog> Generator<'catalog> {
     /// A generator over `catalog`.
     pub fn new(catalog: &'catalog Catalog) -> Generator<'catalog> {
@@ -236,6 +276,23 @@ impl<'catalog> Generator<'catalog> {
 
     /// The source of `design`, whose package is `package`.
     pub fn generate(&self, design: &Design, package: &str) -> GeneratedSource {
+        self.source(design, package, Variant::Saved)
+    }
+
+    /// The source a periodic steady state runs: the same circuit that emits nothing, since what emits has a digital
+    /// state, and Piperine refuses a period over it.
+    pub fn generate_quiet(&self, design: &Design, package: &str) -> GeneratedSource {
+        self.source(design, package, Variant::Quiet)
+    }
+
+    /// The source an operating point runs: the same circuit with a meter in series with every terminal of each part that
+    /// has not exactly two, so that the current into each is read from the solved circuit.
+    pub fn generate_metered(&self, design: &Design, package: &str) -> GeneratedSource {
+        self.source(design, package, Variant::Metered)
+    }
+
+    /// The source of `design` of this variant.
+    fn source(&self, design: &Design, package: &str, variant: Variant) -> GeneratedSource {
         let netlist = Netlist::of(design, self.catalog);
         let mut issues = netlist.issues.clone();
         issues.extend(self.check_names(design, &netlist));
@@ -245,15 +302,24 @@ impl<'catalog> Generator<'catalog> {
         if !issues.is_empty() {
             return Generator::stub(issues);
         }
+        let senses = Generator::senses(design, &netlist);
+        let meters = if variant == Variant::Metered {
+            self.meters(design, &netlist)
+        } else {
+            BTreeMap::new()
+        };
         let mut wiring = Wiring {
             readings: BTreeMap::new(),
-            senses: Generator::senses(design, &netlist),
+            quiet: variant == Variant::Quiet,
+            senses,
+            meters,
             settled: self.settled(design, &netlist),
             netlist: &netlist,
             types: &self.catalog.wire_types,
         };
         wiring.readings = self.readings(design, &wiring);
         let mut source = self.write(design, package, &wiring);
+        source.meters = wiring.meters.values().cloned().collect();
         source.probe_signals = Generator::probe_signals(design, &wiring);
         source.net_signals = Generator::net_signals(&wiring);
         source
@@ -277,6 +343,37 @@ impl<'catalog> Generator<'catalog> {
             .next()
             .is_some_and(|first| first.is_ascii_alphabetic() || first == '_');
         starts && characters.all(|rest| rest.is_ascii_alphanumeric() || rest == '_') && !KeptNames::is_word(name)
+    }
+
+    /// The meters of a design: one for each terminal that carries a current, of a part that has not one current of its
+    /// own.
+    fn meters(&self, design: &Design, netlist: &Netlist) -> BTreeMap<String, TerminalMeter> {
+        let mut taken: BTreeSet<String> = netlist.nets.iter().map(|net| net.name.clone()).collect();
+        taken.extend(design.components.iter().map(|component| component.name.clone()));
+        let mut free = |wanted: String| {
+            let mut name = wanted;
+            while !taken.insert(name.clone()) {
+                name.push('_');
+            }
+            name
+        };
+        let mut meters = BTreeMap::new();
+        for component in &design.components {
+            if netlist.has_one_current(component, self.catalog) {
+                continue;
+            }
+            let terminals = Netlist::terminals(component, self.catalog).into_iter();
+            for terminal in terminals.filter(|terminal| netlist.carries_current(&terminal.id, self.catalog)) {
+                let stem = format!("{}_{}", terminal.component, terminal.port);
+                let meter = TerminalMeter {
+                    instance: free(format!("{stem}_meter")),
+                    metered: free(format!("{stem}_metered")),
+                    terminal: terminal.id.clone(),
+                };
+                meters.insert(terminal.id, meter);
+            }
+        }
+        meters
     }
 
     /// Names that are no identifier or are taken twice.
@@ -395,6 +492,7 @@ impl<'catalog> Generator<'catalog> {
                 Some(param) if self.value(param, value).is_none() => {
                     faults.push(format!("`{value}` is not a value for `{name}`"));
                 }
+                Some(param) if param.kind == ParamKind::Points => faults.extend(Generator::out_of_order(name, value)),
                 Some(_) => {}
             }
         }
@@ -404,6 +502,32 @@ impl<'catalog> Generator<'catalog> {
             .filter(|param| param.required && !params.contains_key(&param.name) && !fixed.contains_key(&param.name));
         faults.extend(missing.map(|param| format!("`{}` is required", param.name)));
         faults
+    }
+
+    /// What is wrong with the times of the points `text`, which must grow.
+    fn out_of_order(name: &str, text: &str) -> Option<String> {
+        let times: Vec<(&str, f64)> = text
+            .split(',')
+            .filter_map(|pair| {
+                let written = pair.split_whitespace().next()?;
+                Some((written, Quantity::read(written)?.value()))
+            })
+            .collect();
+        let (first, second) = times.windows(2).find_map(|pair| match pair {
+            [first, second] if second.1 <= first.1 => Some((first, second)),
+            _ => None,
+        })?;
+        Some(if second.1 < first.1 {
+            format!(
+                "`{name}`: the point at {} comes after the one at {}: write them in order of time",
+                second.0, first.0
+            )
+        } else {
+            format!(
+                "`{name}`: two points are at {}: give the second a later time, 1n more for a jump",
+                first.0
+            )
+        })
     }
 
     /// The MSL of the text a user typed for `param`; none when it is no value of its type.
@@ -608,6 +732,17 @@ impl<'catalog> Generator<'catalog> {
             })
             .collect();
         let readers = self.reader_lines(wiring, &mut imports);
+        if !wiring.meters.is_empty()
+            && let Some(module) = self.catalog.module(&self.catalog.palette.meter.model)
+        {
+            Generator::import(module, &mut imports);
+        }
+        let edges = self.edges(design, wiring);
+        if !edges.is_empty()
+            && let Some(module) = self.catalog.module(&self.catalog.palette.edge_step)
+        {
+            Generator::import(module, &mut imports);
+        }
         let driver = self.settled_driver(wiring, &mut imports);
         let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix(CARRIED)));
         let mut writing = Writing::default();
@@ -621,6 +756,10 @@ impl<'catalog> Generator<'catalog> {
         for (name, line) in instances.into_iter().chain(readers) {
             writing.element_line(name, line);
         }
+        self.write_meters(&mut writing, wiring);
+        for (component, line) in edges {
+            writing.element_line(component, line);
+        }
         if let Some(line) = driver {
             writing.line(line);
         }
@@ -630,6 +769,64 @@ impl<'catalog> Generator<'catalog> {
         GeneratedSource {
             carried,
             ..writing.finish()
+        }
+    }
+
+    /// The instances that step finer on the edges of the sources, each with the source it is for.
+    fn edges<'design>(&self, design: &'design Design, wiring: &Wiring<'_>) -> Vec<(&'design str, String)> {
+        let Some(module) = self.catalog.module(&self.catalog.palette.edge_step) else {
+            return Vec::new();
+        };
+        let mut taken: BTreeSet<String> = wiring.netlist.nets.iter().map(|net| net.name.clone()).collect();
+        taken.extend(design.components.iter().map(|component| component.name.clone()));
+        let written = Generator::written_name(module);
+        let mut components: Vec<&Component> = design.components.iter().collect();
+        components.sort_by_key(|component| NaturalOrder::key(&component.name));
+        let mut lines = Vec::new();
+        for component in components {
+            let Some(waveform) = &component.waveform else {
+                continue;
+            };
+            let Some(rule) = self.catalog.palette.waveforms.edges.get(&waveform.model) else {
+                continue;
+            };
+            for (place, edge) in Edge::of(rule, &waveform.params).into_iter().enumerate() {
+                let mut name = format!("{}_edge{}", component.name, place + 1);
+                while !taken.insert(name.clone()) {
+                    name.push('_');
+                }
+                let line = format!(
+                    "    let {name} = {written}() {{ start: {:?}, length: {:?}, period: {:?}, count: {}, step: {:?} }};",
+                    edge.start, edge.length, edge.period, edge.count, edge.step
+                );
+                lines.push((component.name.as_str(), line));
+            }
+        }
+        lines
+    }
+
+    /// The meters, one instance each.
+    fn write_meters(&self, writing: &mut Writing, wiring: &Wiring<'_>) {
+        let meter = &self.catalog.palette.meter;
+        let params: Vec<String> = meter
+            .params
+            .iter()
+            .filter_map(|(name, value)| {
+                let param = self.catalog.module(&meter.model)?.param(name)?;
+                Some(format!("{name}: {}", self.value(param, value)?))
+            })
+            .collect();
+        let params = params.join(", ");
+        for placed in wiring.meters.values() {
+            let component = placed.terminal.split('.').next().unwrap_or_default();
+            let Some(upstream) = wiring.upstream(&placed.terminal) else {
+                continue;
+            };
+            let line = format!(
+                "    let {} = {}({upstream}, {}) {{ {params} }};",
+                placed.instance, meter.model, placed.metered
+            );
+            writing.element_line(component, line);
         }
     }
 
@@ -643,7 +840,8 @@ impl<'catalog> Generator<'catalog> {
         Some(format!("    let {driver} = {written}({});", settled.net))
     }
 
-    /// The declarations of the nets, then of the sense nets, then of the net that says the start has settled.
+    /// The declarations of the nets, then of the sense nets and of the meters' nets, then of the
+    /// net that says the start has settled.
     fn write_signals(&self, writing: &mut Writing, wiring: &Wiring<'_>) {
         let mut names: Vec<&str> = wiring.netlist.nets.iter().map(|net| net.name.as_str()).collect();
         names.retain(|name| *name != GROUND);
@@ -660,6 +858,10 @@ impl<'catalog> Generator<'catalog> {
         for reading in wiring.readings.values() {
             let line = format!("    signal {}: {};", reading.net, reading.nature);
             writing.element_line(&reading.component, line);
+        }
+        for (terminal, meter) in &wiring.meters {
+            let component = terminal.split('.').next().unwrap_or_default();
+            writing.element_line(component, format!("    signal {}: Electrical;", meter.metered));
         }
         let module = self.catalog.palette.settled.as_ref();
         let port = module.and_then(|name| self.catalog.module(name)?.ports.first());
@@ -867,6 +1069,9 @@ impl<'catalog> Generator<'catalog> {
     /// The digital block of the top: one `emit` of every probe at each settled point, and one at each change of a net
     /// that a run records and that changes between steps.
     fn write_digital(writing: &mut Writing, design: &Design, wiring: &Wiring<'_>) {
+        if wiring.quiet {
+            return;
+        }
         let fields: Vec<String> = Generator::sorted_probes(design)
             .into_iter()
             .filter_map(|probe| Some(format!("{}: {}", probe.name, wiring.reading(probe)?)))

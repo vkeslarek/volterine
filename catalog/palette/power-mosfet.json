@@ -10,7 +10,7 @@
       "letter": "M",
       "symbol": "nmos-power",
       "models": ["Vdmos"],
-      "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
+      "voltages": [["d", "s"], ["g", "s"]], "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
       "sets": {"polarity": ["Vdmosn"]},
       "starts": {"vto": "2", "kp": "1"},
       "common": ["vto", "kp", "m", "lambda", "rd", "rs", "rg", "cgdmax", "cgdmin", "cgs"]
@@ -22,7 +22,7 @@
       "letter": "M",
       "symbol": "pmos-power",
       "models": ["Vdmos"],
-      "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"]], "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
       "sets": {"polarity": ["Vdmosp"]},
       "starts": {"vto": "-2", "kp": "1"},
       "common": ["vto", "kp", "m", "lambda", "rd", "rs", "rg", "cgdmax", "cgdmin", "cgs"]

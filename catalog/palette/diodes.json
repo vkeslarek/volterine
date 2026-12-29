@@ -12,6 +12,7 @@
       "symbol": "diode",
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
+      "followed": ["tt"],
       "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
     },
     {
@@ -33,6 +34,7 @@
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
       "starts": {"is": "100n", "n": "1.05", "rs": "0.1", "cjo": "100p", "bv": "40"},
+      "followed": ["tt"],
       "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
     },
     {
@@ -44,6 +46,7 @@
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
       "starts": {"is": "1e-18", "n": "2", "rs": "3", "cjo": "20p"},
+      "followed": ["tt"],
       "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
     },
     {
@@ -55,6 +58,7 @@
       "models": ["Diode", "GeometricDiode"],
       "ports": ["a", "k"],
       "starts": {"cjo": "100p", "vj": "0.75", "mj": "0.8"},
+      "followed": ["tt"],
       "common": ["cjo", "vj", "mj", "tt", "bv", "rs", "is", "n", "m"]
     }
   ]

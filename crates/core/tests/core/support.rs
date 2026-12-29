@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use volterine_core::application::Application;
 use volterine_core::catalog::Catalog;
-use volterine_core::design::{Component, Design, Label, Measures, Probe, Waveform};
+use volterine_core::design::{Component, Design, Label, Waveform};
 use volterine_core::netlist::{Netlist, Terminal};
 
 /// The catalog, read once for a test program.
@@ -66,12 +66,6 @@ impl Bench {
     /// An application whose jobs the worker program does.
     pub fn application() -> Application {
         Application::new(PathBuf::from(env!("CARGO_BIN_EXE_volterine-worker")), Vec::new())
-    }
-
-    /// A file of `tests/designs`.
-    pub fn fixture(name: &str) -> String {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/designs").join(name);
-        std::fs::read_to_string(path).expect("the fixture is read")
     }
 
     /// Asks a command of `application`, which must accept it.
@@ -145,16 +139,23 @@ impl Bench {
 
     /// Every row of the columns of a result: the scale, then each column.
     pub fn columns(application: &Application, directory: &str, summary: &Value, columns: &[u64]) -> Vec<Vec<f64>> {
-        let arguments = json!({
-            "directory": directory, "analysis": summary["analysis"], "run": summary["run"], "columns": columns,
-            "first": 0, "count": 100_000,
-        });
-        let answer = Bench::numbers(application, "table", arguments);
-        let rows = answer[0] as usize;
-        assert_eq!(Value::from(rows), summary["rows"], "every row is read");
-        (0..=columns.len())
-            .map(|column| answer[1 + column * rows..1 + (column + 1) * rows].to_vec())
-            .collect()
+        // A window holds some rows at a time.
+        let mut found = vec![Vec::new(); columns.len() + 1];
+        loop {
+            let arguments = json!({
+                "directory": directory, "analysis": summary["analysis"], "run": summary["run"], "columns": columns,
+                "first": found[0].len(), "count": 100_000,
+            });
+            let answer = Bench::numbers(application, "table", arguments);
+            let rows = answer[0] as usize;
+            if rows == 0 {
+                assert_eq!(Value::from(found[0].len()), summary["rows"], "every row is read");
+                return found;
+            }
+            for (column, values) in found.iter_mut().enumerate() {
+                values.extend_from_slice(&answer[1 + column * rows..1 + (column + 1) * rows]);
+            }
+        }
     }
 
     /// A result as its scale, its traces (an AC sweep's in decibels and degrees) and its readings.
@@ -283,43 +284,6 @@ impl Drawing {
                 });
             }
         }
-        self
-    }
-
-    /// Draws a wire.
-    pub fn wire(mut self, wire: [i32; 4]) -> Drawing {
-        self.design.wires.push(wire);
-        self
-    }
-
-    /// Puts a ground at a point.
-    pub fn ground(mut self, at: [i32; 2]) -> Drawing {
-        self.design.grounds.push(at);
-        self
-    }
-
-    /// Probes the voltage of the point of a terminal.
-    pub fn voltage(mut self, name: &str, id: &str) -> Drawing {
-        let at = self.terminal(id).at;
-        self.design.probes.push(Probe {
-            id: String::new(),
-            name: name.to_string(),
-            measures: Measures::Voltage,
-            terminal: None,
-            at: Some(at),
-        });
-        self
-    }
-
-    /// Probes the current into a terminal.
-    pub fn current(mut self, name: &str, id: &str) -> Drawing {
-        self.design.probes.push(Probe {
-            id: String::new(),
-            name: name.to_string(),
-            measures: Measures::Current,
-            terminal: Some(id.to_string()),
-            at: None,
-        });
         self
     }
 }

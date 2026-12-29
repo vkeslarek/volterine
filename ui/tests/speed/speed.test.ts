@@ -73,6 +73,8 @@ describe("the speed of the results area", () => {
 
     await running.page.keyboard.press("F5");
     await running.enter(running.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
+    // The simulator's own step: the app's, from the sine, is refused over so long a time.
+    await running.enter(running.page.getByRole("dialog").getByLabel("largest step (s)"), "10");
     await running.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     const about = running.results.locator(".results-about");
     const samples: string[] = [];

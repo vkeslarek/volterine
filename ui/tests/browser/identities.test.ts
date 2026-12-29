@@ -145,6 +145,22 @@ describe("identities taken twice", () => {
     await expect.poll(apart).toBe(3);
   });
 
+  it("keeps the curves on their probes when an earlier result knew them by other identities", async () => {
+    await Parallel.made("followed");
+    await Parallel.open("followed");
+    expect(await bench.run("Transient")).toContain("Done");
+    await expect.poll(() => Parallel.legend()).toEqual(["across", "i2", "i3"]);
+    const design = Parallel.read("followed");
+    for (const probe of design.probes) {
+      probe.id = "same";
+    }
+    Parallel.write("followed", design);
+    await Parallel.open("followed");
+    await expect.poll(() => Parallel.legend()).toEqual(["across", "i2", "i3"]);
+    expect(await bench.run("Transient")).toContain("Done");
+    await expect.poll(() => Parallel.legend()).toEqual(["across", "i2", "i3"]);
+  });
+
   it("orders names by their numbers in the list, as the table does", async () => {
     await Parallel.made("ordered");
     const design = Parallel.read("ordered");

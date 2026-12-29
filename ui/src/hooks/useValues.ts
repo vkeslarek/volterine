@@ -1,0 +1,55 @@
+/** The operating point as the sheet and the panel show it. */
+
+import { useEffect, useMemo, useState } from "react";
+
+import type { DeviceReadout } from "../model/ResultAnswers";
+import { Results } from "../model/Results";
+import { SheetValues, type Written } from "../model/SheetValues";
+import type { Sheet } from "../model/Sheet";
+import { States } from "../model/State";
+import { useStudio, useView } from "./useStudio";
+
+/** The values that the switch puts on `sheet`. */
+export function useValues(sheet: Sheet): Written {
+  const shown = useView((state) => state.values);
+  const results = useView((state) => States.active(state)?.results);
+  return useMemo(() => SheetValues.of(sheet, Results.operatingOf(results), shown), [sheet, results, shown]);
+}
+
+/** How often the values of a model are asked for while they are read, in milliseconds. */
+const AGAIN = 250;
+
+/**
+ * What the operating point says of the part of identity `part`, asked again when the run or the project changes, and
+ * until the values of its model are there.
+ */
+export function useDevice(part: string): DeviceReadout | undefined {
+  const studio = useStudio();
+  const directory = useView((state) => state.active);
+  const run = useView((state) => States.active(state)?.results.operating?.run);
+  const [held, setHeld] = useState<{ key: string; readout: DeviceReadout | undefined }>();
+  const key = JSON.stringify([directory, run, part]);
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      void studio.projects.attempt(async () => {
+        const readout = await studio.results.device(part);
+        if (current) {
+          setHeld({ key, readout });
+          if (readout?.state === "fetching") {
+            timer = setTimeout(ask, AGAIN);
+          }
+        }
+      });
+    };
+    if (run !== undefined) {
+      ask();
+    }
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [studio, key, run, part]);
+  return run !== undefined && held?.key === key ? held.readout : undefined;
+}

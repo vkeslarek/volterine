@@ -468,7 +468,12 @@ impl Source<'_> {
     fn is_in_the_way(&self, design: &Design, text: &str) {
         let arguments = json!({ "directory": self.ran.directory, "design": design });
         let saved = Bench::call(&self.ran.application, "save_project", arguments);
-        let message = saved["issues"][0]["message"].as_str().expect("a fault");
+        assert_eq!(
+            saved["issues"],
+            json!([]),
+            "a file in the way is no fault of the drawing"
+        );
+        let message = saved["inTheWay"][0]["message"].as_str().expect("a fault");
         assert!(message.contains("`src/transformer.msl`"), "{message}");
         assert!(message.contains("move the file elsewhere or rename it"), "{message}");
         assert_eq!(self.read().as_deref(), Some(text));

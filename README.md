@@ -24,7 +24,7 @@ and a 220 Ω load. The two blue circles are probes; their curves are in the plot
 The output settles between 14.49 V and 15.77 V: the numbers are read [further down](#a-mains-supply-and-its-ripple).
 
 > [!NOTE]
-> Volterine is young. There is no release to download: you build it from source, on Linux. It runs four analyses and its
+> Volterine is young. There is no release to download: you build it from source, on Linux. It runs ten analyses and its
 > parts are the analog parts of SPICE, nine blocks of logic and conversion and 49 signal blocks. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
@@ -116,6 +116,9 @@ Vin.dc (V)	vout (V)
 1.34	2.747199972427999
 ```
 
+**Asked:** an operating point with `Vin` at 1 V. **Answered,** on the drawing: 4.5 V on the drain and 49.5 µA through
+the transistor; in its properties: saturation, with a transconductance of 330 µS.
+
 The model of the transistor is a choice in its properties. With BSIM4 in place of level 1, the same sheet ran with no
 other change. The first run of a large model compiles it and took 40 seconds here; later runs come from a cache.
 
@@ -171,12 +174,20 @@ voltage, and a logic input does the reverse.
   (VCC, VDD, VEE, VSS) are always at hand above the properties.
 - **Probe.** A probe on a wire measures a voltage, on a terminal a current. Or hold `Ctrl` and click a net after a run
   to see its curve without a probe.
-- **Run** an operating point, a DC sweep, an AC analysis or a transient. `F5` opens the settings; `Ctrl`+`Enter` runs
-  again without them. A transient's largest step can be set, for a logic input that has to see a fast signal.
+- **Run** an operating point, a DC sweep, AC, a transient, noise, S parameters, poles and zeros, a transfer function,
+  sensitivity or a periodic steady state. `F5` opens the settings, filled from the drawing; several ticked analyses run
+  one after another. `Ctrl`+`Enter` runs again without the settings. What stops a run is said before it starts. The
+  largest step of a transient follows the periods and time constants of the sources and the delays of the lines, and can
+  be set.
 - **Read results** under the sheet or over the whole window: zoom with the wheel or a box, two cursors with their
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
   still there when you open the project again.
+- **See the operating point on the sheet:** `Values` in the top bar writes the voltages and currents beside the parts,
+  and the properties of a selected part list what its model reports.
+- **See what a curve does not say:** S parameters on a Smith chart or a polar plot, poles and zeros on the complex plane,
+  and tables for the noise of each part, the gain and resistances of a transfer function and the sensitivity to each
+  value.
 - **Be told what is wrong.** A drawing with a fault is not run: the fault is named on the status line (a terminal left
   open, no ground, a name the language reserves) and marked on the sheet. `Check only` in the run dialog checks without
   running.
@@ -282,16 +293,17 @@ Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
 - Logic is nine parts, one bit to a wire: no buses, counters or registers. Signal blocks have no table source, three-phase source or state-space block. Levels are drawn in the
-  same plot as the voltages; there are no tracks of their own. An AC run holds logic at its operating point.
-- The analyses are operating point, DC sweep, AC and transient. Noise and S parameters are not run; the numbered port
-  can already be placed, for the S-parameter analysis that is planned.
-- The operating point is a table of values in the results area, not numbers on the drawing.
+  same plot as the voltages; there are no tracks of their own. AC, noise, S parameters, poles and zeros, the transfer
+  function and sensitivity hold logic at its operating point.
+- A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
+  lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
+  switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the
+  dialog says which part.
 - No subcircuits, no symbols of your own, no library of real parts by number.
 - Results are not exported to a file: rows are copied from the table.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): the operating point read off the drawing; the other analyses
-(noise, S parameters and more) with measurements and export; the rest of the library of logic and conversion
+Planned, in the order of the [roadmap](ROADMAP.md): measurements and export of results; the rest of the library of logic and conversion
 blocks; and a release to download. None of these
 is in the program yet.
 
