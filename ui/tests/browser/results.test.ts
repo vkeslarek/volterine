@@ -128,6 +128,8 @@ describe("the results area", () => {
     const readout = bench.results.locator(".readout");
     // The first cursor opens the readings under the hand: with the hand at rest the next key marks the same place.
     await readout.locator("table").waitFor();
+    // With one cursor down there is no column for the other.
+    expect(await readout.locator("thead th").count()).toBe(2);
     await bench.page.keyboard.press("m");
     await readout.locator(".marker-row").waitFor();
     const first = /A ([\d.]+ µs)/.exec(await readout.innerText())?.[1];
@@ -164,6 +166,9 @@ describe("the results area", () => {
     await bench.page.mouse.move(...(await Area.point(0.4, 0.7)));
     await bench.page.mouse.up();
     await expect.poll(async () => bench.results.locator('[data-mark="B"]').count()).toBe(0);
+    await expect
+      .poll(() => bench.results.getByRole("button", { name: "Move", exact: true }).getAttribute("aria-pressed"))
+      .toBe("true");
     await bench.page.keyboard.press("f");
     await expect.poll(async () => bench.results.locator('[data-mark="B"]').count()).toBe(1);
   });

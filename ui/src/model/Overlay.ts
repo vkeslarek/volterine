@@ -21,9 +21,16 @@ export interface Mark {
   /** Where the curve crosses it, when it does inside the pane. */
   readonly dot: number | undefined;
   readonly colour: number;
+  /** The height its name is written at: a marker on a cursor's line writes it one line lower. */
+  readonly nameAt: number;
   /** Whether its name is written here: once, on the first pane. */
   readonly lettered: boolean;
 }
+
+/** The place of a name under the top of a pane, the height of a line of names, and how close two names collide. */
+const NAMED = 12;
+const LINE = 13;
+const CLOSE = 18;
 
 /** Placing marks. */
 export class OverlayMarks {
@@ -55,14 +62,18 @@ export class OverlayMarks {
           drawn === undefined ? undefined : OverlayMarks.height(pane, drawn, values?.get(drawn.column), frame);
         const curve: Curve | undefined = drawn?.curve;
         const edges = { top: pane.box.top, bottom: pane.box.top + pane.box.height };
-        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0, lettered: place === 0 }];
+        const nameAt = edges.top + NAMED;
+        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0, nameAt, lettered: place === 0 }];
       };
-      return [
-        ...cursors.flatMap(([name, cursor, values]) =>
-          cursor === undefined ? [] : of(name, "cursor", cursor, values),
-        ),
-        ...plot.markers.flatMap((marker) => of(marker.name, "marker", marker)),
-      ];
+      const held = cursors.flatMap(([name, cursor, values]) =>
+        cursor === undefined ? [] : of(name, "cursor", cursor, values),
+      );
+      const marked = plot.markers
+        .flatMap((marker) => of(marker.name, "marker", marker))
+        .map((mark) =>
+          held.some((cursor) => Math.abs(cursor.x - mark.x) < CLOSE) ? { ...mark, nameAt: mark.nameAt + LINE } : mark,
+        );
+      return [...held, ...marked];
     });
     return marks;
   }

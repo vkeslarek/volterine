@@ -14,6 +14,8 @@ export function ExportMenu(props: {
   summary: ResultSummary;
   plot: PlotState;
   directory: string;
+  /** The plot it takes, as the hint names it. */
+  of: string;
   /** The picture of the plot in light colours or as shown; none for a table. */
   scene?: (light: boolean) => Scene | undefined;
 }) {
@@ -46,6 +48,7 @@ export function ExportMenu(props: {
         type="button"
         className="tool"
         aria-expanded={open}
+        title={`Export ${props.of}`}
         onClick={() => {
           setOpen(!open);
         }}

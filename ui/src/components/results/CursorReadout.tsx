@@ -75,8 +75,8 @@ export function CursorReadout(props: {
             <thead>
               <tr>
                 <th />
-                <th>A {plot.a === undefined ? "" : CursorFacts.written(plot.a.at, unit)}</th>
-                <th>B {plot.b === undefined ? "" : CursorFacts.written(plot.b.at, unit)}</th>
+                {plot.a === undefined ? null : <th>A {CursorFacts.written(plot.a.at, unit)}</th>}
+                {plot.b === undefined ? null : <th>B {CursorFacts.written(plot.b.at, unit)}</th>}
               </tr>
             </thead>
             <tbody>
@@ -88,12 +88,16 @@ export function CursorReadout(props: {
                       {reading.name}
                     </span>
                   </th>
-                  <td className={reading.holdsA ? "held" : ""} title={CursorFacts.read(reading.a, reading)}>
-                    {CursorFacts.short(CursorFacts.read(reading.a, reading), reading)}
-                  </td>
-                  <td className={reading.holdsB ? "held" : ""} title={CursorFacts.read(reading.b, reading)}>
-                    {CursorFacts.short(CursorFacts.read(reading.b, reading), reading)}
-                  </td>
+                  {plot.a === undefined ? null : (
+                    <td className={reading.holdsA ? "held" : ""} title={CursorFacts.read(reading.a, reading)}>
+                      {CursorFacts.short(CursorFacts.read(reading.a, reading), reading)}
+                    </td>
+                  )}
+                  {plot.b === undefined ? null : (
+                    <td className={reading.holdsB ? "held" : ""} title={CursorFacts.read(reading.b, reading)}>
+                      {CursorFacts.short(CursorFacts.read(reading.b, reading), reading)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

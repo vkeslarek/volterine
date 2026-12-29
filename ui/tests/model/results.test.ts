@@ -11,6 +11,7 @@ import { Fields } from "../../src/model/Fields";
 import { Subjects } from "../../src/model/Subjects";
 import { Plot } from "../../src/model/Plot";
 import { Measures } from "../../src/model/Measures";
+import { OverlayMarks } from "../../src/model/Overlay";
 import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
@@ -506,6 +507,10 @@ describe("a plot under the pointer", () => {
       ["cursor", "cursor", "put"],
       ["box", "box", "box"],
     ]);
+    // Its name goes a line under the cursor's, so that both are read.
+    const marked = { ...held, markers: [{ name: "M1", at: 0.5, curve }] };
+    const names = OverlayMarks.of(marked, frames, panes, new Map(), new Map()).map((mark) => mark.nameAt - mark.top);
+    expect(names).toEqual([12, 25]);
   });
 });
 
