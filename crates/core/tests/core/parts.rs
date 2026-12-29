@@ -59,7 +59,7 @@ impl Windings {
 /// A project of one test, run.
 struct Ran {
     /// The application.
-    application: Application,
+    application: &'static Application,
     /// Holds the folder.
     parent: tempfile::TempDir,
     /// The project.
@@ -71,7 +71,7 @@ impl Ran {
     fn of(design: &Design) -> Ran {
         let application = Bench::application();
         let parent = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&application, parent.path(), "bench", design);
+        let directory = Bench::project(application, parent.path(), "bench", design);
         Ran {
             application,
             parent,
@@ -82,7 +82,7 @@ impl Ran {
     /// Saves `design` over the project.
     fn save(&self, design: &Design) {
         let arguments = json!({ "directory": self.directory, "design": design });
-        Bench::call(&self.application, "save_project", arguments);
+        Bench::call(self.application, "save_project", arguments);
     }
 
     /// The names of the files of `src/`, sorted.
@@ -98,13 +98,13 @@ impl Ran {
 
     /// The result of a run that ends well.
     fn result(&self) -> Value {
-        Bench::result(&self.application, &self.directory)
+        Bench::result(self.application, &self.directory)
     }
 
     /// The last answer of a run that may fail.
     fn answer(&self) -> Value {
-        let start = Bench::call(&self.application, "start_run", json!({ "directory": self.directory }));
-        Bench::finish(&self.application, &start)
+        let start = Bench::call(self.application, "start_run", json!({ "directory": self.directory }));
+        Bench::finish(self.application, &start)
     }
 
     /// The numbers of a list.
@@ -467,7 +467,7 @@ impl Source<'_> {
     /// Holds that the save says the file is in the way and leaves it `text`.
     fn is_in_the_way(&self, design: &Design, text: &str) {
         let arguments = json!({ "directory": self.ran.directory, "design": design });
-        let saved = Bench::call(&self.ran.application, "save_project", arguments);
+        let saved = Bench::call(self.ran.application, "save_project", arguments);
         assert_eq!(
             saved["issues"],
             json!([]),
@@ -660,7 +660,7 @@ fn no_name_of_a_carried_module_is_taken_from_the_drawing() {
     for (kind, drawing) in drawings {
         let ran = Ran::of(&drawing.design);
         let arguments = json!({ "directory": ran.directory, "design": drawing.design });
-        let saved = Bench::call(&ran.application, "save_project", arguments);
+        let saved = Bench::call(ran.application, "save_project", arguments);
         assert_eq!(saved["issues"], json!([]), "{kind}");
         assert_eq!(Piperine::check(Path::new(&ran.directory)).err(), None, "{kind}");
     }

@@ -6,6 +6,7 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "test": "vitest run --reporter=verbose",
+    "proofs": "VOLTERINE_PROOFS=1 vitest run --reporter=verbose --testTimeout 600000",
     "test:browser": "npm run build && vitest run --config vitest.browser.config.ts --reporter=verbose",
     "speed": "npm run build && vitest run --config vitest.speed.config.ts --disableConsoleIntercept"
   },

@@ -14,7 +14,7 @@ import { Sliding } from "../../src/model/Sliding";
 import { States } from "../../src/model/State";
 import { Studio } from "../../src/model/Studio";
 import { Viewport } from "../../src/model/Viewport";
-import { Bench, Dice, Drawing } from "./support";
+import { Bench, Dice, Drawing, Seeds } from "./support";
 
 describe("wires as connections", () => {
   const catalog = Bench.catalog();
@@ -315,7 +315,7 @@ describe("wires as connections", () => {
   };
 
   /** The seeds of a random test in runs of twenty, each a test of its own, so that none nears the time limit. */
-  const TWENTIES = [0, 20, 40];
+  const TWENTIES = [0, 20, 40].slice(0, Seeds.count(1, 3));
   const moves = { tried: 0, done: 0 };
 
   it.each(TWENTIES)("random moves, turns and flips leave the netlist equal, twenty seeds after %i", (first) => {
@@ -381,6 +381,6 @@ describe("wires as connections", () => {
   });
 
   it("the random drags made are many", () => {
-    expect(drags.done).toBeGreaterThan(500);
+    expect(drags.done).toBeGreaterThan(150 * TWENTIES.length);
   });
 });

@@ -23,8 +23,8 @@ impl Curves {
         design.run.transient.stop = stop.to_string();
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "logic", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "logic", &design);
+        let result = Bench::result(application, &directory);
         let numbers = |list: &Value| -> Vec<f64> {
             let values = list.as_array().expect("a list").iter();
             values.map(|value| value.as_f64().expect("a number")).collect()
@@ -529,8 +529,8 @@ fn a_gate_with_a_delay_shows_its_settled_output_in_an_operating_point() {
     let application = Bench::application();
     let mut design = Circuits::delayed_gates().design;
     design.run.analysis = Analysis::Op;
-    let directory = Bench::project(&application, folder.path(), "rest", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "rest", &design);
+    let result = Bench::result(application, &directory);
     let value = |name: &str| {
         let readings = result["readings"].as_array().expect("readings");
         let found = readings.iter().find(|reading| reading["name"] == name);
@@ -559,8 +559,8 @@ fn a_gate_with_a_delay_follows_its_input_in_a_dc_sweep() {
     design.run.dc.from = "0".to_string();
     design.run.dc.to = "5".to_string();
     design.run.dc.step = "1".to_string();
-    let directory = Bench::project(&application, folder.path(), "sweep", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "sweep", &design);
+    let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
     let found = traces.iter().find(|trace| trace["name"] == "OUT").expect("OUT");
     let values: Vec<f64> = found["values"]
@@ -609,8 +609,8 @@ fn no_edge_is_lost_at_time_nought_or_in_a_dc_sweep() {
     design.run.dc.step = "1".to_string();
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "counted", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "counted", &design);
+    let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
     let found = traces.iter().find(|trace| trace["name"] == "Q").expect("Q");
     let values: Vec<f64> = found["values"]
@@ -634,8 +634,8 @@ fn an_ac_run_leaves_logic_out_of_its_curves_and_says_so_of_a_probe_on_it() {
         design.run.record = record;
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "small", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "small", &design);
+        let result = Bench::result(application, &directory);
         let traces = result["traces"].as_array().expect("traces");
         let names: Vec<&str> = traces.iter().filter_map(|trace| trace["name"].as_str()).collect();
         assert!(
@@ -655,8 +655,8 @@ fn a_digital_probe_alone_does_not_fail_an_ac_run() {
     design.run.record = Some(RecordChoice::Probes);
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "alone", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "alone", &design);
+    let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
     assert!(!traces.is_empty(), "the circuit is shown in its place");
 }
@@ -700,9 +700,9 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         design.run.analysis = analysis;
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "ring", &design);
-        let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
-        let answer = Bench::finish(&application, &start);
+        let directory = Bench::project(application, folder.path(), "ring", &design);
+        let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+        let answer = Bench::finish(application, &start);
         let issue = &answer["issues"][0];
         let message = issue["message"].as_str().expect("a message");
         assert!(

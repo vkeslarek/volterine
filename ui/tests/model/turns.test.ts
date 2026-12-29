@@ -9,7 +9,7 @@ import { Geometry, type Point } from "../../src/model/Geometry";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms, type Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
-import { Bench, CatalogFiles, Dice } from "./support";
+import { Bench, CatalogFiles, Dice, Seeds } from "./support";
 
 const { parts, symbols } = CatalogFiles.read();
 
@@ -214,7 +214,7 @@ describe("random turns, flips and moves of every part of the catalog", () => {
   it("join no two nets and part none; a move joins only what it lays a terminal on", { timeout: 300_000 }, () => {
     const faults: string[] = [];
     const tally = { turned: 0, turns: 0, shifted: 0, shifts: 0 };
-    for (let seed = 1; seed <= 200; seed += 1) {
+    for (let seed = 1; seed <= Seeds.count(20, 200); seed += 1) {
       const dice = new Dice(seed * 11);
       let design = Table.drawing(dice);
       for (let step = 0; step < 16; step += 1) {

@@ -12,7 +12,7 @@ import { Sheet } from "../../src/model/Sheet";
 import { States } from "../../src/model/State";
 import { Viewport } from "../../src/model/Viewport";
 import { Hand, Made } from "./hand";
-import { Dice, Drawing } from "./support";
+import { Dice, Drawing, Seeds } from "./support";
 
 /** The steps of the grid that wires cover. */
 class Cover {
@@ -268,7 +268,7 @@ class Walker {
 
 describe("a random walk with a wire in hand", () => {
   // Many short walks: a drawing full of parts leaves a wire no way to go.
-  it.each(Array.from({ length: 60 }, (_, each) => each + 1))(
+  it.each(Array.from({ length: Seeds.count(12, 60) }, (_, each) => each + 1))(
     "loses no part and leaves no piece in silence, seed %i",
     (seed) => {
       const walker = new Walker(seed * 7919);

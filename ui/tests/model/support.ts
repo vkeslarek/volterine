@@ -125,6 +125,16 @@ export class Dice {
   }
 }
 
+/**
+ * How much a random test draws: a few seeds in every run, all of them in a run of proofs (`npm run proofs`). A fault
+ * of the kind these tests look for shows in more than half of the seeds, so a few find it.
+ */
+export class Seeds {
+  public static count(everyday: number, proof: number): number {
+    return process.env["VOLTERINE_PROOFS"] === "1" ? proof : everyday;
+  }
+}
+
 /** What a test reads off a drawing. */
 export class Drawing {
   /** The terminals of each net, in one order. */

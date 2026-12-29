@@ -42,12 +42,12 @@ impl Mixed {
     fn ran(analysis: Analysis) -> (Value, Value) {
         let application = Bench::application();
         let parent = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&application, parent.path(), "mixed", &Mixed::design(analysis));
-        let start = Bench::call(&application, "start_run", json!({ "directory": directory }));
-        let answer = Bench::finish(&application, &start);
-        let design = Bench::design(&application, &directory);
+        let directory = Bench::project(application, parent.path(), "mixed", &Mixed::design(analysis));
+        let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+        let answer = Bench::finish(application, &start);
+        let design = Bench::design(application, &directory);
         let listed = Bench::call(
-            &application,
+            application,
             "results",
             json!({ "directory": directory, "design": design }),
         );
@@ -60,7 +60,7 @@ impl Mixed {
 fn a_logic_wire_is_offered_as_no_output() {
     let application = Bench::application();
     let design = Mixed::design(Analysis::Noise);
-    let answer = Bench::call(&application, "analysis_forms", json!({ "design": design }));
+    let answer = Bench::call(application, "analysis_forms", json!({ "design": design }));
     for form in answer["forms"].as_array().expect("forms") {
         let fields = form["fields"].as_array().expect("fields");
         for field in fields.iter().filter(|field| field["kind"] == "output") {
@@ -85,7 +85,7 @@ fn the_small_signal_analyses_hold_logic_and_say_so() {
 fn a_periodic_steady_state_names_the_logic_that_switches() {
     let application = Bench::application();
     let design = Mixed::design(Analysis::Pss);
-    let answer = Bench::call(&application, "analysis_forms", json!({ "design": design }));
+    let answer = Bench::call(application, "analysis_forms", json!({ "design": design }));
     let forms = answer["forms"].as_array().expect("forms");
     let form = forms.iter().find(|form| form["analysis"] == "pss").expect("pss");
     let problems = form["problems"].to_string();
