@@ -85,6 +85,8 @@ there yet (6), digital logic tracks (4).
 | A value with no answer | A divisor of 0, the root or logarithm of what has none, stop the run with the part's name (`fatal`); the run fails |
 | Small signal of a discrete part | The difference equation at z = exp(jwT), without the droop of the hold |
 | Stimulus | Constant, Step and Sine wave have an AC magnitude and phase, as the electrical sources do |
+| A list terminal on a circuit node | MSL takes no `Electrical` node as an element of a `VSignal` array (`E0180`), though it does at a terminal alone: the source reads the node through one gain, the `reader` of the type |
+| A list that may be empty | MSL takes no length from a default, so a param named in the part's `empty` is written `[]` |
 | Edges and corners | A source says each jump and corner at its instant and bounds the step while it moves (never finer than `finest_edge_step`); a discontinuity is located with `cross`; a transport delay bounds the step to a fiftieth of its delay |
 
 ## Tasks

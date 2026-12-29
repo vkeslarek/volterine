@@ -25,12 +25,12 @@ analog<N> for Sum<N> {
 }
 
 /// The input times a number.
-pub module Gain(u: VSignal, y: VSignal) {
+pub module Scale(u: VSignal, y: VSignal) {
     /// The number.
     gain: f64 = 1.0;
 }
 
-analog for Gain {
+analog for Scale {
     potential(y) +> gain * v(u);
 }
 

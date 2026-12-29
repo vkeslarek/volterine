@@ -73,7 +73,7 @@ digital for ResetIntegrator {
 }
 
 /// The rate of change of the input, filtered when a filter time is given.
-pub module Derivative(u: VSignal, y: VSignal) {
+pub module Differentiator(u: VSignal, y: VSignal) {
     /// Factor.
     gain: f64 = 1.0;
     /// Time constant of the filter [s]; 0 for none.
@@ -81,7 +81,7 @@ pub module Derivative(u: VSignal, y: VSignal) {
     signal state: State;
 }
 
-analog for Derivative {
+analog for Differentiator {
     if filter_time > 0.0 {
         rate(state) +> filter_time * ddt(state) - v(u) + pos(state);
         potential(y) +> gain * (v(u) - pos(state)) / filter_time;

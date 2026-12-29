@@ -476,7 +476,10 @@ impl<'catalog> Generator<'catalog> {
         if let Some(waveform) = &component.waveform {
             let known = part.has_waveform && self.catalog.palette.waveforms.models.contains(&waveform.model);
             match self.catalog.module(&waveform.model).filter(|_| known) {
-                Some(shape) => faults.extend(self.check_params(shape, &waveform.params, &IndexMap::new())),
+                Some(shape) => {
+                    faults.extend(self.check_params(shape, &waveform.params, &IndexMap::new()));
+                    faults.extend(Generator::points_out_of_order(shape, &waveform.params));
+                }
                 None => faults.push(format!("no waveform `{}`", waveform.model)),
             }
         }
@@ -492,7 +495,6 @@ impl<'catalog> Generator<'catalog> {
                 Some(param) if self.value(param, value).is_none() => {
                     faults.push(format!("`{value}` is not a value for `{name}`"));
                 }
-                Some(param) if param.kind == ParamKind::Points => faults.extend(Generator::out_of_order(name, value)),
                 Some(_) => {}
             }
         }
@@ -502,6 +504,17 @@ impl<'catalog> Generator<'catalog> {
             .filter(|param| param.required && !params.contains_key(&param.name) && !fixed.contains_key(&param.name));
         faults.extend(missing.map(|param| format!("`{}` is required", param.name)));
         faults
+    }
+
+    /// The faults of the points of a waveform, whose first numbers are times; the pairs of other modules, such as
+    /// the poles of a system, are in no order.
+    fn points_out_of_order(shape: &ModuleSpec, params: &Params) -> Vec<String> {
+        let points = params
+            .iter()
+            .filter(|(name, _)| shape.param(name).is_some_and(|param| param.kind == ParamKind::Points));
+        points
+            .filter_map(|(name, value)| Generator::out_of_order(name, value))
+            .collect()
     }
 
     /// What is wrong with the times of the points `text`, which must grow.

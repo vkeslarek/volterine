@@ -1,6 +1,6 @@
 [
   {"modules": ["Sum"], "params": {"signs": "Signs"}},
-  {"modules": ["Gain"], "params": {"gain": "Gain"}},
+  {"modules": ["Scale"], "params": {"gain": "Gain"}},
   {"modules": ["Raise"], "params": {"exponent": "Exponent"}},
   {"modules": ["Exponential"], "params": {"base": "Base"}},
   {"modules": ["Logarithm"], "params": {"base": "Base"}},

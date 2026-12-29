@@ -58,7 +58,7 @@
       "records": "steps",
       "small_signal": true,
       "constant": "signal-constant",
-      "reader": "gain",
+      "reader": "signal-gain",
       "converters": { "digital": { "from": ["logic-input"], "to": ["logic-output"] } }
     }
   ]

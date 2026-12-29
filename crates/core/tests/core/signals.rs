@@ -203,13 +203,13 @@ impl Forms {
             .read("Tm", "Tm.y")
             .part("Su", "sum", &[], &[("u[0]", "rmp"), ("u[1]", "two"), ("y", "suy")])
             .read("Su", "Su.y")
-            .block("Gn", "gain", &[("gain", "3")], "rmp")
+            .block("Gn", "signal-gain", &[("gain", "3")], "rmp")
             .part("Pr", "product", &[], &[("u[0]", "rmp"), ("u[1]", "two"), ("y", "pry")])
             .read("Pr", "Pr.y")
             .part("Dv", "divide", &[], &[("u1", "rmp"), ("u2", "two"), ("y", "dvy")])
             .read("Dv", "Dv.y")
             .block("Ab", "absolute", &[], "rmp")
-            .block("Sg", "sign", &[], "rmp")
+            .block("Sg", "sign-of", &[], "rmp")
             .part("Mn", "minimum", &[], &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mny")])
             .read("Mn", "Mn.y")
             .part("Mx", "maximum", &[], &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mxy")])
@@ -228,7 +228,7 @@ impl Forms {
             .read("At", "At.angle")
             .block("Rd", "rounding", &[], "rmp")
             .block("Bs", "bias", &[("bias", "1.5")], "rmp")
-            .block("Sa", "saturation", &[], "rmp")
+            .block("Sa", "signal-saturation", &[], "rmp")
             .block("Dz", "dead-zone", &[("lower", "-0.5"), ("upper", "0.5")], "rmp")
             .block("Rl", "relay", &[], "sin")
             .block("Rt", "rate-limiter", &[("rising", "500")], "stp")
@@ -326,7 +326,7 @@ impl Forms {
             // y = 2 - y/2, with nothing in the loop that takes time.
             .part("Lp", "sum", &[], &[("u[0]", "two"), ("u[1]", "fbk"), ("y", "lpy")])
             .read("Lp", "Lp.y")
-            .part("Lh", "gain", &[("gain", "0.5")], &[("u", "lpy"), ("y", "fbk")])
+            .part("Lh", "signal-gain", &[("gain", "0.5")], &[("u", "lpy"), ("y", "fbk")])
             // A PID whose zeros are the poles of its plant leaves k/s around the loop.
             .part("Ce", "sum", &[], &[("u[0]", "stp"), ("u[1]", "plo"), ("y", "cer")])
             .part("Cc", "pid", &Forms::cancelling(), &[("e", "cer"), ("y", "drv")])
@@ -588,7 +588,7 @@ impl Forms {
                 &[("value", "0"), ("acmag", "1")],
                 &[("y", "au")],
             )
-            .block("AGn", "gain", &[("gain", "3")], "au")
+            .block("AGn", "signal-gain", &[("gain", "3")], "au")
             .part("ASu", "sum", &[], &[("u[0]", "au"), ("u[1]", "AGny"), ("y", "asuy")])
             .read("ASu", "ASu.y")
             .block("AIn", "integrator", &[], "au")
@@ -706,20 +706,20 @@ fn what_a_drawing_or_a_run_of_signals_cannot_be_is_refused_by_name() {
         let netlist = Netlist::of(&blocks.drawing.design, Bench::catalog());
         netlist.issues.into_iter().map(|issue| issue.message).collect()
     };
-    let grounded = faults(Blocks::fed().part("Gn", "gain", &[], &[("u", "two"), ("y", "gnd")]));
+    let grounded = faults(Blocks::fed().part("Gn", "signal-gain", &[], &[("u", "two"), ("y", "gnd")]));
     let expected = "`Gn.y` is an output on the ground: it would be shorted";
     assert!(grounded.iter().any(|fault| fault == expected), "{grounded:?}");
     // Two outputs on a circuit node are two ideal sources.
     let doubled = faults(
         Blocks::fed()
-            .part("Gn", "gain", &[], &[("u", "two"), ("y", "node")])
-            .part("Gm", "gain", &[], &[("u", "two"), ("y", "node")])
+            .part("Gn", "signal-gain", &[], &[("u", "two"), ("y", "node")])
+            .part("Gm", "signal-gain", &[], &[("u", "two"), ("y", "node")])
             .part("R1", "resistor", &[], &[("p", "node"), ("n", "gnd")]),
     );
     let expected = "`Gm.y` and `Gn.y` drive one net: only one output may";
     assert!(doubled.iter().any(|fault| fault == expected), "{doubled:?}");
     let open = Netlist::of(
-        &Blocks::new().part("Gn", "gain", &[], &[]).drawing.design,
+        &Blocks::new().part("Gn", "signal-gain", &[], &[]).drawing.design,
         Bench::catalog(),
     );
     let offered = open.issues.iter().find_map(|issue| issue.offer.as_ref());
@@ -734,7 +734,7 @@ fn what_a_drawing_or_a_run_of_signals_cannot_be_is_refused_by_name() {
                 &[("signs", "++")],
                 &[("u[0]", "two"), ("u[1]", "back"), ("y", "round")],
             )
-            .part("Gn", "gain", &[], &[("u", "round"), ("y", "back")])
+            .part("Gn", "signal-gain", &[], &[("u", "round"), ("y", "back")])
             .drawing,
     );
     assert!(singular.contains("cannot be found"), "{singular}");
