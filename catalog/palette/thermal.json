@@ -6,6 +6,8 @@
   "ThermalResistance": "thermal",
   "ThermalMass": "thermal",
   "HeatSink": "thermal",
+  "TemperatureRange": "thermal",
+  "JunctionTemperature": "thermal",
   "Ambient": "thermal",
   "HeatSource": "thermal",
   "TemperatureSensor": "thermal",
@@ -287,6 +289,7 @@
     "rthjc",
     "rthca",
     "cthj",
+    "tj_max",
     "temp",
     "rd",
     "rs"
@@ -303,7 +306,8 @@
     "param": "temp",
     "module": "AboveAmbient"
    },
-   "help": "Piperine's VDMOS with self-heating. T is the junction, the other thermal terminal the case. The case already has its own path to the air (case to air): make it large when a heat sink is drawn."
+   "watch": {"port": "tj", "module": "JunctionTemperature", "param": "tj_max", "of": "highest"},
+   "help": "Piperine's VDMOS with self-heating. T is the junction, the other thermal terminal the case. The case already has its own path to the air (case to air): make it large when a heat sink is drawn. A junction above tj_max is told in the notes; above 400 degC the run stops."
   }
  ]
 }

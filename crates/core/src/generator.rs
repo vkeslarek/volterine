@@ -68,6 +68,8 @@ pub struct GeneratedSource {
     pub meters: Vec<TerminalMeter>,
     /// The files of the library that the source uses, to be written beside it.
     pub carried: Vec<CarriedFile>,
+    /// What is said when a run finds no value for a net, by the nets whose type says it.
+    pub unsolved: BTreeMap<String, String>,
     /// The faults of a save: files in the way of the ones the source needs, which the drawing cannot show by itself.
     pub in_the_way: Vec<Issue>,
 }
@@ -82,6 +84,12 @@ pub struct TerminalMeter {
     /// The net of its own, between it and the terminal.
     pub metered: String,
 }
+
+/// What the instance that watches a part ends in, after the name of the part.
+pub(crate) const WATCHED: &str = "_watched";
+
+/// What the instance that guards a net ends in, after the name of the net.
+pub(crate) const GUARDED: &str = "_ranged";
 
 /// What the stream of the changes of a net is named after.
 const CHANGES: &str = "level_";
@@ -387,6 +395,7 @@ impl<'catalog> Generator<'catalog> {
         source.meters = wiring.meters.values().cloned().collect();
         source.probe_signals = Generator::probe_signals(design, &wiring);
         source.net_signals = Generator::net_signals(&wiring);
+        source.unsolved = Generator::unsolved(&netlist, wiring.types);
         source
     }
 
@@ -833,6 +842,60 @@ impl<'catalog> Generator<'catalog> {
         lines.collect()
     }
 
+    /// The instance that watches a terminal of each part that says one is, by the part.
+    fn watch_lines<'design>(
+        &self,
+        components: &[&'design Component],
+        wiring: &Wiring<'_>,
+        taken: &mut BTreeSet<String>,
+        imports: &mut Imports,
+    ) -> Vec<(&'design str, String)> {
+        let lines = components.iter().filter_map(|component| {
+            let watch = self.catalog.part(&component.part)?.watch.as_ref()?;
+            let module = self.catalog.module(&watch.module)?;
+            let net = wiring.netlist.terminal_nets.get(&format!("{}.{}", component.name, watch.port))?;
+            let set = component.params.get(&watch.param).and_then(|text| {
+                let param = module.param(&watch.of)?;
+                self.value(param, text)
+            });
+            let params = set.map_or_else(String::new, |value| format!(" {{ {}: {value} }}", watch.of));
+            Generator::import(module, imports);
+            let written = Generator::written_name(module);
+            let instance = Generator::taken_name(&format!("{}{WATCHED}", component.name), taken);
+            let line = format!("    let {instance} = {written}({net}){params};");
+            Some((component.name.as_str(), line))
+        });
+        lines.collect()
+    }
+
+    /// The instance that guards each net of a type that has one, by a part on the net.
+    fn guard_lines<'wiring>(
+        &self,
+        wiring: &'wiring Wiring<'_>,
+        taken: &mut BTreeSet<String>,
+        imports: &mut Imports,
+    ) -> Vec<(&'wiring str, String)> {
+        let lines = wiring.netlist.nets.iter().filter_map(|net| {
+            let module = self.catalog.module(wiring.types.of(&net.wire_type)?.guard.as_ref()?)?;
+            let part = net.terminals.first()?.split('.').next()?;
+            Generator::import(module, imports);
+            let written = Generator::written_name(module);
+            let instance = Generator::taken_name(&format!("{}{GUARDED}", net.name), taken);
+            let line = format!("    let {instance} = {written}({});", net.name);
+            Some((part, line))
+        });
+        lines.collect()
+    }
+
+    /// What is said of each net whose type says something when a run finds no value for it.
+    fn unsolved(netlist: &Netlist, types: &WireTypes) -> BTreeMap<String, String> {
+        let said = netlist.nets.iter().filter_map(|net| {
+            let said = types.of(&net.wire_type)?.unsolved.clone()?;
+            Some((net.name.clone(), said))
+        });
+        said.collect()
+    }
+
     /// The sense net of every terminal that a current probe reads.
     fn senses(design: &Design, netlist: &Netlist) -> BTreeMap<String, String> {
         let nets = netlist.nets.iter().map(|net| net.name.clone());
@@ -902,6 +965,8 @@ impl<'catalog> Generator<'catalog> {
             .collect();
         let readers = self.reader_lines(wiring, &mut imports);
         let states = self.state_lines(wiring, &mut imports);
+        let watched = self.watch_lines(&components, wiring, &mut names, &mut imports);
+        let guarded = self.guard_lines(wiring, &mut names, &mut imports);
         if !wiring.meters.is_empty()
             && let Some(module) = self.catalog.module(&self.catalog.palette.meter.model)
         {
@@ -944,7 +1009,7 @@ impl<'catalog> Generator<'catalog> {
         for (net, line) in states {
             writing.element_line(net, line);
         }
-        for (component, line) in edges.into_iter().chain(legs) {
+        for (component, line) in edges.into_iter().chain(legs).chain(watched).chain(guarded) {
             writing.element_line(component, line);
         }
         if let Some(line) = driver {
@@ -1368,6 +1433,7 @@ impl<'catalog> Generator<'catalog> {
             .params
             .iter()
             .filter(|(name, _)| module.param(name).is_some() || !part.shapes(name))
+            .filter(|(name, _)| part.watch.as_ref().is_none_or(|watch| watch.param != **name))
         {
             let param = module.param(name)?;
             written.insert(param.name.as_str(), self.value(param, value)?);

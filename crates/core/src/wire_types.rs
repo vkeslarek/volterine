@@ -160,6 +160,12 @@ pub struct WireType {
     /// How a run reads a net of this type, when not as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_through: Option<ReadThrough>,
+    /// The module that stands on every net of the type and stops a run that leaves what it can hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
+    /// What is said, with `{nets}` for their names, when a run finds no value for nets of the type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsolved: Option<String>,
     /// What a net of this type holds, when it is one of a few things.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<State>,

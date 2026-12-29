@@ -662,11 +662,11 @@ fn every_switch_and_power_part_does_what_it_says() {
 }
 
 /// What the run of `drawing`, which must fail, says.
-struct Refused;
+pub(crate) struct Refused;
 
 impl Refused {
     /// The answer of a run of `drawing`.
-    fn of(design: &Design) -> String {
+    pub(crate) fn of(design: &Design) -> String {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
         let directory = Bench::project(application, folder.path(), "refused", design);

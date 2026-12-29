@@ -383,10 +383,10 @@ impl Loops {
         cut
     }
 
-    /// The places that can hold a level.
-    pub(crate) fn gates(&self) -> BTreeSet<usize> {
-        let gates = (0..self.places.len()).filter(|place| self.places[*place].hold.is_some());
-        gates.collect()
+    /// The places that pass a value on only after a time.
+    pub(crate) fn delayed(&self) -> BTreeSet<usize> {
+        let delayed = (0..self.places.len()).filter(|place| self.places[*place].delay > 0.0);
+        delayed.collect()
     }
 
     /// The gates of `held` in the order in which a loop is settled: as `starter` tells gates apart.

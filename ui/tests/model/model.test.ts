@@ -198,5 +198,6 @@ describe("the model", () => {
       expect(Quantity.read(wrong)).toBeUndefined();
     }
     expect(Quantity.written(0.0012, "A")).toBe("1.2 mA");
+    expect([0.5, 27.015].map((value) => Quantity.written(value, "°C"))).toEqual(["0.5 °C", "27.015 °C"]);
   });
 });

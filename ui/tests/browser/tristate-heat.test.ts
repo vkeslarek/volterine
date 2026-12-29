@@ -49,6 +49,18 @@ describe("shared and thermal wires", () => {
     await Journey.wire([3, 12], [7, 12]);
     await Journey.wire([13, 12], [17, 12]);
     await Journey.wire([23, 12], [28, 12]);
+    // Drawn from the shared wire to a digital input, the Reader is offered: the value goes to that input.
+    await bench.place("Buffer", 20, 6);
+    await bench.page.keyboard.press("w");
+    await bench.click(13, 0);
+    await bench.click(17, 6);
+    await bench.page.locator("svg.canvas .offer").waitFor();
+    expect(await bench.page.locator(".hint-line").innerText()).toContain("Reader");
+    await bench.page.keyboard.press("Escape");
+    // The wire and the buffer are taken away again: nothing drives the buffer otherwise.
+    while ((await bench.page.locator("svg.canvas").textContent())?.includes("U5") === true) {
+      await bench.page.keyboard.press("Control+z");
+    }
     // The shared wire is two lines, the thermal ones have their colour and their diamonds.
     expect(await bench.page.locator("svg.canvas path.wire-core").count()).toBe(1);
     expect(await bench.page.locator("svg.canvas .mark.connected[d^='M0 -']").count()).toBeGreaterThan(0);

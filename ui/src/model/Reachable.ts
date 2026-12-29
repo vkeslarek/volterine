@@ -10,7 +10,7 @@ import type { Point } from "./Geometry";
 import { NetTypes } from "./NetTypes";
 import type { Sheet } from "./Sheet";
 import { Sizing } from "./Sizing";
-import type { Resize, WireType } from "./WireTypes";
+import { WireTypes, type Resize, type WireType } from "./WireTypes";
 
 /** What a wire in hand and something else may do. */
 export type Verdict =
@@ -156,9 +156,10 @@ export class Reachable {
       const twice = together.drivers === "one" && wire.driven && other.driven;
       return twice ? { kind: "flagged" } : { kind: "joins" };
     }
-    const own = wire.type.converters[other.type.id];
-    const converters = own ?? other.type.converters[wire.type.id];
-    const directed = own === undefined ? other : wire;
+    const [first, second] = WireTypes.leading(wire, other, (side) => side.type);
+    const own = first.type.converters[second.type.id];
+    const converters = own ?? second.type.converters[first.type.id];
+    const directed = own === undefined ? second : first;
     // A bus takes the converters whose width a setting gives, set to its own; a single bit takes the others.
     const bits = Math.max(wire.width, other.width);
     const fitted: Record<string, Params> = {};

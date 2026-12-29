@@ -2,6 +2,7 @@
 
 import { NetTypes, type Clash, type Member, type Mismatch } from "./NetTypes";
 import { Sheet } from "./Sheet";
+import { WireTypes } from "./WireTypes";
 
 /** The check of an edit's joins. */
 export class Joining {
@@ -84,8 +85,9 @@ export class Joining {
       const mark = holder.id === "a ground symbol" ? "ground symbol" : "supply";
       return clash.driven ? `; take the ${mark} away` : `; to hold it at a level use ${constant}`;
     }
-    const pair = own?.converters[holder.wireType];
-    const converter = title((stranger.drives ? pair?.from : pair?.to)?.[0]);
+    const [first, second] = WireTypes.leading(stranger, holder, (member) => wireTypes.of(member.wireType));
+    const pair = wireTypes.of(first.wireType)?.converters[second.wireType];
+    const converter = title((first.drives ? pair?.from : pair?.to)?.[0]);
     return converter === undefined ? "" : `; put ${converter} between them`;
   }
 }

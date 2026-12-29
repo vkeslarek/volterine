@@ -5,6 +5,7 @@ use volterine_core::design::{Analysis, Design};
 use volterine_core::netlist::Netlist;
 
 use crate::logic::Curves;
+use crate::power::Refused;
 use crate::support::{Bench, Drawing};
 
 /// A sheet written part by part, each terminal on a named net.
@@ -124,6 +125,40 @@ impl Sheet {
             .read("tc", "M.tcase")
     }
 
+    /// A transistor whose threshold falls 5 mV for each kelvin, across 60 V with no load, on a sink too small for it.
+    fn running_away() -> Sheet {
+        Sheet::new()
+            .part("V", "voltage-dc", &[("dc", "60")], &[("p", "d"), ("n", "gnd")])
+            .part("G", "voltage-dc", &[("dc", "2.2")], &[("p", "g"), ("n", "gnd")])
+            .part(
+                "M",
+                "nmos-power-heat",
+                &[("rthjc", "1"), ("rthca", "100"), ("tcvth", "-5m")],
+                &[("d", "d"), ("g", "g"), ("s", "gnd"), ("tj", "tj"), ("tcase", "tc")],
+            )
+            .part(
+                "HS",
+                "heat-sink",
+                &[("resistance", "100"), ("capacity", "1m")],
+                &[("a", "tc")],
+            )
+            .read("tj", "M.tj")
+    }
+
+    /// A resistor that loses 5 thousandths of its resistance for each kelvin, across 100 V, over `under`.
+    fn losing(under: &str, params: &[(&str, &str)]) -> Sheet {
+        Sheet::new()
+            .part("V", "voltage-dc", &[("dc", "100")], &[("p", "feed"), ("n", "gnd")])
+            .part(
+                "HR",
+                "heating-resistor",
+                &[("temperature_coefficient", "-0.005")],
+                &[("p", "feed"), ("n", "gnd"), ("heat", "h")],
+            )
+            .part("C", under, params, &[("a", "h")])
+            .read("h", "C.a")
+    }
+
     /// Heat in time: a resistor that heats a small sink through a switch on that sink, which opens at 80 °C and closes
     /// at 60 °C; and 1 W into a mass that starts at 40 °C.
     fn cycling() -> Sheet {
@@ -174,11 +209,17 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     assert_eq!(held("low"), [1.0, 1.0, 0.0, 0.0]);
     assert_eq!(held("seen"), [0.0, 0.0, 1.0, 1.0]);
     for told in [
-        "`plain` is Z for 500 µs, first at 0 ps: nothing drives it",
+        "`plain` is Z for 500 µs, first at 1.5 ms: nothing drives it",
         "`plain` is X for 500 µs, first at 1 ps: its drives disagree, or nothing has set it",
     ] {
         assert!(curves.notes.iter().any(|note| note == told), "{:?}", curves.notes);
     }
+    // What lasts no more than the first instant is not told: the keeper holds nothing until its output drives.
+    assert!(
+        !curves.notes.iter().any(|note| note.contains("`kept`")),
+        "{:?}",
+        curves.notes
+    );
 
     // At rest both clocks are low.
     let mut at_rest = Sheet::shared().design();
@@ -192,6 +233,35 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
         told.iter().any(|note| note == "`plain` is Z: nothing drives it"),
         "{notes}"
     );
+    // A CSV says Z and X as the sheet does.
+    let mut timed = Sheet::shared().design();
+    timed.run.analysis = Analysis::Transient;
+    timed.run.transient.stop = "2m".to_string();
+    let directory = Bench::project(application, folder.path(), "csv", &timed);
+    let found = Bench::result(application, &directory);
+    let summary = &found["summary"];
+    let signal = summary["signals"]
+        .as_array()
+        .and_then(|signals| signals.iter().find(|signal| signal["name"] == "plain"))
+        .unwrap_or_else(|| panic!("no wire in {summary}"));
+    let query = serde_json::json!({
+        "directory": directory, "analysis": "transient", "run": summary["run"], "scale": "time",
+        "columns": [{ "title": "plain", "column": signal["column"] }],
+    });
+    let answer = Bench::call(application, "export_csv", query);
+    let csv = answer["text"].as_str().expect("text");
+    assert!(csv.lines().any(|row| row.ends_with(",Z")) && csv.lines().any(|row| row.ends_with(",X")), "{csv}");
+
+    // A loop through a Tri-state output has a delay, and is not told it has none.
+    let mut looped = Sheet::new()
+        .part("H", "logic-constant", &[("level", "High")], &[("q", "one")])
+        .part("T", "tri-state", &[("delay", "10n")], &[("a", "back"), ("enable", "one"), ("y", "bus")])
+        .part("RD", "shared-reader", &[], &[("w", "bus"), ("y", "read")])
+        .part("N", "inverter", &[], &[("a", "read"), ("y", "back")])
+        .design();
+    looped.run.analysis = Analysis::Op;
+    let refused = Refused::of(&looped);
+    assert!(refused.contains("found no resting state"), "{refused}");
 
     let mut joined = Sheet::new()
         .part("B", "buffer", &[], &[("a", "data")])
@@ -246,4 +316,38 @@ fn heat_flows_as_the_closed_forms_say() {
     }
     let mass = curves.between("m", 10e-3);
     assert!((mass - 41.0).abs() < 1e-3, "{mass}");
+}
+
+/// Heat that runs away is said so, and a place whose heat has no way out is told of in the words of heat.
+#[test]
+fn heat_that_runs_away_or_has_no_way_out_is_said() {
+    // The junction passes its highest temperature on the way up, and the run goes on to its end.
+    let curves = Curves::of(Sheet::running_away().design(), "36m");
+    assert!(
+        curves
+            .notes
+            .iter()
+            .any(|note| note.starts_with("M at 3") && note.ends_with("junction went above its highest temperature")),
+        "{:?}",
+        curves.notes
+    );
+    let mut long = Sheet::running_away().design();
+    long.run.analysis = Analysis::Transient;
+    long.run.transient.stop = "1".to_string();
+    let mut losing = Sheet::losing("heat-sink", &[("resistance", "100"), ("capacity", "1m")]).design();
+    losing.run.analysis = Analysis::Transient;
+    losing.run.transient.stop = "1".to_string();
+    let mut at_rest = Sheet::running_away().design();
+    at_rest.run.analysis = Analysis::Op;
+    let mut alone = Sheet::losing("thermal-mass", &[]).design();
+    alone.run.analysis = Analysis::Op;
+    for (design, said) in [
+        (long, "the heat runs away"),
+        (losing, "the heat runs away"),
+        (at_rest, "it could be a thermal runaway"),
+        (alone, "A thermal wire with no ambient"),
+    ] {
+        let answer = Refused::of(&design);
+        assert!(answer.contains(said), "{said}: {answer}");
+    }
 }

@@ -23,6 +23,9 @@ const SENTENCES: &[(&str, &str, &str)] = &[(
 /// The codes of values that change without end at one instant.
 const RESTLESS: &[&str] = &["E0501", "E0506"];
 
+/// The codes of a solution that was not found.
+const UNSOLVED: &[&str] = &["E0503", "E0505"];
+
 /// The code of values that each give the next at once, through parts that have no delay of their own.
 const UNDELAYED: &str = "E0339";
 
@@ -103,7 +106,9 @@ impl<'a> Diagnosis<'a> {
         let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
         let restless = Diagnosis::is_restless(fault);
         let undelayed = fault.code.as_deref() == Some(UNDELAYED) || fault.message.contains(UNDELAYED);
+        let unsolved = self.unsolved(fault, &named);
         let (message, detail) = match (sentence, wiring) {
+            _ if unsolved.is_some() => (unsolved.unwrap_or_default(), Some(own)),
             _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
             _ if restless && !named.parts.is_empty() => (self.restless(fault, &mut named.parts), Some(own)),
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
@@ -124,6 +129,24 @@ impl<'a> Diagnosis<'a> {
             detail,
             ..Issue::sheet(message)
         }
+    }
+
+    /// What the types of the nets that `fault` names say of a solution not found, when one of them says something.
+    fn unsolved(&self, fault: &SimulationFault, named: &Named<'a>) -> Option<String> {
+        let found = |code: &&str| fault.code.as_deref() == Some(*code) || fault.message.contains(code);
+        if !UNSOLVED.iter().any(found) {
+            return None;
+        }
+        let said = |net: &&Net| self.source.unsolved.get(&net.name);
+        let sentence = named.nets.iter().find_map(said)?;
+        let names = named.nets.iter().filter(|net| said(net) == Some(sentence)).map(|net| {
+            if net.made {
+                net.terminals.join(" and ")
+            } else {
+                format!("`{}`", net.name)
+            }
+        });
+        Some(sentence.replace("{nets}", &names.collect::<Vec<_>>().join(", ")))
     }
 
     /// What is said of a loop through `parts` none of which has a delay to give it.
@@ -168,7 +191,7 @@ impl<'a> Diagnosis<'a> {
                 "The simulator gave up before the values settled, {parts} still changing. There is no loop here: at one \
                  instant it follows only so many logic outputs and inputs one after another. Make the chain shorter."
             )
-        } else if reached(&self.loops.gates()) {
+        } else if reached(&self.loops.delayed()) {
             format!(
                 "{parts} {keep} changing without time passing. No part of this loop has a delay: {}.",
                 self.delaying(&named)

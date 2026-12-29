@@ -75,6 +75,14 @@ impl Export {
         let heads = std::iter::once(&query.scale).chain(query.columns.iter().map(|each| &each.title));
         let heads: Vec<String> = heads.map(|head| Export::quoted(head)).collect();
         writeln!(target, "{}", heads.join(",")).map_err(failed)?;
+        let states: Vec<&[String]> = query
+            .columns
+            .iter()
+            .map(|each| {
+                let signal = manifest.signals.iter().find(|signal| signal.column == each.column);
+                signal.map_or(&[] as &[String], |signal| signal.states.as_slice())
+            })
+            .collect();
         let [from, to] = [
             query.from.unwrap_or(f64::NEG_INFINITY),
             query.to.unwrap_or(f64::INFINITY),
@@ -93,11 +101,14 @@ impl Export {
                     continue;
                 }
                 write!(target, "{at:e}").map_err(failed)?;
-                for column in &chunks[1..] {
+                for (column, states) in chunks[1..].iter().zip(&states) {
                     target.write_all(b",").map_err(failed)?;
-                    // No number is an empty cell; a number without end stays one.
-                    if !column[place].is_nan() {
-                        write!(target, "{:e}", column[place]).map_err(failed)?;
+                    let value = column[place];
+                    // No number is an empty cell; a number without end stays one; a state is said as it is named.
+                    if let Some(state) = Export::state(states, value) {
+                        target.write_all(Export::quoted(state).as_bytes()).map_err(failed)?;
+                    } else if !value.is_nan() {
+                        write!(target, "{value:e}").map_err(failed)?;
                     }
                 }
                 target.write_all(b"\n").map_err(failed)?;
@@ -128,6 +139,15 @@ impl Export {
             .map_err(|error| Refusal::new(format!("the result is damaged: {error}")))?;
         let (chunks, _) = bytes.as_chunks::<8>();
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
+    }
+
+    /// What `value` is called among `states`; none for a column of numbers.
+    fn state(states: &[String], value: f64) -> Option<&str> {
+        let found = states
+            .iter()
+            .zip(0_u32..)
+            .find(|(_, code)| (value - f64::from(*code)).abs() < 0.5);
+        found.map(|(state, _)| state.as_str())
     }
 
     /// A head as a CSV cell: quoted when it holds a comma, a quote or a line end.

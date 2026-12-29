@@ -37,7 +37,7 @@ export class CursorFacts {
 
   /** Whether a unit is written without a prefix. */
   private static isBare(unit: string): boolean {
-    return unit === "dB" || unit === "°" || unit === "°C" || unit === "%";
+    return unit === "dB" || unit === "°" || unit === "%";
   }
 
   /**

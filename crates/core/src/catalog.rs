@@ -27,6 +27,20 @@ pub struct Rise {
     pub module: String,
 }
 
+/// A module that watches what one terminal of a part is at, with one param of it offered as a param of the part.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Watch {
+    /// The terminal watched.
+    pub port: String,
+    /// The module put on its wire.
+    pub module: String,
+    /// What the part calls the param.
+    pub param: String,
+    /// The param of the module that it is.
+    pub of: String,
+}
+
 /// One part of the palette.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,6 +110,9 @@ pub struct Part {
     /// Thermal ports whose device counts from its own ambient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rise: Option<Rise>,
+    /// A module that watches one of its terminals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<Watch>,
     /// A param that numbers the parts that share it: a placed one takes the lowest number free.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbered: Option<String>,
@@ -565,6 +582,7 @@ impl Catalog {
             .map(|module| (module.name.clone(), module))
             .collect();
         let run_params = Catalog::take_run_params(&palette, &mut modules)?;
+        Catalog::give_watch_params(&palette, &mut modules)?;
         let titles = CatalogFiles::embedded().titles()?;
         for module in modules.values_mut() {
             for param in &mut module.params {
@@ -612,6 +630,26 @@ impl Catalog {
                 }
             }
         }
+    }
+
+    /// Gives the models of each part with a watch the param that the watch is set by.
+    fn give_watch_params(palette: &Palette, modules: &mut BTreeMap<String, ModuleSpec>) -> Result<(), Refusal> {
+        for part in &palette.parts {
+            let Some(watch) = &part.watch else {
+                continue;
+            };
+            let found = modules.get(&watch.module).and_then(|module| module.param(&watch.of));
+            let mut param = found
+                .cloned()
+                .ok_or_else(|| Refusal::new(format!("`{}` has no param `{}`", watch.module, watch.of)))?;
+            param.name.clone_from(&watch.param);
+            for model in &part.models {
+                if let Some(module) = modules.get_mut(model) {
+                    module.params.push(param.clone());
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Takes from `modules` the params that a run sets, with the defaults they have.

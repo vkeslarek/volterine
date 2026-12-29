@@ -112,7 +112,9 @@
       "probe": { "letter": "T", "token": "wire-thermal", "unit": "°C", "current": false, "read": "temp({net})" },
       "records": "steps",
       "small_signal": true,
-      "constant": "ambient"
+      "constant": "ambient",
+      "guard": "TemperatureRange",
+      "unsolved": "No temperature was found for {nets}. A thermal wire with no ambient has none: join an Ambient or a Heat sink to it. Where it has one, it could be a thermal runaway."
     }
   ]
 }

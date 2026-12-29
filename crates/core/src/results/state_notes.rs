@@ -4,15 +4,30 @@
 use crate::quantity::Quantity;
 use crate::wire_types::State;
 
+/// The longest a state may last and not be told on a scale of time: the run tells its instants apart to 1 ps, and what
+/// a net holds before its first drive settles, or between two changes of one instant, lasts no longer than that.
+const SHORTEST_TOLD: f64 = 1.5e-12;
+
 /// One thing to tell that a net was seen to hold.
 #[derive(Debug)]
 struct Seen {
     /// The number that says it.
     code: usize,
-    /// Where on the scale it was first seen.
-    first: f64,
-    /// How long it was held, on the scale of a run in time.
+    /// Where on the scale it was first seen for longer than `SHORTEST_TOLD`.
+    lasting: Option<f64>,
+    /// How long it was so held, on the scale of a run in time.
     held: f64,
+}
+
+/// What a net holds since it last changed.
+#[derive(Debug, Clone, Copy)]
+struct Stretch {
+    /// The number that says it.
+    code: usize,
+    /// Where on the scale it began.
+    since: f64,
+    /// How much of it is in `Seen::held` already.
+    counted: f64,
 }
 
 /// One net watched.
@@ -26,8 +41,38 @@ struct Watched {
     states: Vec<State>,
     /// What was seen of those to tell of.
     seen: Vec<Seen>,
-    /// The last row: where it stood and what the net held.
-    last: Option<(f64, usize)>,
+    /// What it holds.
+    stretch: Option<Stretch>,
+}
+
+impl Watched {
+    /// Takes `code` as what the net holds at `at`; what it held lasts until then.
+    fn take(&mut self, at: f64, code: usize) {
+        if let Some(stretch) = &mut self.stretch {
+            let lasted = at - stretch.since;
+            if lasted > SHORTEST_TOLD
+                && let Some(seen) = self.seen.iter_mut().find(|seen| seen.code == stretch.code)
+            {
+                seen.held += lasted - stretch.counted;
+                seen.lasting.get_or_insert(stretch.since);
+                stretch.counted = lasted;
+            }
+        }
+        if self.stretch.is_none_or(|stretch| stretch.code != code) {
+            self.stretch = Some(Stretch {
+                code,
+                since: at,
+                counted: 0.0,
+            });
+        }
+        if self.states[code].means.is_some() && !self.seen.iter().any(|seen| seen.code == code) {
+            self.seen.push(Seen {
+                code,
+                lasting: None,
+                held: 0.0,
+            });
+        }
+    }
 }
 
 /// The watch of a run.
@@ -48,7 +93,7 @@ impl StateNotes {
                 column,
                 states,
                 seen: Vec::new(),
-                last: None,
+                stretch: None,
             })
             .collect();
         StateNotes { watched }
@@ -65,20 +110,7 @@ impl StateNotes {
             let Some(code) = code else {
                 continue;
             };
-            // A level holds from one row to the next.
-            if let Some((before, held)) = net.last
-                && let Some(seen) = net.seen.iter_mut().find(|seen| seen.code == held)
-            {
-                seen.held += (at - before).max(0.0);
-            }
-            net.last = Some((at, code));
-            if net.states[code].means.is_some() && !net.seen.iter().any(|seen| seen.code == code) {
-                net.seen.push(Seen {
-                    code,
-                    first: at,
-                    held: 0.0,
-                });
-            }
+            net.take(at, code);
         }
     }
 
@@ -89,7 +121,7 @@ impl StateNotes {
                 let state = net.states.get(seen.code)?;
                 let means = state.means.as_ref()?;
                 let when = if time {
-                    let (held, first) = (Quantity::said(seen.held, "s"), Quantity::said(seen.first, "s"));
+                    let (held, first) = (Quantity::said(seen.held, "s"), Quantity::said(seen.lasting?, "s"));
                     format!(" for {held}, first at {first}")
                 } else {
                     String::new()

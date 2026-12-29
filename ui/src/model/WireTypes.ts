@@ -89,6 +89,15 @@ export class WireTypes {
     );
   }
 
+  /**
+   * The two types of a join, the one that says which way the value goes first: a type that takes one output says it,
+   * one that takes several is driven by nothing of its own.
+   */
+  public static leading<Side>(one: Side, other: Side, typeOf: (side: Side) => WireType | undefined): [Side, Side] {
+    const says = typeOf(one)?.drivers !== "one" && typeOf(other)?.drivers === "one";
+    return says ? [other, one] : [one, other];
+  }
+
   /** The type of a net whose members have the types `members`: the highest rank among them. */
   public ofNet(members: Iterable<string>): WireType | undefined {
     let found: WireType | undefined;

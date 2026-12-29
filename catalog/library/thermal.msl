@@ -89,9 +89,13 @@ pub module HeatingResistor(p: Electrical, n: Electrical, heat: Thermal) {
     resistance: f64 = 100.0 where resistance > 0.0;
     /// Share of it that each kelvin above 27 °C adds [1/K].
     temperature_coefficient: f64 = 0.0;
+    /// How far the resistance is below the hundredth of itself that no solver follows it past.
+    signal gone: Tracked;
+    let collapsed = above(gone);
 }
 
 analog for HeatingResistor {
+    potential(gone) +> 0.01 - (1.0 + temperature_coefficient * (temp(heat) - 27.0));
     let actual = resistance * (1.0 + temperature_coefficient * (temp(heat) - 27.0));
     let power = v(p, n) * v(p, n) / actual;
     i(p, n) +> v(p, n) / actual;
@@ -99,8 +103,8 @@ analog for HeatingResistor {
 }
 
 digital for HeatingResistor {
-    on settle() && resistance * (1.0 + temperature_coefficient * (temp(heat) - 27.0)) <= 0.0 {
-        fatal("its temperature coefficient takes the resistance to nothing or less at this temperature");
+    on collapsed {
+        fatal("the heat runs away: its temperature coefficient takes the resistance to nothing or less");
     }
 }
 
@@ -145,4 +149,52 @@ pub module AboveAmbient(outer: Thermal, inner: Thermal) {
 
 analog for AboveAmbient {
     potential(outer, inner) +> device_kelvin(given, 0.0) - 273.15;
+}
+
+/// Stops a run whose temperature is one that nothing real has: below absolute zero, or where no solid is left. One
+/// stands on every thermal wire.
+pub module TemperatureRange(a: Thermal) {
+    signal high: Tracked;
+    signal low: Tracked;
+    let too_high = above(high);
+    let too_low = above(low);
+}
+
+analog for TemperatureRange {
+    potential(high) +> temp(a) - 3500.0;
+    potential(low) +> -273.15 - temp(a);
+}
+
+digital for TemperatureRange {
+    on too_high {
+        fatal("the heat runs away: the temperature here went above 3500 degC");
+    }
+    on too_low {
+        fatal("the temperature here went below absolute zero: more heat is taken out than there is");
+    }
+}
+
+/// Tells when the junction of a transistor goes above its highest temperature, and stops the run where no semiconductor
+/// is one any more.
+pub module JunctionTemperature(a: Thermal) {
+    /// Highest junction temperature [degC].
+    highest: f64 = 175.0 where highest < 400.0;
+    signal over: Tracked;
+    signal lost: Tracked;
+    let passed = above(over);
+    let destroyed = above(lost);
+}
+
+analog for JunctionTemperature {
+    potential(over) +> temp(a) - highest;
+    potential(lost) +> temp(a) - 400.0;
+}
+
+digital for JunctionTemperature {
+    on passed {
+        log(Severity::Warning, "its junction went above its highest temperature");
+    }
+    on destroyed {
+        fatal("the heat runs away: its junction went above 400 degC, more than any semiconductor takes");
+    }
 }

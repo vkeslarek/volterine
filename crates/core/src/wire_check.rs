@@ -245,7 +245,7 @@ impl<'drawing> WireCheck<'drawing> {
         // The whole net: a name joins an output to it as a wire does.
         let driven = members.iter().any(|terminal| terminal.drives);
         let way_out = match strong {
-            Some(strong) => self.converted(offender, &strong.wire_type),
+            Some(strong) => self.converted(offender, &strong.wire_type, strong.drives),
             None => self.held(offender, driven, marked.grounded),
         };
         let message = format!(
@@ -277,15 +277,23 @@ impl<'drawing> WireCheck<'drawing> {
                 let mark = if grounded { "ground symbol" } else { "supply" };
                 format!("; take the {mark} away")
             }
-            None => self.converted(offender, &self.catalog.wire_types.grounds_and_supplies),
+            None => self.converted(offender, &self.catalog.wire_types.grounds_and_supplies, false),
         }
     }
 
-    /// The converter that joins `offender` to a net of the type `other`.
-    fn converted(&self, offender: &Terminal, other: &str) -> String {
-        let own = self.catalog.wire_types.of(&offender.wire_type);
-        let converter = own.and_then(|own| own.converters.get(other)).and_then(|found| {
-            let list = if offender.drives { &found.from } else { &found.to };
+    /// The converter that joins `offender` to a net of the type `other`, on which something gives a value if `given`.
+    /// The side whose type takes one output says which way the value goes, when the other takes several.
+    fn converted(&self, offender: &Terminal, other: &str, given: bool) -> String {
+        let types = &self.catalog.wire_types;
+        let one = |id: &str| types.of(id).is_some_and(|each| each.drivers == Drivers::One);
+        let turned = !one(&offender.wire_type) && one(other);
+        let (first, second, drives) = if turned {
+            (other, offender.wire_type.as_str(), given)
+        } else {
+            (offender.wire_type.as_str(), other, offender.drives)
+        };
+        let converter = types.of(first).and_then(|own| own.converters.get(second)).and_then(|found| {
+            let list = if drives { &found.from } else { &found.to };
             Some(self.catalog.part(list.first()?)?.title.clone())
         });
         converter.map_or_else(String::new, |name| format!("; put {name} between them"))

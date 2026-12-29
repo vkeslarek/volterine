@@ -1,6 +1,6 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,7 @@ use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
 };
 
+use crate::generator::{GUARDED, WATCHED};
 use crate::library::Library;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
@@ -471,14 +472,17 @@ struct Watch<'events, 'rows> {
     keep: bool,
     /// Why a model stopped the run, when one did: its instance and what it said.
     fatal: Option<(String, String)>,
-    /// What a part said as it ended the run.
+    /// What a part said as it ended the run, or logged on its way.
     said: Vec<String>,
+    /// The parts and words of what was logged, each told once.
+    logged: BTreeSet<(String, String)>,
 }
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
         self.fatal = self.fatal.take().or_else(|| Watch::stopped_by(record));
         self.said.extend(Watch::ended_by(record));
+        self.tell(record);
         self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
@@ -547,11 +551,33 @@ impl Watch<'_, '_> {
         if record.stream != "sim" || !ends("finish") || ends("failed") {
             return None;
         }
-        let name = record.instance.strip_prefix("Top.").unwrap_or(&record.instance);
+        let name = Watch::part_of(&record.instance);
         let at = record
             .time
             .map_or_else(String::new, |time| format!(" at {}", Quantity::said(time, "s")));
         Some(format!("{name} stopped the run{at}: {words}"))
+    }
+
+    /// The part or net that the instance `instance` is of: one that watches or guards says whose it is.
+    fn part_of(instance: &str) -> &str {
+        let name = instance.strip_prefix("Top.").unwrap_or(instance);
+        let name = name.strip_suffix(WATCHED).unwrap_or(name);
+        name.strip_suffix(GUARDED).unwrap_or(name)
+    }
+
+    /// Keeps the words a part logged, with its name and the time, the first time it says them.
+    fn tell(&mut self, record: &Record) {
+        let words = record.fields.iter().find(|(name, _)| name == "msg");
+        let Some((_, RecordField::Text(words))) = words.filter(|_| record.stream == "log") else {
+            return;
+        };
+        let name = Watch::part_of(&record.instance);
+        if self.logged.insert((name.to_string(), words.clone())) {
+            let at = record
+                .time
+                .map_or_else(String::new, |time| format!(" at {}", Quantity::said(time, "s")));
+            self.said.push(format!("{name}{at}: {words}"));
+        }
     }
 
     /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
@@ -1004,6 +1030,7 @@ impl Piperine {
             keep: order.keep_emitted,
             fatal: None,
             said: Vec::new(),
+            logged: BTreeSet::new(),
         };
         let ran = session.run(&mut watch);
         let Watch {
@@ -1015,7 +1042,7 @@ impl Piperine {
             ..
         } = watch;
         if let Some((instance, said)) = fatal {
-            let name = instance.strip_prefix("Top.").unwrap_or(&instance);
+            let name = Watch::part_of(&instance);
             return Err(vec![SimulationFault {
                 names: vec![instance.clone()],
                 ..SimulationFault::new("solver", format!("{name}: {said}"))
@@ -1032,6 +1059,7 @@ impl Piperine {
             return Ok(output);
         }
         let mut output = Piperine::output(&table, emitted);
+        output.notes = said;
         if order.analysis == "sp" {
             Piperine::number_the_ports(&mut output, &order.port_numbers);
         }
