@@ -140,7 +140,9 @@ export class SheetValues {
     if (/^[A-Za-z]/.test(unit)) {
       return Quantity.written(value, unit, 3);
     }
-    const number = SheetValues.ofNet(sheet, net, value, "sheet");
+    // A meter's count is read as a count, however many bits its bus has.
+    const counts = NetTypes.of(sheet).typeOf(net)?.whole === true;
+    const number = counts ? String(Math.round(value)) : SheetValues.ofNet(sheet, net, value, "sheet");
     return unit === "" ? number : `${number} ${unit}`;
   }
 

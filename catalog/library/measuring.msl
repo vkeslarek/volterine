@@ -61,7 +61,7 @@ analog for PowerSensor {
 pub module FrequencyMeter(u: VSignal, y: VSignal) {
     /// Level crossed.
     level: f64 = 0.0;
-    /// How far below the level the signal goes before the next crossing counts.
+    /// Width about the level, half above and half below: the signal goes under it before the next crossing counts.
     hysteresis: f64 = 0.0 where hysteresis >= 0.0;
     signal hertz: Bit<f64> = 0.0;
     signal last: Bit<f64> = -1.0;

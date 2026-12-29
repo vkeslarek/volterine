@@ -170,14 +170,31 @@ impl<'a> Diagnosis<'a> {
             )
         } else if reached(&self.loops.gates()) {
             format!(
-                "{parts} {keep} changing without time passing. No part of this loop has a delay: type one, such as \
-                 10n, in one of them."
+                "{parts} {keep} changing without time passing. No part of this loop has a delay: {}.",
+                self.delaying(&named)
             )
         } else {
             format!(
                 "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
                  transient, which starts it."
             )
+        }
+    }
+
+    /// What a person can do to give the loop through `named` a delay: type one in a part of it that takes one, else
+    /// put in a part that has one.
+    fn delaying(&self, named: &BTreeSet<usize>) -> String {
+        let rounds = self.loops.rounds(&BTreeSet::new());
+        let on_loop = rounds.iter().filter(|round| !round.is_disjoint(named)).flatten();
+        let takers = on_loop
+            .map(|place| self.loops.place(*place))
+            .filter(|place| place.takes_delay);
+        let mut takers: Vec<&str> = takers.map(|place| place.name.as_str()).collect();
+        takers.sort_by_key(|name| NaturalOrder::key(name));
+        match takers.split_last() {
+            None => "put a part with a delay in it, such as a Unit delay on one of its signals".to_string(),
+            Some((only, [])) => format!("type one, such as 10n, in {only}"),
+            Some((last, others)) => format!("type one, such as 10n, in {} or {last}", others.join(", ")),
         }
     }
 

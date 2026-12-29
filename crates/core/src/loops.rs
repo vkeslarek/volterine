@@ -48,6 +48,8 @@ pub struct Place {
     pub kind: String,
     /// Its delay [s].
     pub delay: f64,
+    /// Whether a person can type a delay in it.
+    pub takes_delay: bool,
     /// How it holds a level through the start, for a part with a delay that can.
     pub hold: Option<Hold>,
     /// The nets it drives, or those the analog circuit is made of.
@@ -68,6 +70,7 @@ impl Place {
             name: component.name.clone(),
             kind: part.id.clone(),
             delay,
+            takes_delay: part.delay_param.is_some(),
             hold: Hold::of(component, part, catalog).filter(|_| delay > 0.0),
             ..Place::default()
         }
