@@ -156,11 +156,6 @@ impl WireTypes {
         self.types.iter().find(|each| each.id == id)
     }
 
-    /// Whether a current flows into a terminal of the type `id`.
-    pub fn carries_current(&self, id: &str) -> bool {
-        self.of(id).is_some_and(|found| found.probe.current)
-    }
-
     /// The type a port written as `nature` has.
     pub fn named_by(&self, nature: &str) -> Option<&WireType> {
         self.types

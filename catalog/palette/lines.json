@@ -14,6 +14,7 @@
       "models": ["LosslessTransmissionLine"],
       "voltages": [["p1", "n1"], ["p2", "n2"]], "ports": ["p1", "n1", "p2", "n2"], "caption": ["{z0:Ω}", "{td:s}"],
       "starts": {"z0": "50", "td": "1n"},
+      "times": [{"linedelay": ["td", "nl", "f"]}],
       "common": ["z0", "td", "f", "nl"]
     },
     {
@@ -25,6 +26,7 @@
       "models": ["LossyTransmissionLine"],
       "voltages": [["p1", "n1"], ["p2", "n2"]], "ports": ["p1", "n1", "p2", "n2"], "caption": ["len {len:}"],
       "starts": {"r": "1", "l": "250n", "c": "100p", "len": "1"},
+      "times": [{"wavedelay": ["l", "c", "len"]}],
       "common": ["r", "l", "g", "c", "len"]
     },
     {

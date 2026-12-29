@@ -86,6 +86,9 @@ export class Subjects {
     if (subject.kind === "probe") {
       return this.probeOf(subject.id)?.name ?? called;
     }
+    if (subject.kind === "quantity") {
+      return subject.name;
+    }
     if (subject.kind === "terminal") {
       const shown = this.names.get(subject.terminal);
       const probe = this.sheet?.design.probes.find((each) => each.measures === "current" && each.terminal === shown);
@@ -100,11 +103,17 @@ export class Subjects {
     if (subject.kind === "probe") {
       return this.probeOf(subject.id) !== undefined;
     }
+    if (subject.kind === "quantity") {
+      return true;
+    }
     return subject.kind === "terminal" ? this.names.has(subject.terminal) : this.found(subject) !== undefined;
   }
 
   /** The quantity the choice reads on the drawing now: two choices of one quantity give one curve on top of another. */
   public quantity({ subject }: CurveName): string | undefined {
+    if (subject.kind === "quantity") {
+      return undefined;
+    }
     if (subject.kind === "terminal") {
       return this.names.has(subject.terminal) ? `current ${subject.terminal}` : undefined;
     }
@@ -122,6 +131,9 @@ export class Subjects {
 
   /** The signal of `signals` that shows the choice as the drawing is now; none when the result lacks it. */
   public signal({ subject }: CurveName, signals: readonly Signal[]): Signal | undefined {
+    if (subject.kind === "quantity") {
+      return signals.find((signal) => signal.kind === "quantity" && signal.name === subject.name);
+    }
     if (subject.kind === "terminal") {
       return this.names.has(subject.terminal) ? Subjects.current(subject.terminal, signals) : undefined;
     }

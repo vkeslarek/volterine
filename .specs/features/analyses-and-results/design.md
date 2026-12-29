@@ -226,6 +226,11 @@ when its project is closed. Nothing is said from a result in words while the dra
 | Sensitivity | output; ticked params | the probe; the first common param of each part | |
 | Periodic steady state | period | the longest period of the sources; a fault when the others are no whole fraction of it | settling time, largest step |
 
+The largest step left empty follows the fastest period, time constant and line delay (a line too fast for the run is refused,
+saying to set a step, shorten the run or give the line a longer delay). While an edge of a source or of a logic output
+lasts, no step moves it by more than a two-hundredth of its whole swing, by `bound_step` (`catalog/library/edge_step.msl`, `converters.msl`), and no
+finer than a millionth of the run (`finest_edge_step`): a shorter edge is too thin to be seen.
+
 A field's kind (source, net, params, number with a unit) and default rule are data in `catalog/analyses.json`; the form, the order
 to Piperine and the default plots read it. No analysis is named in the generator or the canvas.
 

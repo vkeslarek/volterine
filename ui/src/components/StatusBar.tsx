@@ -11,8 +11,9 @@ export function StatusBar() {
   const notice = useView((state) => state.notice);
   const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
   const open = useView((state) => state.results.open);
-  const [first] = tab?.issues ?? [];
-  const count = tab?.issues.length ?? 0;
+  const problems = tab === undefined ? [] : States.problems(tab);
+  const [first] = problems;
+  const count = problems.length;
   return (
     <footer className="status">
       {notice === undefined ? null : (

@@ -1,9 +1,10 @@
 /** The results of a project as the core tells them, typed and read. */
 
+import { ANALYSES } from "./Design";
 import type { Json } from "./Json";
 
 /** The analyses, in the order their tabs stand. */
-export const RESULT_ANALYSES = ["op", "dc", "ac", "transient"] as const;
+export const RESULT_ANALYSES = ANALYSES;
 
 /** One analysis with a result. */
 export type ResultAnalysis = (typeof RESULT_ANALYSES)[number];
@@ -12,7 +13,7 @@ export type ResultAnalysis = (typeof RESULT_ANALYSES)[number];
 export const RESULT_STATES = ["running", "done", "stopped", "disk", "failed"] as const;
 
 /** What a signal is of: a net, or what a probe reads. */
-export const SIGNAL_KINDS = ["net", "voltage", "current"] as const;
+export const SIGNAL_KINDS = ["net", "voltage", "current", "quantity"] as const;
 
 /** One kind of signal. */
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
@@ -44,8 +45,20 @@ export interface ScaleName {
   readonly logarithmic: boolean;
 }
 
+/** A cell of a table: a number, or a word. */
+export type TableValue = number | string;
+
+/** The table of an analysis that gives one. */
+export interface ResultTable {
+  readonly columns: readonly { readonly title: string; readonly unit: string }[];
+  readonly rows: readonly (readonly TableValue[])[];
+}
+
 /** One result. */
 export interface ResultSummary {
+  readonly table: ResultTable | undefined;
+  /** The reference impedance of each port of an S-parameter result. */
+  readonly references: readonly number[];
   readonly analysis: ResultAnalysis;
   readonly run: string;
   /** Absent when the result cannot be read. */
@@ -194,10 +207,23 @@ export class ResultAnswers {
         value: reading.field("value").optional((value) => value.number()),
       })),
       notes: json.field("notes").list((note) => note.text()),
+      table: json.field("table").optional((table) => ResultAnswers.table(table)),
+      references: json.field("references").list((each) => each.number()),
       elapsed: json.field("elapsed").number(),
       stale: json.field("stale").boolean(),
       gone: json.field("gone").optional((gone) => gone.text()),
       superseded: json.field("superseded").boolean(),
+    };
+  }
+
+  /** A table. */
+  private static table(json: Json): ResultTable {
+    return {
+      columns: json.field("columns").list((column) => ({
+        title: column.field("title").text(),
+        unit: column.field("unit").text(),
+      })),
+      rows: json.field("rows").list((row) => row.list((cell) => cell.numberOrText())),
     };
   }
 

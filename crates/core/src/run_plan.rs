@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use crate::catalog::{Catalog, Part};
+use crate::analysis::request::AnalysisRequest;
+use crate::catalog::Catalog;
 use crate::clock_pace::ClockPace;
 use crate::design::{Analysis, Component, Design};
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
@@ -13,6 +14,8 @@ use crate::quantity::Quantity;
 use crate::results::device_plan::{DevicePlan, PlannedDevice, PlannedTerminal};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
+use crate::time_step::RUN_PARTS;
+use crate::time_step::TimeStep;
 
 /// The settings of one analysis read as numbers, with the faults met.
 struct Settings<'design> {
@@ -42,11 +45,21 @@ impl Settings<'_> {
             ..RunOrder::default()
         };
         match analysis {
-            Analysis::Op => {}
+            Analysis::Op
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens
+            | Analysis::Pss => {}
             Analysis::Transient => {
                 order.stop = self.number(&settings.transient.stop, "stop");
                 if !settings.transient.max_step.trim().is_empty() {
                     order.max_step = self.number(&settings.transient.max_step, "largest step");
+                } else if let Some(span) = order.stop {
+                    let automatic = TimeStep::of(self.design, catalog, span);
+                    order.max_step = automatic.step;
+                    self.issues.extend(automatic.problem.map(Issue::sheet));
                 }
             }
             Analysis::Ac => {
@@ -92,10 +105,109 @@ impl RunPlan {
         };
         let mut order = settings.order(analysis, catalog);
         let mut issues = settings.issues;
+        if AnalysisRequest::serves(analysis) {
+            return RunPlan::of_form(design, analysis, source, catalog, order, issues);
+        }
         let (signals, held) = RunPlan::signals(design, analysis, source);
         if signals.is_empty() {
             issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
         }
+        let planned = RunPlan::planned(design, analysis, signals, &mut order);
+        if !issues.is_empty() {
+            return Err(issues);
+        }
+        let parts = match analysis {
+            Analysis::Op => RunPlan::parts(design, catalog, source, &mut order),
+            Analysis::Transient
+            | Analysis::Ac
+            | Analysis::Dc
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens
+            | Analysis::Pss => DevicePlan::default(),
+        };
+        let recording = Recording {
+            signals: planned,
+            scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
+            circuit: RunPlan::circuit(design, catalog),
+            notes: RunPlan::notes(design, analysis, &held, catalog),
+            disk_floor: DISK_FLOOR,
+            parts,
+            from_columns: false,
+            table: None,
+        };
+        Ok(RunPlan { order, recording })
+    }
+
+    /// The run of an analysis of the catalog. A periodic steady state records what a transient does; a sweep over
+    /// frequency names its signals in its columns; a table has none.
+    fn of_form(
+        design: &Design,
+        analysis: Analysis,
+        source: &GeneratedSource,
+        catalog: &Catalog,
+        base: RunOrder,
+        mut issues: Vec<Issue>,
+    ) -> Result<RunPlan, Vec<Issue>> {
+        if !issues.is_empty() {
+            return Err(issues);
+        }
+        let request = AnalysisRequest::of(design, catalog, analysis, base)?;
+        let mut order = request.order;
+        let signals = match analysis {
+            Analysis::Pss => {
+                let (signals, held) = RunPlan::signals(design, analysis, source);
+                if signals.is_empty() {
+                    issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
+                }
+                RunPlan::planned(design, analysis, signals, &mut order)
+            }
+            Analysis::Op
+            | Analysis::Dc
+            | Analysis::Ac
+            | Analysis::Transient
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens => Vec::new(),
+        };
+        if !issues.is_empty() {
+            return Err(issues);
+        }
+        let recording = Recording {
+            signals,
+            scale: request.scale,
+            circuit: RunPlan::circuit(design, catalog),
+            notes: RunPlan::held(analysis, source),
+            disk_floor: DISK_FLOOR,
+            parts: DevicePlan::default(),
+            from_columns: matches!(analysis, Analysis::Noise | Analysis::Sp),
+            table: request.table,
+        };
+        Ok(RunPlan { order, recording })
+    }
+
+    /// The line that says which kind of wire a small-signal analysis holds, when the drawing has one.
+    fn held(analysis: Analysis, source: &GeneratedSource) -> Vec<String> {
+        if analysis == Analysis::Pss {
+            return Vec::new();
+        }
+        let held = source.net_signals.iter().find_map(|net| net.no_small_signal.as_deref());
+        held.map(|kind| format!("A {kind} wire is held at its operating point."))
+            .into_iter()
+            .collect()
+    }
+
+    /// What is recorded of `signals`, each asked for once in `order`.
+    fn planned(
+        design: &Design,
+        analysis: Analysis,
+        signals: Vec<PrintSignal>,
+        order: &mut RunOrder,
+    ) -> Vec<PlannedSignal> {
         let mut planned = Vec::with_capacity(signals.len());
         for signal in signals {
             let print = match order.print.iter().position(|each| *each == signal.signal) {
@@ -119,22 +231,7 @@ impl RunPlan {
                 changes: signal.changes.filter(|_| analysis == Analysis::Transient),
             });
         }
-        if !issues.is_empty() {
-            return Err(issues);
-        }
-        let parts = match analysis {
-            Analysis::Op => RunPlan::parts(design, catalog, source, &mut order),
-            Analysis::Transient | Analysis::Ac | Analysis::Dc => DevicePlan::default(),
-        };
-        let recording = Recording {
-            signals: planned,
-            scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
-            circuit: RunPlan::circuit(design, catalog),
-            notes: RunPlan::notes(design, analysis, &held, catalog),
-            disk_floor: DISK_FLOOR,
-            parts,
-        };
-        Ok(RunPlan { order, recording })
+        planned
     }
 
     /// The parts an operating point reads: the current of each part of two terminals, and of the others the current
@@ -154,14 +251,10 @@ impl RunPlan {
         };
         let mut devices = Vec::with_capacity(design.components.len());
         for component in &design.components {
-            let placed = Netlist::terminals(component, catalog);
-            let conducts = placed
-                .iter()
-                .all(|terminal| catalog.wire_types.carries_current(&terminal.wire_type));
-            let two = conducts && catalog.part(&component.part).is_some_and(Part::has_two_terminals);
-            let current = two.then(|| asked(format!("i({})", component.name)));
+            let one = netlist.has_one_current(component, catalog);
+            let current = one.then(|| asked(format!("i({})", component.name)));
             let mut terminals = Vec::new();
-            for terminal in placed {
+            for terminal in Netlist::terminals(component, catalog) {
                 let Some(meter) = meters.get(terminal.id.as_str()) else {
                     continue;
                 };
@@ -200,7 +293,15 @@ impl RunPlan {
             issues: Vec::new(),
         };
         let order = settings.order(analysis, catalog);
-        settings.issues.is_empty().then_some(order)
+        if !settings.issues.is_empty() {
+            return None;
+        }
+        if AnalysisRequest::serves(analysis) {
+            return AnalysisRequest::of(design, catalog, analysis, order)
+                .ok()
+                .map(|request| request.order);
+        }
+        Some(order)
     }
 
     /// The source of the circuit of `design`, probes left out: a probe only looks.
@@ -249,7 +350,13 @@ impl RunPlan {
     /// The scale of the rows of `analysis`.
     fn scale(analysis: Analysis, sweep: Option<&str>, design: &Design, catalog: &Catalog) -> Option<ScaleEntry> {
         let (name, unit) = match analysis {
-            Analysis::Op => return None,
+            Analysis::Op
+            | Analysis::Noise
+            | Analysis::Sp
+            | Analysis::Pz
+            | Analysis::Tf
+            | Analysis::Sens
+            | Analysis::Pss => return None,
             Analysis::Transient => ("time".to_string(), "s".to_string()),
             Analysis::Ac => ("frequency".to_string(), "Hz".to_string()),
             Analysis::Dc => {
@@ -286,7 +393,7 @@ impl RunPlan {
         let mut notes = Vec::new();
         if analysis == Analysis::Transient && RunPlan::is_coarse(design) {
             notes.push(
-                "The largest step is more than a 50th of the run: fast changes are missed between the points."
+                "The largest step is more than a 100th of the run: fast changes are missed between the points."
                     .to_string(),
             );
         }
@@ -322,12 +429,12 @@ impl RunPlan {
         })
     }
 
-    /// Whether the largest step written leaves a transient fewer than 50 points.
+    /// Whether the largest step written is larger than the simulator's own, which leaves fewer points than an empty field.
     fn is_coarse(design: &Design) -> bool {
         let value = |text: &str| Quantity::read(text).map(|quantity| quantity.value());
         let transient = &design.run.transient;
         let steps = value(&transient.max_step).zip(value(&transient.stop));
-        steps.is_some_and(|(step, stop)| step > stop / 50.0)
+        steps.is_some_and(|(step, stop)| step > stop / RUN_PARTS)
     }
 
     /// The line that says which probes have no curve, their wires being held at the operating point.

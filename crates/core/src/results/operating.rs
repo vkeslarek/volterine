@@ -2,6 +2,7 @@
 //! current of each part of two terminals, every value each model reports, and the terminals that were on ground.
 //! Parts are held by their identities, so that a value follows a renamed part and never goes to another.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use indexmap::IndexMap;
@@ -51,6 +52,15 @@ pub struct DeviceValues {
     pub terminals: Vec<TerminalValue>,
 }
 
+/// What a run held to start its closed loops, which a later read of the same circuit must hold too.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HeldStart {
+    /// The flags the run set true.
+    pub held: Vec<String>,
+    /// The levels it set.
+    pub levels: BTreeMap<String, bool>,
+}
+
 /// What `operating.json` holds.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OperatingFile {
@@ -60,6 +70,9 @@ pub struct OperatingFile {
     pub grounded: Vec<String>,
     /// The parts, by identity.
     pub parts: IndexMap<String, DeviceValues>,
+    /// What the run held at its start.
+    #[serde(default)]
+    pub start: HeldStart,
 }
 
 /// What `values.json` holds: every value the models report, read from the circuit of one run once someone looked.

@@ -37,7 +37,16 @@ impl StartProbe {
     ) -> Result<Vec<bool>, Vec<SimulationFault>> {
         let mut probed = StartProbe::order(order, start);
         if !transient {
-            probed.analysis = "op".to_string();
+            // The operating point any other analysis begins with, which takes none of its settings.
+            probed = RunOrder {
+                analysis: "op".to_string(),
+                temperature: probed.temperature,
+                sweep: probed.sweep,
+                from: probed.from,
+                held: probed.held,
+                levels: probed.levels,
+                ..RunOrder::default()
+            };
         }
         probed.print = start.signals();
         probed.keep_emitted = false;

@@ -22,7 +22,7 @@ const STAYS = "The wire stays in the drawing, open at its end.";
 class Core {
   public static backend(): Backend {
     const answers: Record<string, unknown> = {
-      save_project: { issues: [] },
+      save_project: { issues: [], inTheWay: [] },
       start_run: { job: 1, analysis: null },
       poll_job: { state: "done", stage: "", elapsed: 0, share: null, issues: [] },
     };

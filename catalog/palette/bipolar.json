@@ -15,6 +15,7 @@
       "voltages": [["c", "e"], ["b", "e"], ["b", "c"]], "ports": ["c", "b", "e"],
       "ties": {"s": "gnd"},
       "sets": {"polarity": ["Npn"]},
+      "followed": ["tf"],
       "common": ["area", "m", "is", "bf", "nf", "vaf", "ikf", "rb", "rc", "re", "cje", "cjc", "tf"]
     },
     {
@@ -27,6 +28,7 @@
       "polarity": -1, "voltages": [["c", "e"], ["b", "e"], ["b", "c"]], "ports": ["c", "b", "e"],
       "ties": {"s": "gnd"},
       "sets": {"polarity": ["Pnp"]},
+      "followed": ["tf"],
       "common": ["area", "m", "is", "bf", "nf", "vaf", "ikf", "rb", "rc", "re", "cje", "cjc", "tf"]
     }
   ]

@@ -15,6 +15,7 @@ pub mod reader;
 pub mod recording;
 mod spread;
 pub mod store;
+pub mod table;
 
 use std::path::{Path, PathBuf};
 

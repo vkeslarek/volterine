@@ -62,9 +62,12 @@ struct GroupFile {
     /// The module that says the first point has settled; one group gives it.
     #[serde(default)]
     settled: Option<String>,
-    /// The element in series with a terminal at an operating point; one group gives it.
+    /// The element that reads the current into a terminal; one group gives it.
     #[serde(default)]
     meter: Option<Meter>,
+    /// The module that bounds the step while a source moves; one group gives it.
+    #[serde(default)]
+    edge_step: Option<String>,
     /// Its parts, in the order shown.
     parts: Vec<Part>,
 }
@@ -84,8 +87,10 @@ struct Gathered {
     supplies: Vec<Supply>,
     /// The module that says the first point has settled and the file that gave it.
     settled: Option<(String, String)>,
-    /// The meter and the file that gave it.
+    /// The element that reads a current and the file that gave it.
     meter: Option<(String, Meter)>,
+    /// The module that bounds the step while a source moves and the file that gave it.
+    edge_step: Option<(String, String)>,
     /// The parts.
     parts: Vec<Part>,
     /// The file of each part, by id.
@@ -99,27 +104,10 @@ impl Gathered {
         Gathered::merge(path, &mut self.carried, file.carried)?;
         Gathered::merge(path, &mut self.model_starts, file.model_starts)?;
         self.supplies.extend(file.supplies);
-        if let Some(waveforms) = file.waveforms {
-            if let Some((first, _)) = &self.waveforms {
-                let message = format!("`catalog/{path}`: the waveforms are given in `catalog/{first}` already");
-                return Err(Refusal::new(message));
-            }
-            self.waveforms = Some((path.to_string(), waveforms));
-        }
-        if let Some(settled) = file.settled {
-            if let Some((first, _)) = &self.settled {
-                let message = format!("`catalog/{path}`: `settled` is given in `catalog/{first}` already");
-                return Err(Refusal::new(message));
-            }
-            self.settled = Some((path.to_string(), settled));
-        }
-        if let Some(meter) = file.meter {
-            if let Some((first, _)) = &self.meter {
-                let message = format!("`catalog/{path}`: `meter` is given in `catalog/{first}` already");
-                return Err(Refusal::new(message));
-            }
-            self.meter = Some((path.to_string(), meter));
-        }
+        Gathered::once(path, "the waveforms are", &mut self.waveforms, file.waveforms)?;
+        Gathered::once(path, "`settled` is", &mut self.settled, file.settled)?;
+        Gathered::once(path, "`meter` is", &mut self.meter, file.meter)?;
+        Gathered::once(path, "`edge_step` is", &mut self.edge_step, file.edge_step)?;
         for mut part in file.parts {
             if !part.group.is_empty() {
                 let message = format!("`catalog/{path}`: `{}` writes `group`, which its file says", part.id);
@@ -135,6 +123,24 @@ impl Gathered {
             part.group = group.to_string();
             self.parts.push(part);
         }
+        Ok(())
+    }
+
+    /// Keeps `given`, which only one file of the palette may give.
+    fn once<Value>(
+        path: &str,
+        what: &str,
+        into: &mut Option<(String, Value)>,
+        given: Option<Value>,
+    ) -> Result<(), Refusal> {
+        let Some(value) = given else {
+            return Ok(());
+        };
+        if let Some((first, _)) = into {
+            let message = format!("`catalog/{path}`: {what} given in `catalog/{first}` already");
+            return Err(Refusal::new(message));
+        }
+        *into = Some((path.to_string(), value));
         Ok(())
     }
 
@@ -214,12 +220,9 @@ impl CatalogFiles {
             let file = self.required(&path)?;
             gathered.take(&path, &group.title, file)?;
         }
-        let Some((_, waveforms)) = gathered.waveforms else {
-            return Err(Refusal::new("no file of `catalog/palette/` gives the waveforms"));
-        };
-        let Some((_, meter)) = gathered.meter else {
-            return Err(Refusal::new("no file of `catalog/palette/` gives the meter"));
-        };
+        let waveforms = CatalogFiles::given_by_one(gathered.waveforms, "the waveforms")?;
+        let meter = CatalogFiles::given_by_one(gathered.meter, "`meter`")?;
+        let edge_step = CatalogFiles::given_by_one(gathered.edge_step, "`edge_step`")?;
         let folds = groups
             .iter()
             .filter_map(|group| Some((group.title.clone(), group.within.clone()?)));
@@ -236,9 +239,16 @@ impl CatalogFiles {
             meter,
             settled: gathered.settled.map(|(_, module)| module),
             model_starts: gathered.model_starts,
+            edge_step,
             supplies: gathered.supplies,
             parts: gathered.parts,
         })
+    }
+
+    /// What one file of the palette must have given.
+    fn given_by_one<Value>(given: Option<(String, Value)>, what: &str) -> Result<Value, Refusal> {
+        let missing = || Refusal::new(format!("no file of `catalog/palette/` gives {what}"));
+        given.map(|(_, value)| value).ok_or_else(missing)
     }
 
     /// The symbols of every group, by name; a name belongs to one file.

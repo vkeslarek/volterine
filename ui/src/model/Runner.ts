@@ -1,13 +1,15 @@
 /** The run dialog's settings, a run or a check, and following it: its state and result show in the results area. */
 
-import { Answers, type JobStatus } from "./Answers";
+import { Answers, type Issue, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
 import type { Design, RecordChoice, RunSettings } from "./Design";
 import type { Editing } from "./Editing";
+import { Forms } from "./Forms";
 import { Offers } from "./Offered";
 import type { Projects } from "./Projects";
 import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
+import { ANALYSIS_TITLES } from "./RunWords";
 import { States } from "./State";
 import type { Store } from "./Store";
 
@@ -43,7 +45,8 @@ export class Runner {
     if (this.store.tab() === undefined) {
       return;
     }
-    this.store.set({ dialog: { kind: "run" }, notice: undefined });
+    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, notice: undefined });
+    await this.forms();
     await this.projects.attempt(async () => {
       this.store.set({ advice: Answers.advice(await this.backend.call("toolchain", {})) });
     });
@@ -57,12 +60,35 @@ export class Runner {
     }
   }
 
+  /** Fills the forms of the analyses of the catalog from the drawing in view. */
+  private async forms(): Promise<void> {
+    const tab = this.store.tab();
+    if (tab === undefined) {
+      return;
+    }
+    await this.projects.attempt(async () => {
+      const answer = await this.backend.call("analysis_forms", { design: tab.design });
+      // The answer of a drawing that changed since is left to the one asked for it.
+      if (this.store.tab()?.design === tab.design) {
+        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer) });
+      }
+    });
+  }
+
   /** Sets what a run records; nothing leaves it to the number of nets. */
   public record(choice: RecordChoice | undefined): void {
     const tab = this.store.tab();
     if (tab !== undefined) {
-      const { analysis, temperature, transient, ac, dc } = tab.design.run;
-      const settings = { analysis, temperature, transient, ac, dc };
+      const { analysis, temperature, transient, ac, dc, ticked, fields } = tab.design.run;
+      const settings = {
+        analysis,
+        temperature,
+        transient,
+        ac,
+        dc,
+        ...(ticked === undefined ? {} : { ticked }),
+        ...(fields === undefined ? {} : { fields }),
+      };
       const next = choice === undefined ? settings : { ...settings, record: choice };
       this.revise({ ...tab.design, run: next });
     }
@@ -79,24 +105,81 @@ export class Runner {
       this.store.set({ tool: { ...tool, offer: Offers.rebased(tool.offer, design) } });
     }
     this.store.update({ design });
+    if (this.store.get().dialog.kind === "run") {
+      void this.forms();
+    }
   }
 
   /**
    * Saves and starts a run, or a check, and follows it to its end in the results area; the dialog closes. A run under
-   * way is ended first. A run does `again` when it is given, else the analysis of the settings.
+   * way is ended first. A run does `again` when it is given, else the ticked analyses one after the other: the fault of
+   * one stops none of the others. Cancelling one keeps the rest to be run.
    */
-  public async start(command: "start_run" | "start_check", again?: ResultAnalysis): Promise<void> {
+  public async start(command: "start_run" | "start_check", again?: readonly ResultAnalysis[]): Promise<void> {
     const directory = this.store.get().active;
-    if (this.store.tab() === undefined) {
+    const tab = this.store.tab();
+    if (tab === undefined) {
       return;
     }
     await this.cancel();
+    const checking = command === "start_check";
+    const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
+    const failed: Issue[] = [];
+    let elapsed = 0;
+    this.store.update({ found: undefined }, directory);
+    for (const [place, analysis] of queue.entries()) {
+      const status = await this.one(directory, command, analysis, place === 0);
+      // Replaced by another run, or refused as a whole: the rest is not done.
+      if (status === undefined) {
+        return;
+      }
+      if (status.state === "cancelled") {
+        this.leave(directory, queue.slice(place + 1));
+        return;
+      }
+      elapsed += status.elapsed;
+      const title = queue.length > 1 && analysis !== undefined ? `${ANALYSIS_TITLES[analysis]}: ` : "";
+      failed.push(...status.issues.map((issue) => ({ ...issue, message: `${title}${issue.message}` })));
+    }
+    this.sum(directory, failed, elapsed);
+  }
+
+  /** Notes on the run cancelled what was asked for with it and is not run. */
+  private leave(directory: string, rest: readonly (ResultAnalysis | undefined)[]): void {
+    const run = this.store.get().run;
+    const left = rest.filter((analysis) => analysis !== undefined);
+    if (run?.directory === directory && left.length > 0) {
+      this.store.set({ run: { ...run, left } });
+    }
+  }
+
+  /** Ends the queue of a run: its faults are those of every analysis of it, on the drawing as it is. */
+  private sum(directory: string, failed: readonly Issue[], elapsed: number): void {
+    const run = this.store.get().run;
+    if (run?.directory !== directory || run.status === undefined || failed.length === 0) {
+      return;
+    }
+    const status: JobStatus = { ...run.status, state: "failed", elapsed, issues: failed };
+    this.store.set({ run: { ...run, status } });
+    const design = this.store.get().tabs.find((each) => each.directory === directory)?.design;
+    if (design !== undefined) {
+      this.store.update({ found: { design, issues: failed } }, directory);
+    }
+  }
+
+  /** One job of a run, followed to its end; answers how it ended, or nothing when it did not. */
+  private async one(
+    directory: string,
+    command: "start_run" | "start_check",
+    again: ResultAnalysis | undefined,
+    first: boolean,
+  ): Promise<JobStatus | undefined> {
     const checking = command === "start_check";
     const asked = { directory, checking, analysis: undefined, job: undefined, status: undefined };
     this.store.set({ run: asked, notice: undefined, dialog: { kind: "none" } });
     this.editing.releaseWire();
     this.results.area({ open: true });
-    this.store.update({ found: undefined }, directory);
+    let ended: JobStatus | undefined;
     const went = await this.projects.attempt(async () => {
       if (!(await this.projects.save(directory))) {
         this.store.set({ run: undefined });
@@ -111,14 +194,15 @@ export class Runner {
       }
       this.store.set({ run: { directory, checking, analysis, job, status: undefined } });
       // The one time the run changes what is in view: in its own project, at its start.
-      if (analysis !== undefined) {
+      if (analysis !== undefined && first) {
         this.results.show(analysis, directory);
       }
-      await this.follow(directory, job);
+      ended = await this.follow(directory, job);
     });
     if (!went) {
       this.store.set({ run: undefined });
     }
+    return ended;
   }
 
   /** Stops the run. */
@@ -133,17 +217,17 @@ export class Runner {
   }
 
   /** Looks at the job until it ends or another takes its place. */
-  private async follow(directory: string, job: number): Promise<void> {
+  private async follow(directory: string, job: number): Promise<JobStatus | undefined> {
     let status: JobStatus | undefined;
     do {
       await new Promise((resolve) => setTimeout(resolve, status === undefined ? 20 : POLL));
       if (this.store.get().run?.job !== job) {
-        return;
+        return undefined;
       }
       status = Answers.status(await this.backend.call("poll_job", { job }));
       const run = this.store.get().run;
       if (run?.job !== job) {
-        return;
+        return undefined;
       }
       this.store.set({ run: { ...run, status } });
       // A run refused before it began has no analysis, and still marks the operating point as followed by a failure.
@@ -155,5 +239,6 @@ export class Runner {
     if (status.state === "failed" && design !== undefined) {
       this.store.update({ found: { design, issues: status.issues } }, directory);
     }
+    return status;
   }
 }

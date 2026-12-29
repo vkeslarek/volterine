@@ -134,13 +134,11 @@ impl SimulationWorker {
 
     /// Does the job.
     fn work(job: &Job) -> Answer {
-        let Some(run) = &job.values_of else {
-            return SimulationWorker::check_and_run(job);
+        let done = match &job.values_of {
+            Some(run) => SimulationWorker::values(job, run).map(|()| Answer::Done),
+            None => SimulationWorker::run(job),
         };
-        match SimulationWorker::values(job, run) {
-            Ok(()) => Answer::Done,
-            Err(faults) => Answer::Failed { faults },
-        }
+        done.unwrap_or_else(|faults| Answer::Failed { faults })
     }
 
     /// Tells the stage entered.
@@ -150,26 +148,19 @@ impl SimulationWorker {
         });
     }
 
-    /// The folder of the project that runs, once it passes the check: the one with the meters when the job brings its
-    /// source.
-    fn checked(job: &Job) -> Result<PathBuf, Vec<SimulationFault>> {
+    /// Checks the project and does its run.
+    fn run(job: &Job) -> Result<Answer, Vec<SimulationFault>> {
         SimulationWorker::stage("checking");
         let directory = match &job.circuit {
-            Some(source) => SimulationWorker::metered(&job.directory, source)?,
+            Some(source) => {
+                let operating = job.run.as_ref().is_none_or(|(order, _)| order.analysis == ANALYSIS);
+                SimulationWorker::metered(&job.directory, source, if operating { "operating" } else { "periodic" })?
+            }
             None => job.directory.clone(),
         };
         Piperine::check(&directory)?;
-        Ok(directory)
-    }
-
-    /// Checks the project and does its run.
-    fn check_and_run(job: &Job) -> Answer {
-        let directory = match SimulationWorker::checked(job) {
-            Ok(directory) => directory,
-            Err(faults) => return Answer::Failed { faults },
-        };
         let Some((order, recording)) = &job.run else {
-            return Answer::Done;
+            return Ok(Answer::Done);
         };
         SimulationWorker::stage("preparing");
         let mut told = Instant::now();
@@ -183,12 +174,18 @@ impl SimulationWorker {
                 }
             }
         };
-        SimulationWorker::run(job, &directory, order, recording, &mut events)
+        Ok(SimulationWorker::attempt(
+            job,
+            &directory,
+            order,
+            recording,
+            &mut events,
+        ))
     }
 
     /// Runs the order. It first starts with nothing held; when its loops do not settle and nothing is written yet, a
     /// start is looked for and it is run again from there. Only a transient can start a loop that does not rest.
-    fn run(
+    fn attempt(
         job: &Job,
         directory: &Path,
         order: &RunOrder,
@@ -238,24 +235,25 @@ impl SimulationWorker {
             return (Some(faults.clone()), answer);
         }
         let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
-        let answer = match (ran, written) {
-            (Err(faults), _) => Answer::Failed { faults },
-            (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
-            (Ok(_), Ok(())) => SimulationWorker::keep_circuit(job, &order.analysis),
+        let done = match (ran, written) {
+            (Err(faults), _) => Err(faults),
+            (Ok(_), Err(fault)) => Err(vec![fault]),
+            (Ok(_), Ok(())) => SimulationWorker::keep_circuit(job, order),
+        };
+        let answer = match done {
+            Ok(()) => Answer::Done,
+            Err(faults) => Answer::Failed { faults },
         };
         (None, answer)
     }
 
-    /// Keeps the circuit of a run that ran one in place of the project's, beside its result.
-    fn keep_circuit(job: &Job, analysis: &str) -> Answer {
-        let Some(source) = &job.circuit else {
-            return Answer::Done;
+    /// Keeps, beside the result of an operating point, the circuit that ran it, for the values asked of it later.
+    fn keep_circuit(job: &Job, order: &RunOrder) -> Result<(), Vec<SimulationFault>> {
+        let Some(source) = job.circuit.as_ref().filter(|_| order.analysis == ANALYSIS) else {
+            return Ok(());
         };
-        let folder = ResultFolder::of(&job.directory, analysis);
-        match SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source) {
-            Ok(()) => Answer::Done,
-            Err(faults) => Answer::Failed { faults },
-        }
+        let folder = ResultFolder::of(&job.directory, &order.analysis);
+        SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source)
     }
 
     /// Reads every value the models report from the circuit that the run `run` kept, and writes `values.json`.
@@ -268,6 +266,8 @@ impl SimulationWorker {
         let manifest = manifest.ok_or_else(|| refused(Refusal::new("the operating point is gone")))?;
         let circuit = ResultFolder::circuit(&folder);
         let mut order = manifest.order;
+        order.held.clone_from(&operating.start.held);
+        order.levels.clone_from(&operating.start.levels);
         let variables = Piperine::model_variables(&circuit, &order)?;
         let plan = ValuePlan::ask(&operating.parts, &mut order, variables);
         let numbers = if order.print.is_empty() {
@@ -289,9 +289,9 @@ impl SimulationWorker {
         values.write(&folder).map_err(refused)
     }
 
-    /// Writes the project of the circuit with meters under the `target` of the project, and gives its folder.
-    fn metered(directory: &Path, source: &str) -> Result<PathBuf, Vec<SimulationFault>> {
-        let circuit = directory.join("target").join("operating");
+    /// Writes the project of a circuit that is not the saved one under `target/name`, and gives its folder.
+    fn metered(directory: &Path, source: &str, name: &str) -> Result<PathBuf, Vec<SimulationFault>> {
+        let circuit = directory.join("target").join(name);
         SimulationWorker::project(directory, &circuit, source)?;
         Ok(circuit)
     }

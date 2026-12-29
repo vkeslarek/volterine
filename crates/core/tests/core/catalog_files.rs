@@ -12,6 +12,7 @@ impl Made {
     /// Two groups that load without a fault.
     fn sound() -> Made {
         let waveforms = r#""waveforms": {"param": "w", "models": [], "starts": {}, "captions": {}}"#;
+        let once = r#""meter": {"model": "A", "params": {}}, "edge_step": "A""#;
         Made { files: Vec::new() }
             .with(
                 "groups.json",
@@ -20,7 +21,7 @@ impl Made {
             .with(
                 "palette/one.json",
                 &format!(
-                    r#"{{{waveforms}, "meter": {{"model": "A", "params": {{}}}}, "namespaces": {{"A": "x"}}, "parts": [{}]}}"#,
+                    r#"{{{waveforms}, {once}, "namespaces": {{"A": "x"}}, "parts": [{}]}}"#,
                     Made::part("a")
                 ),
             )
@@ -154,6 +155,9 @@ fn the_waveforms_are_given_by_one_file() {
         .refused("palette/two.json", "the waveforms are given");
     let none = Made::sound().with("palette/one.json", r#"{"parts": []}"#).fault();
     assert!(none.is_some_and(|message| message.contains("gives the waveforms")));
+    Made::sound()
+        .with("palette/two.json", r#"{"edge_step": "A", "parts": []}"#)
+        .refused("palette/two.json", "`edge_step` is given");
 }
 
 #[test]

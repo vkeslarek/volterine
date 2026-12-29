@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import { Json } from "../../src/model/Json";
 import type { Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
+import { Forms } from "../../src/model/Forms";
 import { Geometry, type Point } from "../../src/model/Geometry";
 import { Pointing } from "../../src/model/Pointing";
+import { RunWords } from "../../src/model/RunWords";
 import { Sheet } from "../../src/model/Sheet";
 import { Studio } from "../../src/model/Studio";
 import { States } from "../../src/model/State";
@@ -25,7 +27,9 @@ class Desk {
     this.studio = new Studio({
       call: (name) => {
         this.calls.push(name);
-        return Promise.resolve(new Json(name === "save_project" ? { issues: [] } : { job: this.calls.length }));
+        return Promise.resolve(
+          new Json(name === "save_project" ? { issues: [], inTheWay: [] } : { job: this.calls.length }),
+        );
       },
       chooseFolder: undefined,
       bytes: () => Promise.resolve(new Float64Array()),
@@ -337,5 +341,74 @@ describe("runs", () => {
     // The closing of a project also ends what still reads its models' values.
     expect(desk.calls).toEqual(["cancel_job", "results", "cancel_job", "close_project"]);
     expect(desk.studio.store.get().run).toBeUndefined();
+  });
+});
+
+/** A core whose every run of `stopped` ends as cancelled, the others as done. */
+class Queue {
+  public readonly studio: Studio;
+  public readonly ran: string[] = [];
+
+  public constructor(stopped: string) {
+    const design = { ...Circuit.make() };
+    this.studio = new Studio({
+      call: (name, given) => {
+        if (name === "start_run") {
+          this.ran.push(String(given.analysis));
+          return Promise.resolve(new Json({ job: this.ran.length, analysis: given.analysis }));
+        }
+        const state = this.ran.at(-1) === stopped ? "cancelled" : "done";
+        const status = { state, stage: "", elapsed: 1, share: null, issues: [] };
+        return Promise.resolve(new Json(name === "poll_job" ? status : { issues: [], inTheWay: [] }));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const run = { ...design.run, ticked: ["op", "ac", "noise"] as const };
+    const tab = States.tab("/p", { ...design, run }, new Viewport(1, 0, 0));
+    this.studio.store.set({ catalog: Bench.catalog(), tabs: [tab], active: "/p" });
+  }
+}
+
+describe("one analysis of several that is cancelled", () => {
+  it("leaves the others to be run, and says which", async () => {
+    const queue = new Queue("ac");
+    await queue.studio.runner.start("start_run");
+    expect(queue.ran).toEqual(["op", "ac"]);
+    const run = queue.studio.store.get().run;
+    expect(run?.left).toEqual(["noise"]);
+    expect(run === undefined ? "" : RunWords.state(run)).toBe("Cancelled; not run: Noise");
+    expect(run !== undefined && RunWords.quiet(run)).toBe(false);
+    await queue.studio.runner.start("start_run", run?.left);
+    expect(queue.ran).toEqual(["op", "ac", "noise"]);
+    expect(queue.studio.store.get().run?.left).toBeUndefined();
+  });
+});
+
+describe("the faults of a form", () => {
+  const field = { id: "from", title: "From", unit: "Hz", kind: "number", more: true, optional: false } as const;
+  const form = {
+    analysis: "noise",
+    title: "Noise",
+    about: "",
+    fields: [{ ...field, value: "1x", choices: [], fault: "`From`: `1x` is not a number" }],
+    problems: ["`From`: `1x` is not a number", "Another"].map((message) => ({
+      message,
+      element: undefined,
+      at: undefined,
+      parts: [],
+      wires: [],
+      detail: undefined,
+      offer: undefined,
+    })),
+    warnings: [],
+    ports: [],
+  } as const;
+
+  it("are told once, on their field, and open the fields kept closed", () => {
+    expect(Forms.under(form).map((problem) => problem.message)).toEqual(["Another"]);
+    expect(Forms.hidden(form)).toBe(true);
+    expect(Forms.hidden({ ...form, fields: [] })).toBe(false);
   });
 });

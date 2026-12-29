@@ -114,7 +114,8 @@ impl ProjectFolder {
         let mut source = Generator::new(catalog).generate(design, &package);
         let faults = self.foreign_files(&source.carried);
         if !faults.is_empty() {
-            source = Generator::stub(faults);
+            source = Generator::stub(faults.clone());
+            source.in_the_way = faults;
         }
         self.write("design.json", &DesignFile::write(design, Some(catalog))?)?;
         for file in &source.carried {

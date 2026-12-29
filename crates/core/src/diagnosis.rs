@@ -330,13 +330,14 @@ mod tests {
     fn a_fault_of_wiring_from_the_simulator_is_said_in_plain_words() {
         assert_eq!(Refused::BODIES.len(), WIRING.len());
         let (design, netlist) = (Design::empty(), Netlist::default());
+        let source = crate::generator::GeneratedSource::default();
         for (code, body) in Refused::BODIES {
             let faults = Refused::faults(body);
             let fault = faults
                 .iter()
                 .find(|fault| fault.code.as_deref() == Some(*code))
                 .unwrap_or_else(|| panic!("{code}: {faults:?}"));
-            let issue = Diagnosis::new(&design, &netlist, &crate::generator::GeneratedSource::default()).issue(fault);
+            let issue = Diagnosis::new(&design, &netlist, &source).issue(fault);
             let (_, said) = WIRING.iter().find(|(known, _)| known == code).expect("a sentence");
             assert_eq!(issue.message, *said, "{code}");
             assert!(issue.detail.is_some_and(|detail| !detail.is_empty()), "{code}");

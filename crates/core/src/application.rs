@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::analysis::catalog::AnalysisCatalog;
+use crate::analysis::form::Forms;
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
@@ -17,6 +19,7 @@ use crate::loops::Loops;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
+use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
@@ -27,6 +30,7 @@ use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
+use crate::time_step::TimeStep;
 use crate::toolchain::Toolchain;
 
 /// What the application remembers of a job to read its answer.
@@ -175,6 +179,7 @@ impl Application {
             "create_project" => self.create_project(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
+            "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?),
             "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
             "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
             "start_run" => self.start_run(
@@ -229,8 +234,20 @@ impl Application {
     fn save_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
         let design = Arguments::need(arguments.design, "design")?;
-        let source = folder.save(&design, self.catalog()?)?;
-        Ok(json!({ "issues": source.issues }))
+        let catalog = self.catalog()?;
+        let source = folder.save(&design, catalog)?;
+        let drawn = Generator::new(catalog).generate(&design, "design");
+        Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way }))
+    }
+
+    /// The form of each analysis of the catalog, filled from the drawing.
+    fn analysis_forms(&self, design: &Design) -> Result<Value, Refusal> {
+        let analyses = AnalysisCatalog::written()?;
+        let catalog = self.catalog()?;
+        let forms = Forms::of(design, catalog).every(&analyses);
+        let stop = Quantity::read(&design.run.transient.stop).map_or(0.0, |quantity| quantity.value());
+        let step = TimeStep::of(design, catalog, stop);
+        Ok(json!({ "forms": forms, "step": step }))
     }
 
     /// The faults and nets of a drawing that is not saved.
@@ -488,6 +505,10 @@ impl Application {
                     self.end_readings(fetching, &folder.directory);
                 }
                 source = Generator::new(catalog).generate_metered(&design, &folder.package()?);
+                circuit = Some(source.text.clone());
+            }
+            if analysis == Analysis::Pss {
+                source = Generator::new(catalog).generate_quiet(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
             match RunPlan::of(&design, analysis, &source, catalog) {

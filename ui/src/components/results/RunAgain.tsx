@@ -15,7 +15,7 @@ export function RunAgain(props: { analysis: ResultAnalysis; short?: boolean }) {
       disabled={busy}
       aria-label={label}
       title={label}
-      onClick={() => void studio.runner.start("start_run", props.analysis)}
+      onClick={() => void studio.runner.start("start_run", [props.analysis])}
     >
       <RotateCw size={13} /> {props.short === true ? null : label}
     </button>

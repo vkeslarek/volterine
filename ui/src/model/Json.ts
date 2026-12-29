@@ -69,6 +69,11 @@ export class Json {
     return this.value;
   }
 
+  /** This value as it is when it is a number, else as text. */
+  public numberOrText(): number | string {
+    return typeof this.value === "number" ? this.value : this.text();
+  }
+
   /** This value as true or false. */
   public boolean(): boolean {
     if (typeof this.value !== "boolean") {

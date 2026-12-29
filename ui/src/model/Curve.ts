@@ -10,6 +10,8 @@ import type { Signal } from "./ResultAnswers";
 export type Subject =
   | { readonly kind: "probe"; readonly id: string }
   | { readonly kind: "terminal"; readonly terminal: string }
+  /** A signal that is nothing of the drawing, as a noise density or an S parameter: its name tells it. */
+  | { readonly kind: "quantity"; readonly name: string }
   /** The terminals the net had when it was chosen, and the name its labels gave. */
   | { readonly kind: "net"; readonly terminals: readonly string[]; readonly label: string | undefined };
 
@@ -38,6 +40,9 @@ export class Curves {
     if (left.kind === "terminal") {
       return right.kind === "terminal" && left.terminal === right.terminal;
     }
+    if (left.kind === "quantity") {
+      return right.kind === "quantity" && left.name === right.name;
+    }
     if (right.kind !== "net") {
       return false;
     }
@@ -64,6 +69,9 @@ export class Curves {
     const { name, terminals, probe } = signal;
     if (probe !== undefined) {
       return { subject: { kind: "probe", id: probe }, called: name };
+    }
+    if (signal.kind === "quantity") {
+      return { subject: { kind: "quantity", name }, called: name };
     }
     if (signal.kind === "current") {
       return { subject: { kind: "terminal", terminal: terminals[0] ?? "" }, called: name };

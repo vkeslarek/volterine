@@ -9,6 +9,7 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design};
 use volterine_core::generator::Generator;
 use volterine_core::model_readings::ModelReadings;
+use volterine_core::netlist::Netlist;
 use volterine_core::results::ResultFolder;
 
 use crate::proof::Solved;
@@ -28,6 +29,15 @@ struct Operating {
 }
 
 impl Operating {
+    /// Whether a current flows into every terminal of a part.
+    fn all_carry_current(part: &str, model: &str) -> bool {
+        let catalog = Bench::catalog();
+        let design = Drawing::new().part_of("X", part, model, [0, 0]).design;
+        let netlist = Netlist::of(&design, catalog);
+        let mut terminals = netlist.terminal_nets.keys();
+        terminals.all(|terminal| netlist.carries_current(terminal, catalog))
+    }
+
     /// Runs the operating point of `design`.
     fn of(design: &Design) -> Operating {
         let application = Bench::application();
@@ -217,6 +227,28 @@ impl Bias {
 }
 
 #[test]
+fn the_values_of_a_latch_are_read_from_the_state_it_was_started_in() {
+    // Two inverters in a loop beside a stage: the run finds a start, and the values asked for later begin from it.
+    let drawing = Drawing::new()
+        .part("A", "inverter", [0, 0])
+        .part("B", "inverter", [20, 0])
+        .part("X1", "logic-output", [40, 0])
+        .part("R1", "resistor", [60, 0])
+        .set("A", "delay", "10n")
+        .set("B", "delay", "10n")
+        .set("R1", "r", "450")
+        .net("la", &["A.y", "B.a", "X1.d"])
+        .net("lb", &["B.y", "A.a"])
+        .net("held", &["X1.y", "R1.p"])
+        .net("gnd", &["R1.n"]);
+    let operating = Operating::of(&drawing.design);
+    let level = operating.volts("R1.p");
+    assert!(level.abs() < 1e-9 || (level - 4.5).abs() < 1e-9, "{level}");
+    Near::holds(operating.current("R1"), level / 450.0, 1e-9);
+    operating.device("R1");
+}
+
+#[test]
 fn a_stage_of_ten_parts_reads_as_worked_by_hand() {
     let bias = Bias::of_the_stage();
     for (part, sign) in [("npn", 1.0), ("pnp", -1.0)] {
@@ -396,9 +428,9 @@ fn every_name_the_entries_read_is_one_the_model_reports() {
     let mut first = Vec::new();
     let readings = ModelReadings::written().expect("the entries");
     for part in &catalog.palette.parts {
-        // A model with no entry reads no name.
+        // A model with no entry reads no name, and a part with a logic terminal has no operating-point entry.
         for model in part.models.iter().filter(|model| readings.entry(model).is_some()) {
-            if !models.insert(model.clone()) {
+            if !Operating::all_carry_current(&part.id, model) || !models.insert(model.clone()) {
                 continue;
             }
             let name = format!("X{}", models.len());

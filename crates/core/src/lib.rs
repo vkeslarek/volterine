@@ -4,6 +4,7 @@
 //! MSL, [`project_folder::ProjectFolder`] keeps both on disk, and [`simulation::Simulation`] has a child process check
 //! and run it with Piperine. [`application::Application`] is the one door the shells use.
 
+pub mod analysis;
 pub mod application;
 pub mod catalog;
 pub mod catalog_files;
@@ -11,6 +12,7 @@ mod clock_pace;
 pub mod design;
 pub mod design_file;
 mod diagnosis;
+mod edges;
 pub mod generator;
 mod identities;
 pub mod issue;
@@ -32,6 +34,7 @@ pub mod sample_result;
 pub mod simulation;
 pub mod simulation_worker;
 mod start_probe;
+pub mod time_step;
 pub mod toolchain;
 mod wire_check;
 pub mod wire_types;

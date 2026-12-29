@@ -13,10 +13,22 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
 use crate::results::store::{ResultStore, Span};
+use crate::results::table::ResultTable;
 use crate::run_plan::RunPlan;
 
 /// The analyses that may have a result, in the order they are shown.
-const ANALYSES: [Analysis; 4] = [Analysis::Op, Analysis::Dc, Analysis::Ac, Analysis::Transient];
+const ANALYSES: [Analysis; 10] = [
+    Analysis::Op,
+    Analysis::Dc,
+    Analysis::Ac,
+    Analysis::Transient,
+    Analysis::Noise,
+    Analysis::Sp,
+    Analysis::Pz,
+    Analysis::Tf,
+    Analysis::Sens,
+    Analysis::Pss,
+];
 
 /// One result as the page sees it.
 #[derive(Debug, Serialize, Default)]
@@ -39,6 +51,10 @@ pub struct ResultSummary {
     pub readings: Vec<Reading>,
     /// Things to tell the user.
     pub notes: Vec<String>,
+    /// The table of an analysis that gives one.
+    pub table: Option<ResultTable>,
+    /// The reference impedance of each port of an S-parameter result, in the order of the ports.
+    pub references: Vec<f64>,
     /// Seconds the run took.
     pub elapsed: f64,
     /// Whether the circuit or the settings are no longer those that ran.
@@ -159,6 +175,8 @@ impl ResultReader {
             signals: manifest.signals.clone(),
             readings: manifest.readings.clone(),
             notes: manifest.notes.clone(),
+            table: manifest.table.clone(),
+            references: manifest.order.z0.clone(),
             elapsed: manifest.elapsed,
             stale: false,
             gone: None,

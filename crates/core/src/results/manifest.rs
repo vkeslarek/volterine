@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::piperine::RunOrder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::table::ResultTable;
 
 /// The text of [`Manifest::format`].
 const FORMAT: &str = "volterine-result";
@@ -39,6 +40,8 @@ pub enum SignalKind {
     Voltage,
     /// The current a probe reads.
     Current,
+    /// What an analysis computes, such as a density or an S parameter.
+    Quantity,
 }
 
 /// One signal of a result.
@@ -110,6 +113,9 @@ pub struct Manifest {
     pub readings: Vec<Reading>,
     /// Things to tell the user.
     pub notes: Vec<String>,
+    /// The table of an analysis that gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<ResultTable>,
     /// Seconds the run took.
     pub elapsed: f64,
     /// Whether a later run of this analysis failed and gave nothing in its place.
@@ -136,6 +142,7 @@ impl Manifest {
             signals: Vec::new(),
             readings: Vec::new(),
             notes: Vec::new(),
+            table: None,
             elapsed: 0.0,
             superseded: false,
         }
