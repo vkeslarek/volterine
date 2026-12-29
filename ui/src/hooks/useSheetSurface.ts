@@ -23,7 +23,7 @@ export function useSheetSurface(): RefObject<HTMLDivElement | null> {
     let before = 0;
     const sizes = new ResizeObserver(() => {
       const height = element.clientHeight;
-      studio.store.set({ area: [element.clientWidth, height] });
+      studio.editing.sized(element.clientWidth, height);
       // Results opening under the sheet must not hide what is drawn; a sheet of no height is the whole window of them.
       if (height > 0 && height < before) {
         studio.editing.uncover(height);

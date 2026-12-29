@@ -50,6 +50,9 @@ export interface Release {
 
 /** Edits of the active tab. */
 export class Editing {
+  /** Whether the next size of the sheet fits the drawing. */
+  private awaited = false;
+
   /** Where the state is. */
   private readonly store: Store;
   /** The edits still on their way. */
@@ -418,6 +421,20 @@ export class Editing {
     if (sheet !== undefined) {
       this.apply(fragment.paste(sheet, at));
       this.store.set({ tool: TOOLS.select });
+    }
+  }
+
+  /** Has the drawing in view fitted again when the size of the sheet is next told. */
+  public fitWhenSized(): void {
+    this.awaited = true;
+  }
+
+  /** Takes the size of the sheet's area, in pixels. */
+  public sized(width: number, height: number): void {
+    this.store.set({ area: [width, height] });
+    if (this.awaited && width > 0 && height > 0 && this.store.sheet() !== undefined) {
+      this.awaited = false;
+      this.fit();
     }
   }
 

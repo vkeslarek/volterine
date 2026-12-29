@@ -38,4 +38,21 @@ describe("a newcomer's first circuit", () => {
     await dialog.getByRole("button", { name: "Use V1 as the stimulus, 1 V" }).click();
     await expect.poll(() => dialog.locator(".before-run").count()).toBe(0);
   });
+
+  it("finds its projects again when the page is opened anew, and lists them on the welcome", async () => {
+    await bench.page.keyboard.press("Escape");
+    await bench.page.keyboard.press("Control+s");
+    await bench.page.reload();
+    const tabs = bench.page.getByRole("tab");
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["first", "moved"]);
+    for (const name of ["moved", "first"]) {
+      await bench.page.getByRole("button", { name: `Close ${name}` }).click();
+      const unsaved = bench.page.getByRole("dialog").getByRole("button", { name: /Discard|without saving/i });
+      if ((await unsaved.count()) > 0) {
+        await unsaved.click();
+      }
+    }
+    const last = bench.page.getByRole("list", { name: "Last projects" }).getByRole("button");
+    await expect.poll(() => last.allInnerTexts()).toHaveLength(2);
+  });
 });

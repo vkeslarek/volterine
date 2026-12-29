@@ -1,3 +1,4 @@
+import { Sessions } from "../../src/model/Session";
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -231,5 +232,15 @@ describe("the model", () => {
       bits: 4,
     } as const;
     expect(ReadingsOrder.written({ signal: bus, value: undefined, coded: 61 })).toBe("61");
+  });
+});
+
+describe("the last projects", () => {
+  it("are listed latest first, each once, and kept between windows", () => {
+    const recent = ["/a", "/b", "/c", "/a"].reduce(Sessions.latest.bind(Sessions), []);
+    expect(recent).toEqual(["/a", "/c", "/b"]);
+    const session = { recent, open: ["/c"], active: "/c" };
+    expect(Sessions.read(Sessions.written(session))).toEqual(session);
+    expect(Sessions.read("[]")).toEqual(Sessions.empty());
   });
 });

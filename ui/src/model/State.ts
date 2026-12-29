@@ -128,6 +128,8 @@ export interface State {
   readonly values: ValuesShown;
   /** The favourites and the parts last placed. */
   readonly shelf: Shelf;
+  /** The folders of the projects opened last, the latest first. */
+  readonly recent: readonly string[];
   /** The folder the last project was made in. */
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
@@ -145,6 +147,7 @@ export class States {
     return {
       catalog: undefined,
       tabs: [],
+      recent: [],
       active: "",
       tool: TOOLS.select,
       dragging: false,

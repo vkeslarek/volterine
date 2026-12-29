@@ -9,6 +9,7 @@ import type { Design } from "./Design";
 import type { Editing } from "./Editing";
 import type { Edits } from "./Edits";
 import { Laid } from "./Laid";
+import { Sessions, type Session } from "./Session";
 import { States, type Tab } from "./State";
 import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
@@ -43,6 +44,9 @@ export class Projects {
   /** What was said of the last failed save, by project folder. */
   private readonly failedSaves = new Map<string, string>();
 
+  /** What was open the last time, until it is opened again. */
+  private recalled: Session = Sessions.empty();
+
   /** The edits still on their way. */
   private readonly edits: Edits;
 
@@ -70,12 +74,26 @@ export class Projects {
     }
   }
 
-  /** Reads the catalog. */
+  /** Keeps what was open the last time, to be opened again once the catalog is read. */
+  public recall(session: Session): void {
+    this.recalled = session;
+    this.store.set({ recent: session.recent });
+  }
+
+  /** Reads the catalog, and opens again what was open. */
   public async boot(): Promise<void> {
     await this.attempt(async () => {
       const catalog = CatalogReader.read(await this.backend.call("catalog", {}));
       this.store.set({ catalog });
     });
+    const { open, active } = this.recalled;
+    this.recalled = Sessions.empty();
+    for (const directory of open) {
+      await this.open(directory);
+    }
+    if (this.store.get().tabs.some((tab) => tab.directory === active)) {
+      this.activate(active);
+    }
   }
 
   /** Makes a project `name` in `parent` and opens it. */
@@ -314,7 +332,12 @@ export class Projects {
     const present = tabs.some((tab) => tab.directory === project.directory);
     const { board, fault } = BoardDocument.opened(answer);
     const added = present ? tabs : [...tabs, States.tab(project.directory, project.design, undefined, board)];
-    this.store.set({ tabs: added, dialog: { kind: "none" } });
+    const recent = Sessions.latest(this.store.get().recent, project.directory);
+    // The first tab brings the sheet to the window: it is fitted again once its size is known.
+    if (tabs.length === 0) {
+      this.editing.fitWhenSized();
+    }
+    this.store.set({ tabs: added, recent, dialog: { kind: "none" } });
     this.activate(project.directory);
     if (!present && fault !== undefined) {
       this.store.set({ notice: fault });
