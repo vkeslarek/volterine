@@ -1,0 +1,94 @@
+//! The board as a model: what is done to the plots is undone apart from what they show, linked plots share the scale and
+//! the cursors, and a family of curves has one scale.
+
+import { describe, expect, it } from "vitest";
+
+import { Board, type BoardState, type Card } from "../../src/model/Board";
+import { BoardDocument } from "../../src/model/BoardDocument";
+import { Curves } from "../../src/model/Curve";
+import { Json } from "../../src/model/Json";
+import { Plot } from "../../src/model/Plot";
+
+/** What the tests make of a board. */
+class Made {
+  /** A board with the plot a transient starts with, of the curves `names`. */
+  public static started(...names: string[]): BoardState {
+    const curves = names.map((name, colour) => ({ ...Curves.computed(name), colour }));
+    return Board.started(Board.of([], "none"), "transient", Plot.of(curves));
+  }
+
+  public static card(board: BoardState, id: number): Card {
+    const card = board.cards.find((each) => each.id === id);
+    if (card === undefined) {
+      throw new Error(`no plot ${String(id)}`);
+    }
+    return card;
+  }
+
+  /** Each plot's number with its place, as `id: column,row width×height`. */
+  public static places(board: BoardState): string[] {
+    return board.cards.map(({ id, place }) => {
+      const { column, row, width, height } = place;
+      return `${String(id)}: ${String(column)},${String(row)} ${String(width)}x${String(height)}`;
+    });
+  }
+
+  public static names(board: BoardState, id: number): string[] {
+    return Made.card(board, id).curves.map((curve) => curve.called);
+  }
+}
+
+describe("the board", () => {
+  it("arranging is undone apart from the view", () => {
+    let board = Made.started("u", "v");
+    expect(Board.dirty(board)).toBe(false);
+    board = Board.added(board, "transient", "curves", Plot.of([]));
+    board = Board.duplicated(board, 1);
+    expect(Made.places(board)).toEqual(["1: 0,0 12x7", "2: 0,7 6x7", "3: 0,14 12x7"]);
+    // Moved onto the first: it takes the place, the other goes below, and nothing overlaps.
+    board = Board.placed(board, 2, { column: 9, row: 0, width: 2, height: 30 });
+    expect(Made.places(board)).toEqual(["1: 0,24 12x7", "2: 9,0 3x24", "3: 0,31 12x7"]);
+    board = Board.carried(board, 1, 2, Curves.computed("v"));
+    board = Board.titled(board, 2, "Output");
+    board = Board.removed(board, 3);
+    expect([Made.names(board, 1), Made.names(board, 2)]).toEqual([["u"], ["v"]]);
+    // A zoom is no step of the board: it stays through every undo.
+    board = Board.changed(board, 1, (card) => ({ ...card, x: { from: 1, to: 2 } }));
+    board = Board.undone(board);
+    expect(Made.places(board)).toContain("3: 0,31 12x7");
+    board = Board.undone(board);
+    board = Board.undone(board);
+    expect([Made.card(board, 2).title, Made.names(board, 1), Made.names(board, 2)]).toEqual(["", ["u", "v"], []]);
+    board = Board.undone(board);
+    board = Board.undone(board);
+    board = Board.undone(board);
+    expect(Made.places(board)).toEqual(["1: 0,0 12x7"]);
+    expect(Made.card(board, 1).x).toEqual({ from: 1, to: 2 });
+    board = Board.undone(board, true);
+    expect(Made.places(board)).toEqual(["1: 0,0 12x7", "2: 0,7 6x7"]);
+    expect(Board.dirty(board)).toBe(true);
+    // What is written is read back the same.
+    const written: unknown = JSON.parse(JSON.stringify(BoardDocument.written(board.cards)));
+    expect(BoardDocument.read(new Json(written))).toEqual(JSON.parse(JSON.stringify(board.cards)));
+  });
+
+  it("linked plots share the scale and the cursors", () => {
+    let board = Made.started("u");
+    board = Board.added(board, "transient", "curves", Plot.of([{ ...Curves.computed("v"), colour: 0 }]));
+    const cursor = { at: 3, curve: Curves.computed("u") };
+    board = Board.changed(board, 1, (card) => ({ ...card, x: { from: 0, to: 4 }, a: cursor }));
+    expect([Made.card(board, 2).x, Made.card(board, 2).a?.at]).toEqual([{ from: 0, to: 4 }, 3]);
+    // The cursor stands on a curve of the plot it is in.
+    expect(Made.card(board, 2).a?.curve.called).toBe("v");
+    board = Board.linked(board, 2, false);
+    board = Board.changed(board, 1, (card) => ({ ...card, x: { from: 1, to: 2 } }));
+    board = Board.changed(board, 2, (card) => ({ ...card, a: undefined }));
+    expect([Made.card(board, 2).x, Made.card(board, 1).a?.at]).toEqual([{ from: 0, to: 4 }, 3]);
+    board = Board.linked(board, 2, true);
+    expect([Made.card(board, 2).x, Made.card(board, 2).a?.at]).toEqual([{ from: 1, to: 2 }, 3]);
+    // A histogram holds one curve: the newest.
+    board = Board.added(board, "transient", "histogram", Plot.of([{ ...Curves.computed("u"), colour: 0 }]));
+    board = Board.changed(board, 3, (card) => ({ ...card, ...Plot.added(card, Curves.computed("v")) }));
+    expect(Made.names(board, 3)).toEqual(["v"]);
+  });
+});

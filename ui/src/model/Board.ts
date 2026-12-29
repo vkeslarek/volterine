@@ -371,7 +371,9 @@ export class Board {
       }
       stand.push(place === card.place ? card : { ...card, place });
     }
-    return Board.risen(stand);
+    const risen = Board.risen(stand);
+    // In the order they were, which is that of the file.
+    return cards.map((card) => risen.find((each) => each.id === card.id) ?? card);
   }
 
   /** `cards` with each moved up as far as nothing stands in its way, the upper ones first. */
