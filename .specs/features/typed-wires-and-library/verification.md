@@ -84,3 +84,50 @@ model of the front end (347), `buses` in the browser (2), and the build of the f
 - The branch joined with `main`, which has since taken the operating point: the merge touches the generator, the readings and F3.
 - The speed of large sheets of logic; every symbol turned and mirrored one by one (the splitter alone was turned).
 - A bus dropped on several single inputs does not open onto them, as design section 2 asks: `tasks.md` leaves it out and says so.
+
+# Delivery 3 (the logic library): verification 2
+
+Verdict: **FAIL**, by the join alone. Of the eight findings, F1, F2, F4, F5, F7 and F8 are closed and no part gives a wrong level any
+more. F3 is closed in the data but not on the screen: with the operating point of `main` on the sheet, a bus is written as a voltage,
+rounded, under its own width mark (J1, J2). F6 is closed but for the parts written as several instances (J3, light).
+
+Judged: `cfb35ea`, on the cases of verification 1 and one or more beside each.
+
+## Findings
+
+| # | Smallest case | Expected | Found |
+| --- | --- | --- | --- |
+| J1 | Bus constant `0xDEADBEEF` of 32 bits into a Bit select of bits 0 to 15; operating point, Values at V | The code, such as `0xDEADBEEF` and `0xBEEF`, or the whole number, with no unit (TW-20, TW-11) | On the sheet "3.74 GV" and "48.9 kV"; in the table "3.736 G" and "48.88 k", so the code cannot be read anywhere. One bit reads "0 V" and "1 V". `SheetValues.volts` gives every net the unit V, and `Quantity.written` rounds to 3 or 4 digits. The V on one bit is on `main` already; buses make it a wrong number |
+| J2 | The same sheet | The value and the width side by side | "3.74 GV" and "32" are written one over the other and neither can be read: the placing of values does not know the width marks. So on each short bus |
+| J3 | Demultiplexer with `y[0]` on `a`; Decoder of 1 bit the same | Names the part and says to put a buffer in | `E0339` in the simulator's words, and no part named: `D_0` is not known as `D`. With a second part in the loop only that one is named ("M feeds itself", "J feeds itself"), though the advice is right. (light) |
+| J4 | Edge detector, Monostable, Bit pattern, Pulse: Properties and the palette | What was written on edges is seen there | It is only in the comments of `logic.msl`, which the application does not show. The `help` of the palette is made for it. (light) |
+| J5 | Counter, Counts to 20 with 4 bits | The value and the limit | Refused on the part, but "`counts_to` is false for the value agg3". (light) |
+| J6 | Counter with load, Counts to 9, loaded with 12, up | `carry` high, as the next edge goes around (so says its description) | The next edge gives 0, and `carry` stays low. (light) |
+
+J1 and J2 are to be repaired before the merge. The digits of the transient's table are rounded in the same way; the hexadecimal of tracks
+is delivery 4, but a value in the operating point has to be readable now.
+
+## The eight, again
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| F1 | PASS | Counts to 15 runs up and down; 16 and 20 are refused in both counters, up and down; at 32 bits 4294967295 runs and one more is refused. Loaded with 12 over 9: up goes to 0, down to 11 |
+| F2 | PASS | The cases of before give each pulse its own time, the clock of 400 MHz too. Overlapping pulses are one from the first start to the last end; pulses that just touch stay high with no gap at four delays over 3 ms; two edges inside the delay give two pulses. Monostable: an edge within the width is ignored without retrigger and prolongs with it; an edge at just the width is taken. Held high from the start: no pulse |
+| F3 | FAIL on the screen | The value kept is exact: `0xDEADBEEF`, its sum with `0xFFFFFFFF`, and split and joined again. What is written is J1 |
+| F4 | PASS | "`U1.y[3]` is connected: remove what is on it first." under the groups, gone when another part is chosen or another button works |
+| F5 | PASS | A bus constant with the right bits for each width from 2 to 32, no fault left on the bus; a logic constant for one bit |
+| F6 | PASS but for J3 | Adder, counter, and multiplexer with adder: named, with the advice, and a buffer of 10 ns in the loop does mend it |
+| F7 | PASS | `at` and `from` are no longer listed |
+| F8 | PASS | `16,16`, `32`, `31,1` and 32 of one bit are taken and give the right bits; `16,17` and `32,1` are told as 33 of 32 |
+
+The memory sheet of verification 1 gives no difference again. A bus dropped on several single inputs: a named loss, with its reason in
+`tasks.md`, for a later delivery.
+
+## Tests
+
+The core tests touched (53) and the browser's `buses` and `operating` (10) pass. No new test is over 20 s by its own work:
+`a_loop_with_no_delay_is_told_in_plain_words_with_its_parts` took 24 s on a busy machine, now with a second run in it; `start_check` in
+place of `start_run` is enough for that one, since the fault comes from the check. J1 and J2 need one more look in the browser's
+`operating` or `buses`, not a new sheet for each.
+
+Not checked: the whole gate, the front end's model tests, the native window, large sheets.
