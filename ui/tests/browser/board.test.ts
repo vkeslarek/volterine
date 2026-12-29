@@ -110,14 +110,7 @@ describe("the board", () => {
     await Desk.cursor("a", 0.5);
     await first.locator(".readout table").waitFor();
     // The corner that sizes a plot covers nothing: the last measurement can still be taken out.
-    await first
-      .getByRole("button", { name: /^Measure the curve/ })
-      .first()
-      .click();
-    await first
-      .getByRole("combobox", { name: /^Measure / })
-      .first()
-      .selectOption("rise_time");
+    await first.getByRole("combobox", { name: "Add a measurement" }).selectOption("0 rise_time");
     const remove = first.getByRole("button", { name: /^Remove measurement/ });
     await remove.waitFor();
     const pressed = await remove.evaluate((button) => {

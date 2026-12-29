@@ -160,7 +160,7 @@ describe("tracks", () => {
     });
     const frames = PlotLayout.frames(plot(signals), summary, 800, 400, new Subjects(undefined));
     expect(frames.map((frame) => [frame.kind, frame.box.height])).toEqual([
-      ["curves", 302],
+      ["curves", 312],
       ["track", 22],
       ["track", 22],
     ]);
@@ -173,8 +173,8 @@ describe("tracks", () => {
     // The bar of the whole run shows it by its numbers, 3, 5 and 7, and nothing where a wire is X.
     const rows = { x: new Float64Array([0, 0.2, 0.4, 0.8, 1]), y: new Float64Array([5, 17, 255, 21, 21]) };
     const seen = new Map<number, Trace>([[5, { kind: "samples", ...rows }]]);
-    const [small] = RangeBar.curves(held[0], seen, new Map(), new AxisScale({ from: 0, to: 1 }), [100, 22]);
-    expect(small?.path.replaceAll(/[ML][\d.]+ /g, (start) => start.charAt(0))).toMatch(/^M(\d|\.)+L11\.0M(\d|\.)+L/);
+    const [small] = RangeBar.curves(held[0], seen, new Map(), new AxisScale({ from: 0, to: 1 }), 100);
+    expect(small?.path.replaceAll(/[ML][\d.]+ /g, (start) => start.charAt(0))).toMatch(/^M(\d|\.)+L6\.0M(\d|\.)+L/);
     // A long name keeps all its letters: the frames leave it the room.
     const named = [Sample.signal("bit(v(counter_q), 0)", 3, 1)];
     const roomy = PlotLayout.frames(plot(named), { ...summary, signals: named }, 800, 400, new Subjects(undefined));

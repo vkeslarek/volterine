@@ -37,6 +37,9 @@ export function ExpressionAdder(props: { summary: ResultSummary }) {
             change((current) => Plot.added(current, Curves.computed(text)));
             setOpen(false);
           }}
+          close={() => {
+            setOpen(false);
+          }}
         />
       ) : null}
     </div>

@@ -1,8 +1,7 @@
-import { Copy, GripVertical, Link, Trash2, Unlink } from "lucide-react";
+import { Copy, GripVertical, Link, PenLine, Trash2, Unlink } from "lucide-react";
 
 import { useStudio } from "../../hooks/useStudio";
 import { Board, type Card } from "../../model/Board";
-import { ANALYSIS_TITLES } from "../../model/RunWords";
 import { BarButton } from "../BarButton";
 import { CardHandle } from "./CardHandle";
 
@@ -13,21 +12,24 @@ export function CardHead(props: { card: Card }) {
   return (
     <div className="card-head">
       <CardHandle card={card} sizing={false} icon={GripVertical} />
-      <input
-        aria-label="Plot title"
-        placeholder={ANALYSIS_TITLES[card.analysis]}
-        defaultValue={card.title}
-        key={card.title}
-        onBlur={(event) => {
-          const title = event.target.value.trim();
-          studio.results.arrange((board) => Board.titled(board, card.id, title));
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.currentTarget.blur();
-          }
-        }}
-      />
+      <span className={card.title === "" ? "card-name unnamed" : "card-name"}>
+        <PenLine size={12} />
+        <input
+          aria-label="Plot title"
+          title="Name the plot"
+          defaultValue={card.title}
+          key={card.title}
+          onBlur={(event) => {
+            const title = event.target.value.trim();
+            studio.results.arrange((board) => Board.titled(board, card.id, title));
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      </span>
       <BarButton
         icon={card.linked ? Link : Unlink}
         hint={card.linked ? "Shares range and cursors: press to unlink" : "On its own: press to link"}

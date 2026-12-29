@@ -123,15 +123,23 @@ describe("the results area", () => {
 
   it("reads two cursors, marks a place, zooms at the wheel and a box, and fits with F", async () => {
     await Area.ran("cursors");
+    await Area.over(0.9, 0.4);
+    await bench.page.keyboard.press("a");
+    const readout = bench.results.locator(".readout");
+    // The first cursor opens the readings under the hand: with the hand at rest the next key marks the same place.
+    await readout.locator("table").waitFor();
+    await bench.page.keyboard.press("m");
+    await readout.locator(".marker-row").waitFor();
+    const first = /A ([\d.]+ µs)/.exec(await readout.innerText())?.[1];
+    expect(await readout.locator(".marker-row").innerText()).toContain(first);
     await Area.over(0.25, 0.4);
     await bench.page.keyboard.press("a");
     await Area.over(0.75, 0.4);
     await bench.page.keyboard.press("b");
-    const readout = bench.results.locator(".readout");
     await expect.poll(() => readout.innerText()).toContain("1/Δx");
     expect(await readout.innerText()).toMatch(/Δx\s+[\d.]+ µs/);
     await bench.page.keyboard.press("m");
-    await expect.poll(() => readout.getByRole("textbox", { name: "Name of M1" }).count()).toBe(1);
+    await expect.poll(() => readout.getByRole("textbox", { name: "Name of M2" }).count()).toBe(1);
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-cursors.png") });
     const lines = () => bench.results.locator('[data-mark="A"] line').getAttribute("x1");
     const before = Number(await lines());
@@ -140,6 +148,17 @@ describe("the results area", () => {
     await expect.poll(async () => Number(await lines())).toBeLessThan(before);
     await bench.page.keyboard.press("f");
     await expect.poll(async () => Number(await lines())).toBeCloseTo(before, 0);
+    // The tool in hand says what a click and a drag do: a cursor put down by one is read, and a box is zoomed to.
+    await bench.results.getByRole("button", { name: "Cursor A" }).click();
+    await bench.page.mouse.click(...(await Area.point(0.1, 0.4)));
+    await expect.poll(async () => Number(await lines())).toBeLessThan(before);
+    await expect.poll(() => readout.innerText()).toMatch(/A [\d.]+ µs/);
+    expect(await bench.results.getByRole("button", { name: "Move", exact: true }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    await bench.results.getByRole("combobox", { name: "Add a measurement" }).selectOption("0 mean");
+    await expect.poll(() => bench.results.locator(".measures li").innerText()).toMatch(/Mean probe1\s+[\d.]+ \S?V/);
+    await bench.results.getByRole("button", { name: "Zoom to a box" }).click();
     await bench.page.mouse.move(...(await Area.point(0.2, 0.2)));
     await bench.page.mouse.down();
     await bench.page.mouse.move(...(await Area.point(0.4, 0.7)));
@@ -186,6 +205,10 @@ describe("the results area", () => {
     await Area.ran("stale");
     await bench.click(8, 0);
     await bench.enter(bench.field("Resistance (Ω)"), "10k");
+    // Under the sheet the curves have most of the area: its height less the margins of their frame.
+    const area = await bench.results.boundingBox();
+    const drawn = await bench.results.locator(".plot-area").boundingBox();
+    expect(((drawn?.height ?? 0) - 32) / (area?.height ?? 1)).toBeGreaterThanOrEqual(0.6);
     const mark = bench.results.locator(".result-notes.stale");
     await mark.waitFor();
     expect(await mark.innerText()).toContain("before the last change");
@@ -212,7 +235,7 @@ describe("the results area", () => {
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });
-    await bench.page.waitForTimeout(1000);
+    await expect.poll(() => bench.results.locator(".results-about").innerText()).toMatch(/[1-9]\d* points/);
     await bench.results.getByRole("button", { name: "Cancel" }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
     expect(await bench.results.locator(".results-about").innerText()).toContain("points");

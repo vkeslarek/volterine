@@ -30,6 +30,9 @@ export interface CurvePicture {
 export interface SidePicture {
   readonly scale: AxisScale;
   readonly ticks: readonly Tick[];
+  /** The unit of its values, by which a plot keeps its range. */
+  readonly unit: string;
+  /** What is written over it. */
   readonly title: string;
 }
 

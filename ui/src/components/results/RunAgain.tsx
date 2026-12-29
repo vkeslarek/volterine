@@ -4,8 +4,8 @@ import { useStudio, useView } from "../../hooks/useStudio";
 import type { ResultAnalysis } from "../../model/ResultAnswers";
 import { States } from "../../model/State";
 
-/** The button that runs the analysis of a result again; `short` shows its sign alone. */
-export function RunAgain(props: { analysis: ResultAnalysis; short?: boolean }) {
+/** The button that runs the analysis of a result again; its word goes where the line is narrow. */
+export function RunAgain(props: { analysis: ResultAnalysis }) {
   const studio = useStudio();
   const busy = useView((state) => States.busy(state.run));
   const label = "Run again";
@@ -17,7 +17,7 @@ export function RunAgain(props: { analysis: ResultAnalysis; short?: boolean }) {
       title={label}
       onClick={() => void studio.runner.start("start_run", [props.analysis])}
     >
-      <RotateCw size={13} /> {props.short === true ? null : label}
+      <RotateCw size={13} /> <span className="word">{label}</span>
     </button>
   );
 }

@@ -222,7 +222,8 @@ export class Bench {
   /** Waits for the run under way to end, and answers its state. */
   public async ended(): Promise<string> {
     const state = this.results.locator(".run-state.done, .run-state.failed");
-    await state.waitFor();
+    // A run builds its devices first, which on a loaded machine takes minutes: no default of a page is meant for it.
+    await state.waitFor({ timeout: 200_000 });
     return state.innerText();
   }
 }

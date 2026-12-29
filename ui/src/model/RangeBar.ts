@@ -26,6 +26,9 @@ const SLIM = 0.012;
 
 /** The geometry of the bar. Shares go from 0 at its left to 1 at its right. */
 export class RangeBar {
+  /** The height of the bar in CSS pixels: that of its frame and of the curves inside it. */
+  public static readonly HEIGHT = 12;
+
   /** The window of the view `x` on a bar of the run `whole`: its left and right ends, wide enough to take. */
   public static window(x: AxisScale, whole: Range): readonly [number, number] {
     const bar = new AxisScale(whole, x.logarithmic);
@@ -92,7 +95,7 @@ export class RangeBar {
 
   /** The path of the arrow at the end `side` of a bar `width` wide, inside its handle: the view goes on past it. */
   public static chevron(side: "left" | "right", width: number): string {
-    return side === "left" ? "M13 5l-5 5 5 5" : `M${String(width - 13)} 5l5 5-5 5`;
+    return side === "left" ? "M12 2l-4 4 4 4" : `M${String(width - 12)} 2l4 4-4 4`;
   }
 
   /** What a `data-grip` of the bar names. */
@@ -131,7 +134,7 @@ export class RangeBar {
     traces: ReadonlyMap<number, Trace>,
     spreads: ReadonlyMap<number, Spread>,
     whole: AxisScale,
-    size: readonly [number, number],
+    width: number,
   ): Small[] {
     return (frame?.drawn ?? []).flatMap((drawn): Small[] => {
       const fetched = traces.get(drawn.column);
@@ -149,7 +152,7 @@ export class RangeBar {
       const body = spread === undefined ? [low, high] : [shown(spread.lower), shown(spread.upper)];
       const [from = low, to = high] = body;
       const within = { from: Number.isFinite(from) ? from : low, to };
-      const path = RangeBar.path(trace, whole, within, ...size);
+      const path = RangeBar.path(trace, whole, within, width, RangeBar.HEIGHT);
       return [{ key: Curves.key(drawn.curve), colour: drawn.curve.colour, path }];
     });
   }

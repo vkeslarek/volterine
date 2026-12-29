@@ -33,6 +33,8 @@ export interface PlotState {
   readonly cut: Readonly<Partial<Record<string, Cut>>>;
   /** The data each range was last held against, by unit, and "x" for the scale: see {@link PlotViews.settled}. */
   readonly belongs: Readonly<Partial<Record<string, string>>>;
+  /** What the newest result let go of, for lying outside it, until the person has read it. */
+  readonly letGo?: readonly string[] | undefined;
   /** The ranges a person typed, by unit, and "x" for the scale: theirs while they are the ones shown. */
   readonly typed: Readonly<Partial<Record<string, Range>>>;
   /** Whether the scale is logarithmic, when the person said. */

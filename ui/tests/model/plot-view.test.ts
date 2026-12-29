@@ -8,6 +8,7 @@ import { Plot, type PlotState } from "../../src/model/Plot";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout, type Frame } from "../../src/model/PlotLayout";
 import { PlotLimits, type Extents } from "../../src/model/PlotLimits";
+import { Curves } from "../../src/model/Curve";
 import { PlotViews } from "../../src/model/PlotViews";
 import { AxisForm } from "../../src/model/AxisForm";
 import { RangeBar } from "../../src/model/RangeBar";
@@ -28,7 +29,7 @@ class View {
       x: new AxisScale(x),
       ticks: [],
       labelled: true,
-      left: { scale: new AxisScale(y), ticks: [], title: "A" },
+      left: { scale: new AxisScale(y), ticks: [], unit: "A", title: "A" },
       right: undefined,
       curves: traces.map((trace) => ({ trace, side: "left", colour: "red" })),
     };
@@ -210,6 +211,17 @@ describe("a view over new data", () => {
     expect((near.x?.to ?? 0) - (near.x?.from ?? 0)).toBeCloseTo(2e-5, 9);
   });
 
+  it("lets go of a view and a cursor outside a shorter run, and says which", () => {
+    const at = (place: number) => ({ at: place, curve: Curves.computed("i") });
+    const before = { ...Plot.of([]), x: { from: 3.5e-3, to: 4.8e-3 }, a: at(2.2e-3), b: at(5e-4) };
+    const first = PlotViews.settled(before, View.data(units, 5e-3), spans("1"), offers);
+    expect([first.x, first.a, first.letGo]).toEqual([before.x, before.a, undefined]);
+    const after = PlotViews.settled(first, data, spans("2"), offers);
+    expect([after.x, after.a, after.b]).toEqual([undefined, undefined, before.b]);
+    expect(after.letGo).toEqual(["the view", "cursor A"]);
+    expect(PlotViews.settled(after, data, spans("2"), offers)).toBe(after);
+  });
+
   it("works a cut out again for the new run, or lifts it and gives the range back", () => {
     const typed = { from: -1, to: 3 };
     let plot = PlotViews.settled({ ...Plot.of([]), y: { A: typed } }, data, spans("1"), offers);
@@ -285,6 +297,42 @@ describe("the bar and the drags", () => {
       narrowest = range.to - range.from;
     }
     expect(narrowest).toBeLessThan(1e-6);
+  });
+
+  it("gives the curves three fifths of the area, under the sheet and over the window", () => {
+    const signal = {
+      name: "out",
+      unit: "V",
+      kind: "quantity" as const,
+      terminals: [],
+      probe: undefined,
+      column: 0,
+      phase: undefined,
+      unwrapped: undefined,
+    };
+    const curve = { subject: { kind: "quantity" as const, name: "out" }, called: "out", colour: 0 };
+    const summary = {
+      analysis: "transient" as const,
+      run: "1",
+      state: "done" as const,
+      rows: 2,
+      reach: [0, 1] as const,
+      scale: { name: "time", unit: "s", logarithmic: false },
+      signals: [signal],
+      readings: [],
+      notes: [],
+      elapsed: 1,
+      stale: false,
+      gone: undefined,
+      table: undefined,
+      references: [],
+      superseded: false,
+    };
+    const plot = { curves: [curve], wrapped: false };
+    for (const area of [320, 480, 744]) {
+      const [frame] = PlotLayout.frames(plot, summary, 800, PlotLayout.room(area), new Subjects(undefined));
+      expect((frame?.box.height ?? 0) / area).toBeGreaterThanOrEqual(0.6);
+    }
   });
 
   it("keeps each frame 60 pixels high", () => {

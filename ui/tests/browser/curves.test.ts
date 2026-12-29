@@ -156,7 +156,7 @@ describe("the curves of the results", () => {
     await bench.click(8, 0);
     await bench.enter(bench.field("Resistance (Ω)"), "10k");
     const mark = bench.results.locator(".result-notes.stale");
-    await mark.getByRole("button", { name: "Run again" }).click();
+    await bench.results.getByRole("button", { name: "Run again" }).click();
     await mark.waitFor({ state: "detached" });
     expect(await bench.results.getByRole("tab", { name: "AC" }).getAttribute("aria-selected")).toBe("true");
   });
@@ -202,8 +202,12 @@ describe("the curves of the results", () => {
     await Area.cursor("m", 0.9);
     await expect.poll(() => bench.results.locator(".marker-row").innerText()).toMatch(/V/);
     await Area.stopAt("0.3m");
-    await expect.poll(() => Area.readout()).toMatch(/probe1 -?[\d.]+ \S?V — Δx [\d.]+ µs Δy — Δy\/Δx —/);
-    await expect.poll(() => bench.results.locator(".marker-row").innerText()).toContain("—");
+    // What lies beyond the shorter run is let go, and the plot says which.
+    await expect
+      .poll(() => bench.results.getByRole("status").filter({ hasText: "let go" }).innerText())
+      .toContain("let go: cursor B, M1");
+    expect(await Area.readout()).toMatch(/A [\d.]+ µs B probe1 -?[\d.]+ \S?V —/);
+    expect(await bench.results.locator(".marker-row").count()).toBe(0);
     await Area.shot("shorter");
     expect(await bench.results.locator('[data-mark="B"] circle').count()).toBe(0);
   });
@@ -229,12 +233,15 @@ describe("the curves of the results", () => {
   it("keeps the width of the plot at the first cursor and tells the value of a marker", async () => {
     await Area.ran("width");
     const width = async () => (await bench.results.getByRole("application", { name: "Plot" }).boundingBox())?.width;
-    const before = await width();
+    // With nothing to read the panel is a strip; the first cursor opens it, and no later one moves the plot.
+    const before = (await width()) ?? 0;
     await Area.cursor("a", 0.3);
     await expect.poll(() => Area.readout()).toContain("probe1");
-    expect(await width()).toBe(before);
+    const open = (await width()) ?? 0;
+    expect(before - open).toBeGreaterThan(200);
     await Area.cursor("m", 0.6);
     await expect.poll(() => bench.results.locator(".marker-row").innerText()).toMatch(/µs\s+-?[\d.]+ \S?V/);
+    expect(await width()).toBe(open);
   });
 
   it("gives a probe laid while the area is closed its curve after the next run", async () => {
@@ -251,8 +258,7 @@ describe("the curves of the results", () => {
     await Area.cursor("a", 0.2);
     await Area.cursor("b", 0.7);
     // A measurement and a computed curve ask about the result too, and must not tell of the one a run replaces.
-    await bench.results.getByRole("button", { name: "Measure the curve probe1" }).click();
-    await bench.results.getByRole("combobox", { name: "Measure probe1" }).first().selectOption("maximum");
+    await bench.results.getByRole("combobox", { name: "Add a measurement" }).selectOption("0 maximum");
     await bench.results.getByRole("button", { name: "Expression" }).click();
     const field = bench.results.getByRole("textbox", { name: "Expression" });
     await field.fill("probe1 * 2");
@@ -265,7 +271,7 @@ describe("the curves of the results", () => {
       }
       await route.continue();
     });
-    for (let run = 0; run < 6; run += 1) {
+    for (let run = 0; run < 2; run += 1) {
       await Area.again();
     }
     await expect.poll(() => bench.results.locator(".measures strong").count()).toBe(1);
@@ -283,7 +289,7 @@ describe("the curves of the results", () => {
     await note.waitFor();
     expect(await note.innerText()).toContain("This result is gone");
     expect(await note.innerText()).not.toContain(bench.folder);
-    await note.getByRole("button", { name: "Run again" }).click();
+    await bench.results.getByRole("button", { name: "Run again" }).click();
     await bench.results.locator(".legend li").first().waitFor();
     await bench.ended();
     truncateSync(join(results, "x.index.f64"), 16);

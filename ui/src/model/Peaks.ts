@@ -291,7 +291,7 @@ export class Peaks {
           y: up ? pane.box.top : pane.box.top + pane.box.height,
           up,
           colour: curve.colour,
-          words: Peaks.told(group, up, curve.trace, axis.title, scale.unit),
+          words: Peaks.told(group, up, curve.trace, axis.unit, scale.unit),
           count: curve.trace.kind === "samples" ? group.count : 0,
         }));
       });

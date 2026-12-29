@@ -38,6 +38,8 @@ export class PlotHover {
   private readonly results: Results;
   /** The pointer on a plot and the number of that plot; absent while it is elsewhere. */
   private pointer: { readonly at: Point; readonly card: number } | undefined;
+  /** Where the hand was on the screen when the pointer was last taken. */
+  private hand: Point | undefined;
   /** What each plot shows, by its number. */
   private readonly sights = new Map<number, PlotSight>();
 
@@ -47,13 +49,42 @@ export class PlotHover {
     this.results = results;
   }
 
-  /** Takes where the pointer is over the plot `card`, or that it left. */
-  public at(pointer: Point | undefined, card: number): void {
-    this.pointer = pointer && { at: pointer, card };
+  /**
+   * Takes where the pointer is over the plot `card`, the hand being at `hand` on the screen. When the hand is where it
+   * was, the plot moved under it: the pointer stays at the place of the plot it was at.
+   */
+  public at(pointer: Point, card: number, hand: Point): void {
+    if (this.pointer?.card !== card || !this.rests(hand)) {
+      this.pointer = { at: pointer, card };
+      this.hand = hand;
+    }
   }
 
-  /** Takes what the plot `card` shows. */
+  /** Takes that the hand is at `hand`: when it left the place a plot took it at, the pointer is over none. */
+  public moved(hand: Point): void {
+    if (!this.rests(hand)) {
+      this.pointer = undefined;
+    }
+  }
+
+  /** Whether the hand is still where it was. */
+  private rests([across, down]: Point): boolean {
+    return this.hand !== undefined && this.hand[0] === across && this.hand[1] === down;
+  }
+
+  /**
+   * Takes what the plot `card` shows. When it takes another size under the pointer, as when the readings open beside
+   * it, the pointer keeps its share of the frame: the next key acts on what was pointed at.
+   */
   public seeing(card: number, sight: PlotSight): void {
+    const at = this.pointer?.card === card ? this.pointer.at : undefined;
+    const before = this.sight(card).panes;
+    const place = at === undefined ? undefined : PlotGestures.spot(before, at)?.pane;
+    const [from, to] = place === undefined ? [] : [before[place]?.box, sight.panes[place]?.box];
+    if (at !== undefined && from !== undefined && to !== undefined) {
+      const [across, down] = [(at[0] - from.left) / from.width, (at[1] - from.top) / from.height];
+      this.pointer = { at: [to.left + across * to.width, to.top + down * to.height], card };
+    }
     this.sights.set(card, sight);
   }
 
@@ -83,6 +114,11 @@ export class PlotHover {
       return false;
     }
     return true;
+  }
+
+  /** Puts down `what` of the plot `card` at `at`: a cursor or a marker. */
+  public put(card: number, what: "a" | "b" | "marker", at: Point): Promise<void> {
+    return what === "marker" ? this.mark(card, at) : this.place(card, what, at);
   }
 
   /** Stands the cursor `which` of the plot `card` at the pointer, on the curve nearest to it. */

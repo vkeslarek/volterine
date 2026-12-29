@@ -1,8 +1,9 @@
 /** The picture of a plot that is taken out: what is drawn with the names, marks and measurements it shows. */
 
-import type { Picture } from "../plot/Picture";
+import type { Picture, Side } from "../plot/Picture";
 import type { Scene } from "../plot/VectorPainter";
 import type { Answered } from "./Computed";
+import { Curves } from "./Curve";
 import type { LegendEntry } from "./Legend";
 import { Measures } from "./Measures";
 import type { Mark } from "./Overlay";
@@ -16,6 +17,8 @@ interface Seen {
   readonly surface: string;
   readonly colours: readonly string[];
   readonly legend: readonly LegendEntry[];
+  /** The side each curve is read on, by its key, where a pane has two axes. */
+  readonly sides: ReadonlyMap<string, Side>;
   readonly marks: readonly Mark[];
   readonly notes: readonly string[];
 }
@@ -23,10 +26,14 @@ interface Seen {
 /** Making scenes. */
 export class Scenes {
   /** The scene of what is seen: the curves that are drawn, each named in its colour. */
-  public static of({ picture, surface, colours, legend, marks, notes }: Seen): Scene {
+  public static of({ picture, surface, colours, legend, sides, marks, notes }: Seen): Scene {
     const named = legend
       .filter((entry) => entry.signal !== undefined)
-      .map((entry) => ({ name: entry.name, colour: colours[entry.curve.colour % colours.length] ?? "gray" }));
+      .map((entry) => ({
+        name: entry.name,
+        colour: colours[entry.curve.colour % colours.length] ?? "gray",
+        side: sides.get(Curves.key(entry.curve)),
+      }));
     return { picture, background: surface, legend: named, marks, notes };
   }
 

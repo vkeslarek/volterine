@@ -79,7 +79,7 @@ class Plot {
     const box = await bench.page.locator('.results [role="application"][aria-label="Plot"]').boundingBox();
     return box === null
       ? undefined
-      : { left: box.x + 58, top: box.y + 18, width: box.width - 72, height: box.height - 42 };
+      : { left: box.x + 58, top: box.y + 16, width: box.width - 72, height: box.height - 32 };
   }
 
   public static async point(across: number, down: number): Promise<[number, number]> {

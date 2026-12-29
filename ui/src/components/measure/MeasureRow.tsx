@@ -1,30 +1,36 @@
 import { Ruler, X } from "lucide-react";
 
+import { useFunctions } from "../../hooks/useComputed";
 import { useSubjects } from "../../hooks/useSubjects";
 import type { Answered } from "../../model/Computed";
 import { Measures, type Measure } from "../../model/Measures";
+import { ReadingsPanel } from "../../model/ReadingsPanel";
 import type { PlotState } from "../../model/Plot";
-import { CursorFacts } from "../../model/Readings";
 import { useChange } from "../../hooks/useCard";
 
 /** One measurement: what it asks, its value or why there is none, and its range. */
 export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: Answered | undefined }) {
   const change = useChange();
   const subjects = useSubjects();
+  const functions = useFunctions();
   const { measure, answer, plot } = props;
-  const text = Measures.text(measure, subjects);
+  const line = ReadingsPanel.line(measure, answer, subjects, functions);
+  const text = line.title;
   const cursors = plot.a !== undefined && plot.b !== undefined;
   return (
     <li>
-      <span className="measure-name" title={text}>
-        {text}
+      <span className="measure-name" title={line.title}>
+        {line.name}
       </span>
-      {answer?.kind === "number" ? (
-        <strong>{CursorFacts.written(answer.value, answer.unit)}</strong>
+      {line.known ? (
+        <strong>
+          {line.mark}
+          {line.value}
+        </strong>
       ) : (
-        <em>{CursorFacts.lack(answer)}</em>
+        <em>{line.value}</em>
       )}
-      {answer?.kind === "number" && answer.note !== undefined ? <small>{answer.note}</small> : null}
+      {line.note === undefined ? null : <small>{line.note}</small>}
       <button
         type="button"
         className="tool"

@@ -1,9 +1,10 @@
-/** What the pointer does on a plot: zoom at the wheel, box, pan, and drag of an axis or a cursor. */
+/** What the pointer does on a plot: zoom at the wheel, what the tool in hand does, and drag of an axis or a cursor. */
 
-import { AxisScale } from "../plot/AxisScale";
+import { AxisScale, type Range } from "../plot/AxisScale";
 import type { PanePicture } from "../plot/Picture";
 import type { Point } from "./Geometry";
 import type { PlotState } from "./Plot";
+import type { PlotTool } from "./PlotTool";
 import { PlotLimits, type Extents } from "./PlotLimits";
 
 /** Where on a pane the pointer is: in its frame, or on the numbers of an axis. */
@@ -33,13 +34,16 @@ export type PlotGesture =
       readonly from: Point;
       readonly view: PanePicture;
     }
-  | { readonly kind: "cursor"; readonly which: "a" | "b"; readonly pane: number };
+  | { readonly kind: "cursor"; readonly which: "a" | "b"; readonly pane: number }
+  /** A press with a tool that puts something down where it is let go. */
+  | { readonly kind: "put"; readonly what: "a" | "b" | "marker"; readonly pane: number };
 
 /** A button going down on a plot. */
 export interface PlotPress {
   readonly at: Point;
   readonly button: number;
   readonly control: boolean;
+  readonly shift: boolean;
 }
 
 /** How near a cursor line a press takes it. */
@@ -76,19 +80,28 @@ export class PlotGestures {
   }
 
   /** The class that shapes the pointer: a drag under way, or an axis under it that a drag would stretch. */
-  public static pointerShape(gesture: PlotGesture | undefined, spot: Spot | undefined): string {
+  public static pointerShape(gesture: PlotGesture | undefined, spot: Spot | undefined, tool: PlotTool): string {
     if (gesture?.kind === "pan") {
       return "cursor-pan";
     }
     const zone = gesture?.kind === "stretch" ? gesture.zone : gesture === undefined ? spot?.zone : undefined;
     if (zone === undefined || zone === "frame") {
-      return "";
+      return zone === "frame" && tool === "move" ? "cursor-move" : "";
     }
     return zone === "x" ? "cursor-x" : "cursor-y";
   }
 
-  /** The gesture a press starts. */
-  public static press(plot: PlotState, panes: readonly PanePicture[], press: PlotPress): PlotGesture | undefined {
+  /**
+   * The gesture a press starts with `tool` in hand. Ctrl with a drag and the middle button move, Shift with a drag takes
+   * a box and the numbers of an axis stretch it, whatever the tool; a cursor's line is taken by those that put nothing
+   * down.
+   */
+  public static press(
+    plot: PlotState,
+    panes: readonly PanePicture[],
+    press: PlotPress,
+    tool: PlotTool,
+  ): PlotGesture | undefined {
     const spot = PlotGestures.spot(panes, press.at);
     const view = spot === undefined ? undefined : panes[spot.pane];
     if (spot === undefined || view === undefined) {
@@ -104,15 +117,33 @@ export class PlotGestures {
     if (spot.zone !== "frame") {
       return { kind: "stretch", pane: spot.pane, zone: spot.zone, from: press.at, view };
     }
+    if (tool === "zoom" || tool === "move") {
+      return PlotGestures.dragging(plot, view, spot, press, tool);
+    }
+    return press.shift
+      ? { kind: "box", pane: spot.pane, from: press.at, to: press.at }
+      : { kind: "put", what: tool, pane: spot.pane };
+  }
+
+  /** The gesture of a press inside a frame with a tool that puts nothing down. */
+  private static dragging(
+    plot: PlotState,
+    view: PanePicture,
+    spot: Spot,
+    press: PlotPress,
+    tool: "move" | "zoom",
+  ): PlotGesture {
     const near = (["a", "b"] as const).find((which) => {
       const cursor = plot[which];
       const across = cursor === undefined ? Infinity : view.box.left + view.x.share(cursor.at) * view.box.width;
       return Math.abs(across - press.at[0]) <= REACH;
     });
-    if (near !== undefined) {
+    if (near !== undefined && !press.shift) {
       return { kind: "cursor", which: near, pane: spot.pane };
     }
-    return { kind: "box", pane: spot.pane, from: press.at, to: press.at };
+    return tool === "move" && !press.shift
+      ? { kind: "pan", pane: spot.pane, zone: spot.zone, from: press.at, view }
+      : { kind: "box", pane: spot.pane, from: press.at, to: press.at };
   }
 
   /** The plot as a pan to `at` leaves it, with data kept in sight. */
@@ -251,7 +282,7 @@ export class PlotGestures {
     if (axis === undefined) {
       return plot;
     }
-    const middle = data.body[axis.title];
+    const middle = data.body[axis.unit];
     const share = middle === undefined ? Number.NaN : axis.scale.share(middle);
     const held = share >= 0 && share <= 1 ? share : 0.5;
     return PlotGestures.along(plot, view, side, axis.scale.zoomedAt(held, factor), data, "zoom");
@@ -262,7 +293,7 @@ export class PlotGestures {
     if (side === "x") {
       return { ...plot, x: undefined };
     }
-    const unit = view[side]?.title ?? "";
+    const unit = view[side]?.unit ?? "";
     const { [unit]: range, ...y } = plot.y;
     const { [unit]: taken, ...cut } = plot.cut;
     return range === undefined && taken === undefined ? plot : { ...plot, y, cut };
@@ -314,7 +345,24 @@ export class PlotGestures {
     if (axis === undefined) {
       return plot;
     }
-    return PlotGestures.ranged(plot, axis.title, PlotLimits.held(axis.scale, next, data.y[axis.title], motion));
+    return PlotGestures.ranged(
+      plot,
+      axis.unit,
+      PlotLimits.held(axis.scale, next, PlotGestures.whole(view, side, data), motion),
+    );
+  }
+
+  /** The data that holds the axis of `side`: that of both when the two are drawn as one. */
+  private static whole(view: PanePicture, side: "left" | "right", data: Extents): Range | undefined {
+    const units = [view[side]?.unit ?? ""];
+    if (view.right?.scale.same(view.left.scale) === true) {
+      units.push(view[side === "left" ? "right" : "left"]?.unit ?? "");
+    }
+    const found = units.flatMap((unit) => data.y[unit] ?? []);
+    if (found.length === 0) {
+      return undefined;
+    }
+    return { from: Math.min(...found.map((each) => each.from)), to: Math.max(...found.map((each) => each.to)) };
   }
 
   /** `plot` with the range of the unit `unit` set by hand, which is no longer a cut. */

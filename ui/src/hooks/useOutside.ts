@@ -36,8 +36,9 @@ export function useKeyboard(): void {
 }
 
 /**
- * What the window hears of the pointer: a button that goes up anywhere leaves nothing in the hand, and the web view's
- * own menu, which may offer to reload over unsaved work, stays shut but in a field of text.
+ * What the window hears of the pointer: where it goes, for the keys of a plot; a button that goes up anywhere leaves
+ * nothing in the hand; and the web view's own menu, which may offer to reload over unsaved work, stays shut but in a
+ * field of text.
  */
 export function usePointerOutside(): void {
   const studio = useStudio();
@@ -45,15 +46,20 @@ export function usePointerOutside(): void {
     const release = (): void => {
       studio.pointing.release();
     };
+    const moved = (event: PointerEvent): void => {
+      studio.hover.moved([event.clientX, event.clientY]);
+    };
     const menu = (event: MouseEvent): void => {
       if (!Screen.isTextField(event.target)) {
         event.preventDefault();
       }
     };
+    window.addEventListener("pointermove", moved);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     window.addEventListener("contextmenu", menu);
     return () => {
+      window.removeEventListener("pointermove", moved);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
       window.removeEventListener("contextmenu", menu);

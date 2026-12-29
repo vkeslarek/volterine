@@ -3,6 +3,7 @@ import { Curves } from "../../model/Curve";
 import { Legend } from "../../model/Legend";
 import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
+import type { Side } from "../../plot/Picture";
 import { LegendEntryView } from "../measure/LegendEntryView";
 import { useChange } from "../../hooks/useCard";
 
@@ -12,6 +13,10 @@ export function PlotLegend(props: {
   plot: PlotState;
   lacking: ReadonlyMap<string, string>;
   values?: boolean;
+  /** The side each curve is read on, by its key, where the plot has two axes. */
+  sides?: ReadonlyMap<string, Side>;
+  /** The title of that axis, by the key of the curve. */
+  axes?: ReadonlyMap<string, string>;
 }) {
   const change = useChange();
   const subjects = useSubjects();
@@ -20,7 +25,13 @@ export function PlotLegend(props: {
   return (
     <ul className="legend" aria-label="Curves">
       {Legend.entries(plot.curves, summary.signals, subjects, lacking).map((entry) => (
-        <LegendEntryView key={Curves.key(entry.curve)} summary={summary} plot={plot} entry={entry} />
+        <LegendEntryView
+          key={Curves.key(entry.curve)}
+          summary={summary}
+          entry={entry}
+          side={props.sides?.get(Curves.key(entry.curve))}
+          axis={props.axes?.get(Curves.key(entry.curve))}
+        />
       ))}
       {phased ? (
         <li>

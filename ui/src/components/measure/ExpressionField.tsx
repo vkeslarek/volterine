@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
 import { Computed, type Fault, type FunctionEntry } from "../../model/Computed";
@@ -15,11 +15,16 @@ export function ExpressionField(props: {
   target: Target | undefined;
   initial?: string;
   accept: (text: string) => void;
+  /** Closes the field, which was opened by the person to be typed in: Esc does it. */
+  close: () => void;
 }) {
   const studio = useStudio();
   const [text, setText] = useState(props.initial ?? "");
   const [fault, setFault] = useState<Fault | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
   const offered = props.functions.filter((each) => each.measure === (props.wanted === "number"));
   const submit = () => {
     const { target } = props;
@@ -44,6 +49,12 @@ export function ExpressionField(props: {
   return (
     <form
       className="expression"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          props.close();
+        }
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         submit();

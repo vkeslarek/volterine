@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 
-import { useStudio } from "../../hooks/useStudio";
+import { useStudio, useView } from "../../hooks/useStudio";
 import { useValues, useWheel } from "../../hooks/usePlot";
 import type { Point } from "../../model/Geometry";
 import { OverlayMarks } from "../../model/Overlay";
@@ -10,7 +10,9 @@ import { PlotGestures, type PlotGesture } from "../../model/PlotGestures";
 import type { Extents } from "../../model/PlotLimits";
 import type { Frame } from "../../model/PlotLayout";
 import type { ResultSummary } from "../../model/ResultAnswers";
+import { PlotTools } from "../../model/PlotTool";
 import { Screen } from "../../model/Screen";
+import { States } from "../../model/State";
 import type { PanePicture } from "../../plot/Picture";
 import type { EditedAxis } from "./AxisEditor";
 import { EdgeMarks } from "./EdgeMarks";
@@ -35,6 +37,7 @@ export function PlotSurface(props: {
   const scale = summary.scale ?? { name: "x", unit: "" };
   const surface = useRef<SVGSVGElement>(null);
   const holder = useRef<HTMLDivElement>(null);
+  const tool = useView((state) => States.active(state)?.results.tools[summary.analysis]) ?? PlotTools.START;
   const [gesture, setGesture] = useState<PlotGesture | undefined>(undefined);
   const [pointer, setPointer] = useState<Point | undefined>(undefined);
   const spot = pointer === undefined ? undefined : PlotGestures.spot(panes, pointer);
@@ -51,7 +54,6 @@ export function PlotSurface(props: {
   );
   const moveTo = (next: Point) => {
     setPointer(next);
-    studio.hover.at(next, card);
     if (gesture?.kind === "pan") {
       change((current) => PlotGestures.panned(current, gesture, next, data));
     } else if (gesture?.kind === "stretch") {
@@ -76,7 +78,7 @@ export function PlotSurface(props: {
     <div className="plot-surface" ref={holder}>
       <svg
         ref={surface}
-        className={PlotGestures.pointerShape(gesture, spot)}
+        className={PlotGestures.pointerShape(gesture, spot, tool)}
         role="application"
         aria-label="Plot"
         onPointerDown={(event) => {
@@ -85,12 +87,14 @@ export function PlotSurface(props: {
             document.activeElement.blur();
           }
           event.currentTarget.setPointerCapture(event.pointerId);
-          const press = { at: Screen.point(event), button: event.button, control: event.ctrlKey || event.metaKey };
-          setGesture(PlotGestures.press(plot, panes, press));
+          const { screen: at, ...buttons } = Screen.press(event);
+          setGesture(PlotGestures.press(plot, panes, { at, ...buttons }, tool));
           props.edit(undefined);
         }}
         onPointerMove={(event) => {
-          moveTo(Screen.point(event));
+          const next = Screen.point(event);
+          studio.hover.at(next, card, [event.clientX, event.clientY]);
+          moveTo(next);
         }}
         onPointerUp={(event) => {
           const to = Screen.point(event);
@@ -101,12 +105,16 @@ export function PlotSurface(props: {
             }
           } else if (gesture?.kind === "cursor") {
             void studio.hover.settle(card, gesture.which);
+          } else if (gesture?.kind === "put") {
+            void studio.hover.put(card, gesture.what, to);
+            // It is placed: a next drag moves the plot again, and the line itself may still be dragged.
+            studio.results.hold(PlotTools.START);
           }
           setGesture(undefined);
         }}
-        onPointerLeave={() => {
+        onPointerLeave={(event) => {
           setPointer(undefined);
-          studio.hover.at(undefined, card);
+          studio.hover.moved([event.clientX, event.clientY]);
         }}
         onDoubleClick={(event) => {
           const found = PlotGestures.spot(panes, Screen.point(event));

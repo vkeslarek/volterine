@@ -1331,11 +1331,57 @@ progress {
 
 .results-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s1) var(--s2);
+  height: var(--head-row);
+  padding: 0 var(--s2);
   border-bottom: 1px solid var(--line);
-  min-height: 36px;
+}
+
+.results-head button {
+  min-height: 0;
+  height: 24px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+.tool-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: var(--tools-row);
+  padding: 0 var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+
+.tool-row button {
+  min-height: 0;
+  height: 22px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+.tool-row button b {
+  font-size: 11px;
+}
+
+.tool-row .rule {
+  align-self: stretch;
+  margin: 4px var(--s1);
+  border-left: 1px solid var(--line);
+}
+
+/* In a narrow window, or with large text, the whole row still shows. */
+@container results (max-width: 800px) {
+  .tool-row button {
+    padding-inline: 5px;
+  }
+}
+
+.export-place {
+  display: contents;
 }
 
 .results-about {
@@ -1355,48 +1401,69 @@ progress {
   margin: var(--s4);
 }
 
-.run-strip,
-.result-notes {
+/* The notes take what the line has left; one that does not fit is its sign, with the words as its title. */
+.result-sayings {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
   align-items: center;
   gap: var(--s2);
-  margin: 0;
-  padding: var(--s1) var(--s3);
-  font-size: 12px;
-}
-
-.run-strip .run-state {
-  margin: 0;
-}
-
-.run-strip progress {
-  width: 160px;
-}
-
-.run-strip .hint {
-  margin: 0;
-}
-
-.run-faults {
-  width: 100%;
-  max-height: 120px;
-  overflow: auto;
-  user-select: text;
-}
-
-.run-faults:empty {
-  display: none;
+  min-width: 16px;
+  overflow: hidden;
 }
 
 .result-notes {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 14px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
   color: var(--muted);
+}
+
+.result-notes svg {
+  flex: none;
+}
+
+.result-notes span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .result-notes.stale,
 .result-notes[role="alert"] {
   color: var(--warn);
-  background: var(--accent-soft);
+}
+
+.run-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.run-slot:empty {
+  display: none;
+}
+
+.run-slot progress {
+  width: 120px;
+}
+
+@container results (max-width: 1100px) {
+  .run-slot .word {
+    display: none;
+  }
+}
+
+.run-faults {
+  flex: none;
+  max-height: 120px;
+  padding: 0 var(--s3);
+  overflow: auto;
+  font-size: 12px;
+  user-select: text;
 }
 
 .results-body {
@@ -1506,8 +1573,8 @@ progress {
   gap: 0 var(--s3);
   list-style: none;
   margin: 0;
-  padding: var(--s1) var(--s3);
-  min-height: 30px;
+  padding: 0 var(--s3);
+  min-height: var(--legend-row);
 }
 
 .legend li {
@@ -1518,6 +1585,17 @@ progress {
 
 .legend li.missing {
   color: var(--muted);
+}
+
+/* The axis a curve is read on, as the axis is titled, with the way to it. */
+.legend .side {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+  font: 10px/14px var(--font-mono);
 }
 
 .legend em {
@@ -1532,6 +1610,8 @@ progress {
 }
 
 .legend .tool {
+  min-height: 0;
+  height: 18px;
   padding: 2px;
 }
 
@@ -1560,6 +1640,10 @@ progress {
 .plot-surface svg {
   cursor: crosshair;
   touch-action: none;
+}
+
+.plot-surface svg.cursor-move {
+  cursor: grab;
 }
 
 .plot-surface svg.cursor-pan {
@@ -1619,6 +1703,13 @@ progress {
   transform: translate(calc(-100% - 14px), -50%);
 }
 
+.plot-head.drawn button,
+.plot-head.drawn select {
+  min-height: 0;
+  height: 20px;
+  padding-block: 0;
+}
+
 .plot-head {
   display: flex;
   flex-wrap: wrap;
@@ -1664,7 +1755,8 @@ progress {
   align-items: center;
   justify-content: center;
   width: 17px;
-  height: 17px;
+  height: 14px;
+  min-height: 0;
   padding: 0;
 }
 
@@ -1682,36 +1774,23 @@ progress {
 .run-row {
   position: relative;
   display: flex;
-  align-items: center;
-  height: 24px;
+  /* The bar stands clear of the numbers of the scale over it and of the line under the plot. */
+  align-items: flex-end;
+  padding-bottom: 5px;
+  box-sizing: border-box;
+  height: var(--bar-row);
   flex: none;
 }
 
-/* In a low area the lines about the plot give way to its frame: first the notes, then the names, then the bar. */
-.result-signs {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  color: var(--warn);
-}
-
-.result-signs > span {
-  display: inline-flex;
-}
-
-@container results (max-height: 240px) {
-  .result-notes:not([role="alert"]) {
-    display: none;
-  }
-
-  .result-signs {
-    display: inline-flex;
-  }
-}
-
+/* In a low area the lines about the plot give way to its frame: first the names, then the bar. */
 @container results (max-height: 200px) {
   .plot-head {
     display: none;
+  }
+
+  /* The head of the plot stays over its drawing, its buttons alone. */
+  .card:has(.plot-head.drawn) > .card-head input {
+    visibility: hidden;
   }
 }
 
@@ -1722,7 +1801,7 @@ progress {
 }
 
 .run-row .axis-tools {
-  top: 3px;
+  top: 1px;
 }
 
 .run-bar {
@@ -1816,8 +1895,62 @@ progress {
   user-select: text;
 }
 
+.readout.folded {
+  width: 24px;
+  padding: var(--s1) 0;
+  text-align: center;
+  overflow: hidden;
+}
+
+.readout header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.readout header h3 {
+  margin-right: auto;
+}
+
+/* The formula's field takes its own line under the title. */
+.readout header > :not(h3, select, .fold) {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.readout header select {
+  /* As wide as its own words: the list it opens is as wide as its longest line. */
+  width: 12ch;
+  flex: none;
+  box-sizing: content-box;
+  min-height: 0;
+  height: 20px;
+  padding-block: 0;
+  font-size: 12px;
+}
+
+.readout h3 {
+  margin: 0;
+  font: 600 12px var(--font-ui, inherit);
+}
+
+.readout .fold {
+  min-height: 0;
+  padding: 2px;
+}
+
 .readout table {
+  width: 100%;
   border-collapse: collapse;
+}
+
+.readout tbody th {
+  width: 100%;
+}
+
+.readout tbody .swatch {
+  margin-right: var(--s1);
 }
 
 .readout th,
@@ -1861,8 +1994,16 @@ progress {
   font-family: var(--font-mono);
 }
 
+/* Two columns: the distance and its rate along the scale, then the rise and the slope. */
 .readout dl {
-  margin: var(--s2) 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--s3);
+  margin: var(--s1) 0;
+}
+
+.readout dl div:nth-child(3) {
+  order: 1;
 }
 
 .readout dl div {
@@ -2480,19 +2621,17 @@ rect.mark.terminal {
   padding: 2px 0;
 }
 
+/* One line, "name value": the name takes what the value and the two buttons leave. */
 .measure-name {
-  flex-basis: 100%;
+  flex: 1;
+  min-width: 0;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 
 .measures li em {
-  flex: 1;
+  flex-basis: 100%;
   color: var(--warn);
-}
-
-.measures li strong {
-  flex: 1;
 }
 
 .measures li small {
@@ -2571,6 +2710,35 @@ rect.mark.terminal {
   height: 20px;
 }
 
+.card-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.card-name svg {
+  display: none;
+}
+
+/* A plot with no name of its own says nothing its tab does not: a pencil, and the field once it is taken. */
+.card-name.unnamed svg {
+  display: block;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.card-name.unnamed input:focus {
+  background: var(--surface);
+}
+
+.card-name.unnamed:focus-within svg {
+  display: none;
+}
+
 .card-head input {
   flex: 1;
   min-width: 0;
@@ -2598,6 +2766,38 @@ rect.mark.terminal {
   touch-action: none;
 }
 
+/* A plot of curves has its head and its legend in one line: the legend stands between the title and the buttons. */
+.card:has(.plot-head.drawn) > .card-head {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: var(--legend-row);
+  pointer-events: none;
+}
+
+.card:has(.plot-head.drawn) > .card-head > * {
+  pointer-events: auto;
+}
+
+.card:has(.plot-head.drawn) > .card-head .card-name {
+  flex: none;
+  width: 90px;
+  margin-right: auto;
+}
+
+.card:has(.plot-head.drawn) > .card-head .card-name.unnamed:not(:focus-within) {
+  width: 20px;
+}
+
+.card:has(.plot-head.drawn) .plot-head {
+  /* As wide as the name and the three buttons of the card, which stand over this line. */
+  padding: 0 138px 0 118px;
+}
+
+.card:has(.card-name.unnamed) .card-body .plot-head.drawn {
+  padding-left: 58px;
+}
+
 .card-body {
   flex: 1;
   display: flex;
@@ -2609,6 +2809,10 @@ rect.mark.terminal {
 /* The corner that sizes a plot lies over none of the buttons that end a line of its readings. */
 .card .readout {
   padding-right: calc(var(--s2) + 18px);
+}
+
+.card .readout.folded {
+  padding-right: 0;
 }
 
 .card.lifted {
@@ -2626,6 +2830,12 @@ rect.mark.terminal {
 @container card (max-width: 640px) {
   .plot-row {
     flex-direction: column;
+  }
+
+  .readout.folded {
+    width: auto;
+    padding: 0;
+    text-align: right;
   }
 
   .readout {

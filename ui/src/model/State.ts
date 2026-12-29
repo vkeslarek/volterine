@@ -1,5 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
+import type { PlotTool } from "./PlotTool";
 import { Board, type BoardState } from "./Board";
 import type { Held, Told } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
@@ -29,6 +30,8 @@ export interface ResultsView {
   readonly shown: ResultAnalysis | undefined;
   /** The plots of the project, of every analysis. */
   readonly board: BoardState;
+  /** The tool held over the plots of each result. */
+  readonly tools: Partial<Record<ResultAnalysis, PlotTool>>;
   /** The parts of the operating point, of the run they were read from. */
   readonly operating: OperatingData | undefined;
 }
@@ -177,7 +180,7 @@ export class States {
       held: {},
       told: {},
       found: undefined,
-      results: { list: [], shown: undefined, board, operating: undefined },
+      results: { list: [], shown: undefined, board, tools: {}, operating: undefined },
     };
   }
 

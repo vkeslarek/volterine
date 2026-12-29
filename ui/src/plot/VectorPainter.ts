@@ -5,7 +5,7 @@
  */
 
 import type { AxisScale } from "./AxisScale";
-import type { Box, CurvePicture, PanePicture, Picture, SidePicture } from "./Picture";
+import type { Box, CurvePicture, PanePicture, Picture, Side, SidePicture } from "./Picture";
 import { Polyline, type Dot } from "./Polyline";
 import type { Columns } from "./Trace";
 import { Tracks } from "./Track";
@@ -24,7 +24,7 @@ export interface PaintedMark {
 export interface Scene {
   readonly picture: Picture;
   readonly background: string;
-  readonly legend: readonly { readonly name: string; readonly colour: string }[];
+  readonly legend: readonly { readonly name: string; readonly colour: string; readonly side?: Side | undefined }[];
   readonly marks: readonly PaintedMark[];
   /** Lines of text under the plot: the measurements. */
   readonly notes: readonly string[];
@@ -53,7 +53,9 @@ export class VectorPainter {
   private static placed({ legend, picture }: Scene) {
     let left = 8;
     let row = 0;
-    return legend.map(({ name, colour }) => {
+    return legend.map(({ name: called, colour, side }) => {
+      // An arrow towards the axis the curve is read on.
+      const name = side === undefined ? called : side === "left" ? `\u25c2 ${called}` : `${called} \u25b8`;
       const width = 24 + name.length * 7;
       if (left > 8 && left + width > picture.width) {
         left = 8;
@@ -191,7 +193,7 @@ export class VectorPainter {
     const ticks = axis.ticks.map((tick) =>
       VectorPainter.text(tick.label, edge, box.top + (1 - tick.share) * box.height + 4, anchor, colour),
     );
-    return [...ticks, VectorPainter.text(axis.title, edge, box.top - 8, anchor, colour)];
+    return [...ticks, VectorPainter.text(axis.title, edge, box.top - 7, anchor, colour)];
   }
 
   /** One curve as a path. */

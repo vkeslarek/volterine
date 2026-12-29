@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { Peaks, type Spread } from "../../src/model/Peaks";
 import { Plot, type PlotState } from "../../src/model/Plot";
 import { PlotGestures, type PlotGesture } from "../../src/model/PlotGestures";
-import type { Frame } from "../../src/model/PlotLayout";
+import { PlotLayout, type Frame } from "../../src/model/PlotLayout";
+import type { ResultSummary } from "../../src/model/ResultAnswers";
 import { PlotLimits, type Extents } from "../../src/model/PlotLimits";
 import { RangeBar } from "../../src/model/RangeBar";
 import { AxisScale, type Range } from "../../src/plot/AxisScale";
@@ -28,7 +29,7 @@ class Run {
       x: new AxisScale(x),
       ticks: [],
       labelled: true,
-      left: { scale: new AxisScale(y), ticks: [], title: "A" },
+      left: { scale: new AxisScale(y), ticks: [], unit: "A", title: "A" },
       right: undefined,
       curves,
     };
@@ -120,7 +121,12 @@ describe("the reach of the pointer", () => {
 describe("the gestures on an axis", () => {
   it("stretch it about where it was taken, up or right to magnify", () => {
     const pane = Run.pane(whole, all);
-    const taken = PlotGestures.press(Plot.of([]), [pane], { at: [-30, 450], button: 0, control: false });
+    const taken = PlotGestures.press(
+      Plot.of([]),
+      [pane],
+      { at: [-30, 450], button: 0, control: false, shift: false },
+      "move",
+    );
     expect(taken?.kind).toBe("stretch");
     if (taken?.kind !== "stretch") {
       return;
@@ -129,20 +135,32 @@ describe("the gestures on an axis", () => {
     expect(Run.width(y)).toBeLessThan(Run.width(all) / 3);
     // The value under the pointer stays.
     expect(new AxisScale(y).share(pane.left.scale.value(0.1))).toBeCloseTo(0.1);
-    const along = PlotGestures.press(Plot.of([]), [pane], { at: [500, 510], button: 0, control: false });
+    const along = PlotGestures.press(
+      Plot.of([]),
+      [pane],
+      { at: [500, 510], button: 0, control: false, shift: false },
+      "move",
+    );
     if (along?.kind !== "stretch") {
       expect(along?.kind).toBe("stretch");
       return;
     }
     const x = PlotGestures.stretched(Plot.of([]), along, [800, 510], Run.DATA).x ?? whole;
     expect(Run.width(x)).toBeLessThan(6e-4);
-    expect(PlotGestures.press(Plot.of([]), [pane], { at: [-30, 450], button: 1, control: false })?.kind).toBe("pan");
+    expect(
+      PlotGestures.press(Plot.of([]), [pane], { at: [-30, 450], button: 1, control: false, shift: false }, "move")
+        ?.kind,
+    ).toBe("pan");
   });
 
   it("shape the pointer", () => {
-    expect(PlotGestures.pointerShape(undefined, { pane: 0, zone: "left" })).toBe("cursor-y");
-    expect(PlotGestures.pointerShape(undefined, { pane: 0, zone: "x" })).toBe("cursor-x");
-    expect(PlotGestures.pointerShape(undefined, { pane: 0, zone: "frame" })).toBe("");
+    expect(PlotGestures.pointerShape(undefined, { pane: 0, zone: "left" }, "move")).toBe("cursor-y");
+    expect(PlotGestures.pointerShape(undefined, { pane: 0, zone: "x" }, "zoom")).toBe("cursor-x");
+    const inside = { pane: 0, zone: "frame" } as const;
+    expect([
+      PlotGestures.pointerShape(undefined, inside, "move"),
+      PlotGestures.pointerShape(undefined, inside, "a"),
+    ]).toEqual(["cursor-move", ""]);
   });
 
   it("step about the curves, and fit one axis alone", () => {
@@ -279,5 +297,63 @@ describe("the bar of the whole run", () => {
     };
     const path = RangeBar.path(trace, new AxisScale(whole), { from: 0, to: 1 }, 100, 20);
     expect(path.replaceAll(/[\d.]+ [\d.]+/g, "")).toBe("MLML");
+  });
+});
+
+describe("the two axes of a pane", () => {
+  /** A pane of a voltage from 0 to 1 and of a signal from 0 to `top`, and the plot it is of. */
+  const pane = (top: number, plot = Plot.of([])) => {
+    const drawn = [
+      { ...Run.drawn("V"), column: 0 },
+      { ...Run.drawn(""), column: 1, side: "right" as const },
+    ];
+    const frame: Frame = {
+      kind: "curves",
+      box: { left: 0, top: 0, width: 1000, height: 500 },
+      drawn,
+      units: { left: "V", right: "" },
+    };
+    const samples = (high: number): Samples => {
+      return { kind: "samples", x: Float64Array.of(0, 1e-3), y: Float64Array.of(0, high) };
+    };
+    const summary: ResultSummary = {
+      analysis: "transient",
+      signals: [],
+      scale: { name: "time", unit: "s", logarithmic: false },
+      run: "1",
+      state: "done",
+      rows: 2,
+      reach: [0, 1e-3],
+      readings: [],
+      notes: [],
+      elapsed: 1,
+      stale: false,
+      gone: undefined,
+      table: undefined,
+      references: [],
+      superseded: false,
+    };
+    const traces = new Map([
+      [0, samples(1)],
+      [1, samples(top)],
+    ]);
+    const [found] = PlotLayout.panes(plot, summary, [frame], traces, ["red"]);
+    if (found === undefined) {
+      throw new Error("a pane");
+    }
+    return found;
+  };
+
+  it("are one where they cover one stretch, named each, and stay one as they are turned", () => {
+    const one = pane(1.02);
+    expect(one.right?.ticks).toEqual(one.left.ticks);
+    expect(one.right?.scale.share(1)).toBe(one.left.scale.share(1));
+    expect([one.left.title, one.right?.title]).toEqual(["V", "signal"]);
+    // Turned out to the data, which each unit has its own of, both still end at one range.
+    const data = { x: undefined, y: { V: { from: -0.1, to: 1.1 }, "": { from: -0.1, to: 1.12 } }, body: {} };
+    const zoomed = PlotGestures.wheeled(Plot.of([]), [one], [500, 250], { factor: 0.5, vertical: false }, data);
+    expect(zoomed.y[""]).toEqual(zoomed.y["V"]);
+    const far = pane(300);
+    expect([far.left.scale.to < 2, (far.right?.scale.to ?? 0) > 300]).toEqual([true, true]);
   });
 });

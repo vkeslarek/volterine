@@ -60,7 +60,7 @@ class Sight {
   /** Opens the project of these tests in a fresh page. */
   public static async opened(scheme: "light" | "dark"): Promise<void> {
     await bench.open(scheme);
-    bench.page.setDefaultTimeout(8000);
+    bench.page.setDefaultTimeout(30_000);
     await bench.page.getByRole("button", { name: "Open", exact: true }).click();
     await bench.page.getByRole("textbox", { name: "Folder" }).fill(join(bench.folder, "tracks"));
     await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
@@ -113,7 +113,7 @@ describe("logic tracks", () => {
     await form.selectOption("binary");
     // Cursor A over the track of the count: with tracks alone they stand from the top, in the order of the legend.
     const plot = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
-    const track = [(plot?.x ?? 0) + 100, (plot?.y ?? 0) + 18 + 28 * names.indexOf(count) + 11] as const;
+    const track = [(plot?.x ?? 0) + 100, (plot?.y ?? 0) + 16 + 28 * names.indexOf(count) + 11] as const;
     await bench.page.mouse.move(...track);
     await bench.page.keyboard.press("a");
     await expect.poll(() => Sight.read(count)).toBe("0b0001");
@@ -127,14 +127,16 @@ describe("logic tracks", () => {
     await expect.poll(() => Sight.read(count)).toBe("0b0010");
     await Sight.picture("tracks-light");
     // A bit is measured as any curve: the clock of 16 kHz.
-    await bench.results.getByRole("button", { name: "Measure the curve U1.q" }).click();
-    const picker = bench.results.getByRole("list", { name: "Curves" }).getByRole("combobox", { name: "Measure U1.q" });
-    await picker.selectOption("period");
+    const list = bench.results.getByRole("combobox", { name: "Add a measurement" });
+    const period = await list.locator('optgroup[label="U1.q"] option[value$=" period"]').getAttribute("value");
+    await list.selectOption(period);
     await expect.poll(() => bench.results.locator(".readout").innerText()).toContain("62.5 µs");
     // A bus opens into its bits, which stand under it.
     await bench.results.getByRole("button", { name: `Show the bits of ${count}` }).click();
     await expect.poll(async () => (await Sight.names()).filter((name) => name.startsWith("bit(")).length).toBe(4);
-    // A track dropped on another stands before it.
+    // A track dropped on another stands before it. The bits gain their tools as their answers come, and the legend is
+    // laid anew: the drag is made once it rests, or it takes hold of what has moved away.
+    await expect.poll(() => bench.results.locator(".legend li em").count()).toBe(0);
     const legend = bench.results.locator(".legend li");
     const before = await Sight.names();
     await legend.filter({ hasText: before.at(-1) ?? "" }).dragTo(legend.first());

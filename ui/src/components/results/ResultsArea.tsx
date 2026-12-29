@@ -1,5 +1,9 @@
+import { useState } from "react";
+
+import { ExportPlace } from "../../hooks/useExportPlace";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Plot } from "../../model/Plot";
+import { PlotLayout } from "../../model/PlotLayout";
 import { Results } from "../../model/Results";
 import { States } from "../../model/State";
 import { BoardGrid } from "./BoardGrid";
@@ -7,11 +11,11 @@ import { Divider } from "./Divider";
 import { NoResult } from "./NoResult";
 import { OperatingPoint } from "./OperatingPoint";
 import { PoleZeroMap } from "./PoleZeroMap";
-import { ResultNotes } from "./ResultNotes";
 import { ResultsHead } from "./ResultsHead";
-import { RunState } from "./RunState";
+import { RunFaults } from "./RunState";
 import { SignalList } from "./SignalList";
 import { TablePanel } from "./TablePanel";
+import { ToolRow } from "./ToolRow";
 
 /** The results under the sheet, or over the whole window. */
 export function ResultsArea() {
@@ -19,6 +23,7 @@ export function ResultsArea() {
   const area = useView((state) => state.results);
   const tab = useView((state) => States.active(state));
   const visible = useView((state) => Results.visible(state));
+  const [exports, setExports] = useState<HTMLElement | null>(null);
   if (!visible || tab === undefined) {
     return null;
   }
@@ -34,22 +39,27 @@ export function ResultsArea() {
     <section
       className="results"
       aria-label="Results"
-      style={area.full ? undefined : { height: area.height }}
+      style={{ ...PlotLayout.rows(), ...(area.full ? {} : { height: area.height }) }}
       onPointerDown={() => {
         studio.store.set({ menu: undefined });
       }}
     >
       {area.full ? null : <Divider />}
       <ResultsHead tab={tab} />
-      <RunState />
-      {summary === undefined ? <NoResult /> : <ResultNotes summary={summary} />}
+      {readable && !op && summary.signals.length > 0 ? <ToolRow tab={tab} holds={setExports} /> : null}
+      <RunFaults />
+      {summary === undefined ? <NoResult /> : null}
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
       {boarded || (readable && !op) ? (
         <div className="results-body">
           {readable && summary.signals.length > 0 ? (
             <SignalList summary={summary} plot={Results.plot(tab) ?? Plot.of([])} />
           ) : null}
-          {boarded ? <BoardGrid key={tab.directory} tab={tab} /> : null}
+          {boarded ? (
+            <ExportPlace.Provider value={exports}>
+              <BoardGrid key={tab.directory} tab={tab} />
+            </ExportPlace.Provider>
+          ) : null}
           {readable && summary.analysis === "pz" && summary.table !== undefined ? (
             <PoleZeroMap table={summary.table} />
           ) : null}

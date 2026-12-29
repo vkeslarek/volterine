@@ -4,7 +4,7 @@ import { Family } from "./Family";
 import { AxisScale } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
-import type { Curve } from "./Curve";
+import { Curves, type Curve } from "./Curve";
 import { Legend } from "./Legend";
 import { Levels } from "./Levels";
 import { Tracks } from "../plot/Track";
@@ -38,7 +38,10 @@ export interface Frame {
 }
 
 /** The room around the frames, in CSS pixels. */
-const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
+const MARGIN = { left: 58, right: 14, axis: 54, top: 16, bottom: 16, between: 30 } as const;
+
+/** The heights of the lines of the results area around the drawing, and the border of a plot, in CSS pixels. */
+const ROWS = { head: 28, tools: 24, legend: 22, bar: 19, border: 3 } as const;
 
 /** The width of a letter of the name of a track, about, and the room around it. */
 const LETTER = 6.6;
@@ -54,7 +57,7 @@ const TRACK = { height: 22, between: 6 } as const;
 const LEVEL = { from: -0.2, to: 1.2 } as const;
 
 /** The size of the buttons of one axis. */
-const TOOLS = { width: 54, height: 18 } as const;
+const TOOLS = { width: 54, height: 14 } as const;
 
 /** Pixels between two ticks, about. */
 const ACROSS = 90;
@@ -66,6 +69,15 @@ export const DEGREES = "°";
 
 /** A curve with the name and the signal it has now. */
 type Shown = Pick<Drawn, "curve" | "name" | "signal">;
+
+/** The name of an axis whose curves have no unit. */
+const UNITLESS = "signal";
+
+/** The most the two axes of a pane may cover together, in times what each covers, to be drawn as one. */
+const ALIKE = 2;
+
+/** What of a plot the panes are drawn from, the curves aside. */
+export type Ranges = Pick<PlotState, "x" | "logarithmicX" | "y" | "logarithmicY">;
 
 /** Building the layout of a plot. */
 export class PlotLayout {
@@ -132,6 +144,21 @@ export class PlotLayout {
     return [...curved, ...tracks];
   }
 
+  /** The heights of the lines around the drawing, as the theme takes them. */
+  public static rows(): Record<`--${string}`, string> {
+    return {
+      "--head-row": `${String(ROWS.head)}px`,
+      "--tools-row": `${String(ROWS.tools)}px`,
+      "--legend-row": `${String(ROWS.legend)}px`,
+      "--bar-row": `${String(ROWS.bar)}px`,
+    };
+  }
+
+  /** The height the drawing of one plot has in a results area of height `area`: what the lines around it leave. */
+  public static room(area: number): number {
+    return area - ROWS.head - ROWS.tools - ROWS.legend - ROWS.bar - ROWS.border;
+  }
+
   /** The height an area needs for `frames`, each pane of curves at its least. */
   public static needed(frames: readonly Pick<Frame, "kind">[]): number {
     const tracks = frames.filter((frame) => frame.kind === "track").length;
@@ -189,9 +216,12 @@ export class PlotLayout {
     return 20 * Math.log10(value);
   }
 
-  /** The panes with their curves as they are drawn, from the traces fetched, by column. */
+  /**
+   * The panes with their curves as they are drawn, from the traces fetched, by column. Of the plot only the ranges are
+   * read, so that a cursor moved leaves the panes as they are.
+   */
   public static panes(
-    plot: PlotState,
+    plot: Ranges,
     summary: ResultSummary,
     frames: readonly Frame[],
     traces: ReadonlyMap<number, Trace>,
@@ -226,7 +256,7 @@ export class PlotLayout {
         const held = trace === undefined ? undefined : Tracks.stepped(trace);
         const line = held === undefined || signal.states === undefined ? held : Tracks.line(held, signal.states);
         const lines = bits === 1 && line !== undefined ? [{ trace: line, side: "left" as const, colour: level }] : [];
-        const left = { scale: new AxisScale(LEVEL, false), ticks: [], title: "" };
+        const left = { scale: new AxisScale(LEVEL, false), ticks: [], unit: "", title: "" };
         return { ...shared, left, right: undefined, curves: lines, track };
       }
       const curves = frame.drawn.flatMap((drawn): CurvePicture[] => {
@@ -243,28 +273,65 @@ export class PlotLayout {
             : Family.colour(value, ends, colours[1] ?? "gray", colours[0] ?? "gray");
         return [{ trace: mapped, side: drawn.side, colour }];
       });
-      const axis = (side: Side): SidePicture | undefined => {
-        const unit = frame.units[side];
-        if (unit === undefined && side === "right") {
-          return undefined;
-        }
-        const scale = PlotLayout.along(
+      const scaled = (side: Side) =>
+        PlotLayout.along(
           plot,
-          unit ?? "",
+          frame.units[side] ?? "",
           curves.filter((curve) => curve.side === side),
           x,
         );
+      const two = frame.units.right !== undefined;
+      const [leftward, rightward] = PlotLayout.agreeing(plot, frame.units, [
+        scaled("left"),
+        two ? scaled("right") : undefined,
+      ]);
+      const axis = (side: Side, scale: AxisScale): SidePicture => {
+        const unit = frame.units[side];
         const ticks = scale.ticks(Math.max(3, Math.floor(frame.box.height / DOWN)));
-        return { scale, ticks, title: unit ?? "" };
+        return { scale, ticks, unit: unit ?? "", title: unit === "" ? UNITLESS : (unit ?? "") };
       };
-      const right = axis("right");
-      return {
-        ...shared,
-        left: axis("left") ?? { scale: AxisScale.around(0, 0), ticks: [], title: "" },
-        right,
-        curves,
-      };
+      const right = rightward === undefined ? undefined : axis("right", rightward);
+      return { ...shared, left: axis("left", leftward), right, curves };
     });
+  }
+
+  /** The side each curve is read on, by the key of the curve, in a pane that has two axes. */
+  public static sides(frames: readonly Pick<Frame, "drawn" | "units">[]): Map<string, Side> {
+    const two = frames.filter((frame) => frame.units.right !== undefined);
+    return new Map(two.flatMap((frame) => frame.drawn.map((drawn) => [Curves.key(drawn.curve), drawn.side])));
+  }
+
+  /** The title of the axis each curve is read on, by the key of the curve, in a pane that has two axes. */
+  public static axes(frames: readonly Pick<Frame, "drawn" | "units">[]): Map<string, string> {
+    const two = frames.filter((frame) => frame.units.right !== undefined);
+    return new Map(
+      two.flatMap((frame) =>
+        frame.drawn.map((drawn) => {
+          const unit = frame.units[drawn.side] ?? "";
+          return [Curves.key(drawn.curve), unit === "" ? UNITLESS : unit];
+        }),
+      ),
+    );
+  }
+
+  /**
+   * The two scales of a pane as they are drawn: one for both when neither was set by the person and they cover
+   * stretches of one size in one place, so that equal values stand at one height.
+   */
+  private static agreeing(
+    plot: Ranges,
+    units: Frame["units"],
+    [left, right]: [AxisScale, AxisScale | undefined],
+  ): [AxisScale, AxisScale | undefined] {
+    const given = [units.left, units.right].some((unit) => unit !== undefined && plot.y[unit] !== undefined);
+    if (right === undefined || given || left.logarithmic || right.logarithmic) {
+      return [left, right];
+    }
+    const from = Math.min(left.from, right.from);
+    const to = Math.max(left.to, right.to);
+    const alike = to - from <= ALIKE * Math.min(left.to - left.from, right.to - right.from);
+    const both = new AxisScale({ from, to });
+    return alike ? [both, both] : [left, right];
   }
 
   /** The whole picture. */
@@ -279,7 +346,7 @@ export class PlotLayout {
   }
 
   /** The vertical range of the unit `unit`: the person's, else around what shows. */
-  private static along(plot: PlotState, unit: string, curves: readonly CurvePicture[], x: AxisScale): AxisScale {
+  private static along(plot: Ranges, unit: string, curves: readonly CurvePicture[], x: AxisScale): AxisScale {
     const logarithmic = plot.logarithmicY.includes(unit);
     const given = plot.y[unit];
     if (given !== undefined) {

@@ -192,7 +192,7 @@ voltage, and a logic input does the reverse.
   one after another. `Ctrl`+`Enter` runs again without the settings. What stops a run is said before it starts. The
   largest step of a transient follows the periods and time constants of the sources and the delays of the lines, and can
   be set.
-- **Read results** under the sheet or over the whole window: zoom with the wheel or a box, two cursors with their
+- **Read results** under the sheet or over the whole window: move by dragging, zoom with the wheel or a box, two cursors with their
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
   still there when you open the project again.
@@ -200,8 +200,8 @@ voltage, and a logic input does the reverse.
   same zoom and cursors. A bus is written in hexadecimal, decimal, signed decimal or binary and opens into its bits, and a
   cursor steps from edge to edge. Period, duty and delay are measured on them as on any curve.
 - **Compute and measure** on the curves. `+ Expression` draws a curve made of others (`v(out) - v(in)`,
-  `v(out) * i(R1)`, `db20(v(out) / v(in))`), with the unit that follows from the arithmetic. The ruler on a curve, or the
-  list beside the cursors, measures it: RMS, mean, peak to peak, frequency, duty, rise and fall, overshoot, settling,
+  `v(out) * i(R1)`, `db20(v(out) / v(in))`), with the unit that follows from the arithmetic. "+ measure" in the readings
+  measures a curve: RMS, mean, peak to peak, frequency, duty, rise and fall, overshoot, settling,
   delay between two curves, bandwidth, unity-gain frequency, phase and gain margin, total noise, over the whole run or
   between the cursors. A measurement the curve does not hold says why in place of a number.
 - **Take results out:** `Export` saves the plot as PNG or SVG, in light colours or as shown, and the numbers as CSV, of

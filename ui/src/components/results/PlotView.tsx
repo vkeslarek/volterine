@@ -21,7 +21,8 @@ import { Legend } from "../../model/Legend";
 import { OverlayMarks } from "../../model/Overlay";
 import { Scenes } from "../../model/Scenes";
 import { Theme } from "../../plot/Inks";
-import { ExportMenu } from "../measure/ExportMenu";
+import { LetGoNote } from "./LetGoNote";
+import { ExportOfView } from "./ExportOfView";
 import { ExpressionAdder } from "../measure/ExpressionAdder";
 import { PlotLegend } from "./PlotLegend";
 import { PlotSurface } from "./PlotSurface";
@@ -54,10 +55,11 @@ export function PlotView(props: {
   const { x: range, logarithmicX } = drawn;
   const x = useMemo(() => PlotLayout.across({ x: range, logarithmicX }, summary), [range, logarithmicX, summary]);
   const traces = useTraces(summary, frames, x, ratio);
-  const panes = useMemo(
-    () => PlotLayout.panes(drawn, summary, frames, traces, inks?.colours ?? [], inks?.level),
-    [drawn, summary, frames, traces, inks],
-  );
+  const { y, logarithmicY } = drawn;
+  const panes = useMemo(() => {
+    const ranges = { x: range, logarithmicX, y, logarithmicY };
+    return PlotLayout.panes(ranges, summary, frames, traces, inks?.colours ?? [], inks?.level);
+  }, [range, logarithmicX, y, logarithmicY, summary, frames, traces, inks]);
   const picture = useMemo(
     () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink)),
     [panes, width, height, ratio, inks],
@@ -65,10 +67,12 @@ export function PlotView(props: {
   const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
   const small = useTraces(summary, frames, whole, ratio);
   const data = useLimits(summary, frames, small, offered, plot.logarithmicY, x.logarithmic);
+  const sides = useMemo(() => PlotLayout.sides(frames), [frames]);
+  const axes = useMemo(() => PlotLayout.axes(frames), [frames]);
   const box = frames.at(-1)?.box;
   const last = panes.at(-1);
   const curvesInSmall = useMemo(
-    () => RangeBar.curves(frames[0], small, offered.spreads, whole, [box?.width ?? 0, 20]),
+    () => RangeBar.curves(frames[0], small, offered.spreads, whole, box?.width ?? 0),
     [frames, small, offered.spreads, whole, box],
   );
   const atA = useValues(summary, frames, plot.a?.at);
@@ -87,6 +91,7 @@ export function PlotView(props: {
       surface,
       colours,
       legend: Legend.entries(plot.curves, summary.signals, subjects, props.lacking),
+      sides,
       marks: OverlayMarks.of(plot, frames, drawing, atA, atB),
       notes: Scenes.notes(plot, measured, subjects),
     });
@@ -96,11 +101,12 @@ export function PlotView(props: {
   }, [studio, card, frames, panes, data, summary.analysis, plot]);
   return (
     <div className="plot-column">
-      <div className="plot-head">
-        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} />
+      <div className="plot-head drawn">
+        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} sides={sides} axes={axes} />
         <ExpressionAdder summary={summary} />
+        <LetGoNote plot={plot} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
-        <ExportMenu summary={summary} plot={plot} directory={props.directory} scene={scene} />
+        <ExportOfView summary={summary} plot={plot} directory={props.directory} scene={scene} />
       </div>
       <div className="plot-row">
         <div className="plot-stack">
