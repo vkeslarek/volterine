@@ -210,9 +210,19 @@ impl Forms {
             .read("Dv", "Dv.y")
             .block("Ab", "absolute", &[], "rmp")
             .block("Sg", "sign-of", &[], "rmp")
-            .part("Mn", "minimum", &[], &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mny")])
+            .part(
+                "Mn",
+                "minimum-of",
+                &[],
+                &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mny")],
+            )
             .read("Mn", "Mn.y")
-            .part("Mx", "maximum", &[], &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mxy")])
+            .part(
+                "Mx",
+                "maximum-of",
+                &[],
+                &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mxy")],
+            )
             .read("Mx", "Mx.y")
             .block("Sr", "square-root", &[], "Aby")
             .block("Pw", "power", &[], "rmp")
@@ -245,8 +255,8 @@ impl Forms {
                 &[("u", "two"), ("reset", "rst"), ("y", "iry")],
             )
             .read("Ir", "Ir.y")
-            .block("Dr", "derivative", &[], "rmp")
-            .block("Df", "derivative", &[("filter_time", "200u")], "rmp")
+            .block("Dr", "derivative-of", &[], "rmp")
+            .block("Df", "derivative-of", &[("filter_time", "200u")], "rmp")
             .block("La", "lag", &[("time_constant", "500u")], "stp")
             .block("So", "second-order", &[("frequency", "500"), ("damping", "0.5")], "stp")
             .block("Ll", "lead-lag", &[("lead_time", "1m"), ("lag_time", "250u")], "stp")
@@ -692,8 +702,8 @@ impl Forms {
             .part("ASu", "sum", &[], &[("u[0]", "au"), ("u[1]", "AGny"), ("y", "asuy")])
             .read("ASu", "ASu.y")
             .block("AIn", "integrator", &[], "au")
-            .block("ADr", "derivative", &[], "au")
-            .block("ADf", "derivative", &[("filter_time", "200u")], "au")
+            .block("ADr", "derivative-of", &[], "au")
+            .block("ADf", "derivative-of", &[("filter_time", "200u")], "au")
             .block("ALa", "lag", &[("time_constant", "500u")], "au")
             .block("ASo", "second-order", &[("frequency", "500"), ("damping", "0.5")], "au")
             .block("ALl", "lead-lag", &[], "au")
