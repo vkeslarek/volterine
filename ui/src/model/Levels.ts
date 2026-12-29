@@ -1,5 +1,7 @@
 /** How the value of a digital signal is written: a bit as 0 or 1, a bus as a number in the form chosen for it. */
 
+import type { Signal } from "./ResultAnswers";
+
 /** The forms a bus is written in. */
 export const NUMBER_FORMS = ["hex", "decimal", "signed", "binary"] as const;
 
@@ -38,6 +40,11 @@ export class Levels {
     }
     const negative = form === "signed" && whole >= 1n << BigInt(bits - 1);
     return `${near}${String(negative ? whole - (1n << BigInt(bits)) : whole)}`;
+  }
+
+  /** How an expression reads the signal `name` of a recorded net, probe or curve. */
+  public static read(name: string, { kind, probe }: Pick<Signal, "kind" | "probe">): string {
+    return kind === "net" && probe === undefined ? `v(${name})` : name;
   }
 
   /** The texts of the bits of the signal that `expression` reads, the lowest first: one curve for each. */
