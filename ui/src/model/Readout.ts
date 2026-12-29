@@ -1,7 +1,7 @@
 /** What the sheet and the panel say of the nets: which are ground, what a net is called, what the keys do now. */
 
 import { Connectivity } from "./Connectivity";
-import type { Segment } from "./Geometry";
+import type { Box, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { NetTypes } from "./NetTypes";
 import { Offers } from "./Offered";
@@ -18,6 +18,15 @@ export interface WireMark {
   readonly state: string;
   /** Its type; none for a wire that reaches no terminal. */
   readonly type: WireType | undefined;
+  /** The bits it carries. */
+  readonly width: number;
+}
+
+/** The bits of a bus, written once on it. */
+export interface BusMark {
+  readonly at: Point;
+  readonly width: number;
+  readonly type: WireType;
 }
 
 /** What is known of the net of a selected wire. */
@@ -71,8 +80,35 @@ export class Readout {
         alone && chosen.has(net) ? "net" : "",
         selection.has(Keys.wire(wire)) ? "selected" : "",
       ];
-      return { wire, state: states.filter(Boolean).join(" "), type };
+      const width = NetTypes.of(sheet).widthOf(net);
+      return { wire, state: states.filter(Boolean).join(" "), type, width };
     });
+  }
+
+  /** The width of each bus, on the longest of its wires. */
+  public static buses(sheet: Sheet): BusMark[] {
+    const nets = Connectivity.of(sheet);
+    const types = NetTypes.of(sheet);
+    const longest = new Map<string, Segment>();
+    const length = ([x1, y1, x2, y2]: Segment): number => Math.abs(x2 - x1) + Math.abs(y2 - y1);
+    for (const wire of sheet.design.wires) {
+      const net = nets.netOfWire(wire);
+      const found = longest.get(net);
+      if (types.widthOf(net) > 1 && (found === undefined || length(wire) > length(found))) {
+        longest.set(net, wire);
+      }
+    }
+    return [...longest].flatMap(([net, [x1, y1, x2, y2]]) => {
+      const type = types.typeOf(net);
+      const at: Point = [(x1 + x2) / 2 + (x1 === x2 ? 0.6 : 0), (y1 + y2) / 2 - (x1 === x2 ? 0 : 0.6)];
+      return type === undefined ? [] : [{ at, width: types.widthOf(net), type }];
+    });
+  }
+
+  /** What the width written at `mark` covers. */
+  public static busBox({ at: [x, y], width }: BusMark): Box {
+    const half = String(width).length * 0.3 + 0.1;
+    return [x - half, y - 0.45, x + half, y + 0.45];
   }
 
   /** The net of `wire`: its name is that of its labels, and none without one. */

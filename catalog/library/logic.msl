@@ -1,4 +1,6 @@
-//! The logic parts: levels in and out, no supply and no load; a converter joins them to a circuit.
+//! The logic parts: levels in and out, no supply and no load; a converter joins them to a circuit. A bus is one carrier
+//! of a number, `Bit<UInt<N>>`; a part whose width a person chooses takes it as a generic, and a part that works on one
+//! level as well as on a bus takes its type, which `Word` covers.
 
 /// A level.
 pub enum LogicLevel { Low, High }
@@ -8,6 +10,38 @@ pub enum ClockEdge { Rising, Falling }
 
 /// When a reset acts.
 pub enum ResetTiming { AtOnce, AtClock }
+
+/// The way a shift register moves its bits.
+pub enum ShiftDirection { ToHigh, ToLow }
+
+/// Which output of a decoder is the chosen one.
+pub enum ActiveLevel { High, Low }
+
+/// What a delay does to a pulse shorter than itself.
+pub enum DelayKind { EveryPulse, DropShort }
+
+/// The edges a detector answers.
+pub enum DetectedEdge { Rising, Falling, Both }
+
+/// A level or a bus: what a part that works on either takes. `none` is what an output that chooses nothing gives,
+/// `index` the number the value says, and `of_index` the value that says a number.
+pub trait Word {
+    fn none() -> Self;
+    fn index(self) -> usize;
+    fn of_index(index: usize) -> Self;
+}
+
+impl Word for bool {
+    fn none() -> bool { false }
+    fn index(self) -> usize { if self { 1 } else { 0 } }
+    fn of_index(index: usize) -> bool { index != 0 }
+}
+
+impl<const N: usize> Word for UInt<N> {
+    fn none() -> UInt<N> { 0 as UInt<N> }
+    fn index(self) -> usize { self as usize }
+    fn of_index(index: usize) -> UInt<N> { index as UInt<N> }
+}
 
 /// The delay a digital part waits now. A gate reads it where it schedules its output, for the time is not known where an
 /// output is only defined. It acts in a transient only: an operating point and a sweep show the settled output. At time
@@ -209,6 +243,619 @@ digital for DFlipFlop {
         } else if clocked && !reset {
             q <- d after kept(delay);
             q_bar <- !d after kept(delay);
+        }
+    }
+}
+
+/// Low while every input is high.
+pub module NandGate<const N: usize>(in a: [Bit; N], out y: Bit = true, in free: Bit) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = true;
+    signal upto: [Bit; N + 1];
+    upto[0] = true;
+    for k in 0..N {
+        upto[k + 1] = upto[k] && a[k];
+    }
+    signal value: Bit;
+    value = !upto[N];
+}
+
+digital<N> for NandGate<N> {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// Low while any input is high.
+pub module NorGate<const N: usize>(in a: [Bit; N], out y: Bit = true, in free: Bit) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = true;
+    signal upto: [Bit; N + 1];
+    upto[0] = false;
+    for k in 0..N {
+        upto[k + 1] = upto[k] || a[k];
+    }
+    signal value: Bit;
+    value = !upto[N];
+}
+
+digital<N> for NorGate<N> {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// High while an odd number of inputs are high.
+pub module XorGate<const N: usize>(in a: [Bit; N], out y: Bit = false, in free: Bit) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal upto: [Bit; N + 1];
+    upto[0] = false;
+    for k in 0..N {
+        upto[k + 1] = upto[k] != a[k];
+    }
+    signal value: Bit;
+    value = upto[N];
+}
+
+digital<N> for XorGate<N> {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// High while an even number of inputs are high.
+pub module XnorGate<const N: usize>(in a: [Bit; N], out y: Bit = true, in free: Bit) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = true;
+    signal upto: [Bit; N + 1];
+    upto[0] = false;
+    for k in 0..N {
+        upto[k + 1] = upto[k] != a[k];
+    }
+    signal value: Bit;
+    value = !upto[N];
+}
+
+digital<N> for XnorGate<N> {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// `q` takes `d` at an edge of `clk` while `enable` is high; a high `set` sets it and a high `reset`, which wins, clears it.
+pub module DFlipFlopEnableSet(in d: Bit, in clk: Bit, in enable: Bit, in set: Bit, in reset: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Edge of the clock that acts.
+    edge: ClockEdge = ClockEdge::Rising;
+    /// Whether a high reset clears at once or at the next edge.
+    reset_at: ResetTiming = ResetTiming::AtOnce;
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for DFlipFlopEnableSet {
+    on reset.changed() || set.changed() || clk.rise() || clk.fall() {
+        let clocked = (now() > 0.0 || started) && match edge { ClockEdge::Rising => clk.rise(), ClockEdge::Falling => clk.fall() };
+        let clears = match reset_at { ResetTiming::AtOnce => reset, ResetTiming::AtClock => reset && clocked };
+        let sets = match reset_at { ResetTiming::AtOnce => set, ResetTiming::AtClock => set && clocked };
+        if clears {
+            q <- false after kept(delay);
+            q_bar <- !(false) after kept(delay);
+        } else if sets && !reset {
+            q <- true after kept(delay);
+            q_bar <- !(true) after kept(delay);
+        } else if clocked && enable && !reset && !set {
+            q <- d after kept(delay);
+            q_bar <- !(d) after kept(delay);
+        }
+    }
+}
+
+/// At an edge of `clk`, `j` alone sets `q`, `k` alone clears it and both turn it over; a high `reset` clears it.
+pub module JkFlipFlop(in j: Bit, in k: Bit, in clk: Bit, in reset: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Edge of the clock that acts.
+    edge: ClockEdge = ClockEdge::Rising;
+    /// Whether a high reset clears at once or at the next edge.
+    reset_at: ResetTiming = ResetTiming::AtOnce;
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for JkFlipFlop {
+    on reset.changed() || clk.rise() || clk.fall() {
+        let clocked = (now() > 0.0 || started) && match edge { ClockEdge::Rising => clk.rise(), ClockEdge::Falling => clk.fall() };
+        let clears = match reset_at { ResetTiming::AtOnce => reset, ResetTiming::AtClock => reset && clocked };
+        if clears {
+            q <- false after kept(delay);
+            q_bar <- !(false) after kept(delay);
+        } else if clocked && !reset && (j || k) {
+            let next = if j && k { !q } else { j };
+            q <- next after kept(delay);
+            q_bar <- !(next) after kept(delay);
+        }
+    }
+}
+
+/// `q` turns over at an edge of `clk` while `t` is high; a high `reset` clears it.
+pub module TFlipFlop(in t: Bit, in clk: Bit, in reset: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Edge of the clock that acts.
+    edge: ClockEdge = ClockEdge::Rising;
+    /// Whether a high reset clears at once or at the next edge.
+    reset_at: ResetTiming = ResetTiming::AtOnce;
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for TFlipFlop {
+    on reset.changed() || clk.rise() || clk.fall() {
+        let clocked = (now() > 0.0 || started) && match edge { ClockEdge::Rising => clk.rise(), ClockEdge::Falling => clk.fall() };
+        let clears = match reset_at { ResetTiming::AtOnce => reset, ResetTiming::AtClock => reset && clocked };
+        if clears {
+            q <- false after kept(delay);
+            q_bar <- !(false) after kept(delay);
+        } else if clocked && !reset && t {
+            q <- !q after kept(delay);
+            q_bar <- !(!q) after kept(delay);
+        }
+    }
+}
+
+/// A latch: while `enable` is high, `s` sets `q` and `r` clears it; `r` wins when both are high.
+pub module SrLatch(in s: Bit, in r: Bit, in enable: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Delay from the inputs to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+}
+
+digital for SrLatch {
+    on s.changed() || r.changed() || enable.changed() || init() {
+        if enable && (s || r) {
+            q <- !r after kept(delay);
+            q_bar <- r after kept(delay);
+        }
+    }
+}
+
+/// A latch: `q` follows `d` while `enable` is high and keeps its value while it is low.
+pub module DLatch(in d: Bit, in enable: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Delay from the inputs to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+}
+
+digital for DLatch {
+    on d.changed() || enable.changed() || init() {
+        if enable {
+            q <- d after kept(delay);
+            q_bar <- !d after kept(delay);
+        }
+    }
+}
+
+/// Counts the rising edges of `clk` while `enable` is high, up or down as `up` says, from nought to `counts_to` and
+/// around. A high `reset` puts the start value back at once. `carry` is high while the next edge would go around.
+pub module Counter<const N: usize>(in clk: Bit, in reset: Bit, in enable: Bit, in up: Bit, out q: Bit<UInt<N>> = start as UInt<N>, out carry: Bit) {
+    /// The last number before it starts again; the largest the bits hold when not set.
+    counts_to: Option<u64> = None where counts_to.unwrap_or(0) < (1 << N);
+    /// The number at the start and after a reset.
+    start: u64 = 0 where start < (1 << N);
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    let top = match counts_to { Some(value) => value as UInt<N>, None => !(0 as UInt<N>) };
+    carry = enable && if up { q >= top } else { q == 0 as UInt<N> };
+    signal count: Bit<UInt<N>> = start as UInt<N>;
+    signal started: Bit;
+    let began = Started(started);
+}
+
+digital<N> for Counter<N> {
+    on reset.changed() || clk.rise() {
+        let clocked = (now() > 0.0 || started) && clk.rise();
+        if reset {
+            count <- start as UInt<N>;
+            q <- start as UInt<N> after kept(delay);
+        } else if clocked && enable {
+            let next = if up {
+                if count >= top { 0 as UInt<N> } else { count + (1 as UInt<N>) }
+            } else {
+                if count == (0 as UInt<N>) { top } else { count - (1 as UInt<N>) }
+            };
+            count <- next;
+            q <- next after kept(delay);
+        }
+    }
+}
+
+/// A counter that takes `data` at a rising edge of `clk` while `load` is high, whether it is enabled or not.
+pub module CounterWithLoad<const N: usize>(in clk: Bit, in reset: Bit, in enable: Bit, in up: Bit, in load: Bit, in data: Bit<UInt<N>>, out q: Bit<UInt<N>> = start as UInt<N>, out carry: Bit) {
+    /// The last number before it starts again; the largest the bits hold when not set.
+    counts_to: Option<u64> = None where counts_to.unwrap_or(0) < (1 << N);
+    /// The number at the start and after a reset.
+    start: u64 = 0 where start < (1 << N);
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    let top = match counts_to { Some(value) => value as UInt<N>, None => !(0 as UInt<N>) };
+    carry = enable && if up { q >= top } else { q == 0 as UInt<N> };
+    signal count: Bit<UInt<N>> = start as UInt<N>;
+    signal started: Bit;
+    let began = Started(started);
+}
+
+digital<N> for CounterWithLoad<N> {
+    on reset.changed() || clk.rise() {
+        let clocked = (now() > 0.0 || started) && clk.rise();
+        if reset {
+            count <- start as UInt<N>;
+            q <- start as UInt<N> after kept(delay);
+        } else if clocked && (load || enable) {
+            let next = if load {
+                data
+            } else if up {
+                if count >= top { 0 as UInt<N> } else { count + (1 as UInt<N>) }
+            } else {
+                if count == (0 as UInt<N>) { top } else { count - (1 as UInt<N>) }
+            };
+            count <- next;
+            q <- next after kept(delay);
+        }
+    }
+}
+
+/// Takes `d` at a rising edge of `clk` while `enable` is high; a high `reset` clears it at once.
+pub module Register<const N: usize>(in d: Bit<UInt<N>>, in clk: Bit, in enable: Bit, in reset: Bit, out q: Bit<UInt<N>> = 0) {
+    /// Delay from the edge or the reset to the output [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital<N> for Register<N> {
+    on reset.changed() || clk.rise() {
+        let clocked = (now() > 0.0 || started) && clk.rise();
+        if reset {
+            q <- 0 as UInt<N> after kept(delay);
+        } else if clocked && enable {
+            q <- d after kept(delay);
+        }
+    }
+}
+
+/// Moves its bits by one at a rising edge of `clk`, taking `serial` into the end that empties; `serial_out` is the bit
+/// that the next edge lets go. A high `reset` clears it at once.
+pub module ShiftRegister<const N: usize>(in serial: Bit, in clk: Bit, in reset: Bit, out q: Bit<UInt<N>> = 0, out serial_out: Bit) {
+    /// Whether the bits move towards the high end or the low end.
+    direction: ShiftDirection = ShiftDirection::ToHigh;
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    let leaving = match direction { ShiftDirection::ToHigh => (N - 1) as u32, ShiftDirection::ToLow => 0 };
+    serial_out = ((q >> leaving) & (1 as UInt<N>)) != (0 as UInt<N>);
+    signal bits: Bit<UInt<N>> = 0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital<N> for ShiftRegister<N> {
+    on reset.changed() || clk.rise() {
+        let clocked = (now() > 0.0 || started) && clk.rise();
+        if reset {
+            bits <- 0 as UInt<N>;
+            q <- 0 as UInt<N> after kept(delay);
+        } else if clocked {
+            let next = match direction {
+                ShiftDirection::ToHigh => (bits << (1 as u32)) | (serial as UInt<N>),
+                ShiftDirection::ToLow => (bits >> (1 as u32)) | ((serial as UInt<N>) << ((N - 1) as u32)),
+            };
+            bits <- next;
+            q <- next after kept(delay);
+        }
+    }
+}
+
+/// Gives the input that `select` numbers; nothing high for a number with no input.
+pub module Multiplexer<T: Repr + Word, S: Repr + Word, const N: usize>(in a: [Bit<T>; N], in select: Bit<S>, out y: Bit<T>) {
+    let chosen = select.index();
+    y = if chosen < N { a[chosen] } else { T::none() };
+}
+
+/// One output of a demultiplexer: the input while `select` numbers it.
+pub module DemultiplexerOutput<T: Repr + Word, S: Repr + Word>(in a: Bit<T>, in select: Bit<S>, out y: Bit<T>) {
+    /// The number of this output.
+    at: u32 = 0;
+    y = if select.index() == (at as usize) { a } else { T::none() };
+}
+
+/// One output of a decoder: active while the input says its number.
+pub module DecoderOutput<S: Repr + Word>(in a: Bit<S>, out y: Bit) {
+    /// The number of this output.
+    at: u32 = 0;
+    /// The level of the chosen output.
+    active: ActiveLevel = ActiveLevel::High;
+    y = (a.index() == (at as usize)) == match active { ActiveLevel::High => true, ActiveLevel::Low => false };
+}
+
+/// The number of the highest input that is high; `valid` says whether one is.
+pub module PriorityEncoder<T: Repr + Word, const N: usize>(in a: [Bit; N], out y: Bit<T>, out valid: Bit) {
+    signal highest: [Bit<usize>; N + 1];
+    signal any: [Bit; N + 1];
+    highest[0] = 0;
+    any[0] = false;
+    for k in 0..N {
+        highest[k + 1] = if a[k] { k } else { highest[k] };
+        any[k + 1] = any[k] || a[k];
+    }
+    y = T::of_index(highest[N]);
+    valid = any[N];
+}
+
+/// `a + b + carry_in`.
+pub module Adder<const N: usize>(in a: Bit<UInt<N>>, in b: Bit<UInt<N>>, in carry_in: Bit, out sum: Bit<UInt<N>>, out carry_out: Bit) {
+    let whole = (a as u64) + (b as u64) + (carry_in as u64);
+    sum = whole as UInt<N>;
+    carry_out = (whole >> (N as u32)) != 0;
+}
+
+/// `a - b - borrow_in`; `borrow_out` is high when what is taken away is larger than `a`.
+pub module Subtractor<const N: usize>(in a: Bit<UInt<N>>, in b: Bit<UInt<N>>, in borrow_in: Bit, out difference: Bit<UInt<N>>, out borrow_out: Bit) {
+    let taken = (b as u64) + (borrow_in as u64);
+    difference = ((a as u64) + (1 << N) - taken) as UInt<N>;
+    borrow_out = (a as u64) < taken;
+}
+
+/// Compares two numbers, read as two's complement when `signed`.
+pub module MagnitudeComparator<const N: usize>(in a: Bit<UInt<N>>, in b: Bit<UInt<N>>, out equal: Bit, out less: Bit, out greater: Bit) {
+    /// Whether the highest bit is the sign.
+    signed: bool = false;
+    let sign = if signed { (1 as UInt<N>) << ((N - 1) as u32) } else { 0 as UInt<N> };
+    equal = a == b;
+    less = (a ^ sign) < (b ^ sign);
+    greater = (a ^ sign) > (b ^ sign);
+}
+
+/// One bit of a bus.
+pub module BusBit<const N: usize>(in bus: Bit<UInt<N>>, out y: Bit) {
+    /// The number of the bit, from nought at the low end.
+    from: u32 = 0;
+    y = ((bus >> from) & (1 as UInt<N>)) != (0 as UInt<N>);
+}
+
+/// Some bits of a bus, as a bus of their own.
+pub module BusSlice<const N: usize, const M: usize>(in bus: Bit<UInt<N>>, out y: Bit<UInt<M>>) {
+    /// The number of its lowest bit.
+    from: u32 = 0;
+    y = (bus >> from) as UInt<M>;
+}
+
+/// A bus of levels, the first being its lowest bit.
+pub module BusOfBits<const N: usize>(in part: [Bit; N], out bus: Bit<UInt<N>>) {
+    signal upto: [Bit<UInt<N>>; N + 1];
+    upto[0] = 0;
+    for k in 0..N {
+        upto[k + 1] = upto[k] | ((part[k] as UInt<N>) << (k as u32));
+    }
+    bus = upto[N];
+}
+
+/// A number that does not change.
+pub module BusConstant<const N: usize>(out q: Bit<UInt<N>>) {
+    /// The number.
+    value: u64 = 0 where value < (1 << N);
+    q = value as UInt<N>;
+}
+
+/// One pulse: high for `width` from `starts_at` on. A change at the very instant of a clock edge is taken with its
+/// new level.
+pub module OneShot(out q: Bit = false) {
+    /// Time at which it rises [s].
+    starts_at: f64 = 1m where starts_at >= 0.0;
+    /// How long it stays high [s].
+    width: f64 = 1m where width > 0.0;
+}
+
+digital for OneShot {
+    // A picosecond late, as a clock's edges are, so that a part with a value sees the edge at time nought.
+    on at(starts_at + 1p) {
+        q <- true;
+    }
+    on at(starts_at + width + 1p) {
+        q <- false;
+    }
+}
+
+/// The levels of `pattern`, the first from the start, each for `bit_time`. A change at the very instant of a clock
+/// edge is taken with its new level.
+pub module BitPattern<const N: usize>(out q: Bit = pattern[0]) {
+    /// The levels in order.
+    pattern: [bool; N];
+    /// How long each lasts [s].
+    bit_time: f64 = 1m where bit_time > 0.0;
+    /// Whether it starts again after the last.
+    repeat: bool = true;
+    signal place: Bit<u32> = 0;
+    let tick = every(bit_time + 1p, bit_time);
+}
+
+digital<N> for BitPattern<N> {
+    on tick {
+        if (place as usize) + 1 < N || repeat {
+            let next = if (place as usize) + 1 < N { place + 1 } else { 0 };
+            place <- next;
+            q <- pattern[next as usize];
+        }
+    }
+}
+
+/// The bits that the tapped places of a shift register of `length` bits are, so that it goes through every number but
+/// nought before it starts again.
+fn taps(length: u64) -> u64 {
+    match length {
+        3 => 0x6, 4 => 0xC, 5 => 0x14, 6 => 0x30, 7 => 0x60, 8 => 0xB8, 9 => 0x110, 10 => 0x240,
+        11 => 0x500, 12 => 0x829, 13 => 0x100D, 14 => 0x2015, 15 => 0x6000, 16 => 0xD008, 17 => 0x12000,
+        18 => 0x20400, 19 => 0x40023, 20 => 0x90000, 21 => 0x140000, 22 => 0x300000, 23 => 0x420000,
+        24 => 0xE10000, 25 => 0x1200000, 26 => 0x2000023, 27 => 0x4000013, 28 => 0x9000000, 29 => 0x14000000,
+        30 => 0x20000029, _ => 0x48000000,
+    }
+}
+
+/// A bit that looks random: the high bit of a shift register with feedback, moved at each rising edge of `clk`.
+pub module PseudoRandom(in clk: Bit, out q: Bit = ((seed >> ((length - 1) as u32)) & 1) == 1) {
+    /// Bits of the register; it starts again after 2 to that power, less 1, edges.
+    length: u64 = 7 where length >= 3 && length <= 31;
+    /// The number in the register at the start.
+    seed: u64 = 1 where seed > 0 && seed < (1 << length);
+    /// Delay from the edge to the output [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal state: Bit<u64> = seed;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for PseudoRandom {
+    on clk.rise() {
+        if now() > 0.0 || started {
+            let feedback = ((state & taps(length)).count_ones() % 2) as u64;
+            let next = ((state << (1 as u32)) | feedback) & ((1 << length) - 1);
+            state <- next;
+            q <- ((next >> ((length - 1) as u32)) & 1) == 1 after kept(delay);
+        }
+    }
+}
+
+/// Whether a delay of this kind drops what is shorter than itself.
+fn drops(kind: DelayKind) -> bool {
+    match kind { DelayKind::EveryPulse => false, DelayKind::DropShort => true }
+}
+
+/// The input, `delay` later: every pulse, or only those that last the delay.
+pub module Delay(in a: Bit, out y: Bit = false, in free: Bit) {
+    /// Delay from input to output [s].
+    delay: f64 = 10n where delay >= 0.0;
+    /// What becomes of a pulse shorter than the delay.
+    kind: DelayKind = DelayKind::EveryPulse;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal value: Bit;
+    value = a;
+    signal seen: Bit<f64> = 0.0;
+}
+
+digital for Delay {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            let wait = timed(delay, looped);
+            if drops(kind) && wait > 0.0 {
+                seen <- now();
+            } else {
+                y <- value after wait;
+            }
+        }
+    }
+    // Armed again at each change: only the last one comes due.
+    on at(seen + delay) {
+        if drops(kind) && acts(looped, free) {
+            y <- value;
+        }
+    }
+}
+
+/// A pulse of `width`, `delay` after each edge of `a` that it looks for. Each edge gives its own pulse; where two of
+/// them overlap the output stays high through both.
+pub module EdgeDetector(in a: Bit, out y: Bit) {
+    /// The edges that make a pulse.
+    edge: DetectedEdge = DetectedEdge::Rising;
+    /// How long the pulse lasts [s]. A 0 acts as 1 ps.
+    width: f64 = 1n where width >= 0.0;
+    /// Delay from the edge to the pulse [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    // Pulses all take as long, so they end in the order they begin: high while more have begun than ended.
+    signal taken: Bit<u32> = 0;
+    signal begun: Bit<u32> = 0;
+    signal ended: Bit<u32> = 0;
+    y = begun != ended;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for EdgeDetector {
+    on a.changed() {
+        let looked = match edge { DetectedEdge::Rising => a.rise(), DetectedEdge::Falling => a.fall(), DetectedEdge::Both => true };
+        if (now() > 0.0 || started) && looked {
+            taken <- taken + 1;
+            begun <- taken + 1 after kept(delay);
+            ended <- taken + 1 after kept(delay) + if width > 1p { width } else { 1p };
+        }
+    }
+}
+
+/// High for `width`, `delay` after a rising edge of `trigger`. An edge within `width` of the one taken before is
+/// ignored; with `retrigger` it is taken too, and the output stays high until `width` after it.
+pub module Monostable(in trigger: Bit, out q: Bit) {
+    /// How long the pulse lasts [s].
+    width: f64 = 1m where width > 0.0;
+    /// Whether a new edge while it is high makes it last from that edge.
+    retrigger: bool = false;
+    /// Delay from the edge to the pulse [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal free_at: Bit<f64> = 0.0;
+    signal taken: Bit<u32> = 0;
+    signal begun: Bit<u32> = 0;
+    signal ended: Bit<u32> = 0;
+    q = begun != ended;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for Monostable {
+    on trigger.rise() {
+        if (now() > 0.0 || started) && (retrigger || now() >= free_at) {
+            free_at <- now() + width;
+            taken <- taken + 1;
+            begun <- taken + 1 after kept(delay);
+            ended <- taken + 1 after kept(delay) + width;
         }
     }
 }

@@ -20,7 +20,8 @@ export class Offering {
     if (part === undefined || target === undefined) {
       return undefined;
     }
-    const sample = sheet.newComponent(part, [0, 0], { turn: 0, mirror: false });
+    const made = sheet.newComponent(part, [0, 0], { turn: 0, mirror: false });
+    const sample = { ...made, params: { ...made.params, ...offer.params } };
     const [pin] = sheet.catalog.terminals(sample);
     if (pin === undefined) {
       return undefined;

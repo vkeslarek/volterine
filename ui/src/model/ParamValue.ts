@@ -14,7 +14,9 @@ export class ParamValue {
       case "real":
         return Quantity.read(text) === undefined ? "a number, with a suffix T G M k m u n p f a" : undefined;
       case "integer":
-        return /^\d+$/.test(text.trim()) ? undefined : "a whole number";
+        return /^(\d+|0x[\da-fA-F]+|0b[01]+)$/.test(text.trim()) ? undefined : "a whole number, or 0x.. or 0b..";
+      case "bits":
+        return /^[01]+$/.test(text.trim()) ? undefined : "levels in order, such as 0110";
       case "points":
         return ParamValue.isPoints(text) ? undefined : "pairs of time and value: 0 0, 1u 5";
       case "numbers":

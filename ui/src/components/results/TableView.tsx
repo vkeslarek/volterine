@@ -99,7 +99,7 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState; dire
                 <td>{CursorFacts.written(at, unit)}</td>
                 {columns.map((column, each) => (
                   <td key={`${String(each)} ${String(column.column)}`}>
-                    {Table.cell(page.rows[each + 1]?.[place] ?? Number.NaN, column.unit, column.kind)}
+                    {Table.cell(page.rows[each + 1]?.[place] ?? Number.NaN, column)}
                   </td>
                 ))}
               </tr>

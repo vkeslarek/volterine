@@ -2,6 +2,7 @@
 
 import type { Design } from "./Design";
 import { Names } from "./Names";
+import { NetValue, type Wired } from "./NetValue";
 import type { Reading } from "./ResultAnswers";
 import { SignalRows } from "./SignalRows";
 import type { Subjects } from "./Subjects";
@@ -39,8 +40,13 @@ export class ReadingsOrder {
     return { by, falling: order.by === by && !order.falling };
   }
 
-  /** The value of a reading with its unit. */
-  public static written(reading: Reading): string {
-    return reading.value === undefined ? "—" : Quantity.written(reading.value, reading.signal.unit);
+  /** The value of a reading with its unit; by its type when it is read on a wire of the drawing. */
+  public static written(reading: Reading, wire?: Wired): string {
+    if (reading.value === undefined) {
+      return "—";
+    }
+    return wire === undefined
+      ? Quantity.written(reading.value, reading.signal.unit)
+      : NetValue.written(wire, reading.value, "panel");
   }
 }

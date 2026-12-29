@@ -10,6 +10,7 @@ mod faults;
 mod gate_flip_flops;
 mod generator;
 mod logic;
+mod logic_library;
 mod logic_start;
 mod measure;
 mod mixed_analyses;

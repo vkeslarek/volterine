@@ -21,13 +21,18 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
   const ground = catalog.symbol("ground");
   return (
     <>
-      {Readout.wires(sheet, selection).map(({ wire, state, type }) => (
+      {Readout.wires(sheet, selection).map(({ wire, state, type, width }) => (
         <path
           key={wire.join()}
           className={`wire ${state}`}
-          style={Ink.wire(type)}
+          style={Ink.wire(type, width)}
           d={WireSet.stroke(wire, crossings)}
         />
+      ))}
+      {Readout.buses(sheet).map(({ at, width, type }) => (
+        <text key={Geometry.key(at)} className="bus-width" style={Ink.wire(type)} x={at[0]} y={at[1]} dy="0.35em">
+          {width}
+        </text>
       ))}
       {ground === undefined
         ? null

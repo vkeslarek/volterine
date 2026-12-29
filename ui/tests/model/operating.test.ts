@@ -15,6 +15,10 @@ import type { Sheet } from "../../src/model/Sheet";
 import { SheetValues, type SheetValue } from "../../src/model/SheetValues";
 import { SourcesAtStart } from "../../src/model/SourcesAtStart";
 import { Caption } from "../../src/model/Caption";
+import { NetValue } from "../../src/model/NetValue";
+import { Readout } from "../../src/model/Readout";
+import { Sheet as Drawn } from "../../src/model/Sheet";
+import { WireTypes, type WireType } from "../../src/model/WireTypes";
 import { Catalog } from "../../src/model/Catalog";
 import { Subjects } from "../../src/model/Subjects";
 import { Bench as ModelBench } from "./support";
@@ -238,6 +242,71 @@ describe("a value never covers anything", () => {
     const each = (performance.now() - started) / 10;
     console.log(`201 parts laid out in ${each.toFixed(1)} ms`);
     expect(each).toBeLessThan(100);
+  });
+});
+
+/** A sheet of two parts joined by a bus of 32 bits, with the value of its net. */
+class Bus {
+  private static readonly type: WireType = {
+    ...Bus.row("digital", ""),
+    natures: ["Bit<UInt<{width}>>"],
+    whole: true,
+  };
+
+  public static row(id: string, unit: string): WireType {
+    const probe = { letter: "D", token: "d", unit, current: false };
+    const drawn = { terminal: "square", line: "d", linePercent: 100, terminalPixels: 0, label: "d" } as const;
+    const joined = { rank: 1, joins: [id], drivers: "one", constant: undefined, converters: {} } as const;
+    return { id, title: id, natures: [id], ...joined, ...drawn, probe };
+  }
+
+  public static sheet(): Drawn {
+    const { data } = ModelBench.catalog();
+    const [two] = data.parts;
+    if (two === undefined) {
+      throw new Error("the bench has no part");
+    }
+    const part = { ...two, ports: ["q"], symbol: "one", sizes: { W: { kind: "param", param: "bits" } as const } };
+    const port = { name: "q", nature: "Bit<UInt<W>>", gives: false };
+    const catalog = new Catalog({
+      ...data,
+      parts: [{ ...part, starts: { bits: "32" } }],
+      symbols: { one: { pins: [[2, 0]], bounds: [-2, -1, 2, 1], draw: [], repeat: undefined } },
+      modules: { Model: { name: "Model", ports: [port], params: [] } },
+      wireTypes: new WireTypes("electrical", [Bus.type]),
+    });
+    const components = [Ladder.part("A", [0, 0]), Ladder.part("B", [14, 0], 2)];
+    return new Drawn({ ...DesignReader.empty(), components, wires: [[2, 0, 12, 0]] }, catalog);
+  }
+}
+
+describe("the value of a net is written by its type", () => {
+  it("all of a whole number, in hexadecimal from 8 bits on, and a signal with no unit", () => {
+    const logic = { type: Bus.row("digital", ""), width: 1 };
+    const bus = { type: { ...logic.type, whole: true }, width: 32 };
+    const signal = { type: Bus.row("signal", ""), width: 1 };
+    const volts = { type: Bus.row("electrical", "V"), width: 1 };
+    expect(NetValue.written({ ...bus, width: 1 }, 1, "sheet", 3)).toBe("1");
+    expect(NetValue.written({ ...bus, width: 4 }, 12, "panel")).toBe("12");
+    expect(NetValue.written(bus, 3735928559, "sheet", 3)).toBe("0xDEADBEEF");
+    expect(NetValue.written(bus, 3735928559, "panel")).toBe("3735928559 (0xDEADBEEF)");
+    expect(NetValue.written({ ...bus, width: 16 }, 5, "sheet")).toBe("0x0005");
+    expect(NetValue.written(signal, 48879, "sheet", 3)).toBe("48.9 k");
+    expect(NetValue.written(volts, 0, "sheet", 3)).toBe("0 V");
+  });
+
+  it("on the sheet, clear of the width written on the bus", () => {
+    const sheet = Bus.sheet();
+    const [mark] = Readout.buses(sheet);
+    const signal = { name: "n0", unit: "", kind: "net", terminals: ["id-A.q", "id-B.q"], probe: undefined } as const;
+    const reading = { signal: { ...signal, column: 0, phase: undefined, unwrapped: undefined }, value: 3735928559 };
+    const result = Ladder.result({ ...DesignReader.empty() }, { readings: [reading] });
+    const [value] = SheetValues.of(sheet, result, "voltages").values;
+    expect(value?.text).toBe("0xDEADBEEF");
+    expect(mark?.width).toBe(32);
+    const [left, top, right, bottom] = Readout.busBox(mark ?? { at: [0, 0], width: 1, type: Bus.row("digital", "") });
+    const [x, y] = [value?.at?.x ?? 0, value?.at?.y ?? 0];
+    expect(x >= right || x + 5.1 <= left || y + 0.18 <= top || y - 0.66 >= bottom).toBe(true);
   });
 });
 

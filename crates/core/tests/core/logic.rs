@@ -711,4 +711,51 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         );
         assert_eq!(issue["parts"].as_array().map(Vec::len), Some(3), "{issue}");
     }
+    // Parts with no delay to type: what has one is put in the loop. A part written as one instance to each element of a
+    // port, on itself or with another, is named as any other.
+    let mux = || {
+        Drawing::new()
+            .part("H", "logic-constant", [0, 0])
+            .part("M", "multiplexer", [20, 0])
+    };
+    let alone = mux()
+        .net("low", &["H.q", "M.a[1]", "M.select"])
+        .net("round", &["M.y", "M.a[0]"]);
+    let demultiplexer = Drawing::new()
+        .part("H", "logic-constant", [0, 0])
+        .part("D", "demultiplexer", [20, 0])
+        .net("low", &["H.q", "D.select"])
+        .net("round", &["D.y[0]", "D.a"]);
+    let decoder = Drawing::new()
+        .part("E", "decoder", [20, 0])
+        .set("E", "bits", "1")
+        .net("round", &["E.y[0]", "E.a"]);
+    let both = mux()
+        .part("D", "demultiplexer", [40, 0])
+        .net("low", &["H.q", "M.a[1]", "M.select", "D.select"])
+        .net("there", &["M.y", "D.a"])
+        .net("back", &["D.y[0]", "M.a[0]"]);
+    let cases = [(alone, "M"), (demultiplexer, "D"), (decoder, "E"), (both, "D M")];
+    let application = Bench::application();
+    for (drawing, parts) in cases {
+        let folder = tempfile::tempdir().expect("a folder");
+        let directory = Bench::project(application, folder.path(), "round", &drawing.design);
+        let start = Bench::call(
+            application,
+            "start_check",
+            serde_json::json!({ "directory": directory }),
+        );
+        let answer = Bench::finish(application, &start);
+        let issue = &answer["issues"][0];
+        let message = issue["message"].as_str().expect("a message");
+        assert!(message.contains("put a buffer with a delay"), "{parts}: {answer}");
+        let mut named: Vec<&str> = issue["parts"]
+            .as_array()
+            .expect("the parts")
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        named.sort_unstable();
+        assert_eq!(named.join(" "), parts, "{message}");
+    }
 }

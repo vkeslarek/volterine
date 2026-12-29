@@ -3,6 +3,7 @@ import { Fields } from "../model/Fields";
 import type { Segment } from "../model/Geometry";
 import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
+import { NetReading } from "./NetReading";
 import { TextField } from "./TextField";
 
 /** The net of the wire that was clicked: its name and what it joins. */
@@ -26,6 +27,7 @@ export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
           <p className="hint">Wires and labels with one name are one net.</p>
         </>
       )}
+      <NetReading sheet={props.sheet} wire={props.wire} />
       {facts.terminals.length === 0 ? null : (
         <section>
           <h3>Joins</h3>
