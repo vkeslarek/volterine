@@ -86,6 +86,9 @@ pub struct Part {
     /// Whether what the part gives waits for an edge and not only for what is on its inputs: no loop goes through it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub memory: bool,
+    /// Whether a part that keeps a value gives its input at every point of a DC sweep, as a sample and hold does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows_at_rest: bool,
     /// The output whose value the sheet shows beside the part after a transient or a DC sweep: a meter's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shows: Option<Shows>,

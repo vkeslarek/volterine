@@ -419,7 +419,10 @@ impl RunPlan {
 
     /// The line that says what a DC sweep does with parts that keep a value.
     fn without_delays(design: &Design, catalog: &Catalog) -> Option<String> {
-        let keeps = |component: &&Component| catalog.part(&component.part).is_some_and(|part| part.memory);
+        let keeps = |component: &&Component| {
+            let part = catalog.part(&component.part);
+            part.is_some_and(|part| part.memory && !part.follows_at_rest)
+        };
         let mut names: Vec<&str> = design
             .components
             .iter()
