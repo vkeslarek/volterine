@@ -213,8 +213,8 @@ result, and the panel shows the same lines before and after, with `…` for a nu
 | Periodic steady state | period | the longest period of the sources; a fault when the others are no whole fraction of it | settling time, largest step |
 
 The largest step left empty follows the fastest period, time constant and line delay (a line too fast for the run is refused,
-saying to set a step, shorten the run or give the line a longer delay). The edges of sources and of logic outputs are stepped
-at a two-hundredth of their length while they last, by `bound_step` (`catalog/library/edge_step.msl`, `converters.msl`), and no
+saying to set a step, shorten the run or give the line a longer delay). While an edge of a source or of a logic output
+lasts, no step moves it by more than a two-hundredth of its whole swing, by `bound_step` (`catalog/library/edge_step.msl`, `converters.msl`), and no
 finer than a millionth of the run (`finest_edge_step`): a shorter edge is too thin to be seen.
 
 A field's kind (source, net, params, number with a unit) and default rule are data in `catalog/analyses.json`; the form, the order

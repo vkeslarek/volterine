@@ -110,6 +110,26 @@ describe("the analyses of the catalog", () => {
     await expect.poll(() => bench.results.locator(".readings").innerText()).toContain("R1 r");
   });
 
+  it("keep More open over a fault on one of its fields", async () => {
+    await bench.newProject("hidden");
+    await bench.lowPass("AC small signal");
+    await Analyses.choose("Noise");
+    const dialog = bench.page.getByRole("dialog");
+    const more = dialog.getByText("More", { exact: true });
+    const points = dialog.getByLabel("Points per decade");
+    await more.click();
+    await points.fill("1x");
+    await points.press("Tab");
+    await expect.poll(() => dialog.innerText()).toContain("is not a number");
+    await more.click();
+    expect(await points.isVisible()).toBe(true);
+    await points.fill("10");
+    await points.press("Tab");
+    await expect.poll(() => dialog.innerText()).not.toContain("is not a number");
+    await more.click();
+    expect(await points.isVisible()).toBe(false);
+  });
+
   it("draw S parameters on a Smith chart beside the transmissions, read at the pointer", async () => {
     await Analyses.line("line");
     await Analyses.choose("S parameters");

@@ -516,6 +516,7 @@ impl<'catalog> Generator<'catalog> {
                 Some(param) if self.value(param, value).is_none() => {
                     faults.push(format!("`{value}` is not a value for `{name}`"));
                 }
+                Some(param) if param.kind == ParamKind::Points => faults.extend(Generator::out_of_order(name, value)),
                 Some(_) => {}
             }
         }
@@ -525,6 +526,32 @@ impl<'catalog> Generator<'catalog> {
             .filter(|param| param.required && !params.contains_key(&param.name) && !fixed.contains_key(&param.name));
         faults.extend(missing.map(|param| format!("`{}` is required", param.name)));
         faults
+    }
+
+    /// What is wrong with the times of the points `text`, which must grow.
+    fn out_of_order(name: &str, text: &str) -> Option<String> {
+        let times: Vec<(&str, f64)> = text
+            .split(',')
+            .filter_map(|pair| {
+                let written = pair.split_whitespace().next()?;
+                Some((written, Quantity::read(written)?.value()))
+            })
+            .collect();
+        let (first, second) = times.windows(2).find_map(|pair| match pair {
+            [first, second] if second.1 <= first.1 => Some((first, second)),
+            _ => None,
+        })?;
+        Some(if second.1 < first.1 {
+            format!(
+                "`{name}`: the point at {} comes after the one at {}: write them in order of time",
+                second.0, first.0
+            )
+        } else {
+            format!(
+                "`{name}`: two points are at {}: give the second a later time, 1n more for a jump",
+                first.0
+            )
+        })
     }
 
     /// The MSL of the text a user typed for `param`; none when it is no value of its type.
@@ -680,8 +707,8 @@ impl<'catalog> Generator<'catalog> {
                     name.push('_');
                 }
                 let line = format!(
-                    "    let {name} = {written}() {{ start: {:?}, length: {:?}, period: {:?}, count: {} }};",
-                    edge.start, edge.length, edge.period, edge.count
+                    "    let {name} = {written}() {{ start: {:?}, length: {:?}, period: {:?}, count: {}, step: {:?} }};",
+                    edge.start, edge.length, edge.period, edge.count, edge.step
                 );
                 lines.push((component.name.as_str(), line));
             }

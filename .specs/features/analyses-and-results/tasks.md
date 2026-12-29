@@ -178,6 +178,21 @@ T23 and 4.17 are replaced by 4.25.
 | F8 | 4.32 While an edge of a source or a logic output lasts the run is stepped at a two-hundredth of it, and no finer than a millionth of the run; nothing elsewhere | steps: `a_slow_ramp_is_drawn_through_the_bend_of_a_part_that_stores_nothing`, `the_segments_of_points_are_drawn_through_a_bend`, `the_slow_edge_of_a_logic_output_is_drawn_through_a_bend`, `a_narrow_pulse_in_a_long_run_costs_no_points_of_its_own` |
 | frictions 1 to 4 | 4.33 A number and its unit stay on one line; a fault is told once, on its field, which stands open; one reason for one source; a too fine step says what to change | model: `pointer.test.ts`; analyses: `a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source`; steps: `a_step_that_asks_for_too_many_points_is_left_to_the_person` |
 
+### After verdict 3 (`verification-analyses-3.md`)
+
+4.32 is now: no step moves a source by more than a two-hundredth of its whole swing while an edge of it lasts, and no finer
+than a millionth of the run; a flat segment, and one that moves less than that part, asks for nothing.
+
+| Friction | Behaviour | Test |
+| --- | --- | --- |
+| 1 | 4.34 A waveform of 1000 points costs about what its corners cost | steps: `a_waveform_of_a_thousand_points_is_drawn_through_a_bend_without_a_cost_for_each` |
+| 3 | 4.35 `More` is not closed over a fault | browser `analyses`: `keep More open over a fault on one of its fields` |
+| 5 | 4.36 Two points at one time, or out of order, are named with what to change | generator: `two_points_at_one_time_are_named_with_what_to_change` |
+
+Measured, 1000 points over 4 ms into the NMOS: a step by the segment, 200 800 rows and 369 s; by the source's movement, 6 600
+rows, 19 s warm with one instance for each segment, and 60 s warm and 135 s more of compile with one instance holding them as a
+table. One for each segment is kept.
+
 ### Left of verdict 1
 
 - Friction 3: totals of noise over a narrow resonance are far off at 10 points a decade, as in ngspice; nothing says so.

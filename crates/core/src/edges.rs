@@ -1,9 +1,13 @@
-//! The edges of the waveform of a source, on each of which a run in time takes more than its two corners. Which params
+//! The edges of the waveform of a source, on which a run in time takes more than their two corners: no step moves the
+//! source by more than a part of its whole swing, so a small segment costs little and a flat one nothing. Which params
 //! of a waveform say its edges is data of the catalog; no waveform is named here.
 
 use crate::catalog::EdgeRule;
 use crate::design::Params;
 use crate::quantity::Quantity;
+
+/// The steps of the whole swing of a source.
+const SWING_PARTS: f64 = 200.0;
 
 /// A ramp of a source, which may repeat.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -16,6 +20,8 @@ pub struct Edge {
     pub period: f64,
     /// How many come; 0 for no end of them.
     pub count: u64,
+    /// The largest step while it lasts.
+    pub step: f64,
 }
 
 impl Edge {
@@ -43,6 +49,7 @@ impl Edge {
                         length,
                         period,
                         count,
+                        step: length / SWING_PARTS,
                     })
                     .filter(|edge| edge.length > 0.0)
                     .collect()
@@ -58,6 +65,11 @@ impl Edge {
     /// The segments of `points` whose value changes; those from the time `repeat` on come again and again.
     fn between(points: &[(f64, f64)], delay: f64, repeat: Option<f64>) -> Vec<Edge> {
         let last = points.last().map_or(0.0, |point| point.0);
+        let (least, most) = points
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(least, most), point| {
+                (least.min(point.1), most.max(point.1))
+            });
         points
             .windows(2)
             .filter_map(|pair| {
@@ -67,11 +79,14 @@ impl Edge {
                 let again = repeat
                     .filter(|repeat| from >= repeat)
                     .map_or(0.0, |repeat| last - repeat);
-                (low != high && to > from).then_some(Edge {
+                // A segment that moves the source by no more than one step's part needs no step of its own.
+                let steps = SWING_PARTS * (high - low).abs() / (most - least);
+                (steps > 1.0 && to > from).then_some(Edge {
                     start: delay + from,
                     length: to - from,
                     period: again,
                     count: 0,
+                    step: (to - from) / steps,
                 })
             })
             .collect()

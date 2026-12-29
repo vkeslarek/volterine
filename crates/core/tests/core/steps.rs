@@ -2,6 +2,7 @@
 //! time, so that no edge, period or reflection is stepped over.
 
 use std::f64::consts::TAU;
+use std::time::Instant;
 
 use serde_json::{Value, json};
 use volterine_core::catalog::TimeRule;
@@ -49,6 +50,19 @@ impl Exact {
             .net("gnd", &["V1.n", "D1.k"])
     }
 
+    /// `count` points to `stop` of a sine of 1 kHz about 2 V with noise on it, the same at every run.
+    fn noisy(count: u32, stop: f64) -> Vec<(f64, f64)> {
+        let mut state = 12_345_u32;
+        (0..count)
+            .map(|place| {
+                state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                let noise = f64::from(state >> 16) / f64::from(u16::MAX) - 0.5;
+                let time = stop * f64::from(place) / f64::from(count - 1);
+                (time, 2.0 + 2.0 * (TAU * 1e3 * time).sin() + 0.2 * noise)
+            })
+            .collect()
+    }
+
     /// The drain at a gate voltage: the square law of level 1.
     fn drain(gate: f64) -> f64 {
         let (beta, load, over) = (1.1e-3, 1e4, (gate - 0.7).max(0.0));
@@ -75,6 +89,18 @@ impl Exact {
         }
         low
     }
+}
+
+/// A circuit that keeps nothing of its past.
+struct Static {
+    /// Its drawing.
+    drawing: Drawing,
+    /// Where it is probed.
+    output: &'static str,
+    /// The error its drawn line may have.
+    allowed: f64,
+    /// What it gives at a value of the source.
+    of: fn(f64) -> f64,
 }
 
 /// A modulated source, and what it gives at a time.
@@ -464,6 +490,59 @@ fn the_segments_of_points_are_drawn_through_a_bend() {
     };
     // The diode blocks below nothing, where the node follows the source.
     timed.follows(200e-3, 0.05, &|t| Exact::clipped(source(t)));
+}
+
+#[test]
+fn a_waveform_of_a_thousand_points_is_drawn_through_a_bend_without_a_cost_for_each() {
+    // A sine of 1 kHz with noise on it, as a measured waveform is pasted. Neither circuit keeps anything, so what it
+    // gives at a time is what it gives at the source's value there.
+    let points = Exact::noisy(1000, 4e-3);
+    let written: Vec<String> = points
+        .iter()
+        .map(|(time, value)| format!("{time:e} {value:.6}"))
+        .collect();
+    let written = written.join(", ");
+    let cases = [
+        Static {
+            drawing: Exact::inverter("voltage-pulse"),
+            output: "M1.d",
+            allowed: 0.05,
+            of: Exact::drain,
+        },
+        Static {
+            drawing: Exact::clipper("voltage-pulse"),
+            output: "D1.a",
+            allowed: 0.007,
+            of: Exact::clipped,
+        },
+    ];
+    for Static {
+        drawing,
+        output,
+        allowed,
+        of,
+    } in cases
+    {
+        let timed = Timed::of(drawing, output, "4m").points(&written);
+        let started = Instant::now();
+        let (times, values) = timed.run();
+        eprintln!("1000 points: {} rows, {:?}", times.len(), started.elapsed());
+        assert!(times.len() < 20_000, "{} rows", times.len());
+        for k in 0..8_000 {
+            let at = f64::from(k) * 5e-7;
+            let source = Timed::at(
+                &points.iter().map(|point| point.0).collect::<Vec<_>>(),
+                &points.iter().map(|point| point.1).collect::<Vec<_>>(),
+                at,
+            );
+            let found = Timed::at(&times, &values, at);
+            assert!(
+                (found - of(source)).abs() < allowed,
+                "at {at}: {found} is not {}",
+                of(source)
+            );
+        }
+    }
 }
 
 #[test]

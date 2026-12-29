@@ -40,7 +40,16 @@ export function CatalogFields(props: { settings: RunSettings }) {
             setOpened(event.currentTarget.open);
           }}
         >
-          <summary>More</summary>
+          {/* Not closed over a fault: nothing else on the dialog would show it. */}
+          <summary
+            onClick={(event) => {
+              if (Forms.hidden(form)) {
+                event.preventDefault();
+              }
+            }}
+          >
+            More
+          </summary>
           {drawn(form, more)}
         </details>
       )}
