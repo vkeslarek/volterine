@@ -207,3 +207,71 @@ Only D5-8, against the two counts. **PASS with the repair 5fc00e1**, which the v
 
 Core `measure` tests: 14 passed in 16 s. Clippy and format clean. The browser tests were not run again: the change is in the
 core alone.
+
+## Delivery 6, the board (84ff4bb)
+
+**FAIL**, on seven findings. The numbers are right, the page leaks nothing, and saving, reopening and running again hold.
+
+### Findings
+
+| # | What | How it was seen |
+| --- | --- | --- |
+| D6-1 | **Looking asks to save.** The wheel, F and a cursor count as changes of the person: the tab gets its dot, and closing asks "It has changes that are not saved". Hovering, going to another analysis and running again do not | Open a project, one turn of the wheel, close |
+| D6-2 | **A board of a newer version is written over after one turn of the wheel and a save** (AR-48 leaves the file until the person saves a board). Same cause as D6-1: a view counts as a board of one's own | `plots.json` with `version` 9, open, wheel, Ctrl+S |
+| D6-3 | **`Fewer bins` breaks the histogram.** 500 bins halve to 250, 125, 62.5, 31.25: the core refuses the fraction, the bars stay those of 125 under "62.5 bins", and the status line shows `invalid type: floating point`. It is saved, so it comes back at the next open. `bins` read from the file is not checked either | `More bins` four times, `Fewer bins` three |
+| D6-4 | **A refused count is asked again for ever**: 84 refusals in 5 s with nobody touching the page, each asking for all the results again. The refusal refreshes the results, whose new summary runs the effect of `useStatistics` once more | The state of D6-3, left alone |
+| D6-5 | **A histogram or a scatter of 10 million rows takes 0.9 to 1 GB in the app for each request, and requests pile up.** Every column is read whole and then copied twice, as rows and as pieces, even for a hundredth of the run. Dragging a cursor asks at each move without waiting: 2.8 GB. AR-43 allows 15 MB a signal | Six plots and a histogram of 10 million rows: 391 MB before, 1306 one histogram, 1382 one scatter, 2177 three at once, 2803 in a drag of B |
+| D6-6 | **Undo and redo of the board lose curves.** (a) Carry `vb` to a plot, press `va` in the signal list, undo, redo: `va` is gone. (b) Add a plot, take a curve out, undo, redo: the plot is again as first made, and by the code its measurements and cursors go the same way. The step keeps whole lists and the plot as it was when added | Model `Board.undone` |
+| D6-7 | **A plot dropped on the one below goes back where it was.** The top one has to be dragged 14 rows, past the whole of the next, before anything changes; 4, 7 and 8 rows do nothing. Nothing shows during the drag where it will stand | Two plots of the whole width, drag the first onto the second |
+
+### Frictions
+
+- Under the sheet a plot added goes below what is in view and the board does not scroll to it: nothing seems to happen.
+- A curve let go on a plot of another analysis does nothing and says nothing.
+- A histogram and a scatter of an AC run offer `wrap phase`.
+- In a half-width plot the corner that sizes it covers the button that removes the last measurement.
+- A probe renamed `vc` to `vout` and then deleted is said as "`vc` removed from the drawing".
+- A scatter takes one row in N, so a peak of one sample is not in it (5 V in 100 000 rows: 0 V shown). It says how many of the
+  points it shows. With A and B between two rows it says that the curve has no value there.
+- Places are not checked when `plots.json` is read: a negative width and row 1 000 000 are taken and saved again.
+
+### Memory
+
+No leak was found in the page. Ten times open, a board of six, zoom, run, save, close (headless Chrome, after collecting):
+
+| | Before | Closed once | Closed 10 times |
+| --- | --- | --- | --- |
+| Script heap | 6.5 MB | 9.7 MB | 11.0 MB |
+| Elements | 442 | 446 | 446 |
+| Listeners | 222 | 235 | 235 |
+| Canvases | 0 | 0 | 0 |
+| Renderer | 115 MB | 126 MB | 154 MB |
+
+The renderer stood at 147 MB after the third time and 154 after the ninth; the heap grows by about 0.15 MB each time.
+
+Six plots of three curves over 10 million rows: script heap 6.5 to 10.7 MB, renderer 96 to 153 MB from the empty page, 20 MB of
+it for the last five plots, and 163 after twenty zooms. The app grew by 30 MB. AR-43 holds for curves; D6-5 is what breaks it.
+
+The browser suite in one run, one worker, under the same 3 GB: **133 passed in 443 s, with at most 850 MB**. The kill at 3 GB
+did not come back, so its cause is not known; nothing seen here points at the board. Chrome was not always counted in that scope.
+
+### What holds
+
+- Histogram against closed forms: a sine on uneven steps within 4e-7 of the arcsine law in 40 bins; a square at 30 % gives 0.700
+  and 0.300; a DC level is all in one bin; a ramp on uneven steps gives ten equal bins; a gap of a quarter is said as 0.25; a
+  logarithmic scale is weighed by decades.
+- Scatter: `2x + 1` gives 2, 1 and r = 1; a circle r under 1e-8; `t²` against `t` the slope, height and r = 0.96825 of the
+  integral; a vertical cloud and a single point have no line; a flat one has no r.
+- Smith: 0.9388 at -156.6 degrees with 75 ohm reads 2.47 - j15.5 ohm, worked by hand; polar gives the same point. Both kept.
+- Add, title, size, duplicate, delete, a curve carried, linked and unlinked range and cursors; the drawing's undo leaves the board.
+- The board in dark and light, under the sheet and over the window, reopened the same; two projects each with their own.
+- A probe renamed, deleted and brought back by Undo; another analysis added; measurements, an expression, CSV, SVG and PNG
+  from the fourth plot.
+- `plots.json` broken, of another kind or newer is named and left by a save with no change; gone, the project opens with the plots
+  of its results. A save that fails is said, keeps the dot, and the next one clears both.
+
+### Tests
+
+The two of browser `board` take 8.8 and 3.5 s, and none of delivery 6 repeats another. Over 20 s, both already on `main`: browser
+`scale`, "keeps in sight, in a low area, what has to be said of a result" (61 s) and "is worked by the wheel, the axes, the bar and
+the keys, and shows the wave the peaks hide" (23 s). Not run: the native window, and the rest of the gate.
