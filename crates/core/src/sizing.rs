@@ -127,7 +127,8 @@ impl<'part> Sizing<'part> {
         (0..place).fold(0, |sum, each| sum.saturating_add(self.element_width(each)))
     }
 
-    /// The bits the terminal `terminal`, whose module writes its type as `nature`, carries.
+    /// The bits the terminal `terminal`, whose module writes its type as `nature`, carries: a number written there, or
+    /// what a generic of the part stands for.
     pub fn width(&self, terminal: &str, nature: &str) -> u32 {
         let (base, place) = terminal.split_once('[').map_or((terminal, 0), |(base, rest)| {
             (base, rest.trim_end_matches(']').parse().unwrap_or(0))
@@ -144,7 +145,8 @@ impl<'part> Sizing<'part> {
                 .unwrap_or(inner)
         });
         let size = generic.and_then(|generic| self.part.sizes.get(generic));
-        size.map_or(1, |size| self.value(size, place))
+        let written = || generic.and_then(|fixed| fixed.parse().ok());
+        size.map_or_else(|| written().unwrap_or(1), |size| self.value(size, place))
     }
 
     /// What is wrong with the params that shape the part.

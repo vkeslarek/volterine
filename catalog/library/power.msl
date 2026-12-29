@@ -1,0 +1,412 @@
+//! Power electronics: ideal switches and diodes, the bridges made of them, what drives their gates, and the machines
+//! they turn. The switches change at their instant and lose only what their resistance and diode drop while they
+//! conduct.
+
+use crate::sources::paced;
+
+const TURN: f64 = 6.283185307179586;
+const THIRD: f64 = 2.0943951023931953;
+
+/// The current of a diode with `forward` across it: a drop, then a small resistance.
+pub fn diode_current(forward: f64, drop: f64, on_resistance: f64, off_resistance: f64) -> f64 {
+    if forward > drop {
+        drop / off_resistance + (forward - drop) / on_resistance
+    } else {
+        forward / off_resistance
+    }
+}
+
+/// A diode with a fixed drop and two resistances.
+pub module IdealDiode(a: Electrical, k: Electrical) {
+    /// Voltage from which it conducts [V].
+    forward_voltage: f64 = 0.7 where forward_voltage >= 0.0;
+    /// Resistance while it conducts [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance while it blocks [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    signal over: Tracked;
+    let turns = cross(over);
+}
+
+analog for IdealDiode {
+    potential(over) +> v(a, k) - forward_voltage;
+    i(a, k) +> diode_current(v(a, k), forward_voltage, on_resistance, off_resistance);
+}
+
+digital for IdealDiode {
+    on turns {}
+}
+
+/// A switch from `c` to `e` that a level closes, with a diode from `e` back to `c`.
+pub module DiodeSwitch(c: Electrical, e: Electrical, in gate: Bit) {
+    /// Resistance closed, and of the diode while it conducts [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance open [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    /// Voltage from which the diode conducts [V].
+    forward_voltage: f64 = 0.7 where forward_voltage >= 0.0;
+    signal over: Tracked;
+    let turns = cross(over);
+}
+
+analog for DiodeSwitch {
+    potential(over) +> v(e, c) - forward_voltage;
+    i(c, e) +> v(c, e) / (if gate { on_resistance } else { off_resistance })
+        - diode_current(v(e, c), forward_voltage, on_resistance, off_resistance);
+}
+
+digital for DiodeSwitch {
+    on turns {}
+}
+
+/// Two switches in series across a supply, `out` between them.
+pub module HalfBridge(plus: Electrical, minus: Electrical, out_node: Electrical, in high: Bit, in low: Bit) {
+    /// Resistance of a closed switch and of a conducting diode [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance of an open switch [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    /// Voltage from which a diode conducts [V].
+    forward_voltage: f64 = 0.7 where forward_voltage >= 0.0;
+    signal both: Bit;
+    both = high && low;
+    let upper = DiodeSwitch(plus, out_node, high) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+    let lower = DiodeSwitch(out_node, minus, low) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+}
+
+digital for HalfBridge {
+    on settle() && both {
+        fatal("both switches of the leg are on: the supply is shorted");
+    }
+}
+
+/// Two half bridges across one supply, `a` and `b` between them.
+pub module FullBridge(plus: Electrical, minus: Electrical, a: Electrical, b: Electrical, in high_a: Bit, in low_a: Bit, in high_b: Bit, in low_b: Bit) {
+    /// Resistance of a closed switch and of a conducting diode [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance of an open switch [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    /// Voltage from which a diode conducts [V].
+    forward_voltage: f64 = 0.7 where forward_voltage >= 0.0;
+    let leg_a = HalfBridge(plus, minus, a, high_a, low_a) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+    let leg_b = HalfBridge(plus, minus, b, high_b, low_b) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+}
+
+/// Three half bridges across one supply. The gates are the bits, from the lowest: high a, low a, high b, low b, high c,
+/// low c.
+pub module ThreePhaseBridge(plus: Electrical, minus: Electrical, a: Electrical, b: Electrical, c: Electrical, in gates: Bit<UInt<6>>) {
+    /// Resistance of a closed switch and of a conducting diode [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance of an open switch [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    /// Voltage from which a diode conducts [V].
+    forward_voltage: f64 = 0.7 where forward_voltage >= 0.0;
+    signal high_a: Bit;
+    signal low_a: Bit;
+    signal high_b: Bit;
+    signal low_b: Bit;
+    signal high_c: Bit;
+    signal low_c: Bit;
+    high_a = (gates & (1 as UInt<6>)) != (0 as UInt<6>);
+    low_a = (gates & (2 as UInt<6>)) != (0 as UInt<6>);
+    high_b = (gates & (4 as UInt<6>)) != (0 as UInt<6>);
+    low_b = (gates & (8 as UInt<6>)) != (0 as UInt<6>);
+    high_c = (gates & (16 as UInt<6>)) != (0 as UInt<6>);
+    low_c = (gates & (32 as UInt<6>)) != (0 as UInt<6>);
+    let leg_a = HalfBridge(plus, minus, a, high_a, low_a) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+    let leg_b = HalfBridge(plus, minus, b, high_b, low_b) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+    let leg_c = HalfBridge(plus, minus, c, high_c, low_c) { on_resistance: on_resistance, off_resistance: off_resistance, forward_voltage: forward_voltage };
+}
+
+/// The gates of a leg from one level: the switch that turns on waits the dead time after the other turned off.
+pub module GateDriver(in pwm: Bit, out high: Bit, out low: Bit) {
+    /// Time both switches are off between them [s].
+    dead_time: f64 = 100n where dead_time >= 0.0;
+    signal late: Bit = false;
+    high = pwm && late;
+    low = !pwm && !late;
+}
+
+digital for GateDriver {
+    on pwm.changed() || init() {
+        late <- pwm after (if now() > 0.0 { dead_time } else { 0.0 });
+    }
+}
+
+/// The height of the carrier: a triangle from -1 to 1, at its top when the run starts.
+pub fn carrier(turns: f64) -> f64 {
+    let part = turns - turns.floor();
+    1.0 - 4.0 * (if part < 0.5 { part } else { 1.0 - part })
+}
+
+/// The gates of a three-phase bridge from three references between -1 and 1, each compared with one triangle carrier,
+/// with a dead time.
+pub module ThreePhasePwm(a: VSignal, b: VSignal, c: VSignal, out gates: Bit<UInt<6>>) {
+    /// Frequency of the carrier [Hz].
+    frequency: f64 = 10k where frequency > 0.0;
+    /// Time both switches of a leg are off between them [s].
+    dead_time: f64 = 100n where dead_time >= 0.0;
+    signal over_a: Tracked;
+    signal over_b: Tracked;
+    signal over_c: Tracked;
+    signal under_a: Tracked;
+    signal under_b: Tracked;
+    signal under_c: Tracked;
+    signal pulse_a: Bit = false;
+    signal pulse_b: Bit = false;
+    signal pulse_c: Bit = false;
+    signal late_a: Bit = false;
+    signal late_b: Bit = false;
+    signal late_c: Bit = false;
+    let rises_a = above(over_a);
+    let rises_b = above(over_b);
+    let rises_c = above(over_c);
+    let falls_a = above(under_a);
+    let falls_b = above(under_b);
+    let falls_c = above(under_c);
+    // The corners of the carrier, where the solver lands.
+    let turns = every(0.5 / frequency, 0.5 / frequency);
+    gates = (if pulse_a && late_a { 1 as UInt<6> } else { 0 as UInt<6> })
+        | (if !pulse_a && !late_a { 2 as UInt<6> } else { 0 as UInt<6> })
+        | (if pulse_b && late_b { 4 as UInt<6> } else { 0 as UInt<6> })
+        | (if !pulse_b && !late_b { 8 as UInt<6> } else { 0 as UInt<6> })
+        | (if pulse_c && late_c { 16 as UInt<6> } else { 0 as UInt<6> })
+        | (if !pulse_c && !late_c { 32 as UInt<6> } else { 0 as UInt<6> });
+}
+
+analog for ThreePhasePwm {
+    let height = carrier(frequency * now());
+    potential(over_a) +> v(a) - height;
+    potential(over_b) +> v(b) - height;
+    potential(over_c) +> v(c) - height;
+    potential(under_a) +> height - v(a);
+    potential(under_b) +> height - v(b);
+    potential(under_c) +> height - v(c);
+    bound_step(paced(0.1 / frequency));
+}
+
+digital for ThreePhasePwm {
+    on turns {}
+    on rises_a {
+        pulse_a <- true;
+    }
+    on falls_a {
+        pulse_a <- false;
+    }
+    on rises_b {
+        pulse_b <- true;
+    }
+    on falls_b {
+        pulse_b <- false;
+    }
+    on rises_c {
+        pulse_c <- true;
+    }
+    on falls_c {
+        pulse_c <- false;
+    }
+    on pulse_a.changed() {
+        late_a <- pulse_a after (if now() > 0.0 { dead_time } else { 0.0 });
+    }
+    on pulse_b.changed() {
+        late_b <- pulse_b after (if now() > 0.0 { dead_time } else { 0.0 });
+    }
+    on pulse_c.changed() {
+        late_c <- pulse_c after (if now() > 0.0 { dead_time } else { 0.0 });
+    }
+}
+
+/// Three sine voltages a third of a turn apart, from a neutral, behind a resistance and an inductance.
+pub module ThreePhaseSource(a: Electrical, b: Electrical, c: Electrical, neutral: Electrical) {
+    /// RMS voltage from a phase to the neutral [V].
+    voltage: f64 = 230.0 where voltage >= 0.0;
+    /// Frequency [Hz].
+    frequency: f64 = 50.0 where frequency > 0.0;
+    /// Phase of a at time 0 [degrees].
+    phase: f64 = 0.0;
+    /// Series resistance of each phase [ohm].
+    resistance: f64 = 10m where resistance >= 0.0;
+    /// Series inductance of each phase [H].
+    inductance: f64 = 0.0 where inductance >= 0.0;
+    signal flux_a: Flux;
+    signal flux_b: Flux;
+    signal flux_c: Flux;
+}
+
+analog for ThreePhaseSource {
+    let peak = voltage * 2.0.sqrt();
+    let angle = TURN * frequency * now() + phase * TURN / 360.0;
+    v(a, neutral) +> peak * angle.sin() + resistance * i(a, neutral) + ddt(flux_a);
+    v(b, neutral) +> peak * (angle - THIRD).sin() + resistance * i(b, neutral) + ddt(flux_b);
+    v(c, neutral) +> peak * (angle - 2.0 * THIRD).sin() + resistance * i(c, neutral) + ddt(flux_c);
+    flux(flux_a) +> inductance * i(a, neutral);
+    flux(flux_b) +> inductance * i(b, neutral);
+    flux(flux_c) +> inductance * i(c, neutral);
+    bound_step(paced(0.01 / frequency));
+}
+
+/// A transformer with no inductance: it passes direct current as it passes anything.
+pub module IdealTransformer(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
+    /// Turns of the first winding for one turn of the second.
+    turns_ratio: f64 = 1.0 where turns_ratio > 0.0;
+}
+
+analog for IdealTransformer {
+    v(p1, n1) +> turns_ratio * v(p2, n2);
+    i(p2, n2) +> -turns_ratio * i(p1, n1);
+}
+
+/// A load that takes a fixed power. Below a lowest voltage its current falls away, to nothing at 0 V, so that a run
+/// that starts from nothing finds its way up.
+pub module ConstantPowerLoad(p: Electrical, n: Electrical) {
+    /// Power it takes [W].
+    power: f64 = 10.0 where power >= 0.0;
+    /// Voltage below which it takes less [V].
+    lowest_voltage: f64 = 1.0 where lowest_voltage > 0.0;
+}
+
+analog for ConstantPowerLoad {
+    let across = v(p, n);
+    let part = across / lowest_voltage;
+    i(p, n) +> if across.abs() > lowest_voltage { power / across } else { power / lowest_voltage * part * part * part };
+}
+
+/// A DC motor with a permanent field: resistance, inductance and the voltage it gives back as it turns.
+pub module DcMotor(plus: Electrical, minus: Electrical, speed: VSignal, load: VSignal) {
+    /// Armature resistance [ohm].
+    resistance: f64 = 1.0 where resistance > 0.0;
+    /// Armature inductance [H].
+    inductance: f64 = 1m where inductance > 0.0;
+    /// Torque for one ampere, and volts for one radian a second [N.m/A].
+    torque_constant: f64 = 0.05 where torque_constant > 0.0;
+    /// Moment of inertia of the rotor [kg.m2].
+    inertia: f64 = 10u where inertia > 0.0;
+    /// Torque of friction for one radian a second [N.m.s/rad].
+    friction: f64 = 10u where friction >= 0.0;
+    /// Speed when a transient starts [rad/s].
+    initial_speed: f64 = 0.0;
+    signal rotor: State;
+    signal winding: Flux;
+}
+
+analog for DcMotor {
+    let angular_speed = pos(rotor);
+    let torque = torque_constant * i(plus, minus);
+    if analysis(Analysis::Transient) && is_static() {
+        i(plus, minus) +> 0.0;
+        pos(rotor) +> initial_speed;
+    } else {
+        v(plus, minus) +> resistance * i(plus, minus) + ddt(winding)
+            + torque_constant * angular_speed;
+        rate(rotor) +> ddt(rotor) - (torque - friction * angular_speed - v(load)) / inertia;
+    }
+    flux(winding) +> inductance * i(plus, minus);
+    potential(speed) +> angular_speed;
+}
+
+/// The back voltage of the winding at `angle` of the electrical turn, for one radian a second of the rotor.
+pub fn back(flux: f64, pole_pairs: f64, angle: f64) -> f64 {
+    -flux * pole_pairs * angle.sin()
+}
+
+/// A synchronous motor with permanent magnets, its three windings joined in a star inside. It stands at its initial
+/// speed and angle zero at an operating point and when a transient starts.
+pub module PmMotor(a: Electrical, b: Electrical, c: Electrical, speed: VSignal, angle: VSignal, load: VSignal) {
+    /// Resistance of a phase [ohm].
+    resistance: f64 = 0.5 where resistance > 0.0;
+    /// Inductance of a phase [H].
+    inductance: f64 = 1m where inductance > 0.0;
+    /// Peak flux of the magnets through a phase [Wb].
+    flux_linkage: f64 = 10m where flux_linkage > 0.0;
+    /// Pairs of poles.
+    pole_pairs: u32 = 4 where pole_pairs > 0;
+    /// Moment of inertia of the rotor [kg.m2].
+    inertia: f64 = 10u where inertia > 0.0;
+    /// Torque of friction for one radian a second [N.m.s/rad].
+    friction: f64 = 10u where friction >= 0.0;
+    /// Speed when a transient starts [rad/s].
+    initial_speed: f64 = 0.0;
+    signal star: Electrical;
+    signal rotor: State;
+    signal turned: State;
+    signal flux_a: Flux;
+    signal flux_b: Flux;
+    signal flux_c: Flux;
+}
+
+analog for PmMotor {
+    let angular_speed = pos(rotor);
+    let electrical = (pole_pairs as f64) * pos(turned);
+    let back_a = back(flux_linkage, pole_pairs as f64, electrical);
+    let back_b = back(flux_linkage, pole_pairs as f64, electrical - THIRD);
+    let back_c = back(flux_linkage, pole_pairs as f64, electrical - 2.0 * THIRD);
+    let torque = back_a * i(a, star) + back_b * i(b, star) + back_c * i(c, star);
+    v(a, star) +> resistance * i(a, star) + ddt(flux_a) + back_a * angular_speed;
+    v(b, star) +> resistance * i(b, star) + ddt(flux_b) + back_b * angular_speed;
+    v(c, star) +> resistance * i(c, star) + ddt(flux_c) + back_c * angular_speed;
+    flux(flux_a) +> inductance * i(a, star);
+    flux(flux_b) +> inductance * i(b, star);
+    flux(flux_c) +> inductance * i(c, star);
+    if is_static() {
+        pos(rotor) +> initial_speed;
+        pos(turned) +> 0.0;
+    } else {
+        rate(rotor) +> ddt(rotor) - (torque - friction * angular_speed - v(load)) / inertia;
+        rate(turned) +> ddt(turned) - angular_speed;
+    }
+    potential(speed) +> angular_speed;
+    potential(angle) +> pos(turned);
+}
+
+/// An induction motor with a squirrel cage, its stator fed at three terminals with no neutral.
+pub module InductionMotor(a: Electrical, b: Electrical, c: Electrical, speed: VSignal, load: VSignal) {
+    /// Resistance of a stator phase [ohm].
+    stator_resistance: f64 = 1.0 where stator_resistance > 0.0;
+    /// Resistance of the rotor, seen from the stator [ohm].
+    rotor_resistance: f64 = 1.0 where rotor_resistance > 0.0;
+    /// Leakage inductance of a stator phase [H].
+    stator_leakage: f64 = 5m where stator_leakage > 0.0;
+    /// Leakage inductance of the rotor, seen from the stator [H].
+    rotor_leakage: f64 = 5m where rotor_leakage > 0.0;
+    /// Magnetising inductance [H].
+    magnetising: f64 = 150m where magnetising > 0.0;
+    /// Pairs of poles.
+    pole_pairs: u32 = 2 where pole_pairs > 0;
+    /// Moment of inertia of the rotor [kg.m2].
+    inertia: f64 = 1m where inertia > 0.0;
+    /// Torque of friction for one radian a second [N.m.s/rad].
+    friction: f64 = 100u where friction >= 0.0;
+    /// Speed when a transient starts [rad/s].
+    initial_speed: f64 = 0.0;
+    signal rotor: State;
+    signal stator_alpha: State;
+    signal stator_beta: State;
+    signal rotor_alpha: State;
+    signal rotor_beta: State;
+}
+
+analog for InductionMotor {
+    let angular_speed = pos(rotor);
+    let stator = stator_leakage + magnetising;
+    let cage = rotor_leakage + magnetising;
+    let determinant = stator * cage - magnetising * magnetising;
+    let current_alpha = (cage * pos(stator_alpha) - magnetising * pos(rotor_alpha)) / determinant;
+    let current_beta = (cage * pos(stator_beta) - magnetising * pos(rotor_beta)) / determinant;
+    let cage_alpha = (stator * pos(rotor_alpha) - magnetising * pos(stator_alpha)) / determinant;
+    let cage_beta = (stator * pos(rotor_beta) - magnetising * pos(stator_beta)) / determinant;
+    let turn_rate = (pole_pairs as f64) * angular_speed;
+    let torque = 1.5 * (pole_pairs as f64) * (pos(stator_alpha) * current_beta - pos(stator_beta) * current_alpha);
+    let volts_alpha = (2.0 * v(a, c) - v(b, c)) / 3.0;
+    let volts_beta = v(b, c) / 3.0.sqrt();
+    i(a, c) +> current_alpha;
+    i(b, c) +> -0.5 * current_alpha + 0.5 * 3.0.sqrt() * current_beta;
+    rate(stator_alpha) +> ddt(stator_alpha) - (volts_alpha - stator_resistance * current_alpha);
+    rate(stator_beta) +> ddt(stator_beta) - (volts_beta - stator_resistance * current_beta);
+    rate(rotor_alpha) +> ddt(rotor_alpha) - (-rotor_resistance * cage_alpha - turn_rate * pos(rotor_beta));
+    rate(rotor_beta) +> ddt(rotor_beta) - (-rotor_resistance * cage_beta + turn_rate * pos(rotor_alpha));
+    if analysis(Analysis::Transient) && is_static() {
+        pos(rotor) +> initial_speed;
+    } else {
+        rate(rotor) +> ddt(rotor) - (torque - friction * angular_speed - v(load)) / inertia;
+    }
+    potential(speed) +> angular_speed;
+}

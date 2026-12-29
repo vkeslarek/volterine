@@ -17,6 +17,7 @@ mod mixed_analyses;
 mod netlist;
 mod operating;
 mod parts;
+mod power;
 mod project;
 mod proof;
 mod reading_rules;

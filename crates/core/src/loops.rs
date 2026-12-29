@@ -208,6 +208,9 @@ impl Loops {
         }
         for (place, net) in drivers {
             loops.places[place].next.extend(readers.get(net).into_iter().flatten());
+            // A terminal of the circuit may read the net too, as that of a converter on a signal does.
+            let around = islands.island(net).and_then(|island| circuit.get(island));
+            loops.places[place].next.extend(around);
         }
         loops
     }

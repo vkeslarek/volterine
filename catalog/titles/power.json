@@ -1,0 +1,12 @@
+[
+  {"modules": ["IdealDiode"], "params": {"on_resistance": "On resistance (Ω)", "off_resistance": "Off resistance (Ω)", "forward_voltage": "Diode drop (V)"}},
+  {"modules": ["DiodeSwitch", "HalfBridge", "FullBridge", "ThreePhaseBridge"], "params": {"on_resistance": "On resistance (Ω)", "off_resistance": "Off resistance (Ω)", "forward_voltage": "Diode drop (V)"}},
+  {"modules": ["GateDriver"], "params": {"dead_time": "Dead time (s)"}},
+  {"modules": ["ThreePhasePwm"], "params": {"frequency": "Carrier frequency (Hz)", "dead_time": "Dead time (s)"}},
+  {"modules": ["ThreePhaseSource"], "params": {"voltage": "Voltage (V RMS)", "frequency": "Frequency (Hz)", "phase": "Phase (°)", "resistance": "Series resistance (Ω)", "inductance": "Series inductance (H)"}},
+  {"modules": ["IdealTransformer"], "params": {"turns_ratio": "Turns ratio"}},
+  {"modules": ["DcMotor"], "params": {"resistance": "Armature resistance (Ω)", "inductance": "Armature inductance (H)", "torque_constant": "Torque constant (N·m/A)", "inertia": "Inertia (kg·m²)", "friction": "Friction (N·m·s/rad)", "initial_speed": "Initial speed (rad/s)"}},
+  {"modules": ["PmMotor"], "params": {"resistance": "Phase resistance (Ω)", "inductance": "Phase inductance (H)", "flux_linkage": "Magnet flux (Wb)", "pole_pairs": "Pole pairs", "inertia": "Inertia (kg·m²)", "friction": "Friction (N·m·s/rad)", "initial_speed": "Initial speed (rad/s)"}},
+  {"modules": ["InductionMotor"], "params": {"stator_resistance": "Stator resistance (Ω)", "rotor_resistance": "Rotor resistance (Ω)", "stator_leakage": "Stator leakage (H)", "rotor_leakage": "Rotor leakage (H)", "magnetising": "Magnetising inductance (H)", "pole_pairs": "Pole pairs", "inertia": "Inertia (kg·m²)", "friction": "Friction (N·m·s/rad)", "initial_speed": "Initial speed (rad/s)"}},
+  {"modules": ["ConstantPowerLoad"], "params": {"power": "Power (W)", "lowest_voltage": "Lowest voltage (V)"}}
+]
