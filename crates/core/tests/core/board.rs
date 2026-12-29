@@ -56,11 +56,11 @@ impl Project {
 fn the_board_goes_and_comes_one_curve_to_a_line() {
     let project = Project::new();
     assert_eq!(project.open()["board"], Value::Null);
-    let board = json!([
+    let board = json!({ "scroll": 40.0, "plots": [
         { "analysis": "transient", "title": "Output", "place": [0, 0, 6, 4],
           "curves": [{ "called": "out", "colour": 0 }, { "called": "in", "colour": 1 }] },
         { "curves": [] },
-    ]);
+    ]});
     project.save(Some(board.clone()));
     let opened = project.open();
     assert_eq!(opened["board"], board);
@@ -95,6 +95,29 @@ fn a_board_that_cannot_be_read_is_named_and_left() {
         assert_eq!(opened["board"], Value::Null);
         project.save(None);
         assert_eq!(project.file(), text);
+        // What was only looked at leaves such a file; a changed board replaces a broken one, and a newer one only when
+        // the person says so.
+        let newer = opened["boardNewer"] == json!(true);
+        let mut asked = json!({ "directory": project.directory(), "board": { "plots": [] } });
+        let answer = Bench::application()
+            .call("save_board", asked.clone())
+            .expect("answered");
+        assert_eq!(
+            (answer["boardKept"].clone(), project.file()),
+            (json!(true), text.to_string())
+        );
+        asked["boardChanged"] = json!(true);
+        let answer = Bench::application()
+            .call("save_board", asked.clone())
+            .expect("answered");
+        assert_eq!(answer["boardKept"], json!(newer), "{text}");
+        assert_eq!(project.file() == text, newer);
+        if newer {
+            let mut replaced = asked;
+            replaced["replaceBoard"] = json!(true);
+            Bench::application().call("save_board", replaced).expect("replaced");
+            assert_ne!(project.file(), text);
+        }
     }
 }
 
@@ -202,4 +225,17 @@ fn a_scatter_has_the_line_and_the_correlation_of_its_points() {
     );
     assert_eq!(written.statistics(&[3, 0], None)["scatter"]["line"], Value::Null);
     assert!(written.statistics(&[0, 1], Some([2.0, 3.0]))["reason"].is_string());
+    // Between two rows the curves have values still.
+    let between = written.statistics(&[0, 1], Some([at[10] + 1e-6, at[10] + 2e-6]));
+    assert_eq!(between["scatter"]["points"], json!(2), "{between}");
+    // A peak of one row is among the points a plot is given.
+    let mut spiked = vec![0.0; at.len()];
+    spiked[12_345] = 5.0;
+    let written = Written::timed(
+        &at,
+        vec![Signal::of("ramp", "V", at.clone()), Signal::of("spike", "V", spiked)],
+    );
+    let found = written.statistics(&[0, 1], None);
+    assert!(Shape::numbers(&found["scatter"]["y"]).contains(&5.0));
+    assert!(Shape::numbers(&found["scatter"]["x"]).len() <= 4000);
 }

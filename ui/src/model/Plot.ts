@@ -90,7 +90,16 @@ export class Plot {
     };
   }
 
-  /** `plot` with the curve `name`, unless it has it. */
+  /** `plot` with each curve of a probe called as the probe is now. */
+  public static named(plot: PlotState, subjects: Subjects): PlotState {
+    const curves = plot.curves.map((curve) => {
+      const called = curve.subject.kind === "probe" ? subjects.name(curve) : curve.called;
+      return called === curve.called ? curve : { ...curve, called };
+    });
+    return curves.every((curve, place) => curve === plot.curves[place]) ? plot : { ...plot, curves };
+  }
+
+  /** `plot` with the curve `name`, where it has none. */
   public static added(plot: PlotState, name: CurveName): PlotState {
     if (plot.curves.some((curve) => Curves.same(curve, name))) {
       return plot;

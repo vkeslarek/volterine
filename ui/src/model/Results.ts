@@ -29,6 +29,7 @@ import { Statistical, type Statistics } from "./Statistics";
 import { States, type Area, type ResultsView, type State, type Tab } from "./State";
 import type { Store } from "./Store";
 import { Table, type TableColumn } from "./Table";
+import { Turns } from "./Turns";
 import type { Viewport } from "./Viewport";
 import { Reach } from "./Reach";
 
@@ -51,6 +52,10 @@ export class Results {
   private readonly projects: Projects;
   /** The requests of the results under way, by project: a later one is made when it ends. */
   private readonly asking = new Map<string, Asked>();
+  /** What was refused of each request that was, so that it is not made again until what it asks changes. */
+  private readonly refused = new Map<string, unknown>();
+  /** The statistics, counted one at a time. */
+  private readonly counting = new Turns();
 
   /** The results over the state in `store`. */
   public constructor(store: Store, backend: Backend, projects: Projects) {
@@ -175,6 +180,11 @@ export class Results {
     }
   }
 
+  /** Makes anew the names of the probes in every plot, for one renamed on the drawing and later taken out. */
+  private static named(board: BoardState, subjects: Subjects): BoardState {
+    return Board.throughout(board, (card) => Results.kept(card, Plot.named(card, subjects)));
+  }
+
   /** Changes what the plot `id` shows as its data asks: nothing the person has to save. */
   public settle(change: (plot: PlotState) => PlotState, id: number): void {
     this.arrange((board) => Board.settled(board, id, (card) => Results.kept(card, change(card))));
@@ -186,6 +196,15 @@ export class Results {
     const next = board && arranged(board);
     if (next !== undefined && next !== board) {
       this.view({ board: next });
+    }
+  }
+
+  /** Tells why the board in view cannot do what was asked, where `why` says a reason. */
+  public refuse(why: (board: BoardState) => string | undefined): void {
+    const board = this.store.tab()?.results.board;
+    const reason = board && why(board);
+    if (reason !== undefined) {
+      this.tell(reason);
     }
   }
 
@@ -255,7 +274,7 @@ export class Results {
         return Results.kept(left, current ? Plot.probed(left, name, subjects) : Plot.renamedBy(left, name, subjects));
       }, card);
     });
-    this.view({ board: { ...board, cards } });
+    this.view({ board: Board.stepped(board, cards) });
   }
 
   /**
@@ -341,7 +360,7 @@ export class Results {
       pixels,
       logarithmic: span.logarithmic,
     };
-    const numbers = await this.read(directory, summary, () => this.backend.bytes("window", asked));
+    const numbers = await this.read(directory, summary, ["window", asked], () => this.backend.bytes("window", asked));
     if (numbers === undefined) {
       return new Map();
     }
@@ -361,22 +380,28 @@ export class Results {
       return new Map();
     }
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, logarithmic, plot };
-    const numbers = await this.read(directory, summary, () => this.backend.bytes("spread", request));
+    const numbers = await this.read(directory, summary, ["spread", request], () =>
+      this.backend.bytes("spread", request),
+    );
     // Nothing: a newer request ended this one.
     return numbers === undefined || numbers.length === 0 ? new Map() : Peaks.read(numbers, columns);
   }
 
-  /** The histogram or scatter of `asked` of the result `summary`. */
+  /**
+   * The histogram or scatter of `asked` of the result `summary`, for the plot `plot`; none when a later request of the
+   * plot took its place before its turn.
+   */
   public async statistics(
     directory: string,
     summary: ResultSummary,
     asked: { columns: readonly number[]; bins: number; from: number | undefined; to: number | undefined },
+    plot: number,
   ): Promise<Statistics | undefined> {
     const { columns, bins, from, to } = asked;
     const range = from === undefined || to === undefined ? {} : { from, to };
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, bins, ...range };
     const ask = async () => Statistical.read(await this.backend.call("statistics", request));
-    return this.read(directory, summary, ask);
+    return this.counting.take(plot, () => this.read(directory, summary, ["statistics", request], ask));
   }
 
   /** The values of `columns` at `at`. */
@@ -392,7 +417,7 @@ export class Results {
     const logarithmic = summary.scale?.logarithmic ?? false;
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, from: at, logarithmic };
     const ask = async () => ResultAnswers.values(await this.backend.call("values", request));
-    return (await this.read(directory, summary, ask)) ?? [];
+    return (await this.read(directory, summary, ["values", request], ask)) ?? [];
   }
 
   /** The rows from `first` of `columns`: the scale, then each column. */
@@ -404,7 +429,7 @@ export class Results {
     count: number,
   ): Promise<Float64Array[]> {
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, first, count };
-    const numbers = await this.read(directory, summary, () => this.backend.bytes("table", request));
+    const numbers = await this.read(directory, summary, ["table", request], () => this.backend.bytes("table", request));
     if (numbers === undefined) {
       return [];
     }
@@ -452,16 +477,23 @@ export class Results {
 
   /**
    * What `ask` answers about the result `summary`. A refusal asks for the results again: when the result has been
-   * replaced or cannot be read, the area says that itself and there is no answer.
+   * replaced or cannot be read, the area says that itself and there is no answer. What was refused is not asked again
+   * until `request`, all that the answer depends on, differs: the same refusal is told.
    */
   public async read<Answer>(
     directory: string,
     summary: ResultSummary,
+    request: unknown,
     ask: () => Promise<Answer>,
   ): Promise<Answer | undefined> {
+    const key = JSON.stringify([summary.run, request]);
+    if (this.refused.has(key)) {
+      throw this.refused.get(key);
+    }
     try {
       return await ask();
     } catch (error) {
+      this.refused.set(key, error);
       await this.refresh(directory);
       const tab = this.store.get().tabs.find((each) => each.directory === directory);
       const now = tab?.results.list.find((each) => each.analysis === summary.analysis);
@@ -557,7 +589,7 @@ export class Results {
     }
     const ask = async () =>
       ResultAnswers.device(await this.backend.call("device_values", { directory, run: summary.run, part }));
-    return this.read(directory, summary, ask);
+    return this.read(directory, summary, ["device_values", part], ask);
   }
 
   /** Stops the reading of the models' values of the project in view. */
@@ -592,17 +624,16 @@ export class Results {
     if (tab === undefined) {
       return;
     }
-    let { board } = tab.results;
     const subjects = new Subjects(this.store.sheet(directory));
+    let board = Results.named(tab.results.board, subjects);
     for (const summary of list) {
       const { analysis } = summary;
       const known = tab.results.list.find((each) => each.analysis === analysis)?.run;
       const held = board.cards.some((card) => card.analysis === analysis);
       if (held && known !== summary.run) {
-        const cards = board.cards.map((card) =>
+        board = Board.throughout(board, (card) =>
           card.analysis === analysis ? Results.kept(card, Plot.followed(card, subjects)) : card,
         );
-        board = { ...board, cards };
       }
       // A plot is made for a run the person started, and for a result of a project that has no board yet.
       const wanted = board.expected.includes(analysis) || (known === undefined && board.file !== "read");

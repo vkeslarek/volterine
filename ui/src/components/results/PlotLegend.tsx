@@ -6,12 +6,17 @@ import type { ResultSummary } from "../../model/ResultAnswers";
 import { LegendEntryView } from "../measure/LegendEntryView";
 import { useChange } from "../../hooks/useCard";
 
-/** The curves of a plot by name, each with a button that takes it out. */
-export function PlotLegend(props: { summary: ResultSummary; plot: PlotState; lacking: ReadonlyMap<string, string> }) {
+/** The curves of a plot by name, each with a button that takes it out. `values` is for a chart that draws no phase. */
+export function PlotLegend(props: {
+  summary: ResultSummary;
+  plot: PlotState;
+  lacking: ReadonlyMap<string, string>;
+  values?: boolean;
+}) {
   const change = useChange();
   const subjects = useSubjects();
   const { summary, plot, lacking } = props;
-  const phased = summary.signals.some((signal) => signal.phase !== undefined);
+  const phased = props.values !== true && summary.signals.some((signal) => signal.phase !== undefined);
   return (
     <ul className="legend" aria-label="Curves">
       {Legend.entries(plot.curves, summary.signals, subjects, lacking).map((entry) => (

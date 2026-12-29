@@ -8,7 +8,7 @@ import { CatalogReader } from "./Catalog";
 import type { Design } from "./Design";
 import type { Editing } from "./Editing";
 import { Laid } from "./Laid";
-import { States } from "./State";
+import { States, type Tab } from "./State";
 import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
 
@@ -35,6 +35,10 @@ export class Projects {
   private readonly editing: Editing;
   /** The saves under way, by project. */
   private readonly saving = new Map<string, Saving>();
+  /** The projects whose next save writes over the board of a newer Volterine. */
+  private readonly replacing = new Set<string>();
+  /** The writings of what was looked at under way. */
+  private readonly keeping = new Set<Promise<boolean>>();
   /** What was said of the last failed save, by project folder. */
   private readonly failedSaves = new Map<string, string>();
 
@@ -117,7 +121,55 @@ export class Projects {
 
   /** Waits until no save is under way. */
   public async settled(): Promise<void> {
-    await Promise.all([...this.saving.values()].map((saving) => saving.done));
+    await Promise.all([...[...this.saving.values()].map((saving) => saving.done), ...this.keeping]);
+  }
+
+  /**
+   * Writes, beside no save, what was looked at of each project that has nothing else to save: asked for at once, for the
+   * window may be closing.
+   */
+  public keepViews(): void {
+    for (const tab of this.store.get().tabs) {
+      if (!States.dirty(tab)) {
+        this.keepView(tab);
+      }
+    }
+  }
+
+  /** Writes the board of `tab` where only the way it is looked at differs; a file that could not be read stays. */
+  private keepView(tab: Tab): void {
+    const { board } = tab.results;
+    if (!board.looked || board.file === "broken" || board.file === "newer") {
+      return;
+    }
+    const { directory } = tab;
+    const asked = { directory, board: BoardDocument.whole(board), boardChanged: false };
+    const kept = this.attempt(async () => {
+      await this.backend.call("save_board", asked);
+    });
+    this.keeping.add(kept);
+    void kept.finally(() => this.keeping.delete(kept));
+  }
+
+  /** Writes the board over the file of a newer Volterine, as the person chose, and saves. */
+  public async replaceBoard(directory: string): Promise<void> {
+    const results = this.store.get().tabs.find((tab) => tab.directory === directory)?.results;
+    this.store.set({ dialog: { kind: "none" } });
+    if (results !== undefined) {
+      this.store.update({ results: { ...results, board: { ...results.board, file: "read" } } }, directory);
+      this.replacing.add(directory);
+      await this.save(directory);
+    }
+  }
+
+  /** Leaves the file of a newer Volterine as it is: what was made of the board here is not to be saved. */
+  public keepNewerBoard(directory: string): void {
+    const results = this.store.get().tabs.find((tab) => tab.directory === directory)?.results;
+    this.store.set({ dialog: { kind: "none" } });
+    if (results !== undefined) {
+      const board = { ...results.board, saved: results.board.revision, looked: false };
+      this.store.update({ results: { ...results, board } }, directory);
+    }
   }
 
   /** Keeps what is said of a save of `directory` that failed, and takes it back when one of them goes well. */
@@ -147,17 +199,28 @@ export class Projects {
   /** One save: the drawing with its source, and the board. */
   private async write(directory: string, { design, board }: Writing): Promise<void> {
     // A board that could not be read is left on disk until the person makes one of their own.
-    const left = board.file === "broken" && board.revision === 0;
-    const written = !left && (board.file !== "none" || board.cards.length > 0 || Board.dirty(board));
-    const plots = written ? { board: BoardDocument.written(board.cards) } : {};
+    const changed = Board.dirty(board);
+    const unread = board.file === "broken" || board.file === "newer";
+    const written = changed || (!unread && (board.file !== "none" || board.cards.length > 0));
+    const replaceBoard = this.replacing.delete(directory);
+    const plots = written ? { board: BoardDocument.whole(board), boardChanged: changed, replaceBoard } : {};
     const answer = await this.backend.call("save_project", { directory, design, ...plots });
     const inTheWay = Answers.inTheWay(answer);
     this.store.update({ saved: design, issues: Answers.issues(answer), inTheWay }, directory);
     const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
-    if (results !== undefined && written) {
-      const saved = { ...results.board, saved: board.revision, file: "read" as const };
-      this.store.update({ results: { ...results, board: saved } }, directory);
+    if (results === undefined || !written) {
+      return;
     }
+    if (answer.field("boardKept").optional((kept) => kept.boolean()) === true) {
+      if (changed) {
+        this.store.set({ dialog: { kind: "replace-board", directory } });
+      }
+      return;
+    }
+    const now = results.board;
+    const looked = now.looked && (now.cards !== board.cards || now.scroll !== board.scroll);
+    const saved = { ...now, saved: board.revision, looked, file: "read" as const };
+    this.store.update({ results: { ...results, board: saved } }, directory);
   }
 
   /** Closes a tab; one with changes asks first unless `discard` is set. */
@@ -184,6 +247,9 @@ export class Projects {
         await this.backend.call("cancel_job", { job });
       });
     }
+    if (!States.dirty(tab)) {
+      this.keepView(tab);
+    }
     void this.attempt(async () => {
       await this.backend.call("close_project", { directory });
     });
@@ -199,7 +265,7 @@ export class Projects {
 
   /** Saves and closes; a save that something stood in the way of keeps the tab, so that it is read. */
   public async saveAndClose(directory: string): Promise<void> {
-    if (!(await this.save(directory))) {
+    if (!(await this.save(directory)) || this.store.get().dialog.kind === "replace-board") {
       return;
     }
     const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);

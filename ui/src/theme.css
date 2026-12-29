@@ -2421,6 +2421,12 @@ rect.mark.terminal {
   position: absolute;
   right: 0;
   bottom: 0;
+  justify-content: center;
+  width: 18px;
+  min-width: 0;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
   cursor: nwse-resize;
   touch-action: none;
 }
@@ -2431,6 +2437,17 @@ rect.mark.terminal {
   min-width: 0;
   min-height: 0;
   container: card / size;
+}
+
+/* The corner that sizes a plot lies over none of the buttons that end a line of its readings. */
+.card .readout {
+  padding-right: calc(var(--s2) + 18px);
+}
+
+.card.lifted {
+  border-style: dashed;
+  border-color: var(--accent);
+  background: var(--surface);
 }
 
 .card-body > .reflection-chart {

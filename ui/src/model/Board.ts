@@ -1,12 +1,13 @@
 /**
  * The board of a project: its plots, where they stand on twelve columns, and what is done with them. Every change makes
- * a new board. What a person does to the plots themselves (add, title, move, size, copy, take out, carry a curve) has its
- * own undo, apart from the drawing and from what each plot shows.
+ * a new board. A change of the board has its own undo, apart from the drawing, and keeps the board whole as it was.
+ * Looking (zoom, cursors, scroll) is no change: it is kept, and nothing of it is to be saved or undone.
  */
 
 import { Curves, type CurveName } from "./Curve";
 import { Plot, type Cursor, type PlotState } from "./Plot";
 import type { ResultAnalysis } from "./ResultAnswers";
+import { ANALYSIS_TITLES } from "./RunWords";
 
 /** The kinds of plot; logic tracks will be one more. */
 export const PLOT_KINDS = ["curves", "histogram", "scatter", "reflection"] as const;
@@ -41,24 +42,25 @@ export interface Card extends PlotState {
   readonly chart: (typeof CHARTS)[number];
 }
 
-/** One thing done to the plots, with the plots it touched as they were and as they became; absent where there is none. */
-export interface Step {
-  readonly before: ReadonlyMap<number, Card | undefined>;
-  readonly after: ReadonlyMap<number, Card | undefined>;
-}
-
 /** The board and what of it is not on disk. */
 export interface BoardState {
   readonly cards: readonly Card[];
   /** The plot the signal list and the keys act on. */
   readonly selected: number | undefined;
-  readonly past: readonly Step[];
-  readonly future: readonly Step[];
+  /** The whole board before each change, the last made last; and before each undone. */
+  readonly past: readonly (readonly Card[])[];
+  readonly future: readonly (readonly Card[])[];
   /** How many changes the person made, and how many of them are saved. */
   readonly revision: number;
   readonly saved: number;
-  /** What the project had of `plots.json` when it was opened. */
-  readonly file: "none" | "read" | "broken";
+  /** What the project had of `plots.json` when it was opened; `newer` is of a newer Volterine. */
+  readonly file: "none" | "read" | "broken" | "newer";
+  /** Whether what is looked at differs from what is on disk. */
+  readonly looked: boolean;
+  /** How far down the plots are scrolled, in pixels. */
+  readonly scroll: number;
+  /** Where a plot being dragged would land, shown and not yet made. */
+  readonly preview: { readonly id: number; readonly place: Place } | undefined;
   /** The analyses whose run was started and have no plot made for them yet. */
   readonly expected: readonly ResultAnalysis[];
 }
@@ -78,14 +80,53 @@ const CAPACITY: Readonly<Record<PlotKind, number>> = { curves: Infinity, histogr
 /** The fields of a plot that linked plots share. */
 const SHARED = ["x", "logarithmicX", "a", "b"] as const;
 
+/** The fields of a plot that are how it is looked at. */
+const LOOKS: ReadonlySet<string> = new Set(["x", "y", "typed", "cut", "belongs", "a", "b"]);
+
+/** The changes that can be undone. */
+const REMEMBERED = 100;
+
 /** The type of a curve dragged from a legend. */
 export const CARRIED = "application/x-volterine-curve";
 
 /** The board. */
 export class Board {
   /** A board of `cards` as read from the project, or an empty one. */
-  public static of(cards: readonly Card[], file: BoardState["file"]): BoardState {
-    return { cards, selected: undefined, past: [], future: [], revision: 0, saved: 0, file, expected: [] };
+  public static of(cards: readonly Card[], file: BoardState["file"], scroll = 0): BoardState {
+    const unmade = { selected: undefined, past: [], future: [], revision: 0, saved: 0, expected: [] };
+    return { ...unmade, cards, file, scroll: Board.count(scroll, 0, 1e6, 0), looked: false, preview: undefined };
+  }
+
+  /**
+   * The one rule of what a count may be: a whole number from `least` to `most`, the nearest to `value`; `otherwise`
+   * for what is no number.
+   */
+  public static count(value: number, least: number, most: number, otherwise: number): number {
+    return Number.isFinite(value) ? Math.min(most, Math.max(least, Math.round(value))) : otherwise;
+  }
+
+  /** The bins of a histogram. */
+  public static bins(wanted: number): number {
+    return Board.count(wanted, 5, 500, 40);
+  }
+
+  /** `place` kept on the grid. */
+  public static legal(place: Place): Place {
+    const width = Board.count(place.width, LIMITS.width, COLUMNS, ADDED.width);
+    const height = Board.count(place.height, LIMITS.height, LIMITS.rows, ADDED.height);
+    const column = Board.count(place.column, 0, COLUMNS - width, 0);
+    return { column, row: Board.count(place.row, 0, 10_000, 0), width, height };
+  }
+
+  /** `cards` as read from a file, with what no plot may hold set right. */
+  public static repaired(cards: readonly Card[]): Card[] {
+    const counted = cards.map((card) => ({
+      ...card,
+      bins: Board.bins(card.bins),
+      place: Board.legal(card.place),
+      curves: card.curves.map((curve) => ({ ...curve, colour: Board.count(curve.colour, 0, 1000, 0) })),
+    }));
+    return Board.arranged(counted);
   }
 
   /** Whether `board` holds changes of the person that are not saved. */
@@ -129,7 +170,23 @@ export class Board {
       }
       return shared && card.linked && card.analysis === next.analysis ? Board.following(card, next) : card;
     });
-    return { ...board, cards, revision: board.revision + 1 };
+    return Board.onlyLooks(old, next) ? { ...board, cards, looked: true } : Board.stepped(board, cards);
+  }
+
+  /** `board` scrolled `scroll` pixels down. */
+  public static scrolled(board: BoardState, scroll: number): BoardState {
+    const down = Board.count(scroll, 0, 1e6, 0);
+    return down === board.scroll ? board : { ...board, scroll: down, looked: true };
+  }
+
+  /** `board` with every plot, those that undo and redo would bring too, as `map` makes it. */
+  public static throughout(board: BoardState, map: (card: Card) => Card): BoardState {
+    const each = (cards: readonly Card[]) => cards.map(map);
+    const cards = each(board.cards);
+    if (cards.every((card, place) => card === board.cards[place])) {
+      return board;
+    }
+    return { ...board, cards, past: board.past.map(each), future: board.future.map(each) };
   }
 
   /** `board` with the plot `id` as `change` makes it, a change the data brought: nothing to save by itself. */
@@ -143,7 +200,7 @@ export class Board {
     const id = Board.freeId(board);
     const curves = plot.curves.slice(0, CAPACITY[kind]);
     const card = Board.fresh(board, id, analysis, kind, { ...plot, curves }, ADDED.width);
-    const next = Board.stepped(board, [...board.cards, card], [id]);
+    const next = Board.stepped(board, [...board.cards, card]);
     return { ...next, selected: id };
   }
 
@@ -154,13 +211,21 @@ export class Board {
   public static started(board: BoardState, analysis: ResultAnalysis, plot: PlotState): BoardState {
     const width = analysis === "sp" ? 7 : COLUMNS;
     const curves = Board.fresh(board, Board.freeId(board), analysis, "curves", plot, width);
-    const cards = [...board.cards, curves];
+    const made: Card[] = [curves];
     if (analysis === "sp") {
       const id = curves.id + 1;
       const place = { ...curves.place, column: width, width: COLUMNS - width };
-      cards.push({ ...curves, id, kind: "reflection", curves: [], place });
+      made.push({ ...curves, id, kind: "reflection", curves: [], place });
     }
-    return { ...board, cards, expected: board.expected.filter((each) => each !== analysis) };
+    // Plots that no undo takes away: they stand in every board that can be come back to.
+    const append = (cards: readonly Card[]) => [...cards, ...made];
+    return {
+      ...board,
+      cards: append(board.cards),
+      past: board.past.map(append),
+      future: board.future.map(append),
+      expected: board.expected.filter((each) => each !== analysis),
+    };
   }
 
   /** `board` with a copy of the plot `id`. */
@@ -171,32 +236,82 @@ export class Board {
     }
     const copy = { ...card, id: Board.freeId(board) };
     const place = Board.free(board.cards, card.place.width, card.place.height);
-    const next = Board.stepped(board, [...board.cards, { ...copy, place }], [copy.id]);
+    const next = Board.stepped(board, [...board.cards, { ...copy, place }]);
     return { ...next, selected: copy.id };
   }
 
   /** `board` without the plot `id`. */
   public static removed(board: BoardState, id: number): BoardState {
     const rest = board.cards.filter((card) => card.id !== id);
-    return Board.stepped(board, Board.risen(rest), [id]);
+    return Board.stepped(board, Board.risen(rest));
   }
 
   /** `board` with the plot `id` called `title`. */
   public static titled(board: BoardState, id: number, title: string): BoardState {
     const cards = board.cards.map((card) => (card.id === id && card.title !== title ? { ...card, title } : card));
-    return Board.stepped(board, cards, [id]);
+    return Board.stepped(board, cards);
   }
 
   /** `board` with the plot `id` at `place`, kept on the grid; what was there moves down. */
   public static placed(board: BoardState, id: number, place: Place): BoardState {
-    const width = Math.round(Math.min(COLUMNS, Math.max(LIMITS.width, place.width)));
-    const height = Math.round(Math.min(LIMITS.rows, Math.max(LIMITS.height, place.height)));
-    const column = Math.round(Math.min(COLUMNS - width, Math.max(0, place.column)));
-    const row = Math.round(Math.max(0, place.row));
-    const moved = board.cards.map((card) =>
-      card.id === id ? { ...card, place: { column, row, width, height } } : card,
-    );
-    return Board.stepped(board, Board.arranged(moved, id), [id]);
+    const at = Board.legal(place);
+    const moved = board.cards.map((card) => (card.id === id ? { ...card, place: at } : card));
+    return Board.stepped(board, Board.arranged(moved, id));
+  }
+
+  /**
+   * `board` with the plot `id` dragged to `place`. A plot in the way gives way once the dragged one has passed half its
+   * height, and stands where it was until then.
+   */
+  public static moved(board: BoardState, id: number, place: Place): BoardState {
+    const held = board.cards.find((card) => card.id === id);
+    if (held === undefined) {
+      return board;
+    }
+    let at = Board.legal(place);
+    const down = at.row - held.place.row;
+    const passed = new Map<number, Place>();
+    for (const card of board.cards) {
+      const other = card.place;
+      const across = at.column < other.column + other.width && other.column < at.column + at.width;
+      if (card.id === id || !across || down === 0) {
+        continue;
+      }
+      const middle = other.row + other.height / 2;
+      if (down > 0 && other.row >= held.place.row && middle <= at.row + at.height) {
+        passed.set(card.id, { ...other, row: Math.max(0, other.row - held.place.height) });
+      } else if (down < 0 && middle <= at.row && other.row < held.place.row && at.row < other.row + other.height) {
+        at = { ...at, row: other.row + other.height };
+      }
+    }
+    for (const other of passed.values()) {
+      at = { ...at, row: Math.max(at.row, other.row + other.height) };
+    }
+    const cards = board.cards.map((card) => {
+      const given = passed.get(card.id);
+      return given === undefined ? card : { ...card, place: given };
+    });
+    const made = Board.placed({ ...board, cards }, id, at);
+    // Back to where it stood is no change.
+    const same = made.cards.every((card) => {
+      const was = board.cards.find((each) => each.id === card.id);
+      return JSON.stringify(was?.place) === JSON.stringify(card.place);
+    });
+    return same ? board : Board.stepped(board, made.cards);
+  }
+
+  /**
+   * The plots shown of `analysis`, each where it would stand with the plot being dragged let go. In the order they are
+   * in now, so that the one held keeps the pointer.
+   */
+  public static landing(board: BoardState, analysis: ResultAnalysis | undefined): Card[] {
+    const { preview } = board;
+    const now = Board.shown(board.cards, analysis);
+    if (preview === undefined) {
+      return now;
+    }
+    const then = Board.shown(Board.moved(board, preview.id, preview.place).cards, analysis);
+    return now.map((card) => then.find((each) => each.id === card.id) ?? card);
   }
 
   /** `board` with the curve `name` of the plot `from` taken to the plot `to`. */
@@ -212,7 +327,7 @@ export class Board {
       }
       return card.id === to ? Board.holding({ ...card, ...Plot.added(card, name) }) : card;
     });
-    return Board.stepped(board, cards, [from, to]);
+    return Board.stepped(board, cards);
   }
 
   /** What a drag of the curve `name` of the plot `id` holds. */
@@ -226,6 +341,17 @@ export class Board {
       .flatMap((card) => card.curves.map((name) => ({ from: card.id, name })))
       .find(({ from, name }) => Board.carrying(from, name) === held);
     return curve === undefined ? board : Board.carried(board, curve.from, to, curve.name);
+  }
+
+  /** Why the curve that `held` names cannot be taken to the plot `to`, to be said; none when it can. */
+  public static unwelcome(board: BoardState, held: string, to: number): string | undefined {
+    const from = board.cards.find((card) => card.curves.some((name) => Board.carrying(card.id, name) === held));
+    const target = board.cards.find((card) => card.id === to);
+    if (from === undefined || target === undefined || from.analysis === target.analysis) {
+      return undefined;
+    }
+    const [its, theirs] = [ANALYSIS_TITLES[from.analysis], ANALYSIS_TITLES[target.analysis]];
+    return `A curve of the ${its} analysis cannot go into a plot of the ${theirs} analysis.`;
   }
 
   /**
@@ -255,51 +381,52 @@ export class Board {
     }));
   }
 
-  /** `board` with the last thing done to the plots undone, or, with `again`, the last undone done again. */
+  /** `board` as it was before its last change, or, with `again`, before the last undo; looked at as it is now. */
   public static undone(board: BoardState, again = false): BoardState {
     const from = again ? board.future : board.past;
-    const step = from.at(-1);
-    if (step === undefined) {
+    const whole = from.at(-1);
+    if (whole === undefined) {
       return board;
     }
-    const [wanted, held] = again ? [step.after, step.before] : [step.before, step.after];
-    let cards = [...board.cards];
-    for (const [id, card] of wanted) {
-      const was = held.get(id);
-      if (card === undefined) {
-        cards = cards.filter((each) => each.id !== id);
-      } else if (was === undefined) {
-        cards.push(card);
-      } else {
-        // Only what the step changed: what the plot shows since stays.
-        const back = Object.entries(card).filter(([key]) => Reflect.get(card, key) !== Reflect.get(was, key));
-        cards = cards.map((each) => (each.id === id ? { ...each, ...Object.fromEntries(back) } : each));
-      }
-    }
+    const cards = whole.map((card) => {
+      const now = board.cards.find((each) => each.id === card.id);
+      return now === undefined ? card : Board.lookedAt(card, now);
+    });
     const rest = from.slice(0, -1);
-    const past = again ? [...board.past, step] : rest;
-    const future = again ? rest : [...board.future, step];
+    const past = again ? [...board.past, board.cards] : rest;
+    const future = again ? rest : [...board.future, board.cards];
     return { ...board, cards, past, future, revision: board.revision + 1 };
   }
 
-  /** `board` with `cards` as the person made them, remembered with the plots that differ; `touched` are looked at. */
-  private static stepped(board: BoardState, cards: readonly Card[], touched: readonly number[]): BoardState {
-    const ids = new Set([...touched, ...cards.map((card) => card.id), ...board.cards.map((card) => card.id)]);
-    const before = new Map<number, Card | undefined>();
-    const after = new Map<number, Card | undefined>();
-    for (const id of ids) {
-      const was = board.cards.find((card) => card.id === id);
-      const is = cards.find((card) => card.id === id);
-      if (was !== is) {
-        before.set(id, was);
-        after.set(id, is);
-      }
-    }
-    if (before.size === 0) {
+  /** `board` changed to `cards`, the board as it was remembered; the same board when no plot differs. */
+  public static stepped(board: BoardState, cards: readonly Card[]): BoardState {
+    const same = cards.length === board.cards.length && cards.every((card, place) => card === board.cards[place]);
+    if (same) {
       return board;
     }
-    const past = [...board.past, { before, after }];
+    const past = [...board.past, board.cards].slice(-REMEMBERED);
     return { ...board, cards, past, future: [], revision: board.revision + 1 };
+  }
+
+  /** Whether `next` differs from `old` only in how it is looked at. */
+  private static onlyLooks(old: Card, next: Card): boolean {
+    const made = (card: Card) => JSON.stringify(Object.entries(card).filter(([key]) => !LOOKS.has(key)));
+    return made(old) === made(next);
+  }
+
+  /**
+   * `card`, of a board come back to, looked at as `now` is. A cursor that went out with its curve comes back with it.
+   */
+  private static lookedAt(card: Card, now: Card): Card {
+    const cursor = (held: Cursor | undefined, current: Cursor | undefined): Cursor | undefined => {
+      if (current !== undefined && card.curves.some((curve) => Curves.same(curve, current.curve))) {
+        return current;
+      }
+      const gone = held !== undefined && !now.curves.some((curve) => Curves.same(curve, held.curve));
+      return gone ? held : current;
+    };
+    const { x, y, typed, cut, belongs } = now;
+    return { ...card, x, y, typed, cut, belongs, a: cursor(card.a, now.a), b: cursor(card.b, now.b) };
   }
 
   /** `card` with no more curves than its kind holds, the newest ones. */
@@ -338,8 +465,8 @@ export class Board {
 
   /** The least number no plot has, nor had in what can be undone. */
   private static freeId(board: BoardState): number {
-    const known = [...board.past, ...board.future].flatMap((step) => [...step.before.keys()]);
-    return Math.max(0, ...board.cards.map((card) => card.id), ...known) + 1;
+    const known = [board.cards, ...board.past, ...board.future].flatMap((cards) => cards.map((card) => card.id));
+    return Math.max(0, ...known) + 1;
   }
 
   /** The first place from the top where a plot of this size covers none of `cards`. */
@@ -360,8 +487,11 @@ export class Board {
     return across && one.row < other.row + other.height && other.row < one.row + one.height;
   }
 
-  /** `cards` with the plot `held` where it is, the others moved down off it and each other, then all moved up. */
-  private static arranged(cards: readonly Card[], held: number): Card[] {
+  /**
+   * `cards` with the plot `held` where it is, the others moved down off it and each other, then all moved up; without
+   * `held`, each off those above it.
+   */
+  private static arranged(cards: readonly Card[], held?: number): Card[] {
     const rest = Board.ordered(cards.filter((card) => card.id !== held));
     const stand: Card[] = cards.filter((card) => card.id === held);
     for (const card of rest) {

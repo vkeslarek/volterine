@@ -1,3 +1,4 @@
+import { useBoardView } from "../../hooks/useBoardView";
 import { useView } from "../../hooks/useStudio";
 import { Board } from "../../model/Board";
 import { Results } from "../../model/Results";
@@ -9,12 +10,14 @@ export function BoardGrid(props: { tab: Tab }) {
   const full = useView((state) => state.results.full);
   const { tab } = props;
   const { board, list, shown } = tab.results;
-  const cards = Board.shown(board.cards, full ? undefined : shown);
+  const cards = Board.landing(board, full ? undefined : shown);
+  const view = useBoardView(board);
   const current = Results.plot(tab)?.id;
   // A plot alone takes what room there is; several keep a height that reads, and the board scrolls.
   const least = cards.length > 1 ? "40px" : "0px";
   return (
     <div
+      {...view}
       className="board"
       aria-label="Board of plots"
       role="group"
@@ -27,6 +30,7 @@ export function BoardGrid(props: { tab: Tab }) {
           summary={list.find((each) => each.analysis === card.analysis)}
           directory={tab.directory}
           chosen={cards.length > 1 && card.id === current}
+          lifted={card.id === board.preview?.id}
         />
       ))}
     </div>

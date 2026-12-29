@@ -13,7 +13,7 @@ export function useStatistics(summary: ResultSummary, card: Card, columns: reado
   const studio = useStudio();
   const directory = useView((state) => States.active(state)?.directory ?? "");
   const asked = columns.join(" ");
-  const { kind, bins } = card;
+  const { id, kind, bins } = card;
   const from = card.a?.at;
   const to = card.b?.at;
   const [fetched, setFetched] = useState<{ run: string; shown: Statistics }>();
@@ -24,7 +24,7 @@ export function useStatistics(summary: ResultSummary, card: Card, columns: reado
     let wanted = true;
     void studio.projects.attempt(async () => {
       const request = { columns: asked.split(" ").map(Number), bins: kind === "histogram" ? bins : 0, from, to };
-      const shown = await studio.results.statistics(directory, summary, request);
+      const shown = await studio.results.statistics(directory, summary, request, id);
       if (wanted && shown !== undefined) {
         setFetched({ run: summary.run, shown });
       }
@@ -32,6 +32,6 @@ export function useStatistics(summary: ResultSummary, card: Card, columns: reado
     return () => {
       wanted = false;
     };
-  }, [studio, directory, summary, asked, kind, bins, from, to]);
+  }, [studio, directory, summary, asked, id, kind, bins, from, to]);
   return fetched?.run === summary.run && asked !== "" ? fetched.shown : undefined;
 }

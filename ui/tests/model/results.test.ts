@@ -278,6 +278,9 @@ describe("a curve", () => {
     const [entry] = Legend.entries([{ ...vout, colour: 2 }], signals, Drawn.subjects(deleted));
     expect([entry?.name, entry?.missing, entry?.curve.colour]).toEqual(["vout", "removed from the drawing", 2]);
     expect(Legend.entries([{ ...vout, colour: 2 }], signals, subjects)[0]?.missing).toBeUndefined();
+    // A probe renamed and then deleted is said by the name it had last.
+    const renamed = Plot.named(Plot.of([{ ...vout, called: "old", colour: 0 }]), subjects);
+    expect(renamed.curves[0]?.called).toBe("vout");
   });
 
   it("stays in the legend, said to be missing, when the result lacks it", () => {

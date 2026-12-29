@@ -1,8 +1,11 @@
 //! The histogram of a curve and the scatter of one against another, computed on every row of an ended run.
 //!
+//! The files are read a piece at a time, so that the memory it takes does not grow with the rows.
+//!
 //! One rule weighs both: a curve is the straight line between its rows, and each piece counts for the width of the
 //! scale it takes (of the logarithm of a logarithmic scale). Rows that are uneven therefore change nothing.
 
+use std::io::Read;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -90,6 +93,9 @@ pub enum Statistics {
     Reason(String),
 }
 
+/// The rows read at a time.
+const CHUNK: usize = 8192;
+
 /// A row of the scale with the values of the curves asked: one, or two.
 #[derive(Debug, Clone, Copy)]
 struct Row {
@@ -99,6 +105,13 @@ struct Row {
     first: f64,
     /// The value of the second; of the first where there is one.
     second: f64,
+}
+
+impl Row {
+    /// Whether both curves have a value.
+    fn whole(&self) -> bool {
+        self.first.is_finite() && self.second.is_finite()
+    }
 }
 
 /// A piece of the curves between two rows, and the width of the scale it takes.
@@ -115,25 +128,7 @@ struct Piece {
 impl Piece {
     /// Whether both curves have values at both ends.
     fn whole(&self) -> bool {
-        [self.from.first, self.from.second, self.to.first, self.to.second]
-            .iter()
-            .all(|value| value.is_finite())
-    }
-
-    /// The pieces between `rows`, cut to `range`, as wide as the scale or its logarithm.
-    fn between(rows: &[Row], range: Option<[f64; 2]>, logarithmic: bool) -> Vec<Piece> {
-        let measure = |at: f64| if logarithmic { at.ln() } else { at };
-        rows.windows(2)
-            .filter_map(|pair| {
-                let &[from, to] = pair else { return None };
-                let (from, to) = match range {
-                    Some([low, high]) => Piece::cut(from, to, low.min(high), low.max(high))?,
-                    None => (from, to),
-                };
-                let width = (measure(to.at) - measure(from.at)).abs();
-                Some(Piece { from, to, width })
-            })
-            .collect()
+        self.from.whole() && self.to.whole()
     }
 
     /// The part of the line from `from` to `to` that lies from `low` to `high`; none outside.
@@ -163,17 +158,100 @@ impl Piece {
     }
 }
 
+/// The columns of one request, read from the start as often as asked.
+struct Scan {
+    /// The files of the scale, the first curve and, of a scatter, the second.
+    files: Vec<PathBuf>,
+    /// The rows each holds.
+    rows: usize,
+    /// The ends of the range, the lower first; none for the whole run.
+    range: Option<[f64; 2]>,
+    /// Whether a piece is as wide as the logarithm of the scale.
+    logarithmic: bool,
+}
+
+impl Scan {
+    /// Gives `seen` each row in order.
+    fn rows(&self, mut seen: impl FnMut(Row)) -> Result<(), Refusal> {
+        let damaged = || Refusal::new("the result is damaged: run again.");
+        let mut open = Vec::with_capacity(self.files.len());
+        for path in &self.files {
+            let file = std::fs::File::open(path).map_err(|error| Refusal::file(path, &error))?;
+            let length = file.metadata().map_err(|error| Refusal::file(path, &error))?.len();
+            if length != 8 * self.rows as u64 {
+                return Err(damaged());
+            }
+            open.push(file);
+        }
+        let mut buffers = vec![vec![0_u8; 8 * CHUNK]; open.len()];
+        let mut left = self.rows;
+        while left > 0 {
+            let count = left.min(CHUNK);
+            for (file, buffer) in open.iter_mut().zip(&mut buffers) {
+                file.read_exact(&mut buffer[..8 * count]).map_err(|_| damaged())?;
+            }
+            for place in 0..count {
+                let value = |column: usize| {
+                    let mut bytes = [0; 8];
+                    bytes.copy_from_slice(&buffers[column][8 * place..8 * place + 8]);
+                    f64::from_le_bytes(bytes)
+                };
+                let first = value(1);
+                let second = if buffers.len() > 2 { value(2) } else { first };
+                seen(Row {
+                    at: value(0),
+                    first,
+                    second,
+                });
+            }
+            left -= count;
+        }
+        Ok(())
+    }
+
+    /// Gives `seen` each piece between two rows, cut to the range.
+    fn pieces(&self, mut seen: impl FnMut(Piece)) -> Result<(), Refusal> {
+        let measure = |at: f64| if self.logarithmic { at.ln() } else { at };
+        let mut before: Option<Row> = None;
+        self.rows(|row| {
+            let Some(from) = before.replace(row) else { return };
+            let cut = match self.range {
+                Some([low, high]) => Piece::cut(from, row, low, high),
+                None => Some((from, row)),
+            };
+            if let Some((from, to)) = cut {
+                let width = (measure(to.at) - measure(from.at)).abs();
+                seen(Piece { from, to, width });
+            }
+        })
+    }
+
+    /// Whether `row` is in the range and has its values.
+    fn holds(&self, row: &Row) -> bool {
+        self.range.is_none_or(|[low, high]| row.at >= low && row.at <= high) && row.whole()
+    }
+}
+
 impl Histogram {
-    /// The bins of the first curve of `pieces`; none where it has no value anywhere.
-    fn of(pieces: &[Piece], bins: usize) -> Option<Histogram> {
-        let weighed = || pieces.iter().filter(|piece| piece.width > 0.0);
-        let ends = || {
-            weighed()
-                .filter(|piece| piece.whole())
-                .flat_map(|piece| [piece.from.first, piece.to.first])
-        };
-        let least = ends().reduce(f64::min)?;
-        let greatest = ends().reduce(f64::max)?;
+    /// The bins of the first curve of `scan`; none where it has no value anywhere.
+    fn of(scan: &Scan, bins: usize) -> Result<Option<Histogram>, Refusal> {
+        let (mut least, mut greatest) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut total, mut gaps) = (0.0, 0.0);
+        scan.pieces(|piece| {
+            if piece.width <= 0.0 {
+                return;
+            }
+            total += piece.width;
+            if piece.whole() {
+                least = least.min(piece.from.first).min(piece.to.first);
+                greatest = greatest.max(piece.from.first).max(piece.to.first);
+            } else {
+                gaps += piece.width;
+            }
+        })?;
+        if least > greatest {
+            return Ok(None);
+        }
         // A curve that holds one value stands in the middle of a range around it.
         let spread = if greatest > least {
             0.0
@@ -183,19 +261,16 @@ impl Histogram {
         let (low, high) = (least - spread, greatest + spread);
         let step = (high - low) / bins as f64;
         let mut shares = vec![0.0; bins];
-        let (mut total, mut gaps) = (0.0, 0.0);
-        for piece in weighed() {
-            total += piece.width;
-            if !piece.whole() {
-                gaps += piece.width;
-                continue;
+        scan.pieces(|piece| {
+            if piece.width <= 0.0 || !piece.whole() {
+                return;
             }
             let bottom = piece.from.first.min(piece.to.first);
             let top = piece.from.first.max(piece.to.first);
             let place = |value: f64| (((value - low) / step) as usize).min(bins - 1);
             if top - bottom <= step * 1e-9 {
                 shares[place(bottom)] += piece.width;
-                continue;
+                return;
             }
             let first = place(bottom);
             for (bin, share) in shares.iter_mut().enumerate().take(place(top) + 1).skip(first) {
@@ -203,74 +278,131 @@ impl Histogram {
                 let inside = (top.min(left + step) - bottom.max(left)).max(0.0);
                 *share += piece.width * inside / (top - bottom);
             }
-        }
+        })?;
         let filled = total - gaps;
         shares.iter_mut().for_each(|share| *share /= filled);
-        Some(Histogram {
+        Ok(Some(Histogram {
             low,
             high,
             shares,
             gaps: gaps / total,
-        })
+        }))
     }
 }
 
 impl Line {
-    /// The line of the second curve of `pieces` against the first, integrated over each straight piece.
-    fn of(pieces: &[Piece]) -> Option<Line> {
-        let weighed = || pieces.iter().filter(|piece| piece.width > 0.0 && piece.whole());
-        let total: f64 = weighed().map(|piece| piece.width).sum();
-        let mean = |value: fn(Row) -> f64| {
-            weighed()
-                .map(|piece| piece.width * (value(piece.from) + value(piece.to)) / 2.0)
-                .sum::<f64>()
-                / total
-        };
-        let (middle_x, middle_y) = (mean(|row| row.first), mean(|row| row.second));
+    /// The line of the second curve of `scan` against the first, integrated over each straight piece.
+    fn of(scan: &Scan) -> Result<Option<Line>, Refusal> {
+        let (mut total, mut sum_x, mut sum_y) = (0.0, 0.0, 0.0);
+        let weighed = |piece: &Piece| piece.width > 0.0 && piece.whole();
+        scan.pieces(|piece| {
+            if weighed(&piece) {
+                total += piece.width;
+                sum_x += piece.width * (piece.from.first + piece.to.first) / 2.0;
+                sum_y += piece.width * (piece.from.second + piece.to.second) / 2.0;
+            }
+        })?;
+        let (middle_x, middle_y) = (sum_x / total, sum_y / total);
         let (mut xx, mut xy, mut yy) = (0.0, 0.0, 0.0);
-        for piece in weighed() {
-            let [a, b] = [piece.from.first - middle_x, piece.to.first - middle_x];
-            let [c, d] = [piece.from.second - middle_y, piece.to.second - middle_y];
-            xx += piece.width * (a * a + a * b + b * b) / 3.0;
-            yy += piece.width * (c * c + c * d + d * d) / 3.0;
-            xy += piece.width * ((a * c + b * d) / 3.0 + (a * d + b * c) / 6.0);
-        }
+        scan.pieces(|piece| {
+            if weighed(&piece) {
+                let [a, b] = [piece.from.first - middle_x, piece.to.first - middle_x];
+                let [c, d] = [piece.from.second - middle_y, piece.to.second - middle_y];
+                xx += piece.width * (a * a + a * b + b * b) / 3.0;
+                yy += piece.width * (c * c + c * d + d * d) / 3.0;
+                xy += piece.width * ((a * c + b * d) / 3.0 + (a * d + b * c) / 6.0);
+            }
+        })?;
         // What is left of a curve that does not move is rounding.
         let still = |moment: f64, middle: f64| moment <= total * (middle * 1e-12).powi(2);
         if total <= 0.0 || still(xx, middle_x) {
-            return None;
+            return Ok(None);
         }
         let slope = xy / xx;
-        Some(Line {
+        Ok(Some(Line {
             slope,
             intercept: middle_y - slope * middle_x,
             correlation: (!still(yy, middle_y)).then(|| (xy / (xx * yy).sqrt()).clamp(-1.0, 1.0)),
-        })
+        }))
+    }
+}
+
+/// The rows of one stretch of a thinned scatter that reach furthest, each with its number: least and greatest of each
+/// curve, so that a peak of one row is among the points.
+#[derive(Debug, Default, Clone, Copy)]
+struct Reach([Option<(usize, Row)>; 4]);
+
+impl Reach {
+    /// Takes the row of number `number` where it reaches further than those held.
+    fn take(&mut self, number: usize, row: Row) {
+        let further = [
+            |new: &Row, old: &Row| new.first < old.first,
+            |new: &Row, old: &Row| new.first > old.first,
+            |new: &Row, old: &Row| new.second < old.second,
+            |new: &Row, old: &Row| new.second > old.second,
+        ];
+        for (held, further) in self.0.iter_mut().zip(further) {
+            if held.is_none_or(|(_, old)| further(&row, &old)) {
+                *held = Some((number, row));
+            }
+        }
+    }
+
+    /// Gives its points to `x` and `y` in the order of the rows, each once, and holds none.
+    fn give(&mut self, x: &mut Vec<f64>, y: &mut Vec<f64>) {
+        let mut held: Vec<(usize, Row)> = self.0.iter().flatten().copied().collect();
+        held.sort_unstable_by_key(|(number, _)| *number);
+        held.dedup_by_key(|(number, _)| *number);
+        for (_, row) in held {
+            x.push(row.first);
+            y.push(row.second);
+        }
+        *self = Reach::default();
     }
 }
 
 impl Scatter {
-    /// The points of `rows` within `range`, thinned to what a plot shows, and the line of `pieces`.
-    fn of(rows: &[Row], range: Option<[f64; 2]>, pieces: &[Piece]) -> Scatter {
-        let inside = |row: &&Row| {
-            range.is_none_or(|[low, high]| row.at >= low.min(high) && row.at <= low.max(high))
-                && row.first.is_finite()
-                && row.second.is_finite()
+    /// The points of `scan`, thinned to what a plot shows, and their line.
+    fn of(scan: &Scan) -> Result<Scatter, Refusal> {
+        let mut points = 0;
+        scan.rows(|row| points += usize::from(scan.holds(&row)))?;
+        let (mut x, mut y) = (Vec::new(), Vec::new());
+        let stretch = if points > MOST_POINTS {
+            points.div_ceil(MOST_POINTS / 4)
+        } else {
+            1
         };
-        let points = rows.iter().filter(inside).count();
-        let every = points.div_ceil(MOST_POINTS).max(1);
-        let (x, y) = rows
-            .iter()
-            .filter(inside)
-            .step_by(every)
-            .map(|row| (row.first, row.second))
-            .unzip();
-        Scatter {
+        let (mut reach, mut number) = (Reach::default(), 0);
+        scan.rows(|row| {
+            if scan.holds(&row) {
+                reach.take(number, row);
+                number += 1;
+                if number % stretch == 0 {
+                    reach.give(&mut x, &mut y);
+                }
+            }
+        })?;
+        reach.give(&mut x, &mut y);
+        if points == 0 {
+            // A range between two rows holds no row, and the curves still have values over it: those of its ends.
+            let mut ends: Option<(Row, Row)> = None;
+            scan.pieces(|piece| {
+                if piece.whole() {
+                    let start = ends.map_or(piece.from, |(start, _)| start);
+                    ends = Some((start, piece.to));
+                }
+            })?;
+            if let Some((from, to)) = ends {
+                (x, y) = (vec![from.first, to.first], vec![from.second, to.second]);
+                points = 2;
+            }
+        }
+        Ok(Scatter {
             x,
             y,
             points,
-            line: Line::of(pieces),
-        }
+            line: Line::of(scan)?,
+        })
     }
 }
 
@@ -285,47 +417,31 @@ impl ResultReader {
         if manifest.state == ResultState::Running {
             return Ok(Statistics::Reason("Counted when the run ends.".to_string()));
         }
-        let read = |path: PathBuf| -> Result<Vec<f64>, Refusal> {
-            let bytes = std::fs::read(&path).map_err(|error| Refusal::file(&path, &error))?;
-            let (chunks, rest) = bytes.as_chunks::<8>();
-            if chunks.len() != manifest.rows || !rest.is_empty() {
-                return Err(Refusal::new("the result is damaged: run again."));
-            }
-            Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
+        if !(1..=2).contains(&query.columns.len()) {
+            return Err(Refusal::new("statistics are of one column or two"));
+        }
+        let mut files = vec![ResultFolder::scale(&folder)];
+        files.extend(
+            query
+                .columns
+                .iter()
+                .map(|column| ResultFolder::column(&folder, *column)),
+        );
+        let scan = Scan {
+            files,
+            rows: manifest.rows,
+            range: query.from.zip(query.to).map(|(from, to)| [from.min(to), from.max(to)]),
+            logarithmic: manifest.scale.as_ref().is_some_and(|scale| scale.logarithmic),
         };
-        let (&first, second) = match query.columns.as_slice() {
-            [first] => (first, None),
-            [first, second] => (first, Some(*second)),
-            _ => return Err(Refusal::new("statistics are of one column or two")),
-        };
-        let scale = read(ResultFolder::scale(&folder))?;
-        let across = read(ResultFolder::column(&folder, first))?;
-        let up = second
-            .map(|column| read(ResultFolder::column(&folder, column)))
-            .transpose()?;
-        let rows: Vec<Row> = scale
-            .iter()
-            .zip(&across)
-            .enumerate()
-            .map(|(place, (&at, &value))| Row {
-                at,
-                first: value,
-                second: up.as_ref().map_or(value, |up| up[place]),
-            })
-            .collect();
-        let range = query.from.zip(query.to).map(|(from, to)| [from, to]);
-        let logarithmic = manifest.scale.as_ref().is_some_and(|scale| scale.logarithmic);
-        let pieces = Piece::between(&rows, range, logarithmic);
         let nothing = || Statistics::Reason("The curve has no value over the range.".to_string());
-        Ok(match second {
-            None => Histogram::of(&pieces, query.bins.clamp(1, MOST_BINS)).map_or_else(nothing, Statistics::Histogram),
-            Some(_) => {
-                let scatter = Scatter::of(&rows, range, &pieces);
-                if scatter.points == 0 {
-                    nothing()
-                } else {
-                    Statistics::Scatter(scatter)
-                }
+        Ok(if query.columns.len() == 1 {
+            Histogram::of(&scan, query.bins.clamp(1, MOST_BINS))?.map_or_else(nothing, Statistics::Histogram)
+        } else {
+            let scatter = Scatter::of(&scan)?;
+            if scatter.points == 0 {
+                nothing()
+            } else {
+                Statistics::Scatter(scatter)
             }
         })
     }

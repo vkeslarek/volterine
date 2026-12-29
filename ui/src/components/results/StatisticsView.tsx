@@ -26,13 +26,13 @@ export function StatisticsView(props: { summary: ResultSummary; card: Card; lack
   const [first, second] = signals;
   const bins = (factor: number) => {
     studio.results.arrange((board) =>
-      Board.changed(board, card.id, (old) => ({ ...old, bins: Math.min(500, Math.max(5, old.bins * factor)) })),
+      Board.changed(board, card.id, (old) => ({ ...old, bins: Board.bins(old.bins * factor) })),
     );
   };
   return (
     <div className="plot-column">
       <div className="plot-head">
-        <PlotLegend summary={summary} plot={card} lacking={props.lacking} />
+        <PlotLegend summary={summary} plot={card} lacking={props.lacking} values />
         <span className="hint">{between ? "between A and B" : "whole run"}</span>
         {card.kind === "histogram" ? (
           <>

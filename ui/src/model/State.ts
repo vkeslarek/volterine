@@ -63,7 +63,8 @@ export type Dialog =
   | { readonly kind: "new" }
   | { readonly kind: "open" }
   | { readonly kind: "run" }
-  | { readonly kind: "close"; readonly directory: string };
+  | { readonly kind: "close"; readonly directory: string }
+  | { readonly kind: "replace-board"; readonly directory: string };
 
 /** The run of one project. */
 export interface Run {

@@ -11,6 +11,11 @@ import { RESULT_ANALYSES } from "./ResultAnswers";
 /** The plots of `plots.json`. */
 export class BoardDocument {
   /** The plots of `cards` to write: their numbers are this session's and are left out. */
+  public static whole(board: BoardState): { readonly plots: object[]; readonly scroll: number } {
+    return { plots: BoardDocument.written(board.cards), scroll: board.scroll };
+  }
+
+  /** As [`BoardDocument.whole`], the plots alone. */
   public static written(cards: readonly Card[]): object[] {
     return cards.map((card) => Object.fromEntries(Object.entries(card).filter(([key]) => key !== "id")));
   }
@@ -20,11 +25,17 @@ export class BoardDocument {
     const refused = answer.field("boardFault").optional((said) => said.text());
     const held = answer.field("board");
     if (refused !== undefined || held.isEmpty()) {
-      const file = refused === undefined ? "none" : "broken";
+      const unread = answer.field("boardNewer").optional((said) => said.boolean()) === true ? "newer" : "broken";
+      const file = refused === undefined ? "none" : unread;
       return { board: Board.of([], file), fault: refused };
     }
     try {
-      return { board: Board.of(BoardDocument.read(new Json(held.value(), "plots")), "read"), fault: undefined };
+      const read = BoardDocument.read(held.field("plots"));
+      const set = Board.repaired(read);
+      const scroll = held.field("scroll").optional((down) => down.number()) ?? 0;
+      const repaired = JSON.stringify(set) !== JSON.stringify(read);
+      const fault = repaired ? "`plots.json` had values no plot can have: they are set right." : undefined;
+      return { board: Board.of(set, "read", scroll), fault };
     } catch (error) {
       if (!(error instanceof ShapeError)) {
         throw error;

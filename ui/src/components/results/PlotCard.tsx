@@ -15,6 +15,7 @@ export function PlotCard(props: {
   summary: ResultSummary | undefined;
   directory: string;
   chosen: boolean;
+  lifted: boolean;
 }) {
   const studio = useStudio();
   const { card, chosen } = props;
@@ -22,7 +23,8 @@ export function PlotCard(props: {
   return (
     <CardContext.Provider value={card.id}>
       <section
-        className={chosen ? "card chosen" : "card"}
+        className={`card${chosen ? " chosen" : ""}${props.lifted ? " lifted" : ""}`}
+        data-card={card.id}
         aria-label={card.title === "" ? `${ANALYSIS_TITLES[card.analysis]} plot` : card.title}
         style={{
           gridColumn: `${String(column + 1)} / span ${String(width)}`,
@@ -39,6 +41,7 @@ export function PlotCard(props: {
         onDrop={(event) => {
           event.preventDefault();
           const held = event.dataTransfer.getData(CARRIED);
+          studio.results.refuse((board) => Board.unwelcome(board, held, card.id));
           studio.results.arrange((board) => Board.dropped(board, held, card.id));
         }}
       >
