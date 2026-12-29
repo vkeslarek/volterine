@@ -367,7 +367,7 @@ fn an_oscillator_whose_only_delay_is_that_of_the_logic_output_runs() {
         (
             "0",
             Analysis::Transient,
-            "No part of this loop has a delay: type one, such as 10n, in one of them.",
+            "No part of this loop has a delay: type one, such as 10n, in N1 or Y1.",
         ),
         (
             "2n",

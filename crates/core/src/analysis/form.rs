@@ -183,12 +183,10 @@ impl<'design> Forms<'design> {
 
     /// What of `component` the exception names: its model, or the waveform of its source.
     fn named(&self, component: &Component, exception: &Exception) -> Option<String> {
-        let past = exception.keeps_past
-            && self
-                .catalog
-                .module(&component.model)
-                .is_some_and(|module| module.keeps_past);
-        if past || exception.models.contains(&component.model) {
+        let by_library = self.catalog.module(&component.model).is_some_and(|module| {
+            exception.keeps_past && module.keeps_past || exception.phase_grows && module.phase_grows
+        });
+        if by_library || exception.models.contains(&component.model) {
             return Some(format!("a {}", component.model));
         }
         let waveform = component.waveform.as_ref()?;

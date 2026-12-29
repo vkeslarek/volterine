@@ -84,13 +84,16 @@ fn the_small_signal_analyses_hold_logic_and_say_so() {
 #[test]
 fn a_periodic_steady_state_names_the_logic_that_switches() {
     let application = Bench::application();
-    let design = Mixed::design(Analysis::Pss);
-    let answer = Bench::call(application, "analysis_forms", json!({ "design": design }));
-    let forms = answer["forms"].as_array().expect("forms");
-    let form = forms.iter().find(|form| form["analysis"] == "pss").expect("pss");
-    let problems = form["problems"].to_string();
-    assert!(
-        problems.contains("U1") && problems.contains("logic that switches"),
-        "{problems}"
-    );
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut design = Mixed::design(Analysis::Pss);
+    let period = [("period".to_string(), "1m".to_string())];
+    design.run.fields.insert(Analysis::Pss, period.into_iter().collect());
+    let directory = Bench::project(application, folder.path(), "switching", &design);
+    let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+    let answer = Bench::finish(application, &start);
+    assert_eq!(answer["state"], "failed", "{answer}");
+    let issue = &answer["issues"][0];
+    assert_eq!(issue["element"], "U1", "{answer}");
+    let message = issue["message"].as_str().expect("a message");
+    assert!(message.contains("U1 (a Clock) switches by itself"), "{message}");
 }

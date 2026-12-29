@@ -42,6 +42,9 @@ const WIRING: &[(&str, &str)] = &[
     ("E0251", "Terminals of kinds that do not fit are joined."),
 ];
 
+/// What the message of a periodic steady state that failed has from the simulator.
+const PERIODIC: &str = "PSS:";
+
 /// The faults of a run of one drawing.
 pub(crate) struct Diagnosis<'a> {
     /// The drawing that ran.
@@ -52,6 +55,8 @@ pub(crate) struct Diagnosis<'a> {
     source: &'a GeneratedSource,
     /// The ways of its values.
     loops: Loops,
+    /// The parts that switch by themselves, each with its model.
+    switching: Vec<(String, String)>,
 }
 
 /// What a text names on the drawing.
@@ -71,12 +76,33 @@ impl<'a> Diagnosis<'a> {
             netlist,
             source,
             loops: Loops::default(),
+            switching: Vec::new(),
         }
     }
 
     /// The same, told the closed loops of the drawing by `loops`.
     pub(crate) fn with_loops(self, loops: Loops) -> Diagnosis<'a> {
         Diagnosis { loops, ..self }
+    }
+
+    /// The same, told which parts switch by themselves, each with its model.
+    pub(crate) fn with_switching(self, switching: Vec<(String, String)>) -> Diagnosis<'a> {
+        Diagnosis { switching, ..self }
+    }
+
+    /// What is said of a periodic run that failed with parts that switch by themselves on the sheet.
+    fn unsettled(&self) -> String {
+        let named: Vec<String> = self
+            .switching
+            .iter()
+            .map(|(name, model)| format!("{name} (a {model})"))
+            .collect();
+        let switches = if named.len() == 1 { "switches" } else { "switch" };
+        format!(
+            "No periodic state was found. {} {switches} by itself, and Piperine finds none with most of what does: \
+             use a long transient.",
+            named.join(", ")
+        )
     }
 
     /// `fault` as it is shown.
@@ -88,6 +114,10 @@ impl<'a> Diagnosis<'a> {
         let by_line = fault
             .line
             .and_then(|line| self.source.line_elements.get(line.checked_sub(1)?)?.clone());
+        let periodic = fault.message.contains(PERIODIC) && !self.switching.is_empty();
+        if periodic {
+            named.parts = self.switching.iter().map(|(name, _)| name.clone()).collect();
+        }
         let element = by_line.or_else(|| named.parts.first().cloned());
         let mut what: Vec<String> = Vec::new();
         for said in fault.names.iter().filter_map(|name| self.said(name)) {
@@ -104,8 +134,9 @@ impl<'a> Diagnosis<'a> {
         let restless = Diagnosis::is_restless(fault);
         let undelayed = fault.code.as_deref() == Some(UNDELAYED) || fault.message.contains(UNDELAYED);
         let (message, detail) = match (sentence, wiring) {
+            _ if periodic => (self.unsettled(), Some(own)),
             _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
-            _ if restless && !named.parts.is_empty() => (self.restless(fault, named.parts.clone()), Some(own)),
+            _ if restless && !named.parts.is_empty() => (self.restless(fault, &mut named.parts), Some(own)),
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
             (None, Some((_, said))) => (said.to_string(), Some(own)),
             (None, None) => (own, None),
@@ -142,11 +173,22 @@ impl<'a> Diagnosis<'a> {
 
     /// What is said of `fault`, of values that change without end at one instant, on `parts`: that they are on a loop,
     /// or fed by one, only when they are.
-    fn restless(&self, fault: &SimulationFault, mut parts: Vec<String>) -> String {
+    fn restless(&self, fault: &SimulationFault, parts: &mut Vec<String>) -> String {
+        let named = Diagnosis::places(&self.loops, &[fault]);
+        // The fault names what kept changing: every part of the loop it lies on is told.
+        for round in self.loops.rounds(&BTreeSet::new()) {
+            if !round.is_disjoint(&named) {
+                let names = round.iter().map(|place| &self.loops.place(*place).name);
+                let more: Vec<String> = names
+                    .filter(|name| !name.is_empty() && !parts.contains(name))
+                    .cloned()
+                    .collect();
+                parts.extend(more);
+            }
+        }
         parts.sort_by_key(|name| NaturalOrder::key(name));
         let keep = if parts.len() == 1 { "keeps" } else { "keep" };
         let parts = parts.join(", ");
-        let named = Diagnosis::places(&self.loops, &[fault]);
         let reached = |held: &BTreeSet<usize>| {
             let rounds = self.loops.rounds(held);
             let mut beyond = rounds.iter().map(|round| self.loops.beyond(round, held));
@@ -159,14 +201,31 @@ impl<'a> Diagnosis<'a> {
             )
         } else if reached(&self.loops.gates()) {
             format!(
-                "{parts} {keep} changing without time passing. No part of this loop has a delay: type one, such as \
-                 10n, in one of them."
+                "{parts} {keep} changing without time passing. No part of this loop has a delay: {}.",
+                self.delaying(&named)
             )
         } else {
             format!(
                 "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
                  transient, which starts it."
             )
+        }
+    }
+
+    /// What a person can do to give the loop through `named` a delay: type one in a part of it that takes one, else
+    /// put in a part that has one.
+    fn delaying(&self, named: &BTreeSet<usize>) -> String {
+        let rounds = self.loops.rounds(&BTreeSet::new());
+        let on_loop = rounds.iter().filter(|round| !round.is_disjoint(named)).flatten();
+        let takers = on_loop
+            .map(|place| self.loops.place(*place))
+            .filter(|place| place.takes_delay);
+        let mut takers: Vec<&str> = takers.map(|place| place.name.as_str()).collect();
+        takers.sort_by_key(|name| NaturalOrder::key(name));
+        match takers.split_last() {
+            None => "put a part with a delay in it, such as a Unit delay on one of its signals".to_string(),
+            Some((only, [])) => format!("type one, such as 10n, in {only}"),
+            Some((last, others)) => format!("type one, such as 10n, in {} or {last}", others.join(", ")),
         }
     }
 

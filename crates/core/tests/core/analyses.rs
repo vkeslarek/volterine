@@ -537,8 +537,11 @@ fn a_periodic_run_refuses_what_keeps_a_value_and_runs_gates_that_do_not() {
         .set("B", "delay", "10n")
         .net("la", &["A.y", "B.a"])
         .net("lb", &["B.y", "A.a"]);
+    // A phase that never comes back is refused before it starts; the rest is tried.
+    let turning = base().part("W", "vco", [80, 40]);
     let refused = [
-        (flip, ["F (a DFlipFlop)"].as_slice()),
+        (turning, ["W (a Vco)"].as_slice()),
+        (flip, &["F (a DFlipFlop)"]),
         (latch, &["A (on a closed loop", "B (on a"]),
     ];
     for (drawing, names) in refused {
@@ -557,6 +560,23 @@ fn a_periodic_run_refuses_what_keeps_a_value_and_runs_gates_that_do_not() {
         .net("held", &["X9.y", "R9.p"])
         .net("gnd", &["R9.n"]);
     Trial::ran(chain, "C1.p", Analysis::Pss, &[]);
+    // A comparator switches by itself, and Piperine finds its periodic state: high while the sine is above 0.3 V.
+    let compared = base()
+        .part("S", "signal-sine", [0, 80])
+        .part("K", "comparator", [20, 80])
+        .part("T", "signal-constant", [0, 100])
+        .set("T", "value", "0.3")
+        .net("s", &["S.y", "K.plus"])
+        .net("t", &["T.y", "K.minus"])
+        .voltage("level", "K.d");
+    let (trial, waves) = Trial::ran(compared, "C1.p", Analysis::Pss, &[]);
+    let level = trial.signal(&waves, "level");
+    let high = level[1].iter().filter(|value| **value > 0.5).count();
+    assert!(high > 0 && high < level[1].len(), "{high} of {}", level[1].len());
+    for (time, value) in level[0].iter().zip(&level[1]) {
+        let over = (TAU * 1e3 * time).sin() - 0.3;
+        assert!(over.abs() < 0.05 || (over > 0.0) == (*value > 0.5), "{time}: {value}");
+    }
 }
 
 /// The circuits of the tests.

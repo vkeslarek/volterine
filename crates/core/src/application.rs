@@ -18,7 +18,7 @@ use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
 use crate::loops::Loops;
 use crate::model_readings::{ModelReadings, ValuesState};
-use crate::netlist::Netlist;
+use crate::netlist::{NaturalOrder, Netlist};
 use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
 use crate::quantity::Quantity;
@@ -665,7 +665,16 @@ impl Application {
                 let catalog = self.catalog()?;
                 let netlist = Netlist::of(design, catalog);
                 let loops = Loops::of(design, &netlist, catalog);
-                let diagnosis = Diagnosis::new(design, &netlist, &context.source).with_loops(loops);
+                let mut switching: Vec<(String, String)> = design
+                    .components
+                    .iter()
+                    .filter(|each| catalog.module(&each.model).is_some_and(|module| module.switches_itself))
+                    .map(|each| (each.name.clone(), each.model.clone()))
+                    .collect();
+                switching.sort_by_key(|(name, _)| NaturalOrder::key(name));
+                let diagnosis = Diagnosis::new(design, &netlist, &context.source)
+                    .with_loops(loops)
+                    .with_switching(switching);
                 status.faults.iter().map(|fault| diagnosis.issue(fault)).collect()
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),

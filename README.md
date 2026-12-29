@@ -25,7 +25,7 @@ The output settles between 14.49 V and 15.77 V: the numbers are read [further do
 
 > [!NOTE]
 > Volterine is young. There is no release to download: you build it from source, on Linux. It runs ten analyses and its
-> parts are the analog parts of SPICE and a library of logic and conversion, and 49 signal blocks. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> parts are the analog parts of SPICE and a library of logic and conversion, 50 signal blocks, ideal switches, power electronics and motors. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
 **Contents:** [Four circuits](#four-circuits) ·
@@ -152,11 +152,12 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 137 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 184 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
-  an ideal operational amplifier, controlled sources, switches and transmission lines; clocks and other sources of levels, gates of 2 to 8 inputs,
+  an ideal operational amplifier, controlled sources, switches and transmission lines; switches set by hand, by logic, by time or by a signal,
+  ideal diodes, half, full and three-phase bridges with a gate driver and a three-phase PWM, a three-phase source, and DC, synchronous and induction motors; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
-  splitters and joiners, delays, and a logic input and output between logic and the circuit; signal sources, maths,
+  splitters and joiners, delays, and a logic input and output between logic and the circuit; comparators, ADCs and DACs of up to 32 bits, sample and hold, PWM, sensors and meters; signal sources, maths,
   continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
 - **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
   names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
@@ -301,23 +302,24 @@ a minute with the large transistor models; after that, runs come from a cache.
 Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
-- Logic has no truth tables, ROM or state machines. Signal blocks have no table source, three-phase source or
+- Ideal switches change in no time, so they have no switching losses; the transistor models do.
+- Logic has no truth tables, ROM or state machines. Signal blocks have no table source or
   state-space block. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
   their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
   point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
-  switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the
-  dialog says which part.
+  keeps a value (a D flip-flop, or gates in a closed loop) or with the oscillator set by a signal; and it finds no periodic
+  state for most circuits that switch by themselves (a clock, a PWM, a bit pattern, a pulse train, the sampled blocks) or
+  that drive a logic output from a level that changes; the dialog says which part.
 - The operating point is read off the drawing: `Values` in the top bar writes voltages and currents on the sheet, and
   Properties lists those of a part, with its gm, output conductance, region and every value its model reports.
 - No subcircuits, no symbols of your own, no library of real parts by number.
-- Expressions and measurements are kept while the project is open, not after; they are made when a run has ended.
+- Expressions and measurements are made when a run has ended; the plots that hold them are kept with the project.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): the rest of the library of logic and conversion blocks; a board of
-plots that is kept with the project; and a release to download. None of these
-is in the program yet.
+Planned, in the order of the [roadmap](ROADMAP.md): the rest of the library of logic and conversion blocks, and a release
+to download. Neither is in the program yet.
 
 ## For developers
 

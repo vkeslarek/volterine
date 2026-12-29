@@ -108,25 +108,66 @@ describe("the board", () => {
     expect(BoardDocument.read(new Json(written))).toEqual(JSON.parse(JSON.stringify(board.cards)));
   });
 
-  it("a plot a run made comes back beside the others, and the arrows pass the neighbour or do nothing", () => {
-    // Deleted, then made by a run of the analysis: undone and done again, nothing lies over anything.
-    let board = Board.removed(Board.duplicated(Made.started("u"), 1), 2);
-    board = Board.undone(Board.started(board, "ac", Plot.of([])));
-    expect(Made.places(board)).toEqual(["1: 0,0 12x7", "2: 0,7 12x7", "3: 0,14 12x7"]);
-    board = Board.undone(Board.added(Made.started("u"), "transient", "curves", Plot.of([])));
-    board = Board.undone(Board.started(board, "ac", Plot.of([])), true);
-    expect(Made.places(board)).toEqual(["1: 0,0 12x7", "2: 0,7 6x7", "3: 0,14 12x7"]);
-    const two = Board.duplicated(Made.started("u"), 1);
-    const down = Board.nudged(two, 1, [0, 1]);
-    expect(Made.places(down)).toEqual(["1: 0,7 12x7", "2: 0,0 12x7"]);
-    expect(Made.places(Board.nudged(down, 1, [0, -1]))).toEqual(Made.places(two));
-    for (const [id, step] of [
-      [1, [0, -1]],
-      [2, [0, 1]],
-      [1, [-1, 0]],
-      [2, [1, 0]],
-    ] as const) {
-      expect(Board.nudged(two, id, step)).toBe(two);
+  it("no plot ever covers another, and an arrow passes the neighbour or does nothing", () => {
+    // Random boards, the same at each run: whatever is done, with runs in between, undone and done again.
+    let seed = 11;
+    const any = (count: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor(seed / 65536) % count;
+    };
+    const kinds = ["transient", "ac", "sp"] as const;
+    const empty = Plot.of([]);
+    const pressed = (board: BoardState, { id, place }: Card): BoardState => {
+      const down = any(2) === 1;
+      const next = Board.nudged(board, id, [0, down ? 1 : -1]);
+      const way = down ? 1 : -1;
+      const beyond = board.cards.filter(
+        ({ place: other }) =>
+          Math.max(place.column, other.column) < Math.min(place.column + place.width, other.column + other.width) &&
+          (other.row - place.row) * way > 0,
+      );
+      const now = Made.card(next, id).place.row;
+      const passed = beyond.some((each) => (now - Made.card(next, each.id).place.row) * way > 0);
+      expect(
+        beyond.length > 0 ? passed : next === board,
+        `${String(id)} ${String(way)}: ${String(Made.places(board))}`,
+      ).toBe(true);
+      return next;
+    };
+    const done = (board: BoardState): BoardState => {
+      const card = board.cards[any(board.cards.length)];
+      const analysis = kinds[any(3)] ?? "ac";
+      if (card === undefined) {
+        return Board.started(board, analysis, empty);
+      }
+      const { id, place } = card;
+      const actions = [
+        () => Board.added(board, analysis, "curves", empty),
+        () => Board.duplicated(board, id),
+        () => Board.removed(board, id),
+        () => Board.removed(board, id),
+        () => Board.placed(board, id, { ...place, width: any(15), height: any(12) }),
+        () => Board.moved(board, id, { ...place, column: any(12), row: any(60) - 5 }),
+        () => (board.cards.some((each) => each.analysis === analysis) ? board : Board.started(board, analysis, empty)),
+        () => pressed(board, card),
+        () => Board.undone(Board.undone(board)),
+        () => Board.undone(board, true),
+      ];
+      return actions[any(actions.length)]?.() ?? board;
+    };
+    const alone = Made.started("u");
+    expect(Board.nudged(alone, 1, [1, 0])).toBe(alone);
+    for (let made = 0; made < 60; made += 1) {
+      let board = Made.started("u");
+      for (let step = 0; step < 50; step += 1) {
+        board = done(board);
+        const cells = board.cards.flatMap(({ place }) =>
+          Array.from({ length: place.width * place.height }, (_, cell) => {
+            return (place.row + Math.floor(cell / place.width)) * 12 + place.column + (cell % place.width);
+          }),
+        );
+        expect(new Set(cells).size, String(Made.places(board))).toBe(cells.length);
+      }
     }
   });
 

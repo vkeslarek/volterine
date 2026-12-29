@@ -218,6 +218,7 @@ mod tests {
                     "name": name,
                     "kind": "gate",
                     "delay": delay,
+                    "takes_delay": *delay > 0.0,
                     "hold": (*delay > 0.0).then(|| json!({
                         "flag": format!("{name}.looped"),
                         "level": format!("{name}.starts"),

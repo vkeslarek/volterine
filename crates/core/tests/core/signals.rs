@@ -199,6 +199,13 @@ impl Forms {
                 &[("y", "rnd")],
             )
             .read("Rn", "Rn.y")
+            .part(
+                "Tp",
+                "three-phase-sine",
+                &[("frequency", "500")],
+                &[("a", "tpa"), ("b", "tpb"), ("c", "tpc")],
+            )
+            .read("Tp", "Tp.c")
             .part("Tm", "signal-time", &[], &[("y", "tim")])
             .read("Tm", "Tm.y")
             .part("Su", "sum", &[], &[("u[0]", "rmp"), ("u[1]", "two"), ("y", "suy")])
@@ -526,6 +533,7 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
             ("Qu", &|t| (r(t) / 0.5 + 0.5).floor() * 0.5),
             ("Fr", &|t| r(t).signum() + 2.0 * r(t)),
             ("Tm", &|t| t),
+            ("Tp", &|t| (2.0 * PI * (500.0 * t - 2.0 / 3.0)).sin()),
             ("Rn", &|t| {
                 Forms::random(
                     7,
@@ -720,6 +728,15 @@ impl Forms {
                 "au",
             )
             .block("ADl", "transport-delay", &[("delay_time", "500u")], "au")
+            .block("AMw", "mean-window", &[("window", "500u")], "au")
+            .part("AHi", "logic-constant", &[("level", "High")], &[("q", "ahigh")])
+            .part(
+                "ASh",
+                "sample-hold",
+                &[("samples", "WhileHigh")],
+                &[("u", "au"), ("clk", "ahigh"), ("y", "ashy")],
+            )
+            .read("ASh", "ASh.y")
             .part(
                 "APi",
                 "pid",
@@ -791,6 +808,9 @@ impl Forms {
             ),
             ("Zp", poly(1e-3).over(root(3e3).times(root(-3e3)))),
             ("Dl", delayed(500e-6)),
+            // The mean over a window has its own response, and a sample and hold that follows passes its input.
+            ("Mw", minus(one, delayed(500e-6)).over(s.times(real(500e-6)))),
+            ("Sh", one),
             (
                 "Pi",
                 real(2.0)

@@ -20,6 +20,7 @@ use piperine_solver::prelude::{
 };
 
 use crate::library::Library;
+use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::table::ResultTable;
 
@@ -45,6 +46,8 @@ pub enum ParamKind {
     Signs,
     /// The waveform of a source.
     Waveform,
+    /// Words.
+    Text,
     /// A type a form cannot hold.
     Unsupported,
 }
@@ -98,36 +101,64 @@ pub struct PortSpec {
 }
 
 /// The solver's functions that read what a quantity was some time before.
-const PAST_READERS: [&str; 3] = ["delay", "delay_within", "convolve"];
+const PAST: Calls = Calls {
+    names: &["delay", "delay_within", "convolve"],
+    definitions: false,
+};
 
-/// The instances within instances that are looked into for them.
-const PAST_DEPTH: usize = 4;
+/// The events that come by their time alone.
+const TIMERS: Calls = Calls {
+    names: &["every"],
+    definitions: true,
+};
 
-/// Whether a module of the library reads the past of its quantities: by what its behaviours, and those of the modules
-/// it instantiates, call.
-struct Past;
+/// The integral that a phase is.
+const PHASE: Calls = Calls {
+    names: &["idt"],
+    definitions: false,
+};
 
-impl Past {
-    /// Whether `module` does, looking `depth` instances down.
-    fn read_by(module: ReflectedModule<'_>, depth: usize) -> bool {
-        let mut pending: Vec<ReflectedExpression<'_>> = module
+/// The events that come by themselves: timers, and the crossings of the analog circuit.
+const EVENTS: Calls = Calls {
+    names: &["every", "at", "above", "cross"],
+    definitions: true,
+};
+
+/// The instances within instances that are looked into for a call.
+const CALL_DEPTH: usize = 4;
+
+/// Calls looked for in a module of the library: in its behaviours, and in those of the modules it instantiates.
+struct Calls {
+    /// The names of what is called.
+    names: &'static [&'static str],
+    /// Whether what the module defines is looked into too, where its events are named. A param may bear the name of a
+    /// function of the past, so those are looked for in behaviours alone.
+    definitions: bool,
+}
+
+impl Calls {
+    /// Whether `module` calls one of them, looking `depth` instances down.
+    fn made_by(&self, module: ReflectedModule<'_>, depth: usize) -> bool {
+        let statements = module
             .behaviors()
             .into_iter()
             .flat_map(|behavior| behavior.statements())
-            .flat_map(|statement| statement.children())
-            .collect();
+            .flat_map(|statement| statement.children());
+        let named = if self.definitions { module.lets() } else { Vec::new() };
+        let defined = named.into_iter().map(|each| each.value());
+        let mut pending: Vec<ReflectedExpression<'_>> = statements.chain(defined).collect();
         while let Some(expression) = pending.pop() {
             let target = expression.target();
             if target
                 .and_then(|found| found.name())
-                .is_some_and(|name| PAST_READERS.contains(&name))
+                .is_some_and(|name| self.names.contains(&name))
             {
                 return true;
             }
             pending.extend(expression.children());
         }
         let inner = module.instances().into_iter().filter_map(|instance| instance.module());
-        depth > 0 && inner.into_iter().any(|each| Past::read_by(each, depth - 1))
+        depth > 0 && inner.into_iter().any(|each| self.made_by(each, depth - 1))
     }
 }
 
@@ -144,6 +175,10 @@ pub struct ModuleSpec {
     pub params: Vec<ParamSpec>,
     /// Whether it reads what its quantities were some time before, as a line does.
     pub keeps_past: bool,
+    /// Whether its own timers switch it, or its own crossings switch logic it gives, as a clock and a comparator do.
+    pub switches_itself: bool,
+    /// Whether it gives logic switched by events of a phase it integrates, which never comes back.
+    pub phase_grows: bool,
 }
 
 impl ModuleSpec {
@@ -379,6 +414,9 @@ pub struct RunOutput {
     /// The table an analysis gives beside its curves, such as the noise of each part.
     #[serde(default)]
     pub table: Option<ResultTable>,
+    /// What the run has to tell: the words of a part that ended it.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 impl OutputCell {
@@ -426,6 +464,7 @@ impl RunOutput {
             row_prints: Vec::new(),
             emitted,
             table: None,
+            notes: Vec::new(),
         }
     }
 }
@@ -446,11 +485,14 @@ struct Watch<'events, 'rows> {
     keep: bool,
     /// Why a model stopped the run, when one did: its instance and what it said.
     fatal: Option<(String, String)>,
+    /// What a part said as it ended the run.
+    said: Vec<String>,
 }
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
         self.fatal = self.fatal.take().or_else(|| Watch::stopped_by(record));
+        self.said.extend(Watch::ended_by(record));
         self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
@@ -501,6 +543,29 @@ impl Watch<'_, '_> {
             _ => "the run was stopped".to_string(),
         };
         Some((record.instance.clone(), said))
+    }
+
+    /// What to tell of a part that ended the run, when `record` is of that: its name, the time and its words.
+    fn ended_by(record: &Record) -> Option<String> {
+        let field = |wanted: &str| {
+            record
+                .fields
+                .iter()
+                .find(|(name, _)| name == wanted)
+                .map(|(_, value)| value)
+        };
+        let ends = |name: &str| matches!(field(name), Some(RecordField::Bool(true)));
+        let Some(RecordField::Text(words)) = field("msg") else {
+            return None;
+        };
+        if record.stream != "sim" || !ends("finish") || ends("failed") {
+            return None;
+        }
+        let name = record.instance.strip_prefix("Top.").unwrap_or(&record.instance);
+        let at = record
+            .time
+            .map_or_else(String::new, |time| format!(" at {}", Quantity::said(time, "s")));
+        Some(format!("{name} stopped the run{at}: {words}"))
     }
 
     /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
@@ -715,11 +780,16 @@ impl Piperine {
 
     /// The spec of one reflected module.
     fn module(module: ReflectedModule<'_>, enums: &[EnumSpec]) -> ModuleSpec {
+        let ports: Vec<PortSpec> = module.ports().into_iter().map(Piperine::port).collect();
+        let gives_logic = ports.iter().any(|port| port.direction == Some(PortDirection::Out));
+        let events = gives_logic && EVENTS.made_by(module, CALL_DEPTH);
         ModuleSpec {
-            keeps_past: Past::read_by(module, PAST_DEPTH),
+            keeps_past: PAST.made_by(module, CALL_DEPTH),
+            switches_itself: TIMERS.made_by(module, CALL_DEPTH) || events,
+            phase_grows: events && PHASE.made_by(module, CALL_DEPTH),
             name: module.name().unwrap_or_default().to_string(),
             namespace: Piperine::namespace(&module.qualified_name()),
-            ports: module.ports().into_iter().map(Piperine::port).collect(),
+            ports,
             params: module
                 .params()
                 .into_iter()
@@ -774,6 +844,7 @@ impl Piperine {
         let kind = match base {
             "f64" => ParamKind::Real,
             "bool" => ParamKind::Boolean,
+            "str" => ParamKind::Text,
             "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
             _ if choice.is_some() => ParamKind::Choice,
             _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
@@ -781,7 +852,10 @@ impl Piperine {
             _ if base.starts_with("[bool;") => ParamKind::Signs,
             _ => ParamKind::Unsupported,
         };
-        let default = param.default().map(|expression| expression.text().to_string());
+        // Words are held as a person writes them, without the quotes of the source.
+        let default = param
+            .default()
+            .map(|expression| expression.text().trim_matches('"').to_string());
         ParamSpec {
             name: param.name().unwrap_or_default().to_string(),
             title: String::new(),
@@ -945,6 +1019,7 @@ impl Piperine {
             emitted: Vec::new(),
             keep: order.keep_emitted,
             fatal: None,
+            said: Vec::new(),
         };
         let ran = session.run(&mut watch);
         let Watch {
@@ -952,6 +1027,7 @@ impl Piperine {
             cancel,
             emitted,
             fatal,
+            said,
             ..
         } = watch;
         if let Some((instance, said)) = fatal {
@@ -967,7 +1043,9 @@ impl Piperine {
             Err(failure) => return Err(failed(failure)),
         };
         if transient {
-            return Ok(RunOutput::without_rows(emitted));
+            let mut output = RunOutput::without_rows(emitted);
+            output.notes = said;
+            return Ok(output);
         }
         let mut output = Piperine::output(&table, emitted);
         if order.analysis == "sp" {
@@ -1103,6 +1181,7 @@ impl Piperine {
             row_prints: Vec::new(),
             emitted: Vec::new(),
             table: Some(table),
+            notes: Vec::new(),
         }
     }
 
@@ -1233,6 +1312,7 @@ impl Piperine {
             row_prints,
             emitted,
             table: None,
+            notes: Vec::new(),
         }
     }
 

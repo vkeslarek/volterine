@@ -328,3 +328,29 @@ serves only the absence of `wrap phase`.
 
 `scale` now takes 9.7 and 9.0 s and passes; the model tests of the board and of the results pass. The native window and the rest
 of the gate were not run.
+
+## Delivery 6, third time (075bcd4)
+
+**FAIL**, on two cases left; D6-8 and D6-9 as reported are repaired. Checked in the model alone: 600 random boards, 30 000 changes,
+1266 runs in between, 10 536 undos each redone.
+
+- **D6-10: a run of S parameters can still put a plot over another.** `Board.started` looks for a free place for the first plot,
+  7 wide, and puts the Smith chart in the 5 columns beside it without looking. With a transient plot at column 9, row 1, 4 by 7,
+  the chart lands on it. It is the
+  only cause: without S parameters 800 more boards, 1727 runs and 20 507 undos gave no overlap; with them all 36 began at such a run. The place to look for is one of the two together, 12
+  wide.
+- **D6-11: ArrowDown does nothing where there is a gap under the plot** (174 of 1717 presses with a neighbour below; ArrowUp 19 of
+  2084). A plot 14 high at the left, one 7 high at its right, one of the whole width below: ArrowDown on the right one gives the
+  same board. `nudged` goes down by the height of the next plot, from where the plot stands and not from where the next one is.
+
+What holds: redo brings back every content; the arrows pass neighbours stacked without gaps, of six sizes, one a press, both ways
+to the end; the 3180 presses with nowhere to go, a side step at the edge and a size at its limit give the same board, with no
+undo step and nothing to save.
+
+## Delivery 6, fourth time (4de31ec)
+
+**PASS.** D6-10 and D6-11 are repaired in 4de31ec, written by the verifier. The two plots of S parameters take one place of the whole
+width, and every change that adds or places plots, every run and every undo ends in the settling that lets none cover another. An
+arrow takes a plot to the far side of its neighbour, measured from the neighbour. The model row "no plot ever covers another, and
+an arrow passes the neighbour or does nothing" (60 random boards, 0.3 s) replaces the fixed one; it failed for each cause alone,
+and holds over 4000 boards. All model tests, lint and the two browser tests of the board pass.
