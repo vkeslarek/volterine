@@ -97,14 +97,24 @@ impl LevelChanges {
             }
             let before = self.between(next, time);
             let mut after = before.clone();
+            // A level that changes again at this instant leaves a row of what it was between.
+            let (mut passed, mut changed) = (Vec::new(), Vec::new());
             while let Some(change) = self.pending.front().copied().filter(|change| change.time <= time) {
+                let held = after.get(change.place).copied();
+                if changed.contains(&change.place) && held.is_some_and(|held| held.to_bits() != change.value.to_bits())
+                {
+                    passed.push(after.clone());
+                    changed.clear();
+                }
                 if let Some(value) = after.get_mut(change.place) {
                     *value = change.value;
                 }
+                changed.push(change.place);
                 self.pending.pop_front();
             }
-            if after != before {
+            if after != before || !passed.is_empty() {
                 rows.push(before);
+                rows.append(&mut passed);
                 if time < until {
                     rows.push(after.clone());
                 }

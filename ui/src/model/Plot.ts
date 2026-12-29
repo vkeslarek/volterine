@@ -1,5 +1,6 @@
 /** What one plot shows and how: its curves, ranges, cursors and markers. Every change makes a new plot. */
 
+import type { NumberForm } from "./Levels";
 import type { Range } from "../plot/AxisScale";
 import { Curves, type Curve, type CurveName } from "./Curve";
 import type { Measure } from "./Measures";
@@ -106,6 +107,40 @@ export class Plot {
     }
     const colour = Curves.freeColour(plot.curves);
     return { ...plot, curves: [...plot.curves, { ...name, colour }] };
+  }
+
+  /** `plot` with the curve `name` standing before the curve `before`. */
+  public static ordered(plot: PlotState, name: CurveName, before: CurveName): PlotState {
+    const moved = plot.curves.find((curve) => Curves.same(curve, name));
+    if (moved === undefined || Curves.same(name, before)) {
+      return plot;
+    }
+    const rest = plot.curves.filter((curve) => curve !== moved);
+    const place = rest.findIndex((curve) => Curves.same(curve, before));
+    return place < 0 ? plot : { ...plot, curves: rest.toSpliced(place, 0, moved) };
+  }
+
+  /** `plot` with the bus `name` written in `form`. */
+  public static formed(plot: PlotState, name: CurveName, form: NumberForm): PlotState {
+    const curves = plot.curves.map((curve) => (Curves.same(curve, name) ? { ...curve, form } : curve));
+    return { ...plot, curves };
+  }
+
+  /** `plot` with the curves computed by `texts` after the curve `name`; those it already has stay where they are. */
+  public static unfolded(plot: PlotState, name: CurveName, texts: readonly string[]): PlotState {
+    let next = plot;
+    let after: CurveName = name;
+    for (const text of texts) {
+      const bit = Curves.computed(text);
+      if (next.curves.some((curve) => Curves.same(curve, bit))) {
+        continue;
+      }
+      const place = next.curves.findIndex((curve) => Curves.same(curve, after)) + 1;
+      const curve = { ...bit, colour: Curves.freeColour(next.curves) };
+      next = { ...next, curves: next.curves.toSpliced(place, 0, curve) };
+      after = bit;
+    }
+    return next;
   }
 
   /** `plot` without the curve `name`, and without the cursors and markers on it. */

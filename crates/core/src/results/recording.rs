@@ -45,6 +45,9 @@ pub struct PlannedSignal {
     /// The stream that tells each change of it, for a value that may change between two rows.
     #[serde(default)]
     pub changes: Option<String>,
+    /// The bits of a digital signal; none for an analog one.
+    #[serde(default)]
+    pub bits: Option<u32>,
 }
 
 /// How the answer of a run that gives a table is made into one.
@@ -345,6 +348,7 @@ impl ResultRecorder {
             terminals: signal.terminals.clone(),
             probe: signal.probe.clone(),
             column,
+            bits: signal.bits,
             phase: phase.map(|[wrapped, _]| wrapped),
             unwrapped: phase.map(|[_, unwrapped]| unwrapped),
         }
@@ -384,6 +388,7 @@ impl ResultRecorder {
                 probe: None,
                 print: 0,
                 changes: None,
+                bits: None,
             };
             self.manifest.signals.push(ResultRecorder::entry(&signal, value, phase));
         }

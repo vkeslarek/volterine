@@ -11,6 +11,8 @@ import type { Subjects } from "./Subjects";
 interface Exported {
   readonly title: string;
   readonly column: number;
+  /** Whether it holds levels, written as whole numbers. */
+  readonly whole: boolean;
 }
 
 /** Writing files of results. */
@@ -32,7 +34,8 @@ export class Exporting {
       // The file holds what was computed: a magnitude as it is, not in the decibels it is drawn in.
       const [name, said] = kind === "magnitude" ? [`|${title}|`, own] : [title, unit];
       const headed = kind === "phase" ? `phase ${name}` : name;
-      return { title: said === "" ? headed : `${headed} [${said}]`, column };
+      const whole = summary.signals.some((signal) => signal.column === column && signal.bits !== undefined);
+      return { title: said === "" ? headed : `${headed} [${said}]`, column, whole };
     });
   }
 
@@ -46,7 +49,9 @@ export class Exporting {
     const { analysis, run, scale } = summary;
     const { name: called, unit } = scale ?? { name: "x", unit: "" };
     const name = unit === "" ? called : `${called} [${unit}]`;
-    const asked = { directory, analysis, run, scale: name, columns };
+    // Levels alone are written as their changes; beside curves, a row for each row of them.
+    const changes = columns.every((column) => column.whole);
+    const asked = { directory, analysis, run, scale: name, columns, ...(changes ? { changes } : {}) };
     const ranged = range === undefined ? asked : { ...asked, from: range[0], to: range[1] };
     await this.projects.attempt(async () => {
       const file = `${analysis}.csv`;

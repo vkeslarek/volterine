@@ -4,7 +4,7 @@
 use crate::catalog::Catalog;
 use crate::design::{Design, Measures};
 use crate::expression::unit::Unit;
-use crate::expression::value::{Complex, Data, Value};
+use crate::expression::value::{Complex, Data, Steps, Value};
 use crate::netlist::{GROUND, Netlist};
 use crate::results::manifest::{Manifest, SignalEntry, SignalKind};
 
@@ -56,6 +56,7 @@ impl Names<'_> {
             unit,
             bare: false,
             note: None,
+            steps: signal.bits.map(Steps::Signal),
         })
     }
 

@@ -45,6 +45,7 @@ impl Written {
     /// The one signal of a result of these tests.
     fn signals() -> Vec<SignalEntry> {
         vec![SignalEntry {
+            bits: None,
             name: "out".to_string(),
             unit: "V".to_string(),
             kind: SignalKind::Net,

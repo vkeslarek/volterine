@@ -103,7 +103,7 @@ export class Peaks {
   /** The spread of each unit's axis, as the panes show the values. */
   public static units(frames: readonly Frame[], spreads: ReadonlyMap<number, Spread>): Record<string, UnitSpread> {
     const units: Record<string, UnitSpread> = {};
-    for (const frame of frames) {
+    for (const frame of frames.filter((each) => each.kind !== "track")) {
       for (const drawn of frame.drawn) {
         const spread = spreads.get(drawn.column);
         if (spread === undefined) {
@@ -134,7 +134,7 @@ export class Peaks {
     traces: ReadonlyMap<number, Trace>,
   ): Record<string, UnitSpread> {
     const reaches = new Map<string, Range>();
-    for (const frame of frames) {
+    for (const frame of frames.filter((each) => each.kind !== "track")) {
       for (const drawn of frame.drawn) {
         const trace = traces.get(drawn.column);
         const [low, high] =
@@ -211,30 +211,32 @@ export class Peaks {
     units: Readonly<Record<string, UnitSpread>>,
   ): Hiding[] {
     const offers = Peaks.offers(units, plot.logarithmicY);
-    return panes.flatMap((pane) => {
-      const sides = [
-        { axis: pane.left, side: "left" as const },
-        ...(pane.right === undefined ? [] : [{ axis: pane.right, side: "right" as const }]),
-      ];
-      return sides.flatMap(({ axis: { title, scale }, side }): Hiding[] => {
-        const spread = units[title];
-        const offer = offers[title];
-        if (spread === undefined || offer === undefined) {
-          return [];
-        }
-        const rest = new AxisScale(offer, scale.logarithmic);
-        const cut = plot.cut[title] !== undefined;
-        if (!cut) {
-          const curves = pane.curves.filter((curve) => curve.side === side);
-          const left = curves.length > 0 && !curves.some((curve) => Traces.seen(curve.trace, pane.x, offer));
-          if (left || !(Peaks.height(scale) > HIDING * Peaks.height(rest))) {
+    return panes
+      .filter((pane) => pane.track === undefined)
+      .flatMap((pane) => {
+        const sides = [
+          { axis: pane.left, side: "left" as const },
+          ...(pane.right === undefined ? [] : [{ axis: pane.right, side: "right" as const }]),
+        ];
+        return sides.flatMap(({ axis: { title, scale }, side }): Hiding[] => {
+          const spread = units[title];
+          const offer = offers[title];
+          if (spread === undefined || offer === undefined) {
             return [];
           }
-        }
-        const state = cut ? "cut" : "hiding";
-        return [{ unit: title, state, rest: offer, peaks: Peaks.words(spread, offer, title) }];
+          const rest = new AxisScale(offer, scale.logarithmic);
+          const cut = plot.cut[title] !== undefined;
+          if (!cut) {
+            const curves = pane.curves.filter((curve) => curve.side === side);
+            const left = curves.length > 0 && !curves.some((curve) => Traces.seen(curve.trace, pane.x, offer));
+            if (left || !(Peaks.height(scale) > HIDING * Peaks.height(rest))) {
+              return [];
+            }
+          }
+          const state = cut ? "cut" : "hiding";
+          return [{ unit: title, state, rest: offer, peaks: Peaks.words(spread, offer, title) }];
+        });
       });
-    });
   }
 
   /** `plot` with each axis of `hiding` at the range of the rest; with `cut`, back to what it showed before. */

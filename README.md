@@ -190,6 +190,9 @@ voltage, and a logic input does the reverse.
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
   still there when you open the project again.
+- **Read timing** on tracks under the analog curves: each digital signal has its own, on the same time axis, with the
+  same zoom and cursors. A bus is written in hexadecimal, decimal, signed decimal or binary and opens into its bits, and a
+  cursor steps from edge to edge. Period, duty and delay are measured on them as on any curve.
 - **Compute and measure** on the curves. `+ Expression` draws a curve made of others (`v(out) - v(in)`,
   `v(out) * i(R1)`, `db20(v(out) / v(in))`), with the unit that follows from the arithmetic. The ruler on a curve, or the
   list beside the cursors, measures it: RMS, mean, peak to peak, frequency, duty, rise and fall, overshoot, settling,
@@ -307,8 +310,7 @@ Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
 - Ideal switches change in no time, so they have no switching losses; the transistor models do.
-- Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
-  their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
+- AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
   point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
@@ -321,7 +323,7 @@ Volterine is at the start. Today:
 - Expressions and measurements are made when a run has ended; the plots that hold them are kept with the project.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): logic tracks, shared digital nets and thermal wires, and a release
+Planned, in the order of the [roadmap](ROADMAP.md): shared digital nets and thermal wires, and a release
 to download. None of these is in the program yet.
 
 ## For developers

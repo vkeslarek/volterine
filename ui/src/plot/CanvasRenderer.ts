@@ -8,6 +8,7 @@ import type { Box, PanePicture, Picture, Renderer, SidePicture } from "./Picture
 import { Polyline, type Dot } from "./Polyline";
 import { Raster } from "./Raster";
 import type { Samples } from "./Trace";
+import { Tracks } from "./Track";
 
 /** The width of a curve in CSS pixels. */
 const LINE = 1.6;
@@ -42,8 +43,50 @@ export class CanvasRenderer implements Renderer {
     this.filled(over, picture);
     for (const pane of picture.panes) {
       this.stroked(over, pane);
+      this.track(over, picture, pane);
     }
     this.tell(picture);
+  }
+
+  /** The name of a track and what is drawn of it beside the line of a bit. */
+  private track(context: CanvasRenderingContext2D, picture: Picture, { box, x, track }: PanePicture): void {
+    if (track === undefined) {
+      return;
+    }
+    const [top, bottom, middle] = [box.top + 3, box.top + box.height - 3, box.top + box.height / 2];
+    context.font = picture.ink.font;
+    context.textBaseline = "middle";
+    context.textAlign = "right";
+    context.fillStyle = picture.ink.text;
+    context.fillText(track.name, box.left - 6, middle, box.left - 8);
+    context.lineWidth = 1;
+    context.textAlign = "center";
+    for (const band of Tracks.bands(track, box, x)) {
+      context.strokeStyle = band.kind === "none" ? picture.ink.text : track.colour;
+      context.fillStyle = track.colour;
+      context.beginPath();
+      if (band.kind === "changing") {
+        context.rect(band.left, top, band.right - band.left, bottom - top);
+        context.fill();
+        continue;
+      }
+      if (band.kind === "value") {
+        for (const corner of Tracks.hexagon(band, top, bottom)) {
+          context.lineTo(...corner);
+        }
+        context.closePath();
+      } else {
+        for (const [x1, y1, x2, y2] of Tracks.hatching(band, top, bottom)) {
+          context.moveTo(x1, y1);
+          context.lineTo(x2, y2);
+        }
+      }
+      context.stroke();
+      if (band.text !== undefined) {
+        context.fillStyle = picture.ink.text;
+        context.fillText(band.text, (band.left + band.right) / 2, middle);
+      }
+    }
   }
 
   /** Says on the canvas how many curves it shows and over what range they were fetched: the measure of speed reads it. */

@@ -22,6 +22,7 @@ pub(crate) struct Signal {
     terminals: &'static [&'static str],
     values: Vec<f64>,
     degrees: Option<Vec<f64>>,
+    bits: Option<u32>,
 }
 
 impl Signal {
@@ -33,6 +34,15 @@ impl Signal {
             terminals: &[],
             values,
             degrees: None,
+            bits: None,
+        }
+    }
+
+    /// The quantity as a digital signal of `bits`.
+    pub(crate) fn digital(self, bits: u32) -> Signal {
+        Signal {
+            bits: Some(bits),
+            ..self
         }
     }
 }
@@ -59,6 +69,7 @@ impl Written {
             columns.push(&signal.values);
             sources.push(ColumnSource::Value(place));
             let mut entry = SignalEntry {
+                bits: signal.bits,
                 name: signal.name.to_string(),
                 unit: signal.unit.to_string(),
                 kind: match signal.terminals {
@@ -298,6 +309,7 @@ impl Shape {
                     .map(|each| (each.1 + 180.0).rem_euclid(360.0) - 180.0)
                     .collect(),
             ),
+            bits: None,
         };
         let design = Design::empty();
         let written = Written::of(design, ("frequency", "Hz", true), &frequencies, vec![signal]);
@@ -800,16 +812,19 @@ fn csv_holds_every_point_with_names_and_units() {
     let curve = written.curve("u * 2");
     let derived = curve["signal"]["column"].as_u64().expect("a column");
     let mut query = ExportQuery {
+        changes: false,
         directory: written.folder.path().to_path_buf(),
         analysis: "transient".to_string(),
         run: written.run.clone(),
         scale: "time [s]".to_string(),
         columns: vec![
             ExportColumn {
+                whole: false,
                 title: "v(a, b) [V]".to_string(),
                 column: 0,
             },
             ExportColumn {
+                whole: false,
                 title: "u * 2 [V]".to_string(),
                 column: usize::try_from(derived).expect("small"),
             },
@@ -887,4 +902,72 @@ fn the_rise_and_the_expression_of_an_rc_run() {
     for (time, value) in read[0].iter().zip(&read[1]) {
         assert!(*time <= 2e-6 || (value - 5.0).abs() < 1e-9, "{value} at {time}");
     }
+}
+
+#[test]
+fn a_level_is_stepped_edge_by_edge_taken_bit_by_bit_measured_and_written_as_its_changes() {
+    // A count of two bits, one step each second, each change between two rows at one instant; a clock beside it.
+    let at = [0.0, 1.0, 1.0, 1.5, 2.0, 2.0, 3.0, 3.0, 4.0];
+    let count = [0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 40_000.0, 40_000.0];
+    let clock = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+    let ramp = at.iter().map(|time| time / 4.0).collect();
+    let signals = vec![
+        Signal::of("count", "", count.to_vec()).digital(16),
+        Signal::of("clock", "", clock.to_vec()).digital(1),
+        Signal::of("ramp", "", ramp),
+    ];
+    let written = Written::timed(&at, signals);
+    let edge = |from: f64, toward: &str, within: f64| {
+        let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
+                            "column": 0, "at": from, "toward": toward, "within": within });
+        let query = serde_json::from_value(asked).expect("a query");
+        written.reader.edge(&query).expect("answered")
+    };
+    assert_eq!(edge(1.0, "next", 0.0), Some(2.0));
+    assert_eq!(edge(3.0, "next", 0.0), None);
+    assert_eq!(edge(2.5, "previous", 0.0), Some(2.0));
+    assert_eq!(edge(1.0, "previous", 0.0), None);
+    assert_eq!(edge(1.8, "nearest", 0.5), Some(2.0));
+    assert_eq!(edge(1.5, "nearest", 0.4), None);
+    // What a level passed through at one instant is told in order; an instant without a row has nothing.
+    let held = |at: f64| {
+        let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
+                            "columns": [0], "at": at });
+        let query = serde_json::from_value(asked).expect("a query");
+        written.reader.instant(&query).expect("answered")
+    };
+    assert_eq!(held(1.0), [vec![0.0, 1.0]]);
+    assert_eq!(held(1.2), [Vec::<f64>::new()]);
+    // Its lowest bit is a level of its own.
+    let bit = written.curve("bit(count, 0)");
+    assert_eq!(bit["signal"]["bits"], 1, "{bit}");
+    let sum = written.curve("bit(count, 0) + bit(count, 1)");
+    assert_eq!(sum["signal"]["bits"], Value::Null, "{sum}");
+    assert_eq!(written.number("maximum(count)").0, 40_000.0);
+    // The lowest bit rises at 1 and falls at 2.
+    assert_eq!(written.number("edges(bit(count, 0))").0, 2.0);
+    // Each change of a count of two bits is an edge, and what reads levels is refused of it, as is a bit it lacks.
+    assert_eq!(written.number("edges(count)").0, 3.0);
+    written.holds("delay(clock, count)", 0.75, "s", 1e-12);
+    for text in ["period(count)", "rise_time(count + 1)"] {
+        let said = written.fault(text).1;
+        assert!(said.contains("a bus is a count"), "{text}: {said}");
+    }
+    let said = written.fault("bit(count, 16)").1;
+    assert!(said.contains("bits 0 to 15"), "{said}");
+    // A bit of a count is a level again, and a count times a curve without steps is such a curve.
+    let said = written.reason("period(bit(count, 0))");
+    assert!(said.contains("Less than one period"), "{said}");
+    let said = written.fault("bit(bit(count, 0), 1)").1;
+    assert!(said.contains("the one bit 0"), "{said}");
+    assert_eq!(written.number("edges(count * ramp)").0, 1.0);
+    let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
+                        "scale": "time", "changes": true,
+                        "columns": [{ "title": "count", "column": 0, "whole": true }] });
+    let mut text = Vec::new();
+    Export::csv(&serde_json::from_value(asked).expect("a query"), &mut text).expect("written");
+    assert_eq!(
+        String::from_utf8(text).expect("text"),
+        "time,count\n0e0,0\n1e0,1\n2e0,2\n3e0,40000\n4e0,40000\n"
+    );
 }

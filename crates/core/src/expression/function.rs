@@ -81,6 +81,7 @@ impl Function {
 /// Every function.
 pub const FUNCTIONS: &[Function] = &[
     Function::curve("abs", "Absolute value", 1),
+    Function::curve("bit", "Bit of a bus", 1).with(&["which, from 0"], 1),
     Function::curve("sqrt", "Square root", 1),
     Function::curve("exp", "Exponential", 1),
     Function::curve("ln", "Natural logarithm", 1),
@@ -108,6 +109,7 @@ pub const FUNCTIONS: &[Function] = &[
     Function::measure("frequency", "Frequency", Needs::Time),
     Function::measure("period", "Period", Needs::Time),
     Function::measure("duty", "Duty cycle", Needs::Time),
+    Function::measure("edges", "Edges", Needs::Time),
     Function::measure("rise_time", "Rise time, 10 to 90 %", Needs::Time),
     Function::measure("fall_time", "Fall time, 90 to 10 %", Needs::Time),
     Function::measure("overshoot", "Overshoot", Needs::Time),

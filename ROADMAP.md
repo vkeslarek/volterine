@@ -34,7 +34,7 @@ signal, takes its type from the terminal it starts at, and converters join the w
 | 1 | Types on the sheet, with the first nine digital parts | Draw logic, and logic that drives a circuit | On `main` |
 | 2 | A converter offered where two types meet; the palette by type, with search and favourites | Draw a mixed sheet without leaving the wire | On `main` |
 | 3 | The logic library and buses | Counters, registers, adders, multiplexers | On `main` |
-| 4 | Logic tracks under the analog curves | Read a timing diagram against a voltage | Next |
+| 4 | Logic tracks under the analog curves | Read a timing diagram against a voltage | On `main` |
 | 5 | The signal wire: sources, maths, integrators, transfer functions, PID, limits, discrete blocks | Close a control loop of boxes around a circuit | On `main` |
 | 6 | ADC and DAC of N bits, sample and hold, PWM, sensors, meters | Build conversion chains; measure RMS, frequency and duty | On `main` |
 | 7 | Tables: lookup, ROM, truth table, state machine, state space | Fill in a table, or point at a file | On `main` |

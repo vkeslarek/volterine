@@ -9,6 +9,8 @@ const TRACES = ["--accent", "--ana", "--dig", "--warn", "--trace-5", "--trace-6"
 export interface Inks {
   readonly ink: Ink;
   readonly colours: readonly string[];
+  /** The colour of the type of digital signals. */
+  readonly level: string;
   /** What a picture taken out stands on. */
   readonly surface: string;
 }
@@ -27,9 +29,10 @@ export class Theme {
     };
     const colours = TRACES.map(resolved);
     const surface = resolved("--surface");
+    const level = resolved("--wire-digital");
     const family = getComputedStyle(element).getPropertyValue("--font-mono");
     const ink = { text: resolved("--muted"), line: resolved("--line"), font: `11px ${family}` };
     probe.remove();
-    return { ink, colours, surface };
+    return { ink, colours, surface, level };
   }
 }

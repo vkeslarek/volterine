@@ -834,3 +834,72 @@ Written by who found them, so nobody else has judged them yet.
   it still make it one of thousands (`1.234,56`, and `1.234` beside `0,5`).
 - `operating.test.ts` on 200 parts: on `main` and here, run side by side four times, 50 to 65 ms and 46 to 67 ms a layout, so
   not slower. It counts the looks now: twice the parts, under three times the work.
+
+# Delivery 4 (logic tracks): verification 1
+
+Verdict: **FAIL**. The data, the values, the windows and the exports of data are right; T1 and T2 tell the user something false and T3 and T4
+hide what should be read. Judged: `0488efd`.
+
+## Holds
+
+| What | Seen |
+| --- | --- |
+| Edges (TW-22) | A clock of 10 kHz, its copy 1 ps later, a gate of both and counters of 7, 8, 9 and 32 bits: every change at its instant (the pulse from 5.0000001e-5 to 5.0000002e-5 s, the counts 1 ns after the clock); the CSV of changes has the same instants and every digit |
+| One instant | A gate that is high for no time leaves 0, 1, 0 at each of 20 edges, in the CSV, in the readout and as a line in the track of a bit; mean 0; the edges and duty of the other levels are not moved by the extra rows |
+| Forms | Hexadecimal, decimal, signed and binary right at 7, 8, 9 and 32 bits around half of the range (133 of 8 bits is -123, 2147483653 of 32 is -2147483643), 1 bit as 0 or 1; the 8 bits of a bus agree with it at both cursors; a constant of 9 bits is one hexagon for the whole run |
+| Thinning | 100 000 edges beside 12 of a pulse of 1 ps: 1500 windows from 0.3 ps to 1 ms at 1 to 3000 pixels lose no pulse and draw no false one; an edge is found in 60 ms |
+| Cursors | Taken at 6 pixels from an edge, not at 11; next and previous edge; period, frequency, duty, edges and delay between two bits exact, also with both cursors on edges |
+| As a person | Tracks under curves, zoom linked over two plots, order by drag, undo and redo, reopened with forms and order, a net renamed and widths changed from 7 to 32 and from 8 to 4 and run again (the forms stay), a DC sweep, a result without the number of bits opens as curves, light and dark |
+| Sheet (TW-20) | 22 nets of 1, 7, 8, 9 and 32 bits, volts and a signal, each right and in its colour; paler after a change |
+| Z and X | With states put into the answer by hand: Z in the middle, X hatched, `X10Z` bit by bit, a filled block where they alternate |
+
+## To be closed before the merge
+
+- **T1, grave: a bus that changes and comes back at one instant shows nothing** (TW-18). A bus of two bits, one of them the gate above, goes 2, 3, 2
+  at 20 instants: its track is one unbroken `0x2`. `Tracks.stretches` drops a stretch without width and then joins its two
+  neighbours. A bit shows it, and the readout tells it only when a cursor happens to stand there; with more rows the same bus is drawn as changing.
+- **T2, grave: measurements of a bus answer as if it were a voltage** (TW-19). `Edges` in the menu of an 8-bit count that changes 10 times says `1`,
+  the passes of the middle of its range. `delay(v(clk), v(q8))` says 500 us where the count changes 1 ns after the clock. Expected: each
+  change of a bus is an edge, or the measurement is refused with the reason (as frequency and period should be).
+- **T3: the readout loses its values.** With a 32-bit bus in binary, or a wide one in hexadecimal, the columns A and B of every
+  curve go out of the panel, B whole and A in part.
+- **T4: names of tracks are cut in the PNG and the SVG**: `bit(v(q8), 0)` is written `(q8), 0)`. The screen squeezes it. The legend of
+  the picture also runs off its right side.
+- **T5: `bit` of a bit that is not there is 0.** `bit(v(q8), 8)` of 8 bits, and the tracks of bits 4 to 7 after the bus went from 8 to 4, are flat lines at 0. Expected: refused,
+  since the width is known.
+
+## Light
+
+- The letters A, B and M1 are written on every track, over the values of the buses; once, on the first, is enough.
+- The squares of the legend have a colour for each curve, and every track is drawn in the one digital blue.
+- A bus of fewer than 8 bits is hexadecimal in its track (`0x3D`) and decimal on the sheet (`61`); a `10` there may be read as binary.
+- In a DC sweep a bit climbs along a slant between two points, where a bus holds its value.
+- `period` of an even clock of 50 MHz notes that it "does not repeat evenly, from 2.000e-8 s to 2.000e-8 s".
+- For delivery 9: the table and the CSV write the raw code of a value with states (`241` for `XX01`), and the core keeps no `states` yet.
+
+Tests: model 324 pass, 15 of `measure` in 13 s, those of changes 19 s in all, browser `tracks` 13 s (30 s with its start); none is over 20 s and none
+repeats another. Not checked: the whole gate, the native window, a drag of a track to another plot and Ctrl+click beyond the author's browser test, which passes.
+
+# Delivery 4 (logic tracks): verification 2
+
+Verdict: **PASS**, with three small defects of the repairs closed by the verifier in `70e26fb`. Judged: `fecb820`, on T1 to T5 and what they touch.
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| T1 | PASS | A bus that comes back at one instant shows a mark there: one at 0.45 ms, or 20, in the whole run and in windows of 0.8 ms, 8 us, 8 ns and 8 ps of the SVG; seen on the screen and in the PNG over the whole run |
+| T2 | PASS | An 8-bit count has 10 edges, as its CSV; the bus that comes back 40; the clock to the count 1 ns, over the run and between cursors; count to count 0 s; no change in the range, 0. Frequency, period, duty, rise, fall, overshoot and settling of a bus are refused: "a bus is a count: take one bit, as `bit(x, 0)`" |
+| T3 | PASS after repair | With the names of the bits beside a 32-bit bus the column B was still out of the panel, at 1360 and at 900 pixels |
+| T4 | PASS | 14 tracks: names whole in PNG and SVG, the legend in two rows |
+| T5 | PASS after repair | Refused with the bits there are, typed, inside a measurement, and in the saved tracks of bits 4 to 7 after the bus went from 8 to 4 |
+| Light | PASS | A, B and M1 are written once; a bit in a DC sweep steps at the point where it changes |
+
+Repaired by the verifier, with a line each in the test of `measure` or of `tracks`:
+
+- `period(bit(v(q8), 0))` was refused with the advice to take one bit, as every measurement of levels on an unfolded bit; it was right before T2. A bit
+  is a level again, so `bit(bit(x, 0), 1)` is refused too. A sum of two bits, `bit(a, 0) + bit(b, 0)`, is no longer drawn as one bit.
+- A bus times a voltage was taken as a count: 1524 edges, one for each row. It is a curve again: 20.
+- The readout: values of digital signals of more than 10 letters lose their middle (whole on hover), analog ones never, and the panel is 20 pixels wider.
+
+Left, light: `bit(v(q8) + 1, 8)` and a bit of a voltage are not refused, since neither has a width; the legend keeps a colour for each track.
+
+Tests: 15 of `measure` 12 s, model 325, browser `tracks`, `measure` and `results` pass, clippy, lint and format clean. Not run: the whole gate.

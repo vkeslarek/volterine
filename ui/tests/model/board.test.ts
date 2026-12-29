@@ -261,7 +261,13 @@ describe("the board", () => {
     open("read");
     zoom();
     const owner = studio.store.tab()?.design.components[0];
-    const entry = { component: owner?.id ?? "", model: owner?.model ?? "", where: "Points", said: "no value" };
+    const entry = {
+      component: owner?.id ?? "",
+      model: owner?.model ?? "",
+      where: "Points",
+      said: "no value",
+      readings: [],
+    };
     studio.store.update({ held: { entry } });
     expect(studio.projects.unsaved()).toBe(true);
     studio.projects.close("/p", true);

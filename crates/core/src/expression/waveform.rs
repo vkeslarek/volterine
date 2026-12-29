@@ -148,7 +148,11 @@ impl Periods {
         } else {
             "There are too few periods to tell whether the curve repeats"
         };
-        format!("{said}, from {shortest:.3e} s to {longest:.3e} s: this is the mean over the whole ones.")
+        let (shortest, longest) = (format!("{shortest:.3e}"), format!("{longest:.3e}"));
+        if shortest == longest {
+            return format!("{said}, about {shortest} s each: this is the mean over the whole ones.");
+        }
+        format!("{said}, from {shortest} s to {longest} s: this is the mean over the whole ones.")
     }
 }
 
@@ -378,6 +382,19 @@ impl Points {
             was = value;
         }
         edges
+    }
+
+    /// Every change of a curve that holds its value between changes.
+    pub fn changes(&self) -> Vec<Edge> {
+        let pairs = self.y.windows(2).zip(self.x.iter().skip(1));
+        let changed = pairs.filter(|(values, _)| values[0].to_bits() != values[1].to_bits());
+        changed
+            .map(|(_, &at)| Edge {
+                start: at,
+                middle: at,
+                end: at,
+            })
+            .collect()
     }
 
     /// The first whole edge either way, by where it is half way.

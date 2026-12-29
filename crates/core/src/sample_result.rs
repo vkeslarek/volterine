@@ -70,6 +70,7 @@ impl SampleResult {
     fn signal(place: usize) -> PlannedSignal {
         let number = place + 1;
         PlannedSignal {
+            bits: None,
             name: format!("out{number}"),
             unit: "V".to_string(),
             kind: SignalKind::Voltage,

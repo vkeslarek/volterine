@@ -18,7 +18,7 @@ export class PlotViews {
    */
   public static spans(run: string, frames: readonly Frame[]): Record<string, string> {
     const columns = new Map<string, Set<number>>();
-    for (const drawn of frames.flatMap((frame) => frame.drawn)) {
+    for (const drawn of frames.flatMap((frame) => (frame.kind === "track" ? [] : frame.drawn))) {
       columns.set(drawn.unit, (columns.get(drawn.unit) ?? new Set()).add(drawn.column));
     }
     const units = [...columns].map(([unit, held]) => [unit, `${run} ${[...held].sort().join(",")}`] as const);

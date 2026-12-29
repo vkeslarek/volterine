@@ -255,3 +255,31 @@ One reader (`number_block.rs`) serves typed cells, pasted blocks and files, by o
 - Smooth is a monotone cubic (harmonic mean of the neighbouring slopes, level where they turn), and the curve beside
   the grid is drawn by the same rule.
 
+
+# Typed wires and library, delivery 4: tasks
+
+Bounds: design.md sections 5 and 9, the delivery "Logic tracks under the curves". Branch `feature/logic-tracks`, on
+`feature/board`. Behaviours are TW-16 to TW-19 and TW-22 of spec.md.
+
+## Behaviours of this delivery
+
+In: a digital signal is a track under the analog curves of its plot, with their time axis, zoom and cursors; a bus is
+hexagons with its value in hexadecimal, decimal, signed decimal or binary, and opens into its bits; a stretch with no value is
+hatched; a pulse shows at every zoom; step to the next edge and cursors that snap; tracks reordered
+and carried between plots; CSV (the changes), PNG and SVG; period, duty and delay between edges by the measurements that
+exist.
+
+Also: several changes at one time are listed in the readout; after an operating point a digital net says its level or
+count on the sheet in its colour (TW-20); a bit of a type with states is a middle line when Z and hatched when X.
+
+Not in: the frame time of TW-32 in the native
+window, which is of the speed figures and not of the gate.
+
+## Tasks
+
+| # | Task | Proof |
+| --- | --- | --- |
+| T34 | Core: the bits of a digital signal; the next, previous and nearest edge; `bit(x, n)` and `edges(x)`; a CSV of changes with whole values | core `measure` |
+| T35 | Tracks in the plot: their frames, their shapes (bit, bus, unknown), the values in the number forms | vitest `tracks` |
+| T36 | On the screen: painted and exported, stepped, snapped, reordered, the form and the bits of a bus | browser `tracks` |
+| T37 | The whole gate | fmt, clippy, cargo test, npm lint, test, build, test:browser |

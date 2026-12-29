@@ -230,6 +230,7 @@ impl RunPlan {
                 probe: signal.probe,
                 print,
                 changes: signal.changes.filter(|_| analysis == Analysis::Transient),
+                bits: signal.bits,
             });
         }
         planned

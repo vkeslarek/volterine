@@ -8,6 +8,7 @@
 pub mod column_writer;
 pub mod derived;
 pub mod device_plan;
+pub mod edge;
 pub mod export;
 mod level_changes;
 pub mod manifest;
@@ -15,6 +16,7 @@ pub mod operating;
 mod pyramid;
 pub mod reader;
 pub mod recording;
+mod rows;
 mod spread;
 pub mod statistics;
 pub mod store;
