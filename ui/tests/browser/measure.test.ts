@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { Json } from "../../src/model/Json";
 import { Bench } from "./Bench";
 
 const bench = new Bench();
@@ -32,9 +33,10 @@ class Area {
     return row.locator("strong, em").innerText();
   }
 
-  public static async over(across: number): Promise<void> {
+  public static async over(across: number, steps = 1): Promise<void> {
     const box = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
-    await bench.page.mouse.move((box?.x ?? 0) + across * (box?.width ?? 0), (box?.y ?? 0) + (box?.height ?? 0) / 2);
+    const down = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+    await bench.page.mouse.move((box?.x ?? 0) + across * (box?.width ?? 0), down, { steps });
   }
 
   /** Presses the button of the export menu and gives the file that comes. */
@@ -95,6 +97,76 @@ describe("measuring and taking out", () => {
     await bench.page.keyboard.press("b");
     await bench.results.getByRole("button", { name: "Between the cursors: rise_time(probe1)" }).click();
     await expect.poll(() => Area.value("rise_time(probe1)")).not.toContain("µs");
+    // A cursor dragged over an answer that is slow to come asks once, and then for where it was left.
+    const asked: Json[] = [];
+    let free: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      free = resolve;
+    });
+    await bench.page.route("**/call", async (route) => {
+      const text = route.request().postData() ?? "";
+      if (text.includes('"measurement"')) {
+        asked.push(new Json(JSON.parse(text)).field("arguments"));
+        await held;
+      }
+      await route.continue();
+    });
+    // The curves under it are not drawn again for that.
+    const drawing = bench.results.locator("canvas[data-curves]");
+    await drawing.evaluate((canvas: HTMLElement) => {
+      new MutationObserver(() => {
+        canvas.dataset["drawn"] = "again";
+      }).observe(canvas, { attributeFilter: ["data-span"] });
+    });
+    await Area.over(0.85);
+    await bench.page.mouse.down();
+    for (let move = 1; move <= 10; move += 1) {
+      await Area.over(0.85 - 0.01 * move);
+    }
+    await bench.page.mouse.up();
+    expect(asked).toHaveLength(1);
+    expect(await drawing.getAttribute("data-drawn")).toBeNull();
+    free();
+    await expect.poll(() => asked.length).toBe(2);
+    // From A at 0.7 of the plot to B, which stood at 0.84 of it as the first was asked and was left at 0.75.
+    const widths = asked.map((each) => each.field("to").number() - each.field("from").number());
+    expect((widths[1] ?? 0) / (widths[0] ?? 0)).toBeCloseTo(5 / 14, 1);
+    await bench.page.unrouteAll({ behavior: "wait" });
+    // A view moved along is drawn once a move, from one window asked wide enough to hold it, and once it
+    // rests from its own, whose columns of pixels are those of the screen.
+    await bench.page.mouse.wheel(0, -400);
+    await expect.poll(() => drawing.getAttribute("data-span")).not.toMatch(/^0 /);
+    await bench.page.waitForTimeout(300);
+    const windows: Json[] = [];
+    bench.page.on("request", (request) => {
+      const text = request.postData() ?? "";
+      if (text.includes('"name":"window"')) {
+        windows.push(new Json(JSON.parse(text)));
+      }
+    });
+    await drawing.evaluate((canvas: HTMLElement) => {
+      let times = 0;
+      new MutationObserver((records) => {
+        times += records.length;
+        canvas.dataset["times"] = String(times);
+      }).observe(canvas, { attributeFilter: ["data-span"] });
+    });
+    await bench.page.keyboard.down("Control");
+    await bench.page.mouse.down();
+    await Area.over(0.62, 8);
+    await bench.page.mouse.up();
+    await bench.page.keyboard.up("Control");
+    await expect.poll(() => windows.length).toBe(2);
+    await bench.page.waitForTimeout(300);
+    const [wide, own] = windows.map((asked) => {
+      const { from, to, pixels } = asked.field("arguments").record((field) => field.value());
+      return { from: Number(from), to: Number(to), pixels: Number(pixels) };
+    });
+    expect(windows).toHaveLength(2);
+    expect(wide?.pixels).toBe(3 * (own?.pixels ?? 0));
+    expect((wide?.to ?? 0) - (wide?.from ?? 0)).toBeCloseTo(3 * ((own?.to ?? 0) - (own?.from ?? 0)), 9);
+    // Eight moves, and once more as each window comes.
+    expect(Number(await drawing.getAttribute("data-times"))).toBeLessThanOrEqual(10);
   });
 
   it("export and read the file back", async () => {

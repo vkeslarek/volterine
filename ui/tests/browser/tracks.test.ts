@@ -60,6 +60,7 @@ class Sight {
   /** Opens the project of these tests in a fresh page. */
   public static async opened(scheme: "light" | "dark"): Promise<void> {
     await bench.open(scheme);
+    bench.page.setDefaultTimeout(30_000);
     await bench.page.getByRole("button", { name: "Open", exact: true }).click();
     await bench.page.getByRole("textbox", { name: "Folder" }).fill(join(bench.folder, "tracks"));
     await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
@@ -133,11 +134,11 @@ describe("logic tracks", () => {
     // A bus opens into its bits, which stand under it.
     await bench.results.getByRole("button", { name: `Show the bits of ${count}` }).click();
     await expect.poll(async () => (await Sight.names()).filter((name) => name.startsWith("bit(")).length).toBe(4);
-    // A track dropped on another stands before it.
+    // A track dropped on another stands before it. The bits gain their tools as their answers come, and the legend is
+    // laid anew: the drag is made once it rests, or it takes hold of what has moved away.
+    await expect.poll(() => bench.results.locator(".legend li em").count()).toBe(0);
     const legend = bench.results.locator(".legend li");
     const before = await Sight.names();
-    // The bits computed, the names stand still.
-    await expect.poll(() => legend.filter({ hasText: "computing" }).count()).toBe(0);
     await legend.filter({ hasText: before.at(-1) ?? "" }).dragTo(legend.first());
     await expect.poll(async () => (await Sight.names())[0]).toBe(before.at(-1));
     // A net taken out comes back by Ctrl+click on its wire, and a track is carried to another plot.

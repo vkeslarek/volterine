@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { Screen } from "../model/Screen";
 import { States } from "../model/State";
+import { WindowSpan } from "../model/WindowSpan";
 import type { Frame } from "../model/PlotLayout";
 import { PlotLayout } from "../model/PlotLayout";
 import type { ResultSummary } from "../model/ResultAnswers";
@@ -13,6 +14,7 @@ import type { Point } from "../model/Geometry";
 import type { Trace } from "../plot/Trace";
 import type { Spread } from "../model/Peaks";
 import { useCard } from "./useCard";
+import { useLatest } from "./useLatest";
 import { useStudio, useView } from "./useStudio";
 
 /** The size of an element in CSS pixels, followed. */
@@ -84,33 +86,8 @@ export function useWheel(
   }, [element]);
 }
 
-/**
- * What `ask` answers for the latest `key`. One request is out at a time; while it is, the last one wanted replaces those
- * waiting. Until an answer comes, the one before stays.
- */
-function useLatest<Answer>(ask: (() => Promise<Answer>) | undefined): Answer | undefined {
-  const studio = useStudio();
-  const [answer, setAnswer] = useState<Answer | undefined>(undefined);
-  const wanted = useRef<(() => Promise<Answer>) | undefined>(undefined);
-  const busy = useRef(false);
-  useEffect(() => {
-    wanted.current = ask;
-    if (busy.current || ask === undefined) {
-      return;
-    }
-    busy.current = true;
-    void (async () => {
-      for (let next = wanted.current; next !== undefined; next = wanted.current) {
-        wanted.current = undefined;
-        await studio.projects.attempt(async () => {
-          setAnswer(await next());
-        });
-      }
-      busy.current = false;
-    })();
-  }, [studio, ask]);
-  return ask === undefined ? undefined : answer;
-}
+/** How long a view stands still, in milliseconds, before it is at rest. */
+const REST = 200;
 
 /**
  * The traces of the panes over the range `x`, by column. What was fetched before is drawn where it falls until the new
@@ -125,16 +102,32 @@ export function useTraces(
   const studio = useStudio();
   const directory = useView((state) => States.active(state)?.directory ?? "");
   const pixels = Math.round((frames[0]?.box.width ?? 0) * ratio);
-  const ask = useMemo(() => {
-    if (pixels < 1 || directory === "") {
+  const [held, setHeld] = useState<WindowSpan | undefined>(undefined);
+  const wanted = pixels < 1 ? undefined : WindowSpan.next(held, x, pixels);
+  if (wanted !== held) {
+    setHeld(wanted);
+  }
+  // The columns of a wider window stand between those of the screen: at rest the view is asked for alone.
+  useEffect(() => {
+    if (wanted === undefined || wanted.only(x)) {
       return undefined;
     }
-    const span = { from: x.from, to: x.to, logarithmic: x.logarithmic };
+    const rest = setTimeout(() => {
+      setHeld(WindowSpan.alone(x, pixels));
+    }, REST);
+    return () => {
+      clearTimeout(rest);
+    };
+  }, [wanted, x, pixels]);
+  const ask = useMemo(() => {
+    if (wanted === undefined || directory === "") {
+      return undefined;
+    }
     return async () => ({
       run: summary.run,
-      traces: await studio.results.window(directory, summary, frames, span, pixels),
+      traces: await studio.results.window(directory, summary, frames, wanted, wanted.pixels),
     });
-  }, [studio, directory, summary, frames, x, pixels]);
+  }, [studio, directory, summary, frames, wanted]);
   const fetched = useLatest(ask);
   return useMemo(() => (fetched?.run === summary.run ? fetched.traces : new Map()), [fetched, summary.run]);
 }
