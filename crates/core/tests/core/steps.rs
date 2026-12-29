@@ -10,6 +10,16 @@ use volterine_core::time_step::TimeStep;
 
 use crate::support::{Bench, Drawing};
 
+/// A modulated source, and what it gives at a time.
+struct Modulated<'case> {
+    /// Its waveform.
+    model: &'case str,
+    /// What is set of it.
+    params: &'case [(&'case str, &'case str)],
+    /// Its closed form.
+    exact: &'case dyn Fn(f64) -> f64,
+}
+
 /// A transient of a drawing with a probe.
 struct Timed {
     /// The design that ran.
@@ -246,19 +256,19 @@ fn a_modulated_sine_is_drawn_through_its_fastest_swing() {
     // the higher of its two.
     let fm = |t: f64| (TAU * 100e3 * t + 2.0 * (TAU * 50e3 * t).sin()).sin();
     let am = |t: f64| (1.0 + 0.5 * (TAU * 100e3 * t).sin()) * (TAU * 1e3 * t).sin();
-    let cases: [(&str, &[(&str, &str)], &dyn Fn(f64) -> f64); 2] = [
-        (
-            "frequency_modulated",
-            &[("vo", "0"), ("va", "1"), ("fc", "100k"), ("mdi", "2"), ("fm", "50k")],
-            &fm,
-        ),
-        (
-            "amplitude_modulated",
-            &[("vo", "0"), ("vmo", "1"), ("vma", "0.5"), ("fc", "1k"), ("fm", "100k")],
-            &am,
-        ),
+    let cases = [
+        Modulated {
+            model: "frequency_modulated",
+            params: &[("vo", "0"), ("va", "1"), ("fc", "100k"), ("mdi", "2"), ("fm", "50k")],
+            exact: &fm,
+        },
+        Modulated {
+            model: "amplitude_modulated",
+            params: &[("vo", "0"), ("vmo", "1"), ("vma", "0.5"), ("fc", "1k"), ("fm", "100k")],
+            exact: &am,
+        },
     ];
-    for (model, params, exact) in cases {
+    for Modulated { model, params, exact } in cases {
         let mut timed = Timed::of(drawing("voltage-sine"), "R1.p", "100u");
         let waveform = timed.design.components[0].waveform.as_mut().expect("a waveform");
         waveform.model = model.to_string();
