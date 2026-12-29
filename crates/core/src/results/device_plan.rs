@@ -14,6 +14,8 @@ use crate::results::operating::{DeviceValue, DeviceValues, TerminalValue};
 pub struct PlannedTerminal {
     /// The port of its module.
     pub port: String,
+    /// The net on it.
+    pub net: String,
     /// The place of the current into it in the order of the run.
     pub current: usize,
     /// The place of the voltage of its net; none on ground, which is 0.
@@ -51,6 +53,7 @@ impl DevicePlan {
     pub fn values(&self, number: impl Fn(usize) -> Option<f64>) -> IndexMap<String, DeviceValues> {
         let terminal = |each: &PlannedTerminal| TerminalValue {
             port: each.port.clone(),
+            net: each.net.clone(),
             current: number(each.current),
             voltage: each.voltage.map_or(Some(0.0), &number),
         };

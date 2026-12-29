@@ -426,9 +426,10 @@ fn every_name_the_entries_read_is_one_the_model_reports() {
     let mut models = BTreeSet::new();
     let mut ground = Vec::new();
     let mut first = Vec::new();
+    let readings = ModelReadings::written().expect("the entries");
     for part in &catalog.palette.parts {
-        for model in &part.models {
-            // A part with a logic terminal has no operating-point entry, and its wires join no electrical one.
+        // A model with no entry reads no name, and a part with a logic terminal has no operating-point entry.
+        for model in part.models.iter().filter(|model| readings.entry(model).is_some()) {
             if !Operating::all_carry_current(&part.id, model) || !models.insert(model.clone()) {
                 continue;
             }
@@ -463,8 +464,8 @@ fn every_name_the_entries_read_is_one_the_model_reports() {
     };
     let variables =
         volterine_core::piperine::Piperine::model_variables(std::path::Path::new(&directory), &order).expect("listed");
-    let readings = ModelReadings::written().expect("the entries");
     let mut read = BTreeSet::new();
+    let mut missing = BTreeSet::new();
     for component in &design.components {
         let reported: BTreeSet<&str> = variables
             .iter()
@@ -476,10 +477,13 @@ fn every_name_the_entries_read_is_one_the_model_reports() {
             })
             .collect();
         for name in readings.names(&component.model) {
-            assert!(reported.contains(name.as_str()), "{} has no `{name}`", component.model);
+            if !reported.contains(name.as_str()) {
+                missing.insert(format!("{} has no `{name}`", component.model));
+            }
             read.insert(component.model.clone());
         }
     }
+    assert!(missing.is_empty(), "{missing:#?}");
     for entry in &readings.entries {
         for module in &entry.modules {
             assert!(read.contains(module), "`{module}` is no model of the palette");

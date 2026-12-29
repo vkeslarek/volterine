@@ -1,6 +1,6 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -381,17 +381,33 @@ impl OutputCell {
             OutputCell::Text(_) | OutputCell::Absent => None,
         }
     }
+
+    /// The number the cell holds or spells, which is how a model's integer comes.
+    fn read(&self) -> Option<f64> {
+        match self {
+            OutputCell::Text(text) => text.parse().ok(),
+            OutputCell::Number(_) | OutputCell::Absent => self.number(),
+        }
+    }
 }
 
 impl RunOutput {
+    /// The number of each printed signal of an operating point, by its place in the order.
+    pub fn numbers(&self) -> HashMap<usize, f64> {
+        let value = self.columns.iter().position(|column| column.role == ColumnRole::Value);
+        let Some(value) = value else {
+            return HashMap::new();
+        };
+        self.rows
+            .iter()
+            .zip(&self.row_prints)
+            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.read()?)))
+            .collect()
+    }
+
     /// The value of the printed signal `print` in an operating point.
     pub fn reading(&self, print: usize) -> Option<f64> {
-        let value = self
-            .columns
-            .iter()
-            .position(|column| column.role == ColumnRole::Value)?;
-        let row = self.row_prints.iter().position(|each| *each == Some(print))?;
-        self.rows.get(row)?.get(value)?.number()
+        self.numbers().remove(&print)
     }
 
     /// The answer of a run whose rows all went to its sink.

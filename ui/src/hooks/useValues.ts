@@ -19,16 +19,24 @@ export function useValues(sheet: Sheet): Written {
 /** How often the values of a model are asked for while they are read, in milliseconds. */
 const AGAIN = 250;
 
+/** What is shown of a part, and how to stop the reading of its values or to ask for it again. */
+export interface Device {
+  readonly readout: DeviceReadout | undefined;
+  readonly act: (what: "Stop" | "Try again") => void;
+}
+
 /**
  * What the operating point says of the part of identity `part`, asked again when the run or the project changes, and
  * until the values of its model are there.
  */
-export function useDevice(part: string): DeviceReadout | undefined {
+export function useDevice(part: string): Device {
   const studio = useStudio();
   const directory = useView((state) => state.active);
   const run = useView((state) => States.active(state)?.results.operating?.run);
   const [held, setHeld] = useState<{ key: string; readout: DeviceReadout | undefined }>();
   const key = JSON.stringify([directory, run, part]);
+  // Counts the times the person acted, after which the part is asked about anew.
+  const [acted, setActed] = useState(0);
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,6 +58,12 @@ export function useDevice(part: string): DeviceReadout | undefined {
       current = false;
       clearTimeout(timer);
     };
-  }, [studio, key, run, part]);
-  return run !== undefined && held?.key === key ? held.readout : undefined;
+  }, [studio, key, run, part, acted]);
+  const act = (what: "Stop" | "Try again") => {
+    const done = what === "Stop" ? studio.results.stopValues() : studio.results.readValuesAgain();
+    void done.then(() => {
+      setActed((times) => times + 1);
+    });
+  };
+  return { readout: run !== undefined && held?.key === key ? held.readout : undefined, act };
 }
