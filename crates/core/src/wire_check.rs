@@ -349,9 +349,16 @@ impl<'drawing> WireCheck<'drawing> {
         let mut issue = self.on_net(group, message);
         issue.at = Some(first.at);
         issue.element = Some(first.component.clone());
-        issue.offer = net.constant.clone().map(|part| Offer {
+        let widest = members.iter().map(|each| each.width).max().unwrap_or(1);
+        let wide = net.wide_constant.as_ref().filter(|_| widest > 1);
+        let part = wide.map(|each| each.part.clone()).or_else(|| net.constant.clone());
+        issue.offer = part.map(|part| Offer {
             part,
             terminal: first.id.clone(),
+            params: wide
+                .map(|each| (each.bits.clone(), widest.to_string()))
+                .into_iter()
+                .collect(),
         });
         Some(issue)
     }

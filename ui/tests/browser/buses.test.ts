@@ -28,6 +28,12 @@ class Sight {
     return bench.saved("buses").then((design) => design.components.map((each) => each.part));
   }
 
+  /** The middle of the first part of a kind, in grid steps. */
+  public static async middle(part: string): Promise<readonly [number, number]> {
+    const design = await bench.saved("buses");
+    return design.components.find((each) => each.part === part)?.at ?? [0, 0];
+  }
+
   /** Draws from one terminal to another. */
   public static async wire(from: [number, number], to: [number, number]): Promise<void> {
     await bench.click(...from);
@@ -82,5 +88,19 @@ describe("a bus", () => {
     expect(design.components.at(-1)?.params["groups"]).toBe("4,4");
     await bench.enter(bench.field("Bits"), "16");
     expect((await bench.saved("buses")).components.at(-1)?.params["groups"]).toBe("8,8");
+    // What the generator writes over is not offered.
+    expect(await bench.page.locator(".properties").getByText("All parameters").count()).toBe(0);
+    // A second input of the joiner is wired, one that halves would take away.
+    await bench.page.keyboard.press("Escape");
+    await Sight.wire([3, 14], [11, 15]);
+    await bench.click(...(await Sight.middle("bus-joiner")));
+    await bench.page.locator(".properties").getByRole("radio", { name: "Halves" }).click();
+    expect(await bench.page.locator(".properties em").innerText()).toContain("is connected");
+    await bench.place("Register", 0, 28);
+    // With nothing chosen the problems are listed where the properties are.
+    await bench.page.keyboard.press("Escape");
+    await bench.page.getByRole("button", { name: /^Place Bus constant on U8\.d$/ }).click();
+    const offered = await bench.saved("buses");
+    expect(offered.components.at(-1)).toMatchObject({ part: "bus-constant", params: { bits: "8" } });
   });
 });

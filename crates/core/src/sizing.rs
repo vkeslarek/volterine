@@ -118,7 +118,7 @@ impl<'part> Sizing<'part> {
 
     /// The bits of the elements before `place`: where its own begin.
     pub fn offset(&self, place: u32) -> u32 {
-        (0..place).map(|each| self.element_width(each)).sum()
+        (0..place).fold(0, |sum, each| sum.saturating_add(self.element_width(each)))
     }
 
     /// The bits the terminal `terminal`, whose module writes its type as `nature`, carries.
@@ -165,8 +165,8 @@ impl<'part> Sizing<'part> {
                     "{title}: widths of one bit or more with commas between, such as `4,4`"
                 ));
             };
-            let (sum, bits) = (groups.iter().sum::<u32>(), self.number(total)?);
-            return (sum != bits).then(|| format!("the groups add up to {sum} of {bits} bits"));
+            let (sum, bits) = (groups.iter().copied().map(u64::from).sum::<u64>(), self.number(total)?);
+            return (sum != u64::from(bits)).then(|| format!("the groups add up to {sum} of {bits} bits"));
         }
         let number = self.number(&repeats.param);
         let fits = |number: u32| (repeats.least..=repeats.most).contains(&number);

@@ -686,4 +686,20 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         );
         assert_eq!(issue["parts"].as_array().map(Vec::len), Some(3), "{issue}");
     }
+    // Parts with no delay to type: what has one is put in the loop.
+    let drawing = Drawing::new()
+        .part("H", "logic-constant", [0, 0])
+        .part("M", "multiplexer", [20, 0])
+        .net("low", &["H.q", "M.a[1]", "M.select"])
+        .net("round", &["M.y", "M.a[0]"]);
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let directory = Bench::project(&application, folder.path(), "round", &drawing.design);
+    let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
+    let answer = Bench::finish(&application, &start);
+    let message = answer["issues"][0]["message"].as_str().expect("a message");
+    assert!(
+        message.starts_with("M ") && message.contains("put a buffer with a delay"),
+        "{message}"
+    );
 }

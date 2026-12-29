@@ -98,6 +98,8 @@ export interface Part {
   /** The generics of its modules, by name. */
   readonly sizes?: Readonly<Record<string, Size>> | undefined;
   readonly settings?: readonly Setting[] | undefined;
+  /** For a part written one instance to each output, the param that tells each which it is. */
+  readonly eachParam?: string | undefined;
   readonly starts: Params;
   readonly common: readonly string[];
   /** What is written under its symbol: phrases with `{param:unit}`. */
@@ -515,6 +517,7 @@ export class CatalogReader {
         groupsOf: each.field("groups_of").optional((value) => value.text()),
       })),
       sizes: json.field("sizes").optional((each) => each.record((value) => CatalogReader.size(value))) ?? {},
+      eachParam: json.field("each").optional((each) => each.field("at").text()),
       settings:
         json.field("settings").optional((list) =>
           list.list((each) => ({

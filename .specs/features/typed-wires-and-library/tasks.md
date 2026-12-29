@@ -76,7 +76,8 @@ counts with their titles (TW-26); a terminal that a smaller width would remove n
 
 Not in: ROM, truth table and state machine (tables, delivery 7), shared nets (delivery 9), logic tracks and hex display
 (delivery 4: a probe and a plot show a bus as steps of a number), signal parts (delivery 5). A bus dropped on the terminals
-of several single inputs does not open onto them by itself: the splitter is placed for it.
+of several single inputs does not open onto them by itself: the splitter is placed for it. It needs a way to say which
+terminals are meant and wires routed from outputs two steps apart to inputs at any pitch, which design.md does not give.
 
 ## Tasks
 

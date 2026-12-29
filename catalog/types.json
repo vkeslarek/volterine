@@ -37,6 +37,7 @@
       "records": "changes",
       "small_signal": false,
       "constant": "logic-constant",
+      "wide_constant": { "part": "bus-constant", "bits": "bits" },
       "resize": { "wider": ["bus-splitter", "bit-select"], "narrower": ["bus-joiner"] },
       "converters": { "electrical": { "from": ["logic-output"], "to": ["logic-input"] } }
     }

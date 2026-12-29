@@ -1,6 +1,6 @@
 /** The answers of the commands, typed and read. */
 
-import { DesignReader, type Design } from "./Design";
+import { DesignReader, type Design, type Params } from "./Design";
 import type { Point } from "./Geometry";
 import type { Json } from "./Json";
 import { RESULT_ANALYSES, type ResultAnalysis } from "./ResultAnswers";
@@ -23,6 +23,8 @@ export interface Issue {
 export interface Offer {
   readonly part: string;
   readonly terminal: string;
+  /** What it is placed with so that it fits the terminal. */
+  readonly params?: Params | undefined;
 }
 
 /** A project on disk with its design. */
@@ -124,6 +126,7 @@ export class Answers {
       offer: json.field("offer").optional((offer) => ({
         part: offer.field("part").text(),
         terminal: offer.field("terminal").text(),
+        params: offer.field("params").optional((params) => params.record((each) => each.text())),
       })),
     };
   }

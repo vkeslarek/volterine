@@ -1,6 +1,7 @@
 //! The logic library over buses: the truth of the parts with no memory, the sequences of those with one (and no edge
 //! made by the start), a counter into a ladder through logic outputs, and the joins of widths that are refused.
 
+use volterine_core::design::Analysis;
 use volterine_core::netlist::Netlist;
 
 use crate::logic::Curves;
@@ -324,6 +325,16 @@ impl Sequential {
             .net("tick", &["ED.a"])
             .part("MO", "monostable", &[("width", "1.2m")])
             .net("tick", &["MO.trigger"]);
+        // A pulse shorter than the delay, and edges closer than the delay: each edge keeps its own pulse.
+        sheet = sheet
+            .part(
+                "E2",
+                "edge-detector",
+                &[("edge", "Both"), ("width", "100u"), ("delay", "2.5m")],
+            )
+            .net("pulses", &["E2.a"])
+            .part("M2", "monostable", &[("width", "300u"), ("delay", "2.5m")])
+            .net("tick", &["M2.trigger"]);
         // A counter of 4 bits into an R-2R ladder through logic outputs of next to no resistance.
         sheet = sheet
             .part("N", "counter", &[])
@@ -379,6 +390,8 @@ impl Sequential {
             "MO.q",
             "N.q",
             "RA3.n",
+            "E2.y",
+            "M2.q",
         ])
     }
 }
@@ -453,6 +466,15 @@ fn the_parts_with_a_memory_follow_their_sequences_and_the_start_makes_no_edge() 
         edges("MO.q")[..4],
         [(0.5, true), (1.7, false), (2.5, true), (3.7, false)]
     );
+    // `O` changes at 1 and at 1.2 ms; the clock rises each millisecond from 0.5 ms.
+    assert_eq!(
+        edges("E2.y")[..4],
+        [(3.5, true), (3.6, false), (3.7, true), (3.8, false)]
+    );
+    assert_eq!(
+        edges("M2.q")[..4],
+        [(3.0, true), (3.3, false), (4.0, true), (4.3, false)]
+    );
     for edge in [1, 5, 8] {
         let now = at((f64::from(edge) - 0.2) * 1e-3);
         let wanted = 5.0 * now.number("N.q") as f64 / 16.0;
@@ -473,6 +495,7 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
         .part("T", "bit-select", &[("from", "5"), ("to", "2")])
         .part("K", "bus-constant", &[("bits", "4"), ("value", "1")])
         .part("B", "buffer", &[])
+        .part("P2", "bus-splitter", &[("groups", "4294967295,9")])
         .net("wide", &["N.q", "G.d"])
         .net("four", &["K.q", "B.a"])
         .net("gnd", &["P.bus"]);
@@ -515,7 +538,38 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
     for wanted in [
         "P: the groups add up to 7 of 8 bits",
         "T: bits 5 to 2 are not bits of a bus of 8",
+        "P2: the groups add up to 4294967304 of 8 bits",
     ] {
         assert!(told.contains(wanted), "{wanted}: {told}");
     }
+    // A count the bits cannot hold is refused by name; a bus has its number in an operating point.
+    for part in ["counter", "counter-load"] {
+        let mut over = Sheet::new()
+            .part("H", "logic-constant", &[("level", "High")])
+            .part("N", part, &[("counts_to", "20")])
+            .net("high", &["H.q", "N.clk", "N.reset", "N.enable", "N.up"]);
+        if part == "counter-load" {
+            over = over
+                .net("high", &["N.load"])
+                .part("D", "bus-constant", &[("bits", "4")])
+                .net("data", &["D.q", "N.data"]);
+        }
+        let directory = Bench::project(&application, folder.path(), part, &over.drawing.design);
+        let start = Bench::call(
+            &application,
+            "start_check",
+            serde_json::json!({ "directory": directory }),
+        );
+        let answer = Bench::finish(&application, &start);
+        assert_eq!(answer["issues"][0]["element"], "N", "{part}: {answer}");
+    }
+    let mut point = Sheet::new()
+        .part("K", "bus-constant", &[("bits", "8"), ("value", "0x2A")])
+        .probe(&["K.q"])
+        .drawing
+        .design;
+    point.run.analysis = Analysis::Op;
+    let directory = Bench::project(&application, folder.path(), "point", &point);
+    let read = Bench::result(&application, &directory);
+    assert_eq!(read["readings"][0]["value"], 42.0, "{read}");
 }

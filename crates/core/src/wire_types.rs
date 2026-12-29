@@ -67,6 +67,16 @@ pub struct Converters {
     pub to: Vec<String>,
 }
 
+/// The part that holds a bus at a number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WideConstant {
+    /// The id of the part.
+    pub part: String,
+    /// The setting of it that takes the number of bits.
+    pub bits: String,
+}
+
 /// The parts between two widths of one type, the first offered first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +127,9 @@ pub struct WireType {
     /// The part that holds an undriven net of this type at a value, if there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constant: Option<String>,
+    /// The constant of a wire of several bits, and the setting of it that takes their number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wide_constant: Option<WideConstant>,
     /// The parts that join wires of this type of two widths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resize: Option<Resize>,

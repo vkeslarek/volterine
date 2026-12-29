@@ -1,5 +1,6 @@
 //! A fault of a drawing, placed on the element that has it.
 
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 /// A part that would repair a fault.
@@ -9,6 +10,9 @@ pub struct Offer {
     pub part: String,
     /// The terminal it would be joined to.
     pub terminal: String,
+    /// What it is placed with so that it fits the terminal.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub params: IndexMap<String, String>,
 }
 
 /// One fault: what is wrong, and where on the sheet it is shown.

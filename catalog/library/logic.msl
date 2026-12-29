@@ -476,7 +476,7 @@ digital for DLatch {
 /// around. A high `reset` puts the start value back at once. `carry` is high while the next edge would go around.
 pub module Counter<const N: usize>(in clk: Bit, in reset: Bit, in enable: Bit, in up: Bit, out q: Bit<UInt<N>> = start as UInt<N>, out carry: Bit) {
     /// The last number before it starts again; the largest the bits hold when not set.
-    counts_to: Option<u64> = None;
+    counts_to: Option<u64> = None where counts_to.unwrap_or(0) < (1 << N);
     /// The number at the start and after a reset.
     start: u64 = 0 where start < (1 << N);
     /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
@@ -509,7 +509,7 @@ digital<N> for Counter<N> {
 /// A counter that takes `data` at a rising edge of `clk` while `load` is high, whether it is enabled or not.
 pub module CounterWithLoad<const N: usize>(in clk: Bit, in reset: Bit, in enable: Bit, in up: Bit, in load: Bit, in data: Bit<UInt<N>>, out q: Bit<UInt<N>> = start as UInt<N>, out carry: Bit) {
     /// The last number before it starts again; the largest the bits hold when not set.
-    counts_to: Option<u64> = None;
+    counts_to: Option<u64> = None where counts_to.unwrap_or(0) < (1 << N);
     /// The number at the start and after a reset.
     start: u64 = 0 where start < (1 << N);
     /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
@@ -682,7 +682,8 @@ pub module BusConstant<const N: usize>(out q: Bit<UInt<N>>) {
     q = value as UInt<N>;
 }
 
-/// One pulse: high for `width` from `starts_at` on.
+/// One pulse: high for `width` from `starts_at` on. A change at the very instant of a clock edge is taken with its
+/// new level.
 pub module OneShot(out q: Bit = false) {
     /// Time at which it rises [s].
     starts_at: f64 = 1m where starts_at >= 0.0;
@@ -700,7 +701,8 @@ digital for OneShot {
     }
 }
 
-/// The levels of `pattern`, the first from the start, each for `bit_time`.
+/// The levels of `pattern`, the first from the start, each for `bit_time`. A change at the very instant of a clock
+/// edge is taken with its new level.
 pub module BitPattern<const N: usize>(out q: Bit = pattern[0]) {
     /// The levels in order.
     pattern: [bool; N];
@@ -800,15 +802,20 @@ digital for Delay {
     }
 }
 
-/// A pulse of `width` at each edge of `a` that it looks for.
-pub module EdgeDetector(in a: Bit, out y: Bit = false) {
+/// A pulse of `width`, `delay` after each edge of `a` that it looks for. Each edge gives its own pulse; where two of
+/// them overlap the output stays high through both.
+pub module EdgeDetector(in a: Bit, out y: Bit) {
     /// The edges that make a pulse.
     edge: DetectedEdge = DetectedEdge::Rising;
     /// How long the pulse lasts [s]. A 0 acts as 1 ps.
     width: f64 = 1n where width >= 0.0;
     /// Delay from the edge to the pulse [s]. A 0 acts as 1 ps.
     delay: f64 = 1n where delay >= 0.0;
-    signal until: Bit<f64> = 0.0;
+    // Pulses all take as long, so they end in the order they begin: high while more have begun than ended.
+    signal taken: Bit<u32> = 0;
+    signal begun: Bit<u32> = 0;
+    signal ended: Bit<u32> = 0;
+    y = begun != ended;
     signal started: Bit;
     let start = Started(started);
 }
@@ -817,36 +824,38 @@ digital for EdgeDetector {
     on a.changed() {
         let looked = match edge { DetectedEdge::Rising => a.rise(), DetectedEdge::Falling => a.fall(), DetectedEdge::Both => true };
         if (now() > 0.0 || started) && looked {
-            y <- true after kept(delay);
-            until <- now() + kept(delay) + if width > 1p { width } else { 1p };
+            taken <- taken + 1;
+            begun <- taken + 1 after kept(delay);
+            ended <- taken + 1 after kept(delay) + if width > 1p { width } else { 1p };
         }
-    }
-    on at(until) {
-        y <- false;
     }
 }
 
-/// High for `width` from a rising edge of `trigger`.
-pub module Monostable(in trigger: Bit, out q: Bit = false) {
+/// High for `width`, `delay` after a rising edge of `trigger`. An edge within `width` of the one taken before is
+/// ignored; with `retrigger` it is taken too, and the output stays high until `width` after it.
+pub module Monostable(in trigger: Bit, out q: Bit) {
     /// How long the pulse lasts [s].
     width: f64 = 1m where width > 0.0;
     /// Whether a new edge while it is high makes it last from that edge.
     retrigger: bool = false;
     /// Delay from the edge to the pulse [s]. A 0 acts as 1 ps.
     delay: f64 = 1n where delay >= 0.0;
-    signal until: Bit<f64> = 0.0;
+    signal free_at: Bit<f64> = 0.0;
+    signal taken: Bit<u32> = 0;
+    signal begun: Bit<u32> = 0;
+    signal ended: Bit<u32> = 0;
+    q = begun != ended;
     signal started: Bit;
     let start = Started(started);
 }
 
 digital for Monostable {
     on trigger.rise() {
-        if (now() > 0.0 || started) && (retrigger || !q) {
-            q <- true after kept(delay);
-            until <- now() + kept(delay) + width;
+        if (now() > 0.0 || started) && (retrigger || now() >= free_at) {
+            free_at <- now() + width;
+            taken <- taken + 1;
+            begun <- taken + 1 after kept(delay);
+            ended <- taken + 1 after kept(delay) + width;
         }
-    }
-    on at(until) {
-        q <- false;
     }
 }
