@@ -2,8 +2,9 @@
 //!
 //! The rule. Tabs set cells apart if the text has any, else semicolons, and every mark inside a cell belongs to its
 //! number; else cells are set apart by blanks, or by commas and blanks. A comma inside a number is then a decimal one
-//! (`0,5`), one of thousands (`1,234`) or no part of it (`0,5` is 0 and 5), and a point is decimal, or of thousands in a
-//! text that has a comma too or a number with two points. Every reading of the whole text by one of these is kept when
+//! (`0,5`), one of thousands (`1,234`) or no part of it (`0,5` is 0 and 5), and a point is decimal,
+//! as in MSL: `1.234` alone is never asked. Only decimal commas beside it, or two points in one number, make it one of
+//! thousands (`1.234,56`). Every reading of the whole text by one of these is kept when
 //! each cell of it is a number; the table then keeps those that fit its columns. One left is used, several are asked,
 //! none is refused. A typed cell is one number, never two. A first row is a header only when no cell of it can be a
 //! number and each reads as a name or a unit; `time [ms]` there scales its column. A line before the numbers that

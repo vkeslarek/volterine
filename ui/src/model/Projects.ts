@@ -116,6 +116,11 @@ export class Projects {
     return saving.done;
   }
 
+  /** Waits until what was typed is read and in its drawing, or held. */
+  public landed(): Promise<void> {
+    return this.edits.done();
+  }
+
   /** Waits until no save is under way. */
   public async settled(): Promise<void> {
     await Promise.all([...this.saving.values()].map((saving) => saving.done));
@@ -186,13 +191,13 @@ export class Projects {
     this.store.set({ tabs: rest, active: next, run: kept, dialog: { kind: "none" } });
   }
 
-  /** Saves and closes; a save that something stood in the way of keeps the tab, so that it is read. */
+  /** Saves and closes; one that something stood in the way of, or that left an entry out, keeps the tab. */
   public async saveAndClose(directory: string): Promise<void> {
     if (!(await this.save(directory))) {
       return;
     }
     const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
-    if (tab !== undefined && tab.inTheWay.length > 0) {
+    if (tab !== undefined && (tab.inTheWay.length > 0 || States.unread(tab).length > 0)) {
       this.store.set({ active: directory, dialog: { kind: "none" } });
       return;
     }

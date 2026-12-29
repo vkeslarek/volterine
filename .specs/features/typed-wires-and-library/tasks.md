@@ -160,17 +160,23 @@ ROM, Truth table, State machine. The grid and file editors of Properties.
 | T37 | A journey in headless Chrome; README | TW-28 | browser `tables` |
 | T38 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
 
-## Numbers into a table (repairs after verifications 1 and 2)
+## Numbers into a table (repairs after verifications 1, 2 and 3)
 
 One reader (`number_block.rs`) serves typed cells, pasted blocks and files, by one rule:
 
 - Cells are set apart by tabs if the text has any, else by semicolons, else by blanks or by commas.
-- A comma may be a decimal one, one of thousands or (where no tab or semicolon is there) set cells apart; a point may
-  be decimal or of thousands. Every such reading of the whole text in which each cell is a number is kept, then those
+- A comma may be a decimal one, one of thousands or (where no tab or semicolon is there) set cells apart. A
+  point is the decimal mark, as in MSL, and is never asked: `1.234` is 1.234, also as Portuguese Excel copies 1234 with its
+  mark; only decimal commas beside it, or two points in one number, make it one of thousands (`1.234,56`, `1.234.567`).
+  Every reading by the comma of the whole text in which each cell is a number is kept, then those
   that fit the table's columns (in a file, a point has a time and a value). One left is used, several are asked side by
   side (`0,5` is 0.5 / `0,5` is 0 and 5) and a file keeps the choice in its param (`:comma`), none is refused.
-- A typed cell is one number, never two. What is refused or asked stays in its cell, marked, until it is settled.
-- A save waits for what is still being read, a cell open at the save included.
+- A typed cell is one number, never two. What is refused or asked stays in its cell, marked, until it is settled:
+  it belongs to that part (its identity, not its name) and goes with any undo or redo, with the part, with a row dropped or
+  added, and with a paste over it. Until then it is a problem of the sheet: the footer names the part and the row, a run
+  stops there, closing asks, and the file keeps the last good value.
+- Beside the grid of a file or of a paste stands how it was read: `2 columns, comma between`.
+- A save and an undo wait for what is still being read, a cell open at the save included.
 - A line before the numbers that begins with `#` and a blank or a word is a comment; `#N/A`, `###` and `#DIV/0!` are
   faults at their cell.
 - A first row is a header only when no cell of it can be a number and each reads as a name or a unit; a unit scales its

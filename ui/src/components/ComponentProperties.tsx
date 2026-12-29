@@ -124,7 +124,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
             key={param.name}
             param={param}
             table={Tables.of(part, component.model, component.params, param)}
-            owner={component.name}
+            owner={component.id}
             taking={param === value ? props.taking : undefined}
             value={component.params[param.name] ?? ""}
             commit={(value) => {

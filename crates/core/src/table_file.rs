@@ -27,6 +27,8 @@ pub struct Read {
     pub grid: String,
     /// Whether the file holds something else than when it was chosen.
     pub changed: bool,
+    /// How it was read: `2 columns, comma between`.
+    pub read: String,
     /// The line of the file each row is on.
     #[serde(skip)]
     pub lines: Vec<usize>,
@@ -34,12 +36,20 @@ pub struct Read {
 
 /// What a paste or a typed cell holds: its rows, or the readings to choose from.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(untagged)]
 pub enum Pasted {
-    /// Its rows of cells, an empty one empty.
-    Rows(Vec<Vec<String>>),
-    /// Each way it may be read.
-    Readings(Vec<Choice>),
+    /// The only reading there is.
+    Rows {
+        /// The cells as they are written, row by row.
+        rows: Vec<Vec<String>>,
+        /// How they were read: `2 columns, comma between`.
+        read: String,
+    },
+    /// Several, and one is to be chosen.
+    Several {
+        /// Each way it may be read.
+        readings: Vec<Choice>,
+    },
 }
 
 /// One way a text may be read.
@@ -49,6 +59,8 @@ pub struct Choice {
     pub id: &'static str,
     /// What it makes of the first cell that may be read more than one way: `` `0,5` is 0.5 ``.
     pub said: String,
+    /// How it reads the text: `2 columns, comma between`.
+    pub read: String,
     /// The rows of a paste read so.
     pub rows: Vec<Vec<String>>,
 }
@@ -134,13 +146,14 @@ impl TableFiles {
                 Refusal::new(format!("the file `{path}`: {error}"))
             }
         })?;
-        let Parsed::One(grid, lines) = shape.parsed(path, &text, chosen)? else {
+        let Parsed::One(grid, lines, read) = shape.parsed(path, &text, chosen)? else {
             let said = format!("the file `{path}` may be read in more than one way now: choose it again");
             return Err(Refusal::new(said));
         };
         Ok(Read {
             grid,
             lines,
+            read,
             changed: format!("{:016x}", Library::digest(&text)) != digest,
         })
     }
@@ -167,8 +180,8 @@ impl TableFiles {
 
 /// A file as its param reads it.
 enum Parsed {
-    /// The table, as the param writes it, and the line each row is on.
-    One(String, Vec<usize>),
+    /// The table, as the param writes it, the line each row is on and how it was read.
+    One(String, Vec<usize>, String),
     /// The ways it may be read.
     Several(Vec<Choice>),
 }
@@ -192,7 +205,8 @@ impl Shape<'_> {
             (ParamKind::Words, None) => Content::Words,
             _ => Content::Numbers,
         };
-        let blocks = NumberBlock::readings(text, content, target.typed).map_err(|unread| Shape::unread(&unread))?;
+        let blocks = NumberBlock::readings(text, content, target.typed)
+            .map_err(|unread| Shape::unread(&unread, target.typed))?;
         let mut fitting: Vec<(NumberBlock, Vec<Vec<String>>)> = Vec::new();
         let mut refused = None;
         for block in blocks {
@@ -205,11 +219,22 @@ impl Shape<'_> {
             }
         }
         match fitting.as_slice() {
-            [] => refused.map_or_else(|| Ok(Pasted::Rows(Vec::new())), Err),
-            [(_, rows)] => Ok(Pasted::Rows(rows.clone())),
+            [] => match refused {
+                Some(refusal) => Err(refusal),
+                None => Ok(Pasted::Rows {
+                    rows: Vec::new(),
+                    read: String::new(),
+                }),
+            },
+            [(block, rows)] => Ok(Pasted::Rows {
+                rows: rows.clone(),
+                read: Shape::read_as(block),
+            }),
             several => {
                 let choices = several.iter().map(|(block, rows)| Shape::choice(block, rows.clone()));
-                Ok(Pasted::Readings(choices.collect()))
+                Ok(Pasted::Several {
+                    readings: choices.collect(),
+                })
             }
         }
     }
@@ -256,11 +281,38 @@ impl Shape<'_> {
     }
 
     /// Why nothing reads a pasted or typed text.
-    fn unread(unread: &Unread) -> Refusal {
+    fn unread(unread: &Unread, typed: bool) -> Refusal {
+        if typed {
+            return Refusal::new(format!("`{}` is no value", unread.cell));
+        }
         Refusal::new(format!(
             "pasted line {}, column {}: `{}` is no value",
             unread.line, unread.column, unread.cell
         ))
+    }
+
+    /// How `block` reads its text: its columns, what sets them apart, and what a comma inside a number is.
+    fn read_as(block: &NumberBlock) -> String {
+        let columns = block.lines.iter().map(|line| Shape::filled(&line.cells).len()).max();
+        let columns = match columns.unwrap_or_default() {
+            1 => "1 column".to_string(),
+            several => {
+                let between = match (block.apart, block.convention) {
+                    (Some('\t'), _) => "tab",
+                    (Some(_), _) => "semicolon",
+                    (None, Convention::Apart) => "comma",
+                    (None, Convention::Point | Convention::Comma) => "blank",
+                };
+                format!("{several} columns, {between} between")
+            }
+        };
+        let comma = match block.convention {
+            _ if !block.lines.iter().any(|line| line.written.contains(',')) => "",
+            Convention::Point => ", comma of thousands",
+            Convention::Comma => ", comma decimal",
+            Convention::Apart => "",
+        };
+        format!("{columns}{comma}")
     }
 
     /// The reading `block`, said by what it makes of the first word that has a comma.
@@ -285,6 +337,7 @@ impl Shape<'_> {
         Choice {
             id: block.convention.name(),
             said: format!("`{word}` is {meaning}"),
+            read: Shape::read_as(block),
             rows,
         }
     }
@@ -439,7 +492,7 @@ impl Shape<'_> {
         if rows.is_empty() {
             return Err(Refusal::new(format!("`{path}` holds no numbers")));
         }
-        Ok(Parsed::One(self.written(&rows), lines))
+        Ok(Parsed::One(self.written(&rows), lines, Shape::read_as(block)))
     }
 
     /// Whether every line has two cells and the first ones are 0, 1, 2 and so on.

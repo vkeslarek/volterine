@@ -110,7 +110,17 @@ describe("tables", () => {
     await Hand.paste("Points", 1, "Time (s)", "0,0\n0,001");
     await bench.page.getByRole("button", { name: "`0,0` is 0 and 0" }).waitFor();
     await Hand.shows("Points", 2, "Time (s)", "1m");
+    // An undo takes the question with it, as the rows it was for: here the row dropped before it comes back.
+    await bench.page.getByRole("button", { name: "Drop row 1 of Points" }).click();
+    await Hand.paste("Points", 1, "Time (s)", "0,0\n0,001");
+    await bench.page.getByRole("button", { name: "`0,0` is 0.0" }).waitFor();
+    await bench.page.getByText("1 problem", { exact: false }).first().waitFor();
+    await bench.page.getByRole("button", { name: "Undo" }).click();
+    await Hand.shows("Points", 1, "Time (s)", "0");
+    expect(await bench.page.locator(".held").count()).toBe(0);
+    await Hand.paste("Points", 1, "Time (s)", "0,0\n0,001");
     await bench.page.getByRole("button", { name: "`0,0` is 0.0" }).click();
+    await bench.page.getByText("Read as 1 column, comma decimal.").waitFor();
     await Hand.shows("Points", 2, "Time (s)", "0.001");
     expect((await Hand.params("from-table"))["points"]).toBe("0.0 1, 0.001 3, 2m 2, 3m 2.5");
     expect(await bench.page.locator(".table-picture polyline").count()).toBe(1);
@@ -119,6 +129,7 @@ describe("tables", () => {
     writeFileSync(file, "time [ms],level\n0,5\n4,6\n");
     await bench.page.getByLabel("Points from a file").setInputFiles(file);
     await bench.page.locator(".grid-field td", { hasText: "0.004" }).waitFor();
+    await bench.page.getByText("Read as 2 columns, comma between.").waitFor();
     expect((await Hand.params("from-table"))["points"]).toMatch(/^file:tables\/scope\.csv#/);
     expect(existsSync(join(bench.folder, "tables", "tables", "scope.csv"))).toBe(true);
     await bench.page.getByRole("button", { name: "Edit here" }).click();

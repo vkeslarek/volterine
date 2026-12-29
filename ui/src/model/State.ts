@@ -1,6 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
-import type { Held } from "./TableEntry";
+import type { Held, Told } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
@@ -52,6 +52,10 @@ export interface Tab {
   readonly issues: readonly Issue[];
   /** What stood in the way of the last save: it stays until a later save answers, whatever is edited. */
   readonly inTheWay: readonly Issue[];
+  /** What was typed, pasted or chosen for a table and is not taken, by the table and the cell it was meant for. */
+  readonly held: Readonly<Record<string, Held>>;
+  /** How the last paste into each table was read, which holds while the table is as it left it. */
+  readonly told: Readonly<Record<string, Told>>;
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
@@ -119,8 +123,6 @@ export interface State {
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
   readonly naming: { readonly key: string } | undefined;
-  /** What was typed, pasted or chosen for a table and is not taken, by where it was meant for. */
-  readonly held: Readonly<Record<string, Held>>;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
@@ -153,7 +155,6 @@ export class States {
       values: "off",
       parent,
       shelf,
-      held: {},
       notice: undefined,
       naming: undefined,
       area: [900, 600],
@@ -171,6 +172,8 @@ export class States {
       viewport,
       issues: [],
       inTheWay: [],
+      held: {},
+      told: {},
       found: undefined,
       results: { list: [], shown: undefined, plots: {}, operating: undefined },
     };
@@ -181,9 +184,24 @@ export class States {
     return run !== undefined && (run.status === undefined || run.status.state === "running");
   }
 
-  /** What the list of problems shows: what stood in the way of the save, then the faults of the drawing. */
+  /** What the list of problems shows: what stood in the way of the save, what is not read, the faults of the drawing. */
   public static problems(tab: Tab): readonly Issue[] {
-    return [...tab.inTheWay, ...tab.issues];
+    return [...tab.inTheWay, ...States.unread(tab), ...tab.issues];
+  }
+
+  /** What was entered in the tables of the drawing and is not in it: refused, or waiting for a choice. */
+  public static unread(tab: Tab): readonly Issue[] {
+    return Object.values(tab.held).flatMap((held) => {
+      const owner = tab.design.components.find(
+        (each) => each.id === held.component && [each.model, each.waveform?.model].includes(held.model),
+      );
+      if (owner === undefined) {
+        return [];
+      }
+      const message = `${owner.name}, ${held.where}: ${held.said ?? "may be read in more than one way: choose one"}`;
+      const nowhere = { at: undefined, wires: [], detail: undefined, offer: undefined };
+      return [{ ...nowhere, message, element: owner.name, parts: [owner.name] }];
+    });
   }
 
   /** The tab in view. */
@@ -191,9 +209,10 @@ export class States {
     return state.tabs.find((tab) => tab.directory === state.active);
   }
 
-  /** Whether a tab has changes that are not on disk. */
+  /** Whether a tab has what is not on disk: a change, or an entry that is not read. */
   public static dirty(tab: Tab): boolean {
-    return tab.design !== tab.saved && JSON.stringify(tab.design) !== JSON.stringify(tab.saved);
+    const changed = tab.design !== tab.saved && JSON.stringify(tab.design) !== JSON.stringify(tab.saved);
+    return changed || States.unread(tab).length > 0;
   }
 
   /** The name of a project: its folder's. */

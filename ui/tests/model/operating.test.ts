@@ -1,9 +1,10 @@
 //! The operating point on a drawing: which net and part each value belongs to, when there is none, and that no value is
 //! written over anything.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Connectivity } from "../../src/model/Connectivity";
+import { Cover } from "../../src/model/Cover";
 import { DesignReader, type Component, type Design } from "../../src/model/Design";
 import type { Box, Point, Segment } from "../../src/model/Geometry";
 import { DeviceRows } from "../../src/model/DeviceRows";
@@ -230,18 +231,24 @@ describe("a value never covers anything", () => {
     expect(SheetValues.of(sheet, result, "off")).toEqual({ values: [], stale: false, note: undefined });
   });
 
-  it("on 200 parts in a moment", () => {
-    const design = Ladder.of(100);
-    const result = Ladder.result(design);
-    // As a drag does: each step is a new drawing.
-    const started = performance.now();
-    for (let step = 0; step < 10; step += 1) {
-      const moved = { ...design, components: [...design.components] };
-      SheetValues.of(ModelBench.sheet(moved), result, "all");
-    }
-    const each = (performance.now() - started) / 10;
-    console.log(`201 parts laid out in ${each.toFixed(1)} ms`);
-    expect(each).toBeLessThan(100);
+  it("with work that grows as the parts do, on 200 of them", () => {
+    // What a layout does most, over and over: boxes asked of the catalog and rectangles held against another.
+    const bounds = vi.spyOn(Catalog.prototype, "bounds");
+    const overlap = vi.spyOn(Cover, "overlap");
+    const work = (stages: number) => {
+      const design = Ladder.of(stages);
+      const result = Ladder.result(design);
+      bounds.mockClear();
+      overlap.mockClear();
+      SheetValues.of(ModelBench.sheet(design), result, "all");
+      return bounds.mock.calls.length + overlap.mock.calls.length;
+    };
+    const [half, whole] = [work(50), work(100)];
+    vi.restoreAllMocks();
+    console.log(`201 parts laid out with ${String(whole)} looks, 101 with ${String(half)}`);
+    expect(half).toBeGreaterThan(100);
+    // Twice the parts are about twice the work; were each held against every other, it would be four times.
+    expect(whole).toBeLessThan(3 * half);
   });
 });
 

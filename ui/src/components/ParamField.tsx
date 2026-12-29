@@ -15,7 +15,7 @@ export function ParamField(props: {
   taking?: object | undefined;
   /** For a param edited as a grid. */
   table?: Tabled | undefined;
-  /** The component whose param this is. */
+  /** The identity of the component whose param this is. */
   owner?: string | undefined;
 }) {
   const { param, value, commit } = props;

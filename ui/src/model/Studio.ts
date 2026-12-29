@@ -50,8 +50,8 @@ export class Studio {
   public constructor(backend: Backend, theme: Theme = "system", parent?: string, shelf?: Shelf) {
     this.store = new Store(theme, parent, shelf);
     this.backend = backend;
-    this.editing = new Editing(this.store);
     const edits = new Edits();
+    this.editing = new Editing(this.store, edits);
     this.projects = new Projects(this.store, backend, this.editing, edits);
     this.results = new Results(this.store, backend, this.projects);
     this.computing = new Computing(backend);

@@ -6,7 +6,8 @@ import { Projects } from "./Projects";
 import type { Store } from "./Store";
 
 /** What a file of a table holds, or why it cannot be had. */
-export type FileRead = { readonly grid: string; readonly changed: boolean } | { readonly fault: string };
+export type FileRead =
+  { readonly grid: string; readonly changed: boolean; readonly read: string } | { readonly fault: string };
 
 /** The table a param of a model names a file for. */
 export interface Filed {
@@ -21,11 +22,16 @@ export interface Place {
   readonly typed?: boolean | undefined;
 }
 
+/** The rows of a text, and how they were read: `2 columns, comma between`. */
+export interface Rows {
+  readonly rows: string[][];
+  readonly read: string;
+}
+
 /** One way a text may be read: its name, what it makes of the text, and the rows of a paste read so. */
-export interface Reading {
+export interface Reading extends Rows {
   readonly id: string;
   readonly said: string;
-  readonly rows: string[][];
 }
 
 /** The core's files of tables. */
@@ -64,26 +70,27 @@ export class TableFiles {
     table: Filed,
     place: Place,
     text: string,
-  ): Promise<{ rows: string[][] } | { readings: Reading[] } | { fault: string }> {
+  ): Promise<Rows | { readings: Reading[] } | { fault: string }> {
     const { model, param } = table;
     try {
       const answer = await this.backend.call("read_numbers", { model, param, ...place, text });
       const readings = answer.field("readings").optional((list) => TableFiles.readings(list));
-      return readings === undefined ? { rows: TableFiles.rows(answer.field("rows")) } : { readings };
+      return readings === undefined ? TableFiles.rows(answer) : { readings };
     } catch (error) {
       return { fault: Projects.said(error) };
     }
   }
 
-  private static rows(json: Json): string[][] {
-    return json.list((row) => row.list((cell) => cell.text()));
+  private static rows(json: Json): Rows {
+    const rows = json.field("rows").list((row) => row.list((cell) => cell.text()));
+    return { rows, read: json.field("read").text() };
   }
 
   private static readings(json: Json): Reading[] {
     return json.list((each) => ({
       id: each.field("id").text(),
       said: each.field("said").text(),
-      rows: TableFiles.rows(each.field("rows")),
+      ...TableFiles.rows(each),
     }));
   }
 
@@ -92,7 +99,8 @@ export class TableFiles {
     const directory = this.store.tab()?.directory ?? "";
     try {
       const answer = await this.backend.call("table_file", { directory, ...table, value });
-      return { grid: answer.field("grid").text(), changed: answer.field("changed").boolean() };
+      const changed = answer.field("changed").boolean();
+      return { grid: answer.field("grid").text(), changed, read: answer.field("read").text() };
     } catch (error) {
       return { fault: Projects.said(error) };
     }

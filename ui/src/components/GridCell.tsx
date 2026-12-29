@@ -17,7 +17,7 @@ export function GridCell(props: {
   const { held } = props;
   const value = props.value === ParamGrid.EMPTY ? "" : props.value;
   const shown = held?.typed ?? value;
-  const fault = held === undefined ? props.fault : (held.said ?? "may be read in two ways: choose below");
+  const fault = held === undefined ? props.fault : (held.said ?? "may be read in more than one way: choose below");
   const hand = () => {
     if (typed !== undefined && typed !== shown) {
       if (typed.trim() === "" || typed === value) {

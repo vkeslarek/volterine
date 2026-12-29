@@ -123,6 +123,9 @@ export class Runner {
     }
     await this.cancel();
     const checking = command === "start_check";
+    if (await this.unread(directory, checking)) {
+      return;
+    }
     const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
     const failed: Issue[] = [];
     let elapsed = 0;
@@ -142,6 +145,27 @@ export class Runner {
       failed.push(...status.issues.map((issue) => ({ ...issue, message: `${title}${issue.message}` })));
     }
     this.sum(directory, failed, elapsed);
+  }
+
+  /** Saves, and ends a run before it begins when a table was given what it has not read; answers whether it did. */
+  private async unread(directory: string, checking: boolean): Promise<boolean> {
+    await this.projects.landed();
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    const issues = tab === undefined ? [] : States.unread(tab);
+    if (tab === undefined || issues.length === 0) {
+      return false;
+    }
+    const status: JobStatus = { state: "failed", stage: "", elapsed: 0, share: undefined, issues };
+    this.store.set({
+      run: { directory, checking, analysis: undefined, job: undefined, status },
+      notice: undefined,
+      dialog: { kind: "none" },
+    });
+    this.editing.releaseWire();
+    this.results.area({ open: true });
+    this.store.update({ found: { design: tab.design, issues } }, directory);
+    await this.projects.save(directory);
+    return true;
   }
 
   /** Notes on the run cancelled what was asked for with it and is not run. */

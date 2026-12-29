@@ -514,3 +514,17 @@ grid is not there (V2).
 one step more in the browser journey; V2 one line in it.
 
 Not checked: the whole gate, the clipboard of a real LibreOffice or Excel (written as they copy), the native window.
+
+## Repairs of V1 to V5, by the verifier
+
+Written by who found them, so nobody else has judged them yet.
+
+- **V1, V4**: what a cell holds unread is part of its tab, under the identity of the part; an undo or a redo, a row dropped
+  or added and the end of the part or of its row let it go. An undo waits for what is still being read.
+- **V2**: the core says how it read a file and a paste, and the grid shows it: `Read as 2 columns, comma between.`
+- **V3**: each entry not taken is in the list of problems by part, table and row; the drawing counts as unsaved, a run and a
+  check end before they begin, "Save and close" keeps the tab, and the entry can be let go ("Forget").
+- **V5**: a point is the decimal mark and is never asked; `tasks.md` and the help of the parts say so. Decimal commas beside
+  it still make it one of thousands (`1.234,56`, and `1.234` beside `0,5`).
+- `operating.test.ts` on 200 parts: on `main` and here, run side by side four times, 50 to 65 ms and 46 to 67 ms a layout, so
+  not slower. It counts the looks now: twice the parts, under three times the work.

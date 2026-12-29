@@ -532,6 +532,33 @@ fn numbers_read_the_same_however_they_come_and_are_never_guessed() {
         Ok(json!([["0.5", "1234"], ["1.5", "2345"]]))
     );
     assert_eq!(points(0, "0,5\t1.234"), Ok(json!([["0.5", "1234"]])));
+    // A point alone is the decimal mark, as in MSL. How a text was read is told: its columns and what a comma was.
+    for (text, meant, told) in [
+        ("1.234\t5", json!([["1.234", "5"]]), "2 columns, tab between"),
+        (
+            "0,5;1k",
+            json!([["0.5", "1k"]]),
+            "2 columns, semicolon between, comma decimal",
+        ),
+        (
+            "1,5 2",
+            json!([["1.5", "2"]]),
+            "2 columns, blank between, comma decimal",
+        ),
+        (
+            "0,1.5\n1,2.5",
+            json!([["0", "1.5"], ["1", "2.5"]]),
+            "2 columns, comma between",
+        ),
+        (
+            "0.5\t1,234",
+            json!([["0.5", "1234"]]),
+            "2 columns, tab between, comma of thousands",
+        ),
+    ] {
+        let answer = ask("LookupTable", "points", 0, None, false, text).expect("read");
+        assert_eq!((&answer["rows"], &answer["read"]), (&meant, &json!(told)), "{text}");
+    }
     // A comment has a blank or a word after its mark; an error of a spreadsheet is a fault at its cell.
     assert_eq!(points(0, "# time, value\n0 1"), Ok(json!([["0", "1"]])));
     for error in ["#N/A", "#DIV/0!", "###"] {
@@ -582,10 +609,9 @@ fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed
     // A byte order mark hides no row.
     let marked = take("bom.csv", "\u{feff}0,1\n1,3\n").expect("taken");
     let arguments = json!({ "directory": directory, "model": "FromTable", "param": "points", "value": marked });
-    assert_eq!(
-        Bench::call(application, "table_file", arguments)["grid"],
-        json!("0 1, 1 3")
-    );
+    let kept = Bench::call(application, "table_file", arguments);
+    assert_eq!(kept["grid"], json!("0 1, 1 3"));
+    assert_eq!(kept["read"], json!("2 columns, comma between"));
     let rom = |text: &str| Filled::take(&directory, "Rom", "contents", "rom.hex", text);
     let addresses = rom("0;0A\n1;1F\n").expect_err("refused");
     assert!(addresses.contains("counts up from 0 like addresses"), "{addresses}");
@@ -633,7 +659,7 @@ fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed
 
     let value = take("a/t.csv", "# from a scope\ntime (us)\tv\n0\t1\n5\t2k\n").expect("taken");
     assert!(value.starts_with("file:tables/t.csv#"), "{value}");
-    let held: Value = json!({ "grid": "0 1, 0.000005 2000", "changed": false });
+    let held: Value = json!({ "grid": "0 1, 0.000005 2000", "changed": false, "read": "2 columns, tab between" });
     assert_eq!(read(&value), Ok(held));
     // Another file of the same name is kept beside it.
     let second = take("t.csv", "0,1\n1,2\n").expect("taken");
@@ -642,7 +668,10 @@ fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed
     design.components[0].params.insert("points".to_string(), value.clone());
     let path = std::path::Path::new(&directory).join("tables/t.csv");
     std::fs::write(&path, "0 1\n1 4\n").expect("written");
-    assert_eq!(read(&value), Ok(json!({ "grid": "0 1, 1 4", "changed": true })));
+    assert_eq!(
+        read(&value),
+        Ok(json!({ "grid": "0 1, 1 4", "changed": true, "read": "2 columns, blank between" }))
+    );
     let save = |design: &Design| {
         Bench::call(
             application,

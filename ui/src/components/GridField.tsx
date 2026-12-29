@@ -6,6 +6,8 @@ import { useTableFile } from "../hooks/useTableFile";
 import type { ParamSpec } from "../model/Catalog";
 import { ParamGrid, type TableKind } from "../model/ParamGrid";
 import { ParamList } from "../model/ParamList";
+import { States } from "../model/State";
+import { TableEntry, type Cell } from "../model/TableEntry";
 import type { Tabled } from "../model/Tabled";
 import { FieldLabel } from "./FieldLabel";
 import { GridPicture } from "./GridPicture";
@@ -19,20 +21,21 @@ export function GridField(props: {
   table: Tabled;
   value: string;
   commit: (value: string) => void;
-  /** The component whose param this is. */
+  /** The identity of the component whose param this is. */
   owner: string;
 }) {
   const { param, kind, table, value, owner } = props;
   const studio = useStudio();
-  const all = useView((state) => state.held);
+  const tab = useView((state) => States.active(state));
   const read = useTableFile(table.model, param.name, value);
   const filed = value.startsWith("file:");
   const grid = ParamGrid.shown(kind, filed ? (read !== undefined && "grid" in read ? read.grid : "") : value, table);
   const faults = filed ? [] : grid.faults(table.rules, table.context);
   const label = ParamList.label(param);
-  const owned = { component: owner, model: table.model, param: param.name };
-  const prefix = studio.entries.prefix(owned);
-  const held = Object.entries(all).filter(([key]) => key.startsWith(prefix));
+  const owned = { component: owner, model: table.model, param: param.name, label: param.title };
+  const held = TableEntry.of(tab, owned);
+  const told = tab?.told[TableEntry.prefix(owned)];
+  const how = filed ? (read !== undefined && "read" in read ? read.read : "") : told?.value === value ? told.read : "";
   const edit = (changed: ParamGrid) => {
     props.commit(changed.written());
   };
@@ -42,19 +45,30 @@ export function GridField(props: {
   useEffect(() => {
     latest.current = grid;
   });
-  const land = (row: number, column: number, rows: readonly (readonly string[])[]) => {
+  // Rows that are gone, as those of a truth table with an input less, take with them what was typed there.
+  const { length } = grid.rows;
+  useEffect(() => {
+    if (!filed) {
+      studio.entries.within({ component: owner, model: table.model, param: param.name, label: param.title }, length);
+    }
+  }, [studio, owner, table.model, param.name, param.title, filed, length]);
+  const landing = (cell: Cell) => (rows: readonly (readonly string[])[]) => {
     if (rows.length > 0) {
       const now = latest.current;
-      latest.current = inputs === undefined ? now.pasted(row, column, rows) : now.pastedTruth(row, inputs, rows);
+      latest.current =
+        inputs === undefined ? now.pasted(cell.row, cell.column, rows) : now.pastedTruth(cell.row, inputs, rows);
       edit(latest.current);
     }
+    return latest.current.written();
+  };
+  const cellAt = (row: number, column: number): Cell => {
+    const title = grid.titles(table.rules)[column] ?? String(column + 1);
+    return { row, column, called: `row ${grid.rowTitle(row, table.rules)}, ${title}` };
   };
   // What is typed in a cell and what is pasted there are read by the core, as a file is.
   const enter = (row: number, column: number, text: string, typed: boolean) => {
-    const at = kind === "numbers" || kind === "words" ? 0 : column;
-    void studio.entries.enter(owned, row, { column: at, inputs, typed }, text, (rows) => {
-      land(row, at, rows);
-    });
+    const cell = cellAt(row, kind === "numbers" || kind === "words" ? 0 : column);
+    void studio.entries.enter(owned, cell, { column: cell.column, inputs, typed }, text, landing(cell));
   };
   const take = async (name: string, text: string, reading?: string) => {
     await studio.entries.take(owned, name, text, props.commit, reading);
@@ -64,6 +78,7 @@ export function GridField(props: {
       <FieldLabel label={label} code={ParamList.code(param)} />
       {filed ? <small>{value.slice("file:".length, value.lastIndexOf("#"))}</small> : null}
       {read !== undefined && "fault" in read ? <em>{read.fault}</em> : null}
+      {how === "" ? null : <small className="note">{`Read as ${how}.`}</small>}
       {read !== undefined && "changed" in read && read.changed ? (
         <small className="note">Changed since it was chosen: a run takes what it holds now.</small>
       ) : null}
@@ -76,7 +91,7 @@ export function GridField(props: {
         held={held.map(([, entry]) => entry)}
         enter={enter}
         forget={(row, column) => {
-          studio.entries.drop(`${prefix}${String(row)} ${String(column)}`);
+          studio.entries.drop(owned, row, column);
         }}
         edit={(changed) => {
           studio.entries.clear(owned);
@@ -113,6 +128,7 @@ export function GridField(props: {
           <button
             type="button"
             onClick={() => {
+              studio.entries.clear(owned);
               props.commit(read.grid);
             }}
           >
@@ -139,13 +155,17 @@ export function GridField(props: {
       </div>
       <HeldEntries
         held={held}
-        choose={(key, entry, reading) => {
-          if (entry.file !== undefined) {
-            void take(entry.file.name, entry.file.text, reading.id);
-          } else if (entry.cell !== undefined) {
-            studio.entries.drop(key);
-            land(entry.cell.row, entry.cell.column, reading.rows);
+        choose={(entry, reading) => {
+          const { cell, file } = entry;
+          if (file !== undefined) {
+            void take(file.name, file.text, reading.id);
+          } else if (cell !== undefined) {
+            const place = { column: cell.column, inputs, typed: entry.typed !== undefined };
+            studio.entries.settle(owned, cell, place, reading, landing(cell));
           }
+        }}
+        forget={({ cell }) => {
+          studio.entries.drop(owned, cell?.row, cell?.column);
         }}
       />
       {table.rules.picture === undefined ? null : (
