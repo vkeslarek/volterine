@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { Caption } from "../../src/model/Caption";
 import { Catalog } from "../../src/model/Catalog";
-import type { Component } from "../../src/model/Design";
+import { DesignReader, type Component } from "../../src/model/Design";
 import { Geometry, type Point } from "../../src/model/Geometry";
 import { PartText } from "../../src/model/PartText";
+import { Sheet } from "../../src/model/Sheet";
 import { Bench, CatalogFiles } from "./support";
 
 describe("captions", () => {
@@ -70,6 +71,26 @@ describe("captions", () => {
       }
     }
     expect(covered).toEqual([]);
+  });
+
+  it("parts side by side write clear of one another, and a name clear of a ground put on it", () => {
+    const design = DesignReader.empty();
+    const near = [placed, { ...placed, id: "c2", name: "P2", at: [0, 4] as const }];
+    const met = (components: readonly Component[], grounds: readonly Point[]) => {
+      const sheet = new Sheet({ ...design, components, grounds }, catalog);
+      const boxes = [...PartText.placed(sheet).values()].flatMap(({ name, values }) =>
+        [name, ...values].map((line) => PartText.box(line)),
+      );
+      const all = [...boxes, ...grounds.map((ground) => sheet.groundExtent(ground))];
+      const crossed = all.flatMap(([left, top, right, bottom], place) =>
+        all
+          .slice(place + 1)
+          .filter((other) => left < other[2] && right > other[0] && top < other[3] && bottom > other[1]),
+      );
+      return crossed.length;
+    };
+    const { name } = PartText.of(placed, catalog);
+    expect([met(near, []), met([placed], [[Math.round(name.x), Math.round(name.y)]])]).toEqual([0, 0]);
   });
 
   it("the words on a pin are those the symbol shows at it", () => {
