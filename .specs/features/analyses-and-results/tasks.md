@@ -237,3 +237,11 @@ Not in delivery 5:
 - Expressions of two analyses, and `plots.json` (delivery 6): curves and measurements are kept while the project is open.
 - A progress bar for a long expression: the legend says it is being computed, and the page stays usable.
 - Marks on the curve of the instants a measurement used.
+
+Departures and measures:
+
+- An expression holds the whole columns it names in memory while it is computed, not block by block as the design says.
+- A computed curve is told by its text and by the names of the drawing (nets, parts, probes): moving a part computes
+  nothing again, a renamed net does.
+- AR-45, core built with optimisation: on 100 000 rows every curve and measurement takes under 20 ms; on 10 million, a
+  curve 0.8 s, a measurement 0.8 to 1 s, and `delay` between two curves 2.3 s.

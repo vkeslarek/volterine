@@ -21,7 +21,7 @@ Specified in [`analyses-and-results`](.specs/features/analyses-and-results/spec.
 | Operating point on the sheet | Read the voltage of each net and the current of each part off the drawing; gm, output conductance and region of a transistor | In hand |
 | Transformer and port | Draw isolated supplies; place the ports of an S-parameter run | On `main` |
 | Every analysis | Noise, S parameters, poles and zeros, transfer function, sensitivity, periodic steady state; Smith and polar plots | On `main` |
-| Measure and export | Arithmetic on curves, measurements, CSV, PNG and SVG | Next |
+| Measure and export | Arithmetic on curves, measurements, CSV, PNG and SVG | On `main` |
 | The board | Many plots in one run that come back with the project; histogram, scatter and families of curves | Next |
 
 ## Typed wires and the block library

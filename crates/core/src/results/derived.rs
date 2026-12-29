@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
-use crate::design::Design;
+use crate::design::{Design, Measures};
 use crate::expression::Fault;
 use crate::expression::evaluation::{Evaluation, Stop};
 use crate::expression::names::{Columns, Names};
@@ -108,7 +108,7 @@ impl ResultReader {
     /// The curve that the text of `query` names, as columns of the result.
     pub fn curve(&self, query: &ExpressionQuery, catalog: &Catalog) -> Result<Answered, Refusal> {
         let columns = ResultReader::columns_of(query);
-        let key = ResultReader::key(query)?;
+        let key = ResultReader::key(query, catalog);
         let manifest = ResultReader::ended(query)?;
         let Some(manifest) = manifest else {
             return Ok(Answered::Reason(
@@ -185,12 +185,20 @@ impl ResultReader {
         }
     }
 
-    /// What tells a computed curve from the others: its text and the drawing that gave its names.
-    fn key(query: &ExpressionQuery) -> Result<String, Refusal> {
-        let drawing = serde_json::to_string(&query.design).map_err(|error| Refusal::new(error.to_string()))?;
+    /// What tells a computed curve from the others: its text and the names the drawing gave it. Moving a part changes
+    /// neither, and computes nothing again.
+    fn key(query: &ExpressionQuery, catalog: &Catalog) -> String {
         let mut hasher = DefaultHasher::new();
-        drawing.hash(&mut hasher);
-        Ok(format!("{:x} {}", hasher.finish(), query.text))
+        for net in Netlist::of(&query.design, catalog).nets {
+            (net.name, net.made, net.terminals).hash(&mut hasher);
+        }
+        for part in &query.design.components {
+            (&part.name, part.identity()).hash(&mut hasher);
+        }
+        for probe in &query.design.probes {
+            (&probe.name, probe.identity(), probe.measures == Measures::Current).hash(&mut hasher);
+        }
+        format!("{:x} {}", hasher.finish(), query.text)
     }
 
     /// The tree and the value of the text of `query` over the result of `manifest`.

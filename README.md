@@ -179,6 +179,13 @@ voltage, and a logic input does the reverse.
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
   still there when you open the project again.
+- **Compute and measure** on the curves. `+ Expression` draws a curve made of others (`v(out) - v(in)`,
+  `v(out) * i(R1)`, `db20(v(out) / v(in))`), with the unit that follows from the arithmetic. The ruler on a curve, or the
+  list beside the cursors, measures it: RMS, mean, peak to peak, frequency, duty, rise and fall, overshoot, settling,
+  delay between two curves, bandwidth, unity-gain frequency, phase and gain margin, total noise, over the whole run or
+  between the cursors. A measurement the curve does not hold says why in place of a number.
+- **Take results out:** `Export` saves the plot as PNG or SVG, in light colours or as shown, and the numbers as CSV, of
+  the range in view or of the whole run; a table of an analysis is saved as CSV too.
 - **See the operating point on the sheet:** `Values` in the top bar writes the voltages and currents beside the parts,
   and the properties of a selected part list what its model reports.
 - **See what a curve does not say:** S parameters on a Smith chart or a polar plot, poles and zeros on the complex plane,
@@ -296,10 +303,10 @@ Volterine is at the start. Today:
   switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the
   dialog says which part.
 - No subcircuits, no symbols of your own, no library of real parts by number.
-- Results are not exported to a file: rows are copied from the table.
+- Expressions and measurements are kept while the project is open, not after; they are made when a run has ended.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): measurements and export of results; a third type of wire, the
+Planned, in the order of the [roadmap](ROADMAP.md): a third type of wire, the
 signal, and the rest of the library of logic, control and conversion blocks; and a release to download. None of these
 is in the program yet.
 
