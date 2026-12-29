@@ -8,6 +8,9 @@ import { Measures } from "../../src/model/Measures";
 import { Plot } from "../../src/model/Plot";
 import { ReadingsPanel } from "../../src/model/ReadingsPanel";
 import { Subjects } from "../../src/model/Subjects";
+import { Computed } from "../../src/model/Computed";
+import { Picking } from "../../src/model/Picking";
+import type { ResultSummary } from "../../src/model/ResultAnswers";
 import { ParamList } from "../../src/model/ParamList";
 import { Bench } from "./support";
 
@@ -17,6 +20,30 @@ class Params {
   public static of(name: string, title: string, unit: string): ParamSpec {
     const rest = { writtenType: "Real", default: undefined, condition: undefined, description: "", required: false };
     return { name, title, unit, kind: "real", variants: [], ...rest };
+  }
+}
+
+/** Results for the tests. */
+class Summaries {
+  public static of(analysis: "transient" | "ac"): ResultSummary {
+    const name = analysis === "ac" ? "frequency" : "time";
+    return {
+      analysis,
+      signals: [],
+      scale: { name, unit: analysis === "ac" ? "Hz" : "s", logarithmic: false },
+      run: "1",
+      state: "done",
+      rows: 2,
+      reach: [0, 1],
+      readings: [],
+      notes: [],
+      elapsed: 1,
+      stale: false,
+      gone: undefined,
+      table: undefined,
+      references: [],
+      superseded: false,
+    };
   }
 }
 
@@ -78,5 +105,26 @@ describe("the readings of a plot", () => {
       mark: "",
       known: true,
     });
+  });
+});
+
+describe("the one way to measure", () => {
+  it("lists what fits the analysis on each curve, and a formula last", () => {
+    const of = (name: string, needs: "any" | "time", curves = 1) => {
+      return { name, title: name, measure: true, curves, required: 0, numbers: [], needs };
+    };
+    const functions = [of("maximum", "any"), of("rise_time", "time"), of("delay", "time", 2)];
+    const curves = [Curves.computed("v(a)"), Curves.computed("v(b)")];
+    const listed = (analysis: "transient" | "ac") => {
+      const summary = { ...Summaries.of(analysis) };
+      const fit = Computed.measurements(functions, summary);
+      return Picking.list(fit, curves, new Subjects(undefined)).map((group) => group.choices.map((each) => each.key));
+    };
+    expect(listed("transient")).toEqual([
+      ["0 maximum", "0 rise_time", expect.stringMatching(/^0 delay /)],
+      ["1 maximum", "1 rise_time", expect.stringMatching(/^1 delay /)],
+    ]);
+    expect(listed("ac")).toEqual([["0 maximum"], ["1 maximum"]]);
+    expect(Picking.FORMULA.title).toBe("A formula…");
   });
 });

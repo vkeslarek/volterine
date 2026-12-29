@@ -61,8 +61,9 @@ describe("measuring and taking out", () => {
   it("measure on a curve", async () => {
     await bench.open();
     await Area.ran("measured");
-    await bench.results.getByRole("button", { name: "Measure the curve probe1" }).click();
-    await bench.results.getByRole("combobox", { name: "Measure probe1" }).first().selectOption("rise_time");
+    await bench.results.getByRole("button", { name: "Measure", exact: true }).click();
+    const list = bench.results.getByRole("combobox", { name: "Add a measurement" });
+    await list.selectOption("0 rise_time");
     // 1 kΩ and 1 µF against a pulse of 5 V high for half a millisecond: 1.97 V at its end, 10 % of it at 40 µs and
     // 90 % at 438 µs.
     await expect.poll(() => Area.value("rise_time(probe1)")).toMatch(/^39\d(\.\d+)? µs$/);
@@ -76,6 +77,7 @@ describe("measuring and taking out", () => {
     await field.fill("probe1 * 2");
     await field.press("Enter");
     await expect.poll(() => Area.legend()).toEqual(["probe1", "probe1 * 2"]);
+    await list.selectOption("formula");
     const typed = bench.results.getByRole("textbox", { name: "Measurement" });
     await typed.fill("maximum(probe1 * 2)");
     await typed.press("Enter");

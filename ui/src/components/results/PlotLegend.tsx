@@ -26,7 +26,6 @@ export function PlotLegend(props: {
         <LegendEntryView
           key={Curves.key(entry.curve)}
           summary={summary}
-          plot={plot}
           entry={entry}
           side={props.sides?.get(Curves.key(entry.curve))}
         />

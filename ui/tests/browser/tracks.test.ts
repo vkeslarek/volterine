@@ -127,9 +127,9 @@ describe("logic tracks", () => {
     await expect.poll(() => Sight.read(count)).toBe("0b0010");
     await Sight.picture("tracks-light");
     // A bit is measured as any curve: the clock of 16 kHz.
-    await bench.results.getByRole("button", { name: "Measure the curve U1.q" }).click();
-    const picker = bench.results.getByRole("list", { name: "Curves" }).getByRole("combobox", { name: "Measure U1.q" });
-    await picker.selectOption("period");
+    const list = bench.results.getByRole("combobox", { name: "Add a measurement" });
+    const period = await list.locator('optgroup[label="U1.q"] option[value$=" period"]').getAttribute("value");
+    await list.selectOption(period);
     await expect.poll(() => bench.results.locator(".readout").innerText()).toContain("62.5 µs");
     // A bus opens into its bits, which stand under it.
     await bench.results.getByRole("button", { name: `Show the bits of ${count}` }).click();

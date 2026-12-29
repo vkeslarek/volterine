@@ -145,6 +145,8 @@ describe("the results area", () => {
     await bench.page.mouse.click(...(await Area.point(0.1, 0.4)));
     await expect.poll(async () => Number(await lines())).toBeLessThan(before);
     await expect.poll(() => readout.innerText()).toMatch(/A [\d.]+ µs/);
+    await bench.results.getByRole("combobox", { name: "Add a measurement" }).selectOption("0 mean");
+    await expect.poll(() => bench.results.locator(".measures li").innerText()).toMatch(/Mean probe1\s+[\d.]+ \S?V/);
     await bench.results.getByRole("button", { name: "Zoom to a box" }).click();
     await bench.page.mouse.move(...(await Area.point(0.2, 0.2)));
     await bench.page.mouse.down();

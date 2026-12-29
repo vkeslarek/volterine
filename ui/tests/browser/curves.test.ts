@@ -254,8 +254,7 @@ describe("the curves of the results", () => {
     await Area.cursor("a", 0.2);
     await Area.cursor("b", 0.7);
     // A measurement and a computed curve ask about the result too, and must not tell of the one a run replaces.
-    await bench.results.getByRole("button", { name: "Measure the curve probe1" }).click();
-    await bench.results.getByRole("combobox", { name: "Measure probe1" }).first().selectOption("maximum");
+    await bench.results.getByRole("combobox", { name: "Add a measurement" }).selectOption("0 maximum");
     await bench.results.getByRole("button", { name: "Expression" }).click();
     const field = bench.results.getByRole("textbox", { name: "Expression" });
     await field.fill("probe1 * 2");

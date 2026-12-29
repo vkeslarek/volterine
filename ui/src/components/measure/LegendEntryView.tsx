@@ -1,41 +1,28 @@
-import { PanelLeft, PanelRight, PenLine, Ruler, X } from "lucide-react";
+import { PanelLeft, PanelRight, PenLine, X } from "lucide-react";
 import { useState } from "react";
 
 import { useFunctions, useTarget } from "../../hooks/useComputed";
 import { Board, CARRIED } from "../../model/Board";
-import { Computed } from "../../model/Computed";
 import { Curves } from "../../model/Curve";
 import type { LegendEntry } from "../../model/Legend";
-import { Plot, type PlotState } from "../../model/Plot";
+import { Plot } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import type { Side } from "../../plot/Picture";
 import { ExpressionField } from "./ExpressionField";
-import { MeasurePicker } from "./MeasurePicker";
 import { useCard, useChange } from "../../hooks/useCard";
 import { useStudio } from "../../hooks/useStudio";
 import { LevelTools } from "./LevelTools";
 
-/** One curve of the legend: its name, a button that measures it, one that writes it anew and one that takes it out. */
-export function LegendEntryView(props: {
-  summary: ResultSummary;
-  plot: PlotState;
-  entry: LegendEntry;
-  side: Side | undefined;
-}) {
+/** One curve of the legend: its name, a button that writes it anew and one that takes it out. */
+export function LegendEntryView(props: { summary: ResultSummary; entry: LegendEntry; side: Side | undefined }) {
   const change = useChange();
   const studio = useStudio();
   const card = useCard();
-  const { summary, plot, entry } = props;
-  const [open, setOpen] = useState<"measure" | "edit" | undefined>(undefined);
+  const { summary, entry } = props;
+  const [editing, setEditing] = useState(false);
   const functions = useFunctions();
   const target = useTarget(summary);
   const { curve, name } = entry;
-  const close = () => {
-    setOpen(undefined);
-  };
-  const toggle = (which: "measure" | "edit") => {
-    setOpen(open === which ? undefined : which);
-  };
   return (
     <li
       className={entry.missing === undefined ? "" : "missing"}
@@ -67,35 +54,19 @@ export function LegendEntryView(props: {
       )}
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}
       {entry.signal?.bits === undefined ? null : <LevelTools curve={curve} name={name} signal={entry.signal} />}
-      {entry.signal === undefined ? null : (
-        <button
-          type="button"
-          className="tool"
-          aria-label={`Measure the curve ${name}`}
-          title="Measure this curve"
-          onClick={() => {
-            toggle("measure");
-          }}
-        >
-          <Ruler size={12} />
-        </button>
-      )}
-      {open === "measure" ? (
-        <MeasurePicker plot={plot} curve={curve} functions={Computed.measurements(functions, summary)} done={close} />
-      ) : null}
       {curve.subject.kind === "expression" ? (
         <button
           type="button"
           className="tool"
           aria-label={`Edit ${name}`}
           onClick={() => {
-            toggle("edit");
+            setEditing(!editing);
           }}
         >
           <PenLine size={12} />
         </button>
       ) : null}
-      {open === "edit" ? (
+      {editing ? (
         <ExpressionField
           label="Expression"
           wanted="curve"
@@ -104,7 +75,7 @@ export function LegendEntryView(props: {
           initial={name}
           accept={(text) => {
             change((current) => Plot.rewritten(current, curve, Curves.computed(text)));
-            close();
+            setEditing(false);
           }}
         />
       ) : null}

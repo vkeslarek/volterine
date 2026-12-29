@@ -1,4 +1,4 @@
-import { PanelRightClose, PanelRightOpen } from "lucide-react";
+import { PanelRightClose, PanelRightOpen, Ruler } from "lucide-react";
 import { useState } from "react";
 
 import { EdgeSteps } from "./EdgeSteps";
@@ -44,6 +44,17 @@ export function CursorReadout(props: {
     return (
       <aside className="readout folded" aria-label="Readings">
         {fold}
+        <button
+          type="button"
+          className="tool fold"
+          aria-label="Measure"
+          title="Measure"
+          onClick={() => {
+            setChosen({ empty, folded: false });
+          }}
+        >
+          <Ruler size={14} />
+        </button>
       </aside>
     );
   }
