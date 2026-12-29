@@ -150,7 +150,7 @@ fn ascending<const N: usize>(written: [f64; N]) -> [f64; N] {
 }
 
 /// A ratio of two polynomials in s, their coefficients written from the highest power. With a pole at s = 0 its states
-/// are held at 0 at an operating point, as an integrator's.
+/// are held at 0 at an operating point, as an integrator's, and the output keeps its direct part.
 pub module TransferFunction<const N: usize, const D: usize>(u: VSignal, y: VSignal) where D >= 1 && N <= D {
     /// Numerator, from the highest power.
     numerator: [f64; N];
@@ -163,9 +163,11 @@ pub module TransferFunction<const N: usize, const D: usize>(u: VSignal, y: VSign
 }
 
 analog<N, D> for TransferFunction<N, D> {
+    // Held states say nothing of the highest derivative, which is then the input's alone.
+    let highest = if is_static() && bottom_up[0] == 0.0 { v(u) / denominator[0] } else { top };
     let sum = 0.0;
     for k in 0..N {
-        sum += top_down[k] * if k + 1 < D { pos(states[k]) } else { top };
+        sum += top_down[k] * if k + 1 < D { pos(states[k]) } else { highest };
     }
     potential(y) +> sum;
     for k in 0..D - 1 {

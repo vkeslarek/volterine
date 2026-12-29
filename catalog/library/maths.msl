@@ -111,7 +111,11 @@ analog for Raise {
     let even = whole && (exponent / 2.0) == (exponent / 2.0).round();
     let size = v(u).abs();
     let raised = if size > 1e-24 { size.powf(exponent) } else { 0.0 };
-    potential(y) +> if v(u) < 0.0 && !even { -raised } else { raised };
+    // A whole power has its value and its slope at 0 too; the power 0 is 1 everywhere.
+    potential(y) +> if exponent == 0.0 { 1.0 }
+        else if whole && exponent > 0.0 { v(u).powf(exponent) }
+        else if v(u) < 0.0 && !even { -raised }
+        else { raised };
 }
 
 digital for Raise {

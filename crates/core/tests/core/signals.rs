@@ -323,6 +323,67 @@ impl Forms {
                 &[("e", "stp"), ("y", "dpy")],
             )
             .read("Dp", "Dp.y")
+            // Sampled blocks that share their instants: two delays, two holds, a counter, a loop through an integrator of
+            // gain a half a sample, forward and backward, and a hold before a controller.
+            .block("Ua", "unit-delay", &[half], "rmp")
+            .block("Ub", "unit-delay", &[half], "Uay")
+            .block("Za", "zero-order-hold", &[half], "rmp")
+            .block("Zb", "zero-order-hold", &[half], "Zay")
+            .block("Zr", "zero-order-hold", &[half], "rnd")
+            .part(
+                "Cn",
+                "sum",
+                &[("signs", "++")],
+                &[("u[0]", "two"), ("u[1]", "Cdy"), ("y", "Cny")],
+            )
+            .read("Cn", "Cn.y")
+            .part("Cd", "unit-delay", &[half], &[("u", "Cny"), ("y", "Cdy")])
+            .part("Fe", "sum", &[], &[("u[0]", "two"), ("u[1]", "Fiy"), ("y", "Fey")])
+            .part("Fg", "signal-gain", &[("gain", "1k")], &[("u", "Fey"), ("y", "Fgy")])
+            .block("Fi", "discrete-integrator", &[half], "Fgy")
+            .part("Be", "sum", &[], &[("u[0]", "two"), ("u[1]", "Biy"), ("y", "Bey")])
+            .part("Bg", "signal-gain", &[("gain", "1k")], &[("u", "Bey"), ("y", "Bgy")])
+            .block("Bi", "discrete-integrator", &[half, ("method", "Backward")], "Bgy")
+            .part("Ph", "zero-order-hold", &[half], &[("u", "stp"), ("y", "Phy")])
+            .part(
+                "Pp",
+                "discrete-pid",
+                &[half, ("proportional", "2"), ("integral", "1k")],
+                &[("e", "Phy"), ("y", "Ppy")],
+            )
+            .read("Pp", "Pp.y")
+            // A pole at 0, with a direct part.
+            .block(
+                "Ta",
+                "transfer-function",
+                &[("numerator", "1m 1"), ("denominator", "1m 0")],
+                "two",
+            )
+            .block(
+                "Tb",
+                "discrete-transfer-function",
+                &[half, ("numerator", "1 -0.5"), ("denominator", "1 -1")],
+                "two",
+            )
+            // Inputs that come to rest on 0, and a power of a 0.
+            .part(
+                "Sd",
+                "signal-step",
+                &[("initial", "1"), ("final_value", "0")],
+                &[("y", "down")],
+            )
+            .part(
+                "So0",
+                "signal-step",
+                &[("initial", "-1"), ("final_value", "0")],
+                &[("y", "up")],
+            )
+            .block("Rp", "sign-of", &[], "down")
+            .block("Rm", "sign-of", &[], "up")
+            .block("Ro", "sign-of", &[], "stp")
+            .block("Rf", "friction", &[], "down")
+            .part("Nl", "signal-constant", &[("value", "0")], &[("y", "nil")])
+            .block("Pz", "power", &[("exponent", "0")], "nil")
             // y = 2 - y/2, with nothing in the loop that takes time.
             .part("Lp", "sum", &[], &[("u[0]", "two"), ("u[1]", "fbk"), ("y", "lpy")])
             .read("Lp", "Lp.y")
@@ -398,7 +459,7 @@ impl Forms {
 
 #[test]
 fn every_block_keeps_its_closed_form_in_time_and_frequency() {
-    let mut drawing = Forms::responding(Forms::every_block()).drawing;
+    let mut drawing = Forms::responding_chains(Forms::responding(Forms::every_block())).drawing;
     drawing.design.run.transient.max_step = "10u".to_string();
     let used: BTreeSet<&str> = drawing
         .design
@@ -541,6 +602,31 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
             }),
             ("Dd", &|t| if k(t) == 0 { 0.0 } else { 1e3 }),
             ("Dp", &|t| if k(t) < 3 { 0.0 } else { 2.0 + 0.5 * f64::from(k(t) - 2) }),
+            ("Pp", &|t| if k(t) < 3 { 0.0 } else { 2.0 + 0.5 * f64::from(k(t) - 2) }),
+            ("Ub", &|t| if k(t) < 2 { 0.0 } else { Forms::sampled(k(t) - 2) }),
+            ("Zb", &|t| Forms::sampled(k(t))),
+            ("Zr", &|t| {
+                Forms::random(7, [2, 4, 6].iter().filter(|each| k(t) >= **each).count())
+            }),
+            ("Cn", &|t| 2.0 * f64::from(k(t) + 1)),
+            ("Fi", &|t| 2.0 * (1.0 - 0.5_f64.powi(k(t)))),
+            ("Bi", &|t| 2.0 * (1.0 - (2.0_f64 / 3.0).powi(k(t)))),
+            ("Tb", &|t| 2.0 + f64::from(k(t))),
+        ],
+    );
+    read.holds(
+        &[0.0, 0.4e-3, 2.6e-3],
+        2e-3,
+        &[("Ta", &|t| 2.0 + 2e3 * t), ("Pz", &|_| 1.0)],
+    );
+    read.holds(
+        &[0.5e-3, 2.5e-3],
+        1e-6,
+        &[
+            ("Rp", &|t| if t < 1e-3 { 1.0 } else { 0.0 }),
+            ("Rm", &|t| if t < 1e-3 { -1.0 } else { 0.0 }),
+            ("Ro", &|t| if t < 1e-3 { 0.0 } else { 1.0 }),
+            ("Rf", &|t| if t < 1e-3 { 2.0 } else { 0.0 }),
         ],
     );
     // Jumps and corners are where the solver stops.
@@ -633,6 +719,21 @@ impl Forms {
             .read("ADp", "ADp.y")
     }
 
+    /// The chains and loops of sampled blocks, in small signal.
+    fn responding_chains(sheet: Blocks) -> Blocks {
+        let half = ("period", "100u");
+        sheet
+            .block("AUa", "unit-delay", &[half], "au")
+            .block("AUb", "unit-delay", &[half], "AUay")
+            .part("AFe", "sum", &[], &[("u[0]", "au"), ("u[1]", "AFiy"), ("y", "AFey")])
+            .part("AFg", "signal-gain", &[("gain", "5k")], &[("u", "AFey"), ("y", "AFgy")])
+            .block("AFi", "discrete-integrator", &[half], "AFgy")
+            .part("ABe", "sum", &[], &[("u[0]", "au"), ("u[1]", "ABiy"), ("y", "ABey")])
+            .part("ABg", "signal-gain", &[("gain", "5k")], &[("u", "ABey"), ("y", "ABgy")])
+            .block("ABi", "discrete-integrator", &[half, ("method", "Backward")], "ABgy")
+            .block("APw", "power", &[("exponent", "1")], "au")
+    }
+
     /// The response of each block at `frequency`.
     fn responses(frequency: f64) -> Vec<(&'static str, Phasor)> {
         let one = Phasor::new(1.0, 0.0);
@@ -675,6 +776,10 @@ impl Forms {
             ("Rt", one),
             ("Zh", one),
             ("Ud", z),
+            ("Ub", z.times(z)),
+            ("Fi", z.times(real(0.5)).over(minus(one, z.times(real(0.5))))),
+            ("Bi", real(0.5).over(minus(real(1.5), z))),
+            ("Pw", one),
             ("Fw", z.times(real(100e-6)).over(minus(one, z))),
             ("Hz", z.over(minus(one, z.times(real(0.5))))),
             (

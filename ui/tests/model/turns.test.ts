@@ -180,14 +180,19 @@ describe("a part between two straight wires, turned and flipped", () => {
       [15, 0, 21, 0],
     ]);
   };
-  const straight = CATALOG.data.parts.filter((part) => {
-    const pins = CATALOG.glyphOf(part)?.pins ?? [];
-    return pins.length === 2 && pins.every(([x, y]) => y === 0 && Math.abs(x) === 3);
-  });
+  // A turn knows a part by its pins and the room it takes: one part of each such shape says it for all of them.
+  const shapes = new Map(
+    CATALOG.data.parts.flatMap((part) => {
+      const shape = CATALOG.glyphOf(part);
+      const pins = shape?.pins ?? [];
+      const straight = pins.length === 2 && pins.every(([x, y]) => y === 0 && Math.abs(x) === 3);
+      return straight ? [[JSON.stringify([pins, shape?.bounds]), part] as const] : [];
+    }),
+  );
 
-  it("keeps every net at each of eight steps, for every part with two ends in a line", () => {
-    expect(straight.length).toBeGreaterThan(20);
-    for (const part of straight) {
+  it("keeps every net at each of eight steps, for every shape of part with two ends in a line", () => {
+    expect(shapes.size).toBeGreaterThan(3);
+    for (const part of shapes.values()) {
       for (const [kind, make] of ORIENTATIONS.entries()) {
         let design = line(part);
         const name = design.components[1]?.name ?? "";

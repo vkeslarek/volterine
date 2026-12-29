@@ -80,9 +80,10 @@ there yet (6), digital logic tracks (4).
 | --- | --- |
 | Which terminal drives | A port of `VSignal` takes no `in` or `out` (`E0310`): the part's `outputs` in the palette says it, for a type marked `direction_by_part` |
 | Outputs on a circuit node | An output on a ground or a supply, and two outputs on one net of any type, are faults while drawing |
-| Operating point and DC sweep | An integrator, a PID's integral and a discrete part with a pole at z = 1 hold their initial value; a transfer function with a pole at s = 0 holds its states at 0; every other state rests; a transport delay gives its input |
+| Operating point and DC sweep | An integrator, a PID's integral and a discrete part with a pole at z = 1 hold their initial value; a transfer function with a pole at s = 0 holds its states at 0 and gives its direct part; every other state rests; a transport delay gives its input |
 | A loop with no delay | Solved by the simulator with the circuit; one with no answer fails and names the parts |
 | A value with no answer | A divisor of 0, the root or logarithm of what has none, stop the run with the part's name (`fatal`); the run fails |
+| Sampled parts that share an instant | One difference equation: each opens at the instant, giving g(x, u) of its input as it is, so that chains and loops are solved together; 0.5 ps later each takes its next state and closes. A step or a corner that comes late by 1 ps is not yet seen at the instant |
 | Small signal of a discrete part | The difference equation at z = exp(jwT), without the droop of the hold |
 | Stimulus | Constant, Step and Sine wave have an AC magnitude and phase, as the electrical sources do |
 | A list terminal on a circuit node | MSL takes no `Electrical` node as an element of a `VSignal` array (`E0180`), though it does at a terminal alone: the source reads the node through one gain, the `reader` of the type |
