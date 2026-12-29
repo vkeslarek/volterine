@@ -339,3 +339,68 @@ The operating point from code 9 gives 1.957 V, 3.913 and 3. Measured in the resu
 
 Tests: the touched core tests (24, in 24 s together), `buses` in the browser (2), `operating` and `results` of the model (52) pass.
 Not checked: the whole gate, the other browser files, the native window, large sheets.
+
+# Delivery 7 (tables): verification 1
+
+Verdict: **FAIL**. The parts give the right numbers; what fails is how numbers get into them. Several ways of typing, pasting or
+reading a table change its numbers and say nothing.
+
+Judged: `1c5d1cb`, on sheets, files and grids of the verifier's own.
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+| --- | --- | --- | --- | --- |
+| T1 | grave, silent | Type `1,5` in a cell; or paste the single cell `2,5` | 1.5 and 2.5, or a fault at the cell | Typed: **15**. Pasted: 2 there and **5 over the next cell** |
+| T2 | grave, silent | A file whose first row does not read: `0;n/a`, `O,1`, or `0,1` saved again as "CSV UTF-8" (a byte order mark before it) | A fault with line 1, or the row | The row is taken for a header and **dropped**. A run read 5 where 3 is due |
+| T3 | medium, silent | Paste cells with an empty one: `1, (empty), 3` into a matrix; a row whose first cell is empty; a row whose last is | An empty cell, 0 or a fault, in its place | The others move left: `1 3 0`; the value becomes the time; the last keeps the number that was in the grid |
+| T4 | medium, silent | Paste a truth table of three inputs (8 rows of 4) into a table of two | Refused, or three inputs | The inputs are taken for outputs: `0001`. The same with two inputs into three, and with two output columns |
+| T5 | medium, silent | Paste `time [ms]` above the numbers | Milliseconds, as the same text in a file | The header is dropped and the times are seconds |
+| T6 | medium, silent | From table, Smooth, `0 0, 1m 1, 1.001m -1, 3m 0`: the jump that the help advises | Near the points, or told | The output goes from **-297 to 149**, and the curve beside the grid is the same straight lines for Linear, Hold and Smooth |
+| T7 | medium | A ROM of 1 data bit, or of 1 address bit (both offered) | Runs, or refused where it is set | "Terminals of kinds that do not fit are joined" |
+| T8 | small, silent | A ROM file of address and word, `0,0A` and `1,1F` | Two words, or refused | Four words: 0, 10, 1, 31 |
+| T9 | small | A file whose rows are not sorted, or has one row | The file and the line (criterion 38) | "`points`: row 2 is at 0, below row 1": neither file nor line |
+| T10 | small | Four states, `0 1 0; 2 0 0; 3 3 1; 0 2 0` | A diagram that can be read | The arrows are right, but the levels of two arrows are written over one another in the middle; 20 states cover each other |
+
+- **T1, decimal commas as a whole.** A block of a spreadsheet in Portuguese (`0`, `0,5`) gives rows of three numbers. No cell is marked; only the
+  footer says that the text "is not a value". A file says "3 numbers, and a row has two", which does not name the comma, and a file of one
+  column (`0,5`, `1,5`) is taken as 0, 5, 1, 5. With tabs or semicolons between the cells a comma can only be decimal.
+- **T6.** The slope at a point is the plain mean of the lines on both sides, however unlike their lengths. On points evenly set
+  the curve stays within 2 % of the range. A table of a diode has the same harm: its Smooth current is not the table's between
+  two points, with 1 V and 1 kohm resting at 0.698 V where straight lines give 0.545.
+- **Don't-cares** (`X`, `-`) in a pasted truth table are not read and not named: the rows they cover are marked "no output", and when
+  the table has every row beside them, a contradiction goes unseen. The design does not promise them; a word is due.
+
+## What holds
+
+| What | Seen |
+| --- | --- |
+| Lookup, one input | 160 inputs from -3 to 7 over five points at uneven steps, the three ways between and Hold and Extend: exact, as is the slope in AC; 10 000 points within 2e-9 |
+| Lookup, two inputs | 3 by 4 values, both inputs in turn, inside, at the points and beyond: exact, and the AC slope |
+| Nonlinear resistor | The same table exact, and its slope; ten loads on a steep diode and on one that falls, to 1e-6 where the lines cross; none failed to converge |
+| From table | Linear, Hold, Smooth against their formulas, held and repeated over three periods, a jump of 1 ns, a first time above 0; 10 000 points within 2e-9 |
+| State space | Orders 1, 2, 2 with zeros, 3, 3 coupled and an unstable one: step and initial state within 9e-5 of the peak against the matrix exponential; operating point, DC sweep; AC against the transfer function within 1e-7 |
+| ROM | 27 words of 32 bits at every address, 0 past the last; 65 536 words in 15 s |
+| Truth table | Five inputs, all 32 rows; missing, contradicting, too many and too few refused by row |
+| State machine | A random one of 20 states over 59 edges with resets, against a model; an input and a reset that change with the edge; a final state; bad next states and outputs refused |
+| Stop | The input outside fails an operating point, a DC sweep and a transient, not before it is outside |
+| Refusals | Equal and unsorted inputs, one point, `nan`, `inf`, three numbers, tables that do not match in size |
+| Files | ms, mV, both signs for micro, a unit that does not fit; gone; changed (the old result is stale and the next run takes the new); UTF-16 and Latin-1 refused by name; moved with the project; no path leaves `tables/` |
+
+## Light
+
+- After the fault of a table a second line says "`points` is required", though it is there.
+- A state space with an integrator, resting (the default): "Often a missing ground or a loop of voltage sources". The help says why; the
+  fault should.
+- "The input lies outside the table" does not say when.
+- With 5000 rows each edit takes about 1 s and a click on the part 1.7 s. From table with 10 000 points takes 28 s to run, nearly all in 39 000
+  steps; 1000 points take 3 s with the compiling.
+- `t/ms` and `time ms` in a header are not read as units and nothing says so; the grid shows the numbers.
+- `take_table_file` with an empty folder writes `tables/` where the program stands; no way there was found in the window.
+
+## Tests
+
+`tables` (3) in 6 s, `titles`, `catalog_files`, `grids` (6) and the browser journey (1 s) pass; none repeats another and none is slow. T1, T3,
+T4 and T5 are lines of `grids.test.ts`; T2, T8 and T9 lines of the test of files; T7 a second ROM on the sheet that exists.
+
+Not checked: the whole gate, the native window, a waveform's points from a file, noise.
