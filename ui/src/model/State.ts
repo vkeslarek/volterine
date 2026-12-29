@@ -6,7 +6,7 @@ import type { Held, Told } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
-import type { AnalysisForm, LargestStep } from "./Forms";
+import type { AnalysisForm, Stimulus, LargestStep } from "./Forms";
 import type { Design } from "./Design";
 import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
@@ -119,6 +119,8 @@ export interface State {
   readonly advice: readonly string[];
   /** The forms of the analyses of the catalog, of the drawing whose run dialog is open. */
   readonly forms: readonly AnalysisForm[];
+  /** What that drawing lacks for a small-signal analysis. */
+  readonly stimulus: Stimulus | undefined;
   /** The largest step of its transient while none is set. */
   readonly step: LargestStep | undefined;
   readonly theme: Theme;
@@ -157,6 +159,7 @@ export class States {
       results: { open: false, full: false, height: 320 },
       advice: [],
       forms: [],
+      stimulus: undefined,
       step: undefined,
       theme,
       values: "off",

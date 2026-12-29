@@ -50,6 +50,17 @@ export interface LargestStep {
   readonly problem: string | undefined;
 }
 
+/** That no source has a small-signal size, and the sources that could be given one. */
+export interface Stimulus {
+  readonly message: string;
+  readonly offers: readonly {
+    readonly component: string;
+    readonly param: string;
+    readonly value: string;
+    readonly title: string;
+  }[];
+}
+
 /** Reading the forms and what is ticked. */
 export class Forms {
   /** The answer of `analysis_forms`. */
@@ -65,6 +76,19 @@ export class Forms {
       hint: step.field("hint").text(),
       problem: step.field("problem").optional((value) => value.text()),
     };
+  }
+
+  /** What the answer of `analysis_forms` says a small-signal analysis lacks. */
+  public static stimulus(json: Json): Stimulus | undefined {
+    return json.field("stimulus").optional((stimulus) => ({
+      message: stimulus.field("message").text(),
+      offers: stimulus.field("offers").list((offer) => ({
+        component: offer.field("component").text(),
+        param: offer.field("param").text(),
+        value: offer.field("value").text(),
+        title: offer.field("title").text(),
+      })),
+    }));
   }
 
   /** The problems of a form that no field of it says already. */

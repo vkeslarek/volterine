@@ -45,11 +45,16 @@ export class Runner {
     if (this.store.tab() === undefined) {
       return;
     }
-    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, notice: undefined });
+    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, stimulus: undefined, notice: undefined });
     await this.forms();
     await this.projects.attempt(async () => {
       this.store.set({ advice: Answers.advice(await this.backend.call("toolchain", {})) });
     });
+  }
+
+  /** Fills the forms again, after the dialog changed the drawing itself. */
+  public refill(): void {
+    void this.forms();
   }
 
   /** Changes the settings; they are part of the design and not a step of its history. */
@@ -70,7 +75,7 @@ export class Runner {
       const answer = await this.backend.call("analysis_forms", { design: tab.design });
       // The answer of a drawing that changed since is left to the one asked for it.
       if (this.store.tab()?.design === tab.design) {
-        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer) });
+        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer), stimulus: Forms.stimulus(answer) });
       }
     });
   }

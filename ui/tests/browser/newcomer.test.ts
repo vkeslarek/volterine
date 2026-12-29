@@ -27,4 +27,15 @@ describe("a newcomer's first circuit", () => {
     const listed = bench.page.locator(".properties").locator("#problems-list .fault-item");
     await expect.poll(() => listed.count()).toBe(3);
   });
+
+  it("is told before an AC run that nothing moves it, and takes the offered stimulus", async () => {
+    await bench.newProject("moved");
+    await bench.place("Pulse voltage", 0, 0);
+    await bench.page.getByRole("button", { name: "Run", exact: true }).click();
+    const dialog = bench.page.getByRole("dialog");
+    await dialog.getByRole("radio", { name: "AC" }).click();
+    await dialog.getByRole("checkbox", { name: "Run AC" }).check();
+    await dialog.getByRole("button", { name: "Use V1 as the stimulus, 1 V" }).click();
+    await expect.poll(() => dialog.locator(".before-run").count()).toBe(0);
+  });
 });
