@@ -210,8 +210,10 @@ hatched; a pulse shows at every zoom; step to the next edge and cursors that sna
 and carried between plots; CSV (the changes), PNG and SVG; period, duty and delay between edges by the measurements that
 exist.
 
-Not in: the list in the readout of several changes at one time (the second half of TW-18), values of digital nets on
-the sheet after an operating point (TW-20), and the frame time of TW-32 in the native
+Also: several changes at one time are listed in the readout; after an operating point a digital net says its level or
+count on the sheet in its colour (TW-20); a bit of a type with states is a middle line when Z and hatched when X.
+
+Not in: the frame time of TW-32 in the native
 window, which is of the speed figures and not of the gate.
 
 ## Tasks

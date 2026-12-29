@@ -21,10 +21,20 @@ const EXACT = 53;
 
 /** Writing levels. */
 export class Levels {
-  /** The value of a signal of `bits` in `form`; one too wide to be held whole is marked as near it. */
-  public static written(value: number, bits: number, form: NumberForm = "hex"): string {
+  /**
+   * The value of a signal of `bits` in `form`; one too wide to be held whole is marked as near it. A signal of a type
+   * with states is a digit of as many states for each bit, the lowest first: a bus with a bit that is neither 0 nor 1 is
+   * written bit by bit, the highest first.
+   */
+  public static written(value: number, bits: number, form: NumberForm = "hex", states?: readonly string[]): string {
     if (!Number.isInteger(value)) {
       return "unknown";
+    }
+    if (states !== undefined) {
+      const said = Levels.stated(value, bits, states);
+      const plain = said.every((bit) => bit === "0" || bit === "1");
+      const text = said.toReversed().join("");
+      return plain && bits > 1 ? Levels.written(Number.parseInt(text, 2), bits, form) : text;
     }
     const near = bits > EXACT ? "≈" : "";
     if (bits <= 1) {
@@ -40,6 +50,16 @@ export class Levels {
     }
     const negative = form === "signed" && whole >= 1n << BigInt(bits - 1);
     return `${near}${String(negative ? whole - (1n << BigInt(bits)) : whole)}`;
+  }
+
+  /** The state of each bit of `value`, the lowest first, among `states`. */
+  public static stated(value: number, bits: number, states: readonly string[]): string[] {
+    let left = value;
+    return Array.from({ length: bits }, () => {
+      const code = left % states.length;
+      left = Math.floor(left / states.length);
+      return states[code] ?? "?";
+    });
   }
 
   /** How an expression reads the signal `name` of a recorded net, probe or curve. */

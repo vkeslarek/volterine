@@ -25,6 +25,8 @@ export interface SheetValue {
   /** `voltage net`, `current identity` or `meter identity`. */
   readonly key: string;
   readonly measures: "voltage" | "current" | "meter";
+  /** The colour of the type of a net's wire, by its name in the theme. */
+  readonly colour?: string | undefined;
   /** Of a meter, whether the drawing changed since its run; the other values are stale all together. */
   readonly stale?: boolean;
   readonly text: string;
@@ -159,7 +161,8 @@ export class SheetValues {
         return [];
       }
       const text = SheetValues.ofNet(sheet, net, value, "sheet");
-      return [{ key: `voltage ${net}`, measures: "voltage", text, at: placement.voltage(net, text) }];
+      const colour = NetTypes.of(sheet).typeOf(net)?.label;
+      return [{ key: `voltage ${net}`, measures: "voltage", colour, text, at: placement.voltage(net, text) }];
     });
     const currents = sheet.design.components.flatMap((component): SheetValue[] => {
       const value = shown === "all" ? operating.currents.get(component.id) : undefined;

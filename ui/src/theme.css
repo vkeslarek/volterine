@@ -656,6 +656,15 @@ button.part[aria-pressed="true"] {
   fill: var(--ana);
 }
 
+/* A net of a digital type is told in the colour of its wire. */
+.sheet-value.voltage.wire-digital {
+  fill: var(--wire-digital);
+}
+
+.sheet-value.voltage.wire-signal {
+  fill: var(--wire-signal);
+}
+
 .sheet-value.current {
   fill: var(--dig);
 }
@@ -1731,6 +1740,13 @@ progress {
 
 .readout td.held {
   font-weight: 700;
+}
+
+.instant-changes {
+  margin: var(--s2) 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
 }
 
 .readout dl {

@@ -1,4 +1,5 @@
 import { EdgeSteps } from "./EdgeSteps";
+import { InstantChanges } from "./InstantChanges";
 import { MarkerRow } from "./MarkerRow";
 import type { PlotState } from "../../model/Plot";
 import type { Frame } from "../../model/PlotLayout";
@@ -53,6 +54,7 @@ export function CursorReadout(props: {
         </tbody>
       </table>
       <EdgeSteps plot={plot} frames={props.frames} />
+      <InstantChanges summary={summary} plot={plot} frames={props.frames} />
       <dl>
         {CursorFacts.between(plot.a?.at, plot.b?.at, unit, readings).map((fact) => (
           <div key={fact.name}>

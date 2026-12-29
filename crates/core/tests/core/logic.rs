@@ -829,3 +829,22 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         assert_eq!(named.join(" "), parts, "{message}");
     }
 }
+
+#[test]
+fn a_level_that_changes_twice_at_one_instant_leaves_both_changes() {
+    // A clock into a gate that says whether its two inputs differ, once directly and once through a buffer with no delay.
+    let drawing = Drawing::new()
+        .part("K", "clock", [0, 0])
+        .part("B", "buffer", [10, 10])
+        .set("B", "delay", "0")
+        .part("X", "xor", [20, 0])
+        .set("X", "delay", "0")
+        .net("clk", &["K.q", "B.a", "X.a[0]"])
+        .net("late", &["B.y", "X.a[1]"])
+        .voltage("Q", "X.y");
+    let curves = Curves::of(drawing.design, "3m");
+    // At an edge of the clock the gate is high for no time: three rows at one instant keep that it was.
+    let edge: Vec<(f64, f64)> = curves.rows("Q", 4e-4, 6e-4).collect();
+    let time = edge.first().map_or(0.0, |row| row.0);
+    assert_eq!(edge, [(time, 0.0), (time, 1.0), (time, 0.0)]);
+}

@@ -139,17 +139,39 @@ describe("logic tracks", () => {
     const before = await Sight.names();
     await legend.filter({ hasText: before.at(-1) ?? "" }).dragTo(legend.first());
     await expect.poll(async () => (await Sight.names())[0]).toBe(before.at(-1));
+    // A net taken out comes back by Ctrl+click on its wire, and a track is carried to another plot.
+    await bench.results.getByRole("button", { name: "Remove U1.q" }).click();
+    await bench.page.keyboard.press("F4");
+    await bench.page.keyboard.down("Control");
+    await bench.click(6, 0);
+    await bench.page.keyboard.up("Control");
+    await expect.poll(() => Sight.names()).toContain("U1.q");
+    await bench.page.keyboard.press("F4");
+    await bench.results.getByRole("button", { name: "Add plot" }).click();
+    await bench.results.getByRole("button", { name: "Curves", exact: true }).click();
+    const [from, to] = [bench.results.locator(".card").first(), bench.results.locator(".card").nth(1)];
+    const held = await from.locator(".legend li").count();
+    await from.locator(".legend li").filter({ hasText: "U2.enable" }).dragTo(to.locator(".card-body"));
+    await expect.poll(() => from.locator(".legend li").count()).toBe(held - 1);
+    await to.getByRole("button", { name: "Delete the plot" }).click();
     // Levels alone are written as their changes, with every digit; the drawing has the values of the bus.
     const [head = "", ...rows] = (await Sight.taken("All numbers (CSV)")).trimEnd().split("\n");
-    // The six nets, the four bits of the bus and the time.
-    expect(head.split(/,(?! )/)).toHaveLength(names.length + 4 + 1);
+    // The time, the five nets that stayed (one was carried away) and the four bits of the bus.
+    expect(head.split(/,(?! )/)).toHaveLength(names.length + 4);
     // 32 edges of the clock and, a delay after every other one, a change of the count; 98 rows were run.
     expect(rows.length).toBeLessThan(55);
     expect(rows[1]).toMatch(/^[\d.e+-]+(,\d+)+$/);
     const drawing = await Sight.taken("Drawing (SVG)");
     expect(drawing).toContain(">0b0001</text>");
     expect(drawing).toContain(count);
+    // At an operating point each digital net says its level on the sheet, and the bus its count, in their colour.
+    await bench.page.keyboard.press("F4");
+    expect(await bench.run("Operating point")).toContain("Done");
+    await bench.page.getByRole("radio", { name: "V", exact: true }).click();
+    const told = bench.page.locator("svg.canvas .sheet-value.wire-digital");
+    await expect.poll(async () => (await told.allTextContents()).sort()).toEqual(["0", "0", "0", "0", "1", "1"]);
     await Sight.opened("dark");
+    await bench.results.getByRole("tab", { name: "Transient" }).click();
     await bench.results.locator(".legend li").first().waitFor();
     await bench.page.keyboard.press("F4");
     await Sight.picture("tracks-dark");

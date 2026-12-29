@@ -9,7 +9,7 @@ import { CursorFacts, type CurveReading } from "./Readings";
 export class Readouts {
   /** What a reading says of a digital signal; nothing of an analog one. */
   public static level({ curve, signal }: Pick<Drawn, "curve" | "signal">): Pick<CurveReading, "level"> {
-    return signal.bits === undefined ? {} : { level: { bits: signal.bits, form: curve.form } };
+    return signal.bits === undefined ? {} : { level: { bits: signal.bits, form: curve.form, states: signal.states } };
   }
 
   /** The value of the curve a marker stands on, as the first pane of the plot writes it. */

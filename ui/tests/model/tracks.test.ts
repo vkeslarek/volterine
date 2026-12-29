@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { CursorFacts } from "../../src/model/Readings";
 import { Levels } from "../../src/model/Levels";
+import { Stepping } from "../../src/model/Stepping";
 import { PlotLayout } from "../../src/model/PlotLayout";
 import { Subjects } from "../../src/model/Subjects";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
@@ -64,6 +65,39 @@ describe("tracks", () => {
     expect(Sample.bands(Sample.track(rows)).map(([, , , text]) => text)).toEqual(["0x5", "0x9"]);
     const unknown: Trace = { kind: "samples", x: new Float64Array([0, 1]), y: new Float64Array([NaN, NaN]) };
     expect(Sample.bands(Sample.track(unknown, 1))).toEqual([["none", 0, 1000, "unknown"]]);
+  });
+
+  it("of a type with states: a Z in the middle, an X hatched, a bus written bit by bit", () => {
+    const states = ["0", "1", "Z", "X"];
+    // The lowest bit first: 1, 0, Z, Z.
+    const code = 1 + 2 * 16 + 2 * 64;
+    expect([Levels.written(code, 4, "hex", states), Levels.written(1 + 4, 2, "binary", states)]).toEqual([
+      "ZZ01",
+      "0b11",
+    ]);
+    const rows: Trace = { kind: "samples", x: new Float64Array([0, 0.25, 0.5, 1]), y: new Float64Array([1, 2, 3, 0]) };
+    const bit = {
+      ...Sample.track(rows, 1),
+      states,
+      written: (value: number) => Levels.written(value, 1, "hex", states),
+    };
+    expect(Tracks.line(rows, states)).toMatchObject({ y: new Float64Array([1, 0.5, 0.5, 0]) });
+    expect(Sample.bands(bit)).toEqual([["none", 500, 1000, "X"]]);
+  });
+
+  it("list what a signal passed through when it changed several times at one instant", () => {
+    const drawn = (name: string, bits: number) => {
+      const signal = Sample.signal(name, 0, bits);
+      const curve = { subject: { kind: "quantity" as const, name }, called: name, colour: 0 };
+      return { curve, name, signal, column: 0, side: "left" as const, unit: "", shownAs: "track" as const };
+    };
+    const levels = [drawn("glitch", 1), drawn("once", 1), drawn("count", 4)];
+    const passed = [
+      [0, 1, 0],
+      [0, 1],
+      [1, 3, 2],
+    ];
+    expect(Stepping.told("A", levels, passed)).toEqual(["glitch at A: 0 → 1 → 0", "count at A: 0x1 → 0x3 → 0x2"]);
   });
 
   it("stand under the curves of their plot, or alone", () => {

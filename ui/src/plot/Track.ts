@@ -6,6 +6,7 @@
 
 import type { AxisScale } from "./AxisScale";
 import type { Box } from "./Picture";
+import { Levels } from "../model/Levels";
 import type { Trace } from "./Trace";
 
 /** A stretch of a track, from and to as shares of the view. */
@@ -20,6 +21,8 @@ export interface Stretch {
 export interface Track {
   readonly name: string;
   readonly bits: number;
+  /** What a bit of it holds, when it is one of a few things. */
+  readonly states?: readonly string[] | undefined;
   readonly colour: string;
   readonly trace: Trace | undefined;
   /** A value as it is written. */
@@ -88,6 +91,14 @@ export class Tracks {
       const left = box.left + stretch.from * box.width;
       const end = box.left + stretch.to * box.width;
       const fits = (text: string) => (end - left >= text.length * LETTER + ROOM ? text : undefined);
+      const said =
+        track.states === undefined || stretch.value === undefined || Number.isNaN(stretch.value)
+          ? []
+          : Levels.stated(stretch.value, track.bits, track.states);
+      // A bit that is X is hatched; a Z is the line of its bit in the middle, or the letter in the value of a bus.
+      if (said.includes("X") && stretch.value !== undefined) {
+        return [{ kind: "none", left, right: end, text: fits(track.written(stretch.value)) }];
+      }
       if (stretch.value === undefined) {
         return track.bits > 1 ? [{ kind: "changing", left, right: Math.max(end, left + 1), text: undefined }] : [];
       }
@@ -96,6 +107,28 @@ export class Tracks {
       }
       return track.bits > 1 ? [{ kind: "value", left, right: end, text: fits(track.written(stretch.value)) }] : [];
     });
+  }
+
+  /**
+   * The line of a bit of `trace` among `states`: 0 and 1 at their heights, anything else in the middle. A column of
+   * pixels that changes between such a value and another fills the track.
+   */
+  public static line(trace: Trace, states: readonly string[]): Trace {
+    const height = (value: number) => {
+      const said = states[value];
+      return said === undefined ? Number.NaN : said === "0" ? 0 : said === "1" ? 1 : 0.5;
+    };
+    if (trace.kind === "samples") {
+      return { ...trace, y: trace.y.map(height) };
+    }
+    const held = (place: number) => Object.is(trace.least[place], trace.greatest[place]);
+    const plain = (value: number) => Number.isNaN(value) || states[value] === "0" || states[value] === "1";
+    const bound = (values: Float64Array, filled: number) =>
+      values.map((value, place) => {
+        const both = plain(trace.least[place] ?? Number.NaN) && plain(trace.greatest[place] ?? Number.NaN);
+        return held(place) || both ? height(value) : filled;
+      });
+    return { ...trace, least: bound(trace.least, 0), greatest: bound(trace.greatest, 1) };
   }
 
   /** The corners of the hexagon of a held value from `left` to `right` between `top` and `bottom`. */

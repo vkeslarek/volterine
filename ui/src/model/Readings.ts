@@ -17,7 +17,11 @@ export interface CurveReading {
   readonly holdsA: boolean;
   readonly holdsB: boolean;
   /** Of a digital signal: its bits and the form it is written in. */
-  readonly level?: { readonly bits: number; readonly form: NumberForm | undefined };
+  readonly level?: {
+    readonly bits: number;
+    readonly form: NumberForm | undefined;
+    readonly states?: readonly string[] | undefined;
+  };
 }
 
 /** One line of the readout. */
@@ -41,7 +45,7 @@ export class CursorFacts {
     if (level === undefined) {
       return CursorFacts.written(value, unit);
     }
-    return Number.isFinite(value) ? Levels.written(value, level.bits, level.form) : "—";
+    return Number.isFinite(value) ? Levels.written(value, level.bits, level.form, level.states) : "—";
   }
 
   /** Whether a unit is written without a prefix. */

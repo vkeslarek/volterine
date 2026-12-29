@@ -84,3 +84,53 @@ impl ResultReader {
         Ok(found)
     }
 }
+
+/// What the levels of some columns passed through at one instant.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstantQuery {
+    /// The project.
+    pub directory: PathBuf,
+    /// The analysis.
+    pub analysis: String,
+    /// The run the page knows.
+    pub run: String,
+    /// The columns of the levels.
+    pub columns: Vec<usize>,
+    /// The instant.
+    pub at: f64,
+}
+
+impl ResultReader {
+    /// For each column of `query` the values it held at its instant, the one before and the one after among them, in
+    /// order; empty where no row stands at it.
+    pub fn instant(&self, query: &InstantQuery) -> Result<Vec<Vec<f64>>, Refusal> {
+        let folder = ResultFolder::of(&query.directory, &query.analysis);
+        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
+        if manifest.run != query.run {
+            return Err(Refusal::new("the result was replaced by another run"));
+        }
+        let mut files = vec![ResultFolder::scale(&folder)];
+        files.extend(
+            query
+                .columns
+                .iter()
+                .map(|column| ResultFolder::column(&folder, *column)),
+        );
+        let mut held: Vec<Vec<f64>> = vec![Vec::new(); query.columns.len()];
+        Rows::each(&files, manifest.rows, |values| {
+            if values[0] > query.at {
+                return ControlFlow::Break(());
+            }
+            if values[0].to_bits() == query.at.to_bits() {
+                for (column, value) in held.iter_mut().zip(&values[1..]) {
+                    if column.last().is_none_or(|last| last.to_bits() != value.to_bits()) {
+                        column.push(*value);
+                    }
+                }
+            }
+            ControlFlow::Continue(())
+        })?;
+        Ok(held)
+    }
+}

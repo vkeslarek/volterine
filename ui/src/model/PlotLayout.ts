@@ -7,6 +7,7 @@ import { Traces, type Trace } from "../plot/Trace";
 import type { Curve } from "./Curve";
 import { Legend } from "./Legend";
 import { Levels } from "./Levels";
+import { Tracks } from "../plot/Track";
 import type { PlotState } from "./Plot";
 import type { ResultSummary, Signal } from "./ResultAnswers";
 import type { Subjects } from "./Subjects";
@@ -207,12 +208,14 @@ export class PlotLayout {
         const track = {
           name,
           bits,
+          states: signal.states,
           colour: level,
           trace,
-          written: (value: number) => Levels.written(value, bits, curve.form),
+          written: (value: number) => Levels.written(value, bits, curve.form, signal.states),
         };
         // A bit is a line at two heights; a bus is drawn from its stretches.
-        const lines = bits === 1 && trace !== undefined ? [{ trace, side: "left" as const, colour: level }] : [];
+        const line = trace === undefined || signal.states === undefined ? trace : Tracks.line(trace, signal.states);
+        const lines = bits === 1 && line !== undefined ? [{ trace: line, side: "left" as const, colour: level }] : [];
         const left = { scale: new AxisScale(LEVEL, false), ticks: [], title: "" };
         return { ...shared, left, right: undefined, curves: lines, track };
       }

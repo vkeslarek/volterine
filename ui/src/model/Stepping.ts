@@ -4,6 +4,7 @@ import { Curves } from "./Curve";
 import type { Cursor, PlotState } from "./Plot";
 import type { Drawn, Frame } from "./PlotLayout";
 import type { ResultSummary } from "./ResultAnswers";
+import { Levels } from "./Levels";
 import type { Results } from "./Results";
 
 /** Which change of a level is asked for. */
@@ -26,6 +27,23 @@ export class Stepping {
   /** The cursors of `plot` that stand on digital signals. */
   public static cursors(plot: PlotState, frames: readonly Frame[]): ("a" | "b")[] {
     return (["a", "b"] as const).filter((which) => Stepping.level(plot[which], frames) !== undefined);
+  }
+
+  /** The digital signals of `frames`. */
+  public static levels(frames: readonly Frame[]): Drawn[] {
+    return frames.flatMap((frame) => frame.drawn).filter((each) => each.signal.bits !== undefined);
+  }
+
+  /**
+   * A line for each digital signal that changed more than once at the instant of cursor `name`: all it passed through,
+   * `passed` holding the values of each of `levels` there.
+   */
+  public static told(name: string, levels: readonly Drawn[], passed: readonly (readonly number[])[]): string[] {
+    return levels.flatMap(({ name: called, curve, signal }, place) => {
+      const values = passed[place] ?? [];
+      const written = values.map((value) => Levels.written(value, signal.bits ?? 1, curve.form, signal.states));
+      return values.length > 2 ? [`${called} at ${name}: ${written.join(" → ")}`] : [];
+    });
   }
 
   /** The place of the edge `toward` from `cursor`, when it stands on a digital signal that has one. */

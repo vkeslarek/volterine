@@ -911,6 +911,15 @@ fn a_level_is_stepped_edge_by_edge_taken_bit_by_bit_measured_and_written_as_its_
     assert_eq!(edge(1.0, "previous", 0.0), None);
     assert_eq!(edge(1.8, "nearest", 0.5), Some(2.0));
     assert_eq!(edge(1.5, "nearest", 0.4), None);
+    // What a level passed through at one instant is told in order; an instant without a row has nothing.
+    let held = |at: f64| {
+        let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
+                            "columns": [0], "at": at });
+        let query = serde_json::from_value(asked).expect("a query");
+        written.reader.instant(&query).expect("answered")
+    };
+    assert_eq!(held(1.0), [vec![0.0, 1.0]]);
+    assert_eq!(held(1.2), [Vec::<f64>::new()]);
     // Its lowest bit is a level of its own.
     let bit = written.curve("bit(count, 0)");
     assert_eq!(bit["signal"]["bits"], 1, "{bit}");

@@ -32,17 +32,19 @@ export function LevelTools(props: { curve: Curve; name: string; signal: Signal }
           </option>
         ))}
       </select>
-      <button
-        type="button"
-        className="tool"
-        aria-label={`Show the bits of ${name}`}
-        title="Show its bits"
-        onClick={() => {
-          change((plot) => Plot.unfolded(plot, curve, Levels.taken(Levels.read(name, signal), bits)));
-        }}
-      >
-        <Rows3 size={12} />
-      </button>
+      {signal.states !== undefined ? null : (
+        <button
+          type="button"
+          className="tool"
+          aria-label={`Show the bits of ${name}`}
+          title="Show its bits"
+          onClick={() => {
+            change((plot) => Plot.unfolded(plot, curve, Levels.taken(Levels.read(name, signal), bits)));
+          }}
+        >
+          <Rows3 size={12} />
+        </button>
+      )}
     </>
   );
 }
