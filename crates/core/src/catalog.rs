@@ -66,7 +66,7 @@ pub struct Part {
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
     /// The ports that drive their nets, among those whose type cannot say it in the module (`direction_by_part`);
-    /// the others of such a type read theirs.
+    /// the others of such a type read theirs. Among the electrical ones, the port a net nobody named is called by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<String>,
     /// The list params that may be left empty: `[]` is then written, as MSL takes no length from a default.

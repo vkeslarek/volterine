@@ -45,6 +45,8 @@ pub struct Net {
     pub made: bool,
     /// The ids of its terminals.
     pub terminals: Vec<String>,
+    /// The terminal of what drives it: an output of its part.
+    pub driver: Option<String>,
     /// The places of its wires in the design.
     pub wires: Vec<usize>,
     /// The id of its wire type, the highest rank among what is on it.
@@ -62,9 +64,9 @@ impl Net {
             .is_none_or(|found| found.drivers == Drivers::Any)
     }
 
-    /// What the net is called to a person: its label, or else its first terminal.
+    /// What the net is called to a person: its label, else the terminal that drives it, else its first one.
     pub fn called(&self) -> String {
-        match self.terminals.first() {
+        match self.driver.as_ref().or(self.terminals.first()) {
             Some(terminal) if self.made => terminal.clone(),
             _ => self.name.clone(),
         }
@@ -191,6 +193,13 @@ impl Terminal {
 }
 
 impl Netlist {
+    /// Whether the part of `terminal` names it as one that gives, where its type cannot say it.
+    fn is_output(design: &Design, catalog: &Catalog, terminal: &Terminal) -> bool {
+        let placed = design.component(&terminal.component);
+        let part = placed.and_then(|placed| catalog.part(&placed.part));
+        part.is_some_and(|part| part.outputs.contains(&terminal.port))
+    }
+
     /// Whether a current flows into the terminal `id`, by the type of its wire.
     pub fn carries_current(&self, id: &str, catalog: &Catalog) -> bool {
         let net = self.terminal_nets.get(id);
@@ -388,7 +397,12 @@ impl Netlist {
             let driver = members.clone().find(|terminal| terminal.drives);
             let widest = members.map(|terminal| terminal.width).max();
             let width = driver.map(|terminal| terminal.width).or(widest).unwrap_or(1);
+            let giving = group.terminals.iter().map(|place| &terminals[*place]);
+            let giver = giving
+                .clone()
+                .find(|terminal| terminal.drives || Netlist::is_output(design, catalog, terminal));
             let net = Net {
+                driver: giver.map(|terminal| terminal.id.clone()),
                 name,
                 width,
                 wire_type,

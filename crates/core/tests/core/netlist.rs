@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::support::{Bench, Drawing};
 use serde::Deserialize;
 use volterine_core::design::{Design, Label, Measures, Probe};
-use volterine_core::netlist::Netlist;
+use volterine_core::netlist::{Net, Netlist};
 
 /// The names of the nets of `drawing` with the terminals of each.
 struct Nets;
@@ -240,5 +240,29 @@ fn each_row_of_the_table_of_cases_is_a_fault_or_allowed() {
         Nets::faults(&shorted),
         Vec::<String>::new(),
         "both terminals on one net"
+    );
+}
+
+#[test]
+fn a_net_nobody_named_is_called_by_what_drives_it() {
+    let drawing = Drawing::new()
+        .part("X1", "opamp", [0, 0])
+        .part("C1", "capacitor", [20, 0])
+        .part("K1", "signal-constant", [0, 20])
+        .part("B1", "signal-gain", [20, 20]);
+    let mut design = drawing.design.clone();
+    // Each pair joined by two legs, the reader of the net first.
+    for [one, other] in [["C1.p", "X1.p"], ["B1.u", "K1.y"]] {
+        let [from, to] = [one, other].map(|id| drawing.terminal(id).at);
+        design.wires.push([from[0], from[1], from[0], to[1]]);
+        design.wires.push([from[0], to[1], to[0], to[1]]);
+    }
+    let netlist = Netlist::of(&design, Bench::catalog());
+    let called: Vec<String> = netlist.nets.iter().map(Net::called).collect();
+    assert!(
+        ["X1.p", "K1.y"]
+            .iter()
+            .all(|name| called.iter().any(|each| each == name)),
+        "{called:?}"
     );
 }
