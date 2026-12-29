@@ -266,19 +266,21 @@ export class Catalog {
   /** The symbol of a component, with the pins, leads and names of its repeated port. */
   public symbolOf(component: Component): SymbolShape | undefined {
     const part = this.part(component.part);
-    return part === undefined ? undefined : this.shapeOf(part, new Sizing(part, component.params));
+    return part === undefined
+      ? undefined
+      : this.shapeOf(part, new Sizing(part, component.params), component.turn % 2 !== 0);
   }
 
   /** The symbol of a part as it is placed, for the palette. */
   public glyphOf(part: Part): SymbolShape | undefined {
-    return this.shapeOf(part, new Sizing(part, part.starts));
+    return this.shapeOf(part, new Sizing(part, part.starts), false);
   }
 
-  /** The symbol of `part` in the shape `sizing` gives it. */
-  private shapeOf(part: Part, sizing: Sizing): SymbolShape | undefined {
+  /** The symbol of `part` in the shape `sizing` gives it; `upright` when it is turned by a quarter. */
+  private shapeOf(part: Part, sizing: Sizing, upright: boolean): SymbolShape | undefined {
     const symbol = this.symbol(part.symbol);
     if (symbol?.holds !== undefined) {
-      return this.filled(part.symbol, symbol, symbol.holds, sizing.text(symbol.holds.param) ?? "");
+      return this.filled(part.symbol, symbol, symbol.holds, sizing.text(symbol.holds.param) ?? "", upright);
     }
     if (symbol === undefined || part.repeats === undefined || symbol.repeat === undefined) {
       return symbol;
@@ -301,20 +303,28 @@ export class Catalog {
     symbol: SymbolShape,
     holds: NonNullable<SymbolShape["holds"]>,
     value: string,
+    upright: boolean,
   ): SymbolShape {
-    const key = `${id} ${value}`;
+    const key = `${id} ${String(upright)} ${value}`;
     let found = this.stretched.get(key);
     if (found === undefined) {
-      found = Catalog.hold(symbol, holds, holds.written[value] ?? value);
+      found = Catalog.hold(symbol, holds, holds.written[value] ?? value, upright);
       this.stretched.set(key, found);
     }
     return found;
   }
 
-  /** `symbol` with a body as wide as `text` needs and the text in its middle. */
-  private static hold(symbol: SymbolShape, holds: NonNullable<SymbolShape["holds"]>, text: string): SymbolShape {
-    const [west, north, east, south] = holds.frame;
-    const left = Math.min(west, east - text.length * HELD.character - HELD.margin);
+  /**
+   * `symbol` with a body that holds `text` in its middle. The text stays level however the part is turned, so the body
+   * grows along the axis that lies across the sheet: its own width, or its height when it is turned by a quarter.
+   */
+  private static hold(
+    symbol: SymbolShape,
+    holds: NonNullable<SymbolShape["holds"]>,
+    text: string,
+    upright: boolean,
+  ): SymbolShape {
+    const [left, north, east, south] = Catalog.grown(holds.frame, text.length * HELD.character + HELD.margin, upright);
     const body: Stroke = {
       kind: "path",
       data: `M${String(left)} ${String(north)} H${String(east)} V${String(south)} H${String(left)} Z`,
@@ -323,10 +333,20 @@ export class Catalog {
     const [first, top, last, bottom] = symbol.bounds;
     return {
       ...symbol,
-      bounds: [Math.min(first, left), top, last, bottom],
+      bounds: [Math.min(first, left), Math.min(top, north), last, Math.max(bottom, south)],
       draw: [body, ...symbol.draw, written],
       holds: undefined,
     };
+  }
+
+  /** `frame` made to take `wide`: longer to the left, or taller about its middle when it is `upright`. */
+  private static grown([west, north, east, south]: Box, wide: number, upright: boolean): Box {
+    if (!upright) {
+      return [Math.min(west, east - wide), north, east, south];
+    }
+    const middle = (north + south) / 2;
+    const half = Math.max(south - north, wide) / 2;
+    return [west, middle - half, east, middle + half];
   }
 
   /** The height of a repeated pin from that of the symbol's one: downwards in order, or -1, 1, -3, 3 and so on. */
