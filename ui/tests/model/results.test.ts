@@ -18,6 +18,7 @@ import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
 import { Table, type TableColumn } from "../../src/model/Table";
 import { AxisScale } from "../../src/plot/AxisScale";
+import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { States } from "../../src/model/State";
 import { Studio } from "../../src/model/Studio";
@@ -289,6 +290,23 @@ describe("a curve", () => {
     const first = await studio.results.spreads("/p", summary, [0], false, 1);
     const both = await studio.results.spreads("/p", summary, [0, 1], false, 1);
     expect([asked, [...first.keys()], [...both.keys()]]).toEqual([[[0], [1]], [0], [0, 1]]);
+  });
+
+  it("asks a measurement shown in two places once", async () => {
+    let asked = 0;
+    const studio = new Studio({
+      call: () => {
+        asked += 1;
+        return Promise.resolve(new Json({ number: { value: 2, unit: "V" } }));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const target = { directory: "/p", summary: Results.of(Drawn.signals()), design: Drawn.design };
+    const both = await Promise.all([1, 2].map(() => studio.computing.measure(target, "mean(vout)")));
+    await studio.computing.measure(target, "mean(vout)", [0, 0.5]);
+    expect([asked, both.map((answer) => answer.kind)]).toEqual([2, ["number", "number"]]);
   });
 
   it("is said to be gone with its probe, and is back at undo", () => {

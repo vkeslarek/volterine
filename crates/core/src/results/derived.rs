@@ -1,6 +1,7 @@
 //! Expressions over a result: a curve becomes columns of its own, which every view reads as any other; a measurement
 //! gives one number. Both are computed here, on every row of the run.
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use crate::design::{Design, Measures};
 use crate::expression::Fault;
 use crate::expression::evaluation::{Evaluation, Stop};
 use crate::expression::names::{Columns, Names};
-use crate::expression::syntax::{Node, Parser};
+use crate::expression::syntax::{Node, Parser, Term};
 use crate::expression::value::{Data, Steps, Value};
 use crate::netlist::Netlist;
 use crate::refusal::Refusal;
@@ -46,7 +47,7 @@ pub struct ExpressionQuery {
 }
 
 /// What a text gave.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Answered {
     /// A curve, as a signal of the result.
@@ -73,6 +74,34 @@ impl From<Stop> for Answered {
             Stop::Wrong(fault) => Answered::Fault(fault),
             Stop::Missing(reason) => Answered::Reason(reason),
         }
+    }
+}
+
+/// The measures that the least and the greatest of a column answer by themselves.
+const OF_EXTREMES: [&str; 3] = ["minimum", "maximum", "peak_to_peak"];
+
+/// The columns of a result as two rows each, their least and greatest, over the two ends of the scale. Only what reads
+/// one signal and nothing beside it can be asked of them.
+struct Extremes<'manifest> {
+    /// What the result holds.
+    manifest: &'manifest Manifest,
+    /// The least and the greatest of each signal's column that has a number.
+    extents: HashMap<usize, [f64; 2]>,
+    /// The first and the last value of the scale.
+    ends: [f64; 2],
+}
+
+impl Columns for Extremes<'_> {
+    fn column(&self, number: usize) -> Result<Vec<f64>, String> {
+        let plain = |signal: &SignalEntry| signal.column == number && signal.phase.is_none() && signal.coded.is_none();
+        match self.extents.get(&number) {
+            Some(extent) if self.manifest.signals.iter().any(plain) => Ok(extent.to_vec()),
+            _ => Err("read the rows".to_string()),
+        }
+    }
+
+    fn scale(&self) -> Result<Vec<f64>, String> {
+        Ok(self.ends.to_vec())
     }
 }
 
@@ -147,7 +176,7 @@ impl ResultReader {
         Ok(Answered::Signal(ResultReader::entry(query, &found)))
     }
 
-    /// The number that the text of `query` measures.
+    /// The number that the text of `query` measures. It is asked of the rows once for each text, range and run.
     pub fn measurement(&self, query: &ExpressionQuery, catalog: &Catalog) -> Result<Answered, Refusal> {
         let Some(manifest) = ResultReader::ended(query)? else {
             return Ok(Answered::Reason("Measured when the run ends.".to_string()));
@@ -156,23 +185,105 @@ impl ResultReader {
             (Some(from), Some(to)) => Some([from, to]),
             _ => None,
         };
-        let (node, value) = match ResultReader::evaluated(query, &manifest, catalog, range, &self.counted) {
-            Ok(done) => done,
-            Err(stop) => return Ok(stop.into()),
+        let columns = ResultReader::columns_of(query);
+        let key = format!("{} {range:?}", ResultReader::key(query, catalog));
+        if let Some(answered) = self.with(&columns, |store| Ok(store.answered(&key)))? {
+            return Ok(answered);
+        }
+        let answered = match self.of_extremes(query, &manifest, catalog, range)? {
+            Some(answered) => answered,
+            None => self.of_rows(query, &manifest, catalog, range),
         };
+        self.with(&columns, |store| {
+            store.answer(key, answered.clone());
+            Ok(())
+        })?;
+        Ok(answered)
+    }
+
+    /// The answer of a least, a greatest or a peak to peak of one signal over the whole run, from the pyramid of its
+    /// column; none for anything else.
+    fn of_extremes(
+        &self,
+        query: &ExpressionQuery,
+        manifest: &Manifest,
+        catalog: &Catalog,
+        range: Option<[f64; 2]>,
+    ) -> Result<Option<Answered>, Refusal> {
+        let Ok(node) = Parser::read(&query.text) else {
+            return Ok(None);
+        };
+        let one_name = |node: &Node| matches!(node.term, Term::Name(_));
+        let one_signal = |node: &Node| match &node.term {
+            Term::Name(_) => true,
+            Term::Call(of, names) => (of == "v" || of == "i") && names.len() == 1 && names.iter().all(one_name),
+            Term::Number(_) | Term::Negated(_) | Term::Joined(..) => false,
+        };
+        let fits = matches!(&node.term, Term::Call(name, arguments)
+            if OF_EXTREMES.contains(&name.as_str()) && arguments.len() == 1 && arguments.iter().all(one_signal));
+        if !fits || range.is_some() || manifest.rows < 2 {
+            return Ok(None);
+        }
+        let netlist = Netlist::of(&query.design, catalog);
+        let extremes = self.with(&ResultReader::columns_of(query), |store| {
+            let mut extents = HashMap::new();
+            for signal in &manifest.signals {
+                // The pyramid leaves out what is not a finite number, which a measure of the column must see.
+                if store.all_finite(signal.column)
+                    && let Some(extent) = store.extent(signal.column)?
+                {
+                    extents.insert(signal.column, extent);
+                }
+            }
+            Ok((extents, store.ends()?))
+        })?;
+        let (extents, ends) = extremes;
+        let columns = Extremes {
+            manifest,
+            extents,
+            ends,
+        };
+        let names = Names {
+            manifest,
+            design: &query.design,
+            catalog,
+            netlist: &netlist,
+            columns: &columns,
+            gaps: std::cell::Cell::default(),
+        };
+        let evaluated = Evaluation { names, range }.value(&node);
+        Ok(evaluated.ok().map(|value| ResultReader::number(&node, &value)))
+    }
+
+    /// The answer read from every row.
+    fn of_rows(
+        &self,
+        query: &ExpressionQuery,
+        manifest: &Manifest,
+        catalog: &Catalog,
+        range: Option<[f64; 2]>,
+    ) -> Answered {
+        match ResultReader::evaluated(query, manifest, catalog, range, &self.counted) {
+            Ok((node, value)) => ResultReader::number(&node, &value),
+            Err(stop) => stop.into(),
+        }
+    }
+
+    /// The answer that the value of a measurement is.
+    fn number(node: &Node, value: &Value) -> Answered {
         if value.is_curve() {
             let message = "This is a curve, not one number: measure it, as in `mean(…)`, or add it as a curve.";
-            return Ok(Answered::Fault(Fault::at(node.span, message)));
+            return Answered::Fault(Fault::at(node.span, message));
         }
         let number = value.at(0);
         if value.is_complex() || !number.real.is_finite() {
-            return Ok(Answered::Reason("There is no finite real value.".to_string()));
+            return Answered::Reason("There is no finite real value.".to_string());
         }
-        Ok(Answered::Number {
+        Answered::Number {
             value: number.real,
             unit: value.unit.written(),
-            note: value.note,
-        })
+            note: value.note.clone(),
+        }
     }
 
     /// The manifest of the run the query names; none while it is still running.

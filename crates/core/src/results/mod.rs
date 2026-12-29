@@ -74,6 +74,11 @@ impl ResultFolder {
         folder.join(format!("s{number}.f64"))
     }
 
+    /// The path of the empty file that says that every sample of the column `number` in `folder` is a finite number.
+    pub fn finite(folder: &Path, number: usize) -> PathBuf {
+        folder.join(format!("s{number}.finite"))
+    }
+
     /// The path of what was measured of where the column `number` in `folder` spends the scale.
     pub fn spread(folder: &Path, number: usize, logarithmic: bool) -> PathBuf {
         let across = if logarithmic { "decades" } else { "linear" };

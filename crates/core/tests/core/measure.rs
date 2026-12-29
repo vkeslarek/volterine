@@ -344,6 +344,29 @@ fn arithmetic_follows_the_units() {
 }
 
 #[test]
+fn a_greatest_of_a_long_signal_reads_no_row_and_a_measure_is_read_once() {
+    let at: Vec<f64> = (0..100_000).map(f64::from).collect();
+    let rising = at.iter().map(|place| place / 99_999.0).collect();
+    let written = Written::timed(&at, vec![Signal::of("u", "V", rising)]);
+    let read = |text: &str| {
+        let before = written.reader.numbers_read();
+        let (value, _) = written.number(text);
+        (value, written.reader.numbers_read() - before)
+    };
+    for (text, expected) in [("maximum(u)", 1.0), ("peak_to_peak(u)", 1.0)] {
+        let (value, numbers) = read(text);
+        assert!(
+            (value - expected).abs() < 1e-15 && numbers < 2_000,
+            "{text}: {value}, {numbers} read"
+        );
+    }
+    let (mean, first) = read("mean(u)");
+    let (again, second) = read("mean(u)");
+    assert!(first >= 200_000 && second <= 4, "{first}, then {second} read");
+    assert!((mean - 0.5).abs() < 1e-12 && (again - mean).abs() < 1e-15);
+}
+
+#[test]
 fn a_wrong_expression_says_where_and_why() {
     let written = Written::timed(
         &[0.0, 1.0],

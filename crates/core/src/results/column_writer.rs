@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
-use crate::results::pyramid::{BLOCK, Pyramid};
+use crate::results::pyramid::{BLOCK, Pyramid, Sample};
 use crate::wire_types::State;
 
 /// The longest a row waits in a buffer before a reader can see it.
@@ -54,6 +54,8 @@ struct Column {
     values: BufWriter<File>,
     /// The extents of whole blocks, level by level.
     pyramid: Pyramid,
+    /// The file that says every sample so far is finite, taken away at the first that is not.
+    finite: Option<PathBuf>,
     /// The last number written, for an unwrapped column.
     last: Option<f64>,
 }
@@ -75,9 +77,21 @@ impl Column {
         turned
     }
 
+    /// Says of the column `number` in `folder`, which holds no sample yet, that all of its samples are finite.
+    fn said_finite(folder: &Path, number: usize) -> std::io::Result<PathBuf> {
+        let path = ResultFolder::finite(folder, number);
+        File::create(&path)?;
+        Ok(path)
+    }
+
     /// Writes one sample, the `count`-th, and the extents of the blocks it fills.
     fn push(&mut self, value: f64, count: usize) -> std::io::Result<()> {
         self.values.write_all(&value.to_le_bytes())?;
+        if !Sample::plain(value).is_finite()
+            && let Some(path) = self.finite.take()
+        {
+            std::fs::remove_file(path)?;
+        }
         self.pyramid.push(value, count)
     }
 }
@@ -108,6 +122,7 @@ impl ColumnWriter {
                     source: *source,
                     values: buffered(ResultFolder::column(folder, number))?,
                     pyramid: Pyramid::create(folder, number)?,
+                    finite: Some(Column::said_finite(folder, number)?),
                     last: None,
                 })
             })
@@ -127,6 +142,7 @@ impl ColumnWriter {
             source: ColumnSource::Value(0),
             values: BufWriter::new(File::create(ResultFolder::column(folder, number))?),
             pyramid: Pyramid::create(folder, number)?,
+            finite: Some(Column::said_finite(folder, number)?),
             last: None,
         };
         for (place, sample) in samples.iter().enumerate() {

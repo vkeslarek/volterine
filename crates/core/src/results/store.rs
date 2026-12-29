@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
+use crate::results::derived::Answered;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent, LEVELS, Pyramid, Sample};
 use crate::results::spread::{Line, PASSES, SpreadSearch};
@@ -422,6 +423,8 @@ pub struct ResultStore {
     counted: Read,
     /// The columns.
     series: Vec<Series>,
+    /// The measurements answered so far, by what was asked.
+    answers: HashMap<String, Answered>,
     /// The columns computed from others, by what computed them.
     derived: HashMap<String, Computed>,
     /// The spreads answered so far, by column and measure of the scale, with the rows they were made of.
@@ -462,6 +465,7 @@ impl ResultStore {
             },
             counted: Arc::clone(counted),
             series,
+            answers: HashMap::new(),
             derived: HashMap::new(),
             spreads: HashMap::new(),
             rows: 0,
@@ -570,6 +574,28 @@ impl ResultStore {
             self.direction = if ends[1] < ends[0] { -1.0 } else { 1.0 };
         }
         Ok(())
+    }
+
+    /// Whether every sample of `column` was said to be a finite number as it was written; of a result of an earlier
+    /// build nothing was said.
+    pub(crate) fn all_finite(&self, column: usize) -> bool {
+        ResultFolder::finite(&self.folder, column).exists()
+    }
+
+    /// What was answered for `key`, when it was asked.
+    pub(crate) fn answered(&self, key: &str) -> Option<Answered> {
+        self.answers.get(key).cloned()
+    }
+
+    /// Keeps what was answered for `key`.
+    pub(crate) fn answer(&mut self, key: String, answered: Answered) {
+        self.answers.insert(key, answered);
+    }
+
+    /// The first and the last value of the scale, in the order of the rows.
+    pub(crate) fn ends(&self) -> Result<[f64; 2], Refusal> {
+        let last = self.rows.saturating_sub(1);
+        Ok([self.scale.read(0, 1)?[0], self.scale.read(last, self.rows)?[0]])
     }
 
     /// The least and the greatest value of the scale; none without rows.

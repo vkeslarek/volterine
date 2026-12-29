@@ -18,6 +18,8 @@ export class Computing {
   private readonly backend: Backend;
   /** The functions, asked once. */
   private listed: Promise<FunctionEntry[]> | undefined;
+  /** The measurements asked, by what was asked: a formula shown in two places is asked once. */
+  private readonly asked = new Map<string, Promise<Answered>>();
 
   /** Requests over `backend`. */
   public constructor(backend: Backend) {
@@ -39,7 +41,16 @@ export class Computing {
   public async measure(target: Target, text: string, range?: readonly [number, number]): Promise<Answered> {
     const asked = Computing.asked(target, text);
     const ranged = range === undefined ? asked : { ...asked, from: range[0], to: range[1] };
-    return Computed.answered(await this.backend.call("measurement", ranged));
+    const key = JSON.stringify(ranged);
+    const held = this.asked.get(key);
+    if (held !== undefined) {
+      return held;
+    }
+    const answer = this.backend.call("measurement", ranged).then((json) => Computed.answered(json));
+    this.asked.set(key, answer);
+    // One that was refused may be asked again: the refusal is kept where the requests are.
+    answer.catch(() => this.asked.delete(key));
+    return answer;
   }
 
   /** The arguments every request has. */
