@@ -282,13 +282,16 @@ impl<'drawing> WireCheck<'drawing> {
             let Some(net) = self.net_type(group) else {
                 continue;
             };
-            if net.drivers != Drivers::One || self.mixed(group) || group.terminals.is_empty() {
+            if self.mixed(group) || group.terminals.is_empty() {
                 continue;
             }
             let members: Vec<&Terminal> = group.terminals.iter().map(|place| &self.terminals[*place]).collect();
+            // An output drives whatever its net is: two on one circuit node are two ideal sources.
             let drivers: Vec<&Terminal> = members.iter().copied().filter(|terminal| terminal.drives).collect();
             match drivers.as_slice() {
-                [] => issues.extend(self.undriven(group, net, &members)),
+                [] if net.drivers == Drivers::One => issues.extend(self.undriven(group, net, &members)),
+                [] => {}
+                [only] if self.marked(group) => issues.push(self.shorted(group, only)),
                 [_] => {}
                 [_, second, ..] => {
                     let names: Vec<String> = drivers.iter().map(|each| format!("`{}`", each.id)).collect();
@@ -301,6 +304,16 @@ impl<'drawing> WireCheck<'drawing> {
             }
         }
         issues
+    }
+
+    /// The fault of an output joined to a ground or a supply, which it would have to hold at another voltage.
+    fn shorted(&self, group: &Group, output: &Terminal) -> Issue {
+        let mark = if group.grounded { "the ground" } else { "a supply" };
+        let message = format!("`{}` is an output on {mark}: it would be shorted", output.id);
+        let mut issue = self.on_net(group, message);
+        issue.at = Some(output.at);
+        issue.element = Some(output.component.clone());
+        issue
     }
 
     /// The fault of a net that nothing drives, with the offer of a constant.

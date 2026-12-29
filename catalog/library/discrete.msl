@@ -1,0 +1,280 @@
+//! Parts that take a sample at every sample time and hold their output between. The first sample is the operating
+//! point's, the next ones come at 1, 2, 3... sample times. A small-signal analysis answers as the difference equation
+//! does at z = exp(jwT), without the droop of the hold.
+
+/// Whether a part takes its samples now: in a transient, once it has started.
+pub fn sampling() -> bool {
+    analysis(Analysis::Transient) && !is_static()
+}
+
+/// The input as it was at the last sample.
+pub module ZeroOrderHold(u: VSignal, y: VSignal) {
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    signal held: Bit<f64> = 0.0;
+    let tick = every(period, period);
+}
+
+digital for ZeroOrderHold {
+    on settle() && is_static() {
+        held <- v(u);
+    }
+    on tick {
+        held <- v(u);
+    }
+}
+
+analog for ZeroOrderHold {
+    potential(y) +> if sampling() { held } else { v(u) };
+}
+
+/// The sample before the last: the input one sample time late.
+pub module UnitDelay(u: VSignal, y: VSignal) {
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    /// Output until the second sample.
+    initial: f64 = 0.0;
+    signal last: Bit<f64> = 0.0;
+    signal shown: Bit<f64> = 0.0;
+    let tick = every(period, period);
+}
+
+digital for UnitDelay {
+    on settle() && is_static() {
+        last <- v(u);
+        shown <- initial;
+    }
+    on tick {
+        shown <- last;
+        last <- v(u);
+    }
+}
+
+analog for UnitDelay {
+    potential(y) +> if sampling() { shown } else if is_static() { initial } else { delay(u, period) };
+}
+
+/// The sum of coefficients.
+fn summed<const N: usize>(values: [f64; N]) -> f64 {
+    let total = 0.0;
+    for k in 0..N {
+        total += values[k];
+    }
+    total
+}
+
+/// A ratio of polynomials in z, their coefficients written from the highest power. With a pole at z = 1 it starts at
+/// its initial value; else at rest on its first input.
+pub module DiscreteTransferFunction<const N: usize, const D: usize>(u: VSignal, y: VSignal) where D >= 1 && N <= D {
+    /// Numerator, from the highest power.
+    numerator: [f64; N];
+    /// Denominator, from the highest power.
+    denominator: [f64; D] where denominator[0] != 0.0;
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    /// Output at the start of one that sums without end.
+    initial: f64 = 0.0;
+    signal inputs: [Bit<f64>; D] = [0.0; D];
+    signal outputs: [Bit<f64>; D] = [0.0; D];
+    signal shown: Bit<f64> = 0.0;
+    let tick = every(period, period);
+    let bottom = summed(denominator);
+    let drift = bottom.abs() < 1e-12;
+    let rest = if drift { 0.0 } else { summed(numerator) / bottom };
+}
+
+digital<N, D> for DiscreteTransferFunction<N, D> {
+    on settle() && is_static() {
+        let start = if drift { initial } else { rest * v(u) };
+        shown <- start;
+        for k in 0..D {
+            inputs[k] <- v(u);
+            outputs[k] <- start;
+        }
+    }
+    on tick {
+        // `inputs[k]` and `outputs[k]` are those of k + 1 samples ago.
+        let late = D - N;
+        let total = 0.0;
+        for k in 0..N {
+            total += numerator[k] * if late + k == 0 { v(u) } else { inputs[late + k - 1] };
+        }
+        for k in 1..D {
+            total -= denominator[k] * outputs[k - 1];
+        }
+        let next = total / denominator[0];
+        shown <- next;
+        outputs[0] <- next;
+        inputs[0] <- v(u);
+        for k in 1..D {
+            outputs[k] <- outputs[k - 1];
+            inputs[k] <- inputs[k - 1];
+        }
+    }
+}
+
+analog<N, D> for DiscreteTransferFunction<N, D> {
+    if sampling() {
+        potential(y) +> shown;
+    } else if is_static() {
+        potential(y) +> if drift { initial } else { rest * v(u) };
+    } else {
+        let total = 0.0;
+        for k in 0..N {
+            total += numerator[k] * delay(u, (D - N + k) as f64 * period);
+        }
+        for k in 1..D {
+            total -= denominator[k] * delay(y, k as f64 * period);
+        }
+        potential(y) +> total / denominator[0];
+    }
+}
+
+/// Which samples a discrete integrator adds.
+pub enum IntegrationMethod { Forward, Backward, Trapezoid }
+
+/// The integral of the input, sample by sample.
+pub module DiscreteIntegrator(u: VSignal, y: VSignal) {
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    /// Which samples are added.
+    method: IntegrationMethod = IntegrationMethod::Forward;
+    /// Value at the start.
+    initial: f64 = 0.0;
+    let core = DiscreteTransferFunction::<2, 2>(u, y) {
+        numerator: match method {
+            IntegrationMethod::Forward => [0.0, period],
+            IntegrationMethod::Backward => [period, 0.0],
+            IntegrationMethod::Trapezoid => [period / 2.0, period / 2.0],
+        },
+        denominator: [1.0, -1.0],
+        period: period,
+        initial: initial,
+    };
+}
+
+/// The change of the input from one sample to the next, over the sample time.
+pub module DiscreteDerivative(u: VSignal, y: VSignal) {
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    /// Factor.
+    gain: f64 = 1.0;
+    let core = DiscreteTransferFunction::<2, 2>(u, y) {
+        numerator: [gain / period, -gain / period],
+        denominator: [1.0, 0.0],
+        period: period,
+    };
+}
+
+/// The mean of the last samples.
+pub module MovingAverage(u: VSignal, y: VSignal) {
+    /// How many samples.
+    samples: u32 = 8 where samples >= 1 && samples <= 64;
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    signal before: [Bit<f64>; 64] = [0.0; 64];
+    signal shown: Bit<f64> = 0.0;
+    let tick = every(period, period);
+}
+
+digital for MovingAverage {
+    on settle() && is_static() {
+        shown <- v(u);
+        for k in 0..64 {
+            before[k] <- v(u);
+        }
+    }
+    on tick {
+        let total = v(u);
+        for k in 0..samples - 1 {
+            total += before[k];
+        }
+        shown <- total / samples as f64;
+        before[0] <- v(u);
+        for k in 1..64 {
+            before[k] <- before[k - 1];
+        }
+    }
+}
+
+analog for MovingAverage {
+    if sampling() {
+        potential(y) +> shown;
+    } else if is_static() {
+        potential(y) +> v(u);
+    } else {
+        let total = 0.0;
+        for k in 0..samples {
+            total += delay(u, k as f64 * period);
+        }
+        potential(y) +> total / samples as f64;
+    }
+}
+
+/// What a discrete controller does when its output is held at a limit.
+pub enum DiscreteAntiWindup { Off, Clamp, BackCalculation }
+
+/// A PID controller on samples: integral and filtered derivative by the backward rule.
+pub module DiscretePid(e: VSignal, y: VSignal) {
+    /// Proportional gain.
+    proportional: f64 = 1.0;
+    /// Integral gain [1/s].
+    integral: f64 = 0.0;
+    /// Derivative gain [s].
+    derivative: f64 = 0.0;
+    /// Filter coefficient of the derivative [1/s].
+    filter: f64 = 100.0 where filter > 0.0;
+    /// Sample time [s].
+    period: f64 = 100u where period > 0.0;
+    /// Value of the integral at the start.
+    initial: f64 = 0.0;
+    /// The least the output may be.
+    lower: f64 = -1e308;
+    /// The most the output may be.
+    upper: f64 = 1e308 where upper > lower;
+    /// What the integral does at a limit.
+    anti_windup: DiscreteAntiWindup = DiscreteAntiWindup::Off;
+    /// How fast back-calculation takes the integral back [1/s].
+    back_gain: f64 = 1.0 where back_gain >= 0.0;
+    signal total: Bit<f64> = 0.0;
+    signal slow: Bit<f64> = 0.0;
+    signal shown: Bit<f64> = 0.0;
+    signal summing: VSignal;
+    signal lagging: VSignal;
+    let tick = every(period, period);
+}
+
+digital for DiscretePid {
+    on settle() && is_static() {
+        total <- initial;
+        slow <- v(e);
+        shown <- (proportional * v(e) + initial).clamp(lower, upper);
+    }
+    on tick {
+        let smoothed = (slow + filter * period * v(e)) / (1.0 + filter * period);
+        let grown = total + integral * period * v(e);
+        let wanted = proportional * v(e) + grown + derivative * filter * (v(e) - smoothed);
+        let pushes = (wanted > upper && integral * v(e) > 0.0) || (wanted < lower && integral * v(e) < 0.0);
+        let kept = match anti_windup {
+            DiscreteAntiWindup::Off => grown,
+            DiscreteAntiWindup::Clamp => if pushes { total } else { grown },
+            DiscreteAntiWindup::BackCalculation => grown + back_gain * period * (wanted.clamp(lower, upper) - wanted),
+        };
+        slow <- smoothed;
+        total <- kept;
+        shown <- (proportional * v(e) + kept + derivative * filter * (v(e) - smoothed)).clamp(lower, upper);
+    }
+}
+
+analog for DiscretePid {
+    let late = filter * period / (1.0 + filter * period);
+    if sampling() || is_static() {
+        potential(summing) +> initial;
+        potential(lagging) +> v(e);
+    } else {
+        potential(summing) +> delay(summing, period) + integral * period * v(e);
+        potential(lagging) +> delay(lagging, period) / (1.0 + filter * period) + late * v(e);
+    }
+    let wanted = proportional * v(e) + v(summing) + derivative * filter * (v(e) - v(lagging));
+    potential(y) +> if sampling() { shown } else { wanted.clamp(lower, upper) };
+}

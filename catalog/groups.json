@@ -11,5 +11,10 @@
   {"file": "soi-mosfet", "title": "SOI MOSFET", "within": "Transistors"},
   {"file": "lines", "title": "Lines"},
   {"file": "logic", "title": "Logic"},
-  {"file": "converters", "title": "Converters", "heading": {"title": "Converters", "sign": "⇄"}}
+  {"file": "converters", "title": "Converters", "heading": {"title": "Converters", "sign": "⇄"}},
+  {"file": "signal-sources", "title": "Signal sources"},
+  {"file": "maths", "title": "Maths"},
+  {"file": "continuous", "title": "Continuous"},
+  {"file": "discontinuities", "title": "Discontinuities"},
+  {"file": "discrete", "title": "Discrete"}
 ]

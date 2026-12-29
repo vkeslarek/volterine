@@ -60,6 +60,31 @@ impl Curves {
         self.values(name)[row.saturating_sub(1)]
     }
 
+    /// The value of `name` at `time`, on the line between the rows around it.
+    pub fn between(&self, name: &str, time: f64) -> f64 {
+        let row = self
+            .time
+            .partition_point(|each| *each <= time)
+            .clamp(1, self.time.len() - 1);
+        let (from, to) = (self.time[row - 1], self.time[row]);
+        let values = self.values(name);
+        let along = if to > from { (time - from) / (to - from) } else { 1.0 };
+        values[row - 1] + (values[row] - values[row - 1]) * along.clamp(0.0, 1.0)
+    }
+
+    /// The times at which `name` jumps: by more than 0.4 within 2 us.
+    pub fn jumps(&self, name: &str) -> Vec<f64> {
+        let values = self.values(name);
+        let jumps = (1..values.len())
+            .filter(|row| (values[*row] - values[row - 1]).abs() > 0.4 && self.time[*row] - self.time[row - 1] < 2e-6);
+        jumps.map(|row| self.time[row]).collect()
+    }
+
+    /// Whether a row is within `close` of `time`.
+    pub fn has_row(&self, time: f64, close: f64) -> bool {
+        self.time.iter().any(|each| (each - time).abs() < close)
+    }
+
     /// Asserts that `name` changes every `half` of time and at no other moment, to a tenth of a nanosecond.
     pub fn assert_turns(&self, name: &str, half: f64) {
         let edges = self.edges(name);

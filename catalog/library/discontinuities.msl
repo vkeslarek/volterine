@@ -1,0 +1,152 @@
+//! Parts whose output turns a corner or jumps at a value of the input: each tells the solver where, so that it lands
+//! there.
+
+/// The input held between two limits.
+pub module Saturation(u: VSignal, y: VSignal) {
+    /// Lower limit.
+    lower: f64 = -1.0;
+    /// Upper limit.
+    upper: f64 = 1.0 where upper > lower;
+    signal over: Tracked;
+    signal under: Tracked;
+    let top = cross(over);
+    let bottom = cross(under);
+}
+
+analog for Saturation {
+    potential(over) +> v(u) - upper;
+    potential(under) +> lower - v(u);
+    potential(y) +> v(u).clamp(lower, upper);
+}
+
+digital for Saturation {
+    on top {}
+    on bottom {}
+}
+
+/// Nothing while the input is between two values, and what is beyond them outside.
+pub module DeadZone(u: VSignal, y: VSignal) {
+    /// Where the zone starts.
+    lower: f64 = -0.1;
+    /// Where the zone ends.
+    upper: f64 = 0.1 where upper >= lower;
+    signal over: Tracked;
+    signal under: Tracked;
+    let top = cross(over);
+    let bottom = cross(under);
+}
+
+analog for DeadZone {
+    potential(over) +> v(u) - upper;
+    potential(under) +> lower - v(u);
+    potential(y) +> if v(u) > upper { v(u) - upper } else if v(u) < lower { v(u) - lower } else { 0.0 };
+}
+
+digital for DeadZone {
+    on top {}
+    on bottom {}
+}
+
+/// Switches on above one level and off below another, and stays between them.
+pub module Relay(u: VSignal, y: VSignal) {
+    /// Level that switches it on.
+    on_level: f64 = 0.5;
+    /// Level that switches it off.
+    off_level: f64 = -0.5 where off_level <= on_level;
+    /// Output when on.
+    on_value: f64 = 1.0;
+    /// Output when off.
+    off_value: f64 = 0.0;
+    signal closed: Bit = false;
+    signal over: Tracked;
+    signal under: Tracked;
+    let switches_on = above(over);
+    let switches_off = above(under);
+}
+
+analog for Relay {
+    potential(over) +> v(u) - on_level;
+    potential(under) +> off_level - v(u);
+    potential(y) +> if closed { on_value } else { off_value };
+}
+
+digital for Relay {
+    on switches_on {
+        closed <- true;
+    }
+    on switches_off {
+        closed <- false;
+    }
+}
+
+/// The input, no faster than a rate up and a rate down.
+pub module RateLimiter(u: VSignal, y: VSignal) {
+    /// Fastest rise [1/s].
+    rising: f64 = 1k where rising > 0.0;
+    /// Fastest fall [1/s].
+    falling: f64 = 1k where falling > 0.0;
+    let limited = slew(v(u), rising, falling);
+}
+
+analog for RateLimiter {
+    potential(y) +> limited;
+}
+
+/// A play of some width: the output stays until the input, half the width to either side, pushes it.
+pub module Backlash(u: VSignal, y: VSignal) {
+    /// Width of the play.
+    width: f64 = 0.1 where width >= 0.0;
+    /// Output at the start.
+    initial: f64 = 0.0;
+}
+
+analog for Backlash {
+    let before = if is_static() { initial } else { last_accepted(y).unwrap_or(initial) };
+    potential(y) +> before.clamp(v(u) - width / 2.0, v(u) + width / 2.0);
+}
+
+/// The side of 0 a value is on.
+pub fn side(value: f64) -> f64 {
+    if value > 0.0 { 1.0 } else if value < 0.0 { -1.0 } else { 0.0 }
+}
+
+/// 1 above 0 and -1 below, jumping where the input crosses.
+pub module SignOf(u: VSignal, y: VSignal) {
+    signal held: Bit<f64> = 0.0;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = cross(over);
+    let falls = cross(under);
+}
+
+analog for SignOf {
+    potential(over) +> v(u);
+    potential(under) +> -v(u);
+    potential(y) +> if is_static() { side(v(u)) } else { held };
+}
+
+digital for SignOf {
+    on settle() && is_static() {
+        held <- side(v(u));
+    }
+    on rises {
+        held <- 1.0;
+    }
+    on falls {
+        held <- -1.0;
+    }
+}
+
+/// Coulomb and viscous friction: an offset with the sign of the input, and a part in proportion to it.
+pub module Friction(u: VSignal, y: VSignal) {
+    /// The offset.
+    offset: f64 = 1.0;
+    /// The part in proportion.
+    gain: f64 = 1.0;
+    signal way: VSignal;
+    let direction = SignOf(u, way);
+}
+
+analog for Friction {
+    potential(y) +> offset * v(way) + gain * v(u);
+}

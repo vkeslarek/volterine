@@ -11,6 +11,7 @@ mod netlist;
 mod parts;
 mod project;
 mod results;
+mod signals;
 mod simulation;
 mod support;
 mod titles;

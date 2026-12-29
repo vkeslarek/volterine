@@ -1,0 +1,12 @@
+[
+  {"modules": ["Integrator"], "params": {"gain": "Gain", "initial": "Initial value", "lower": "Lower limit", "upper": "Upper limit"}},
+  {"modules": ["ResetIntegrator"], "params": {"gain": "Gain", "initial": "Initial value", "reset_value": "Value at reset", "lower": "Lower limit", "upper": "Upper limit"}},
+  {"modules": ["Derivative"], "params": {"gain": "Gain", "filter_time": "Filter time constant (s)"}},
+  {"modules": ["FirstOrderLag"], "params": {"time_constant": "Time constant (s)", "gain": "Gain"}},
+  {"modules": ["SecondOrder"], "params": {"frequency": "Natural frequency (Hz)", "damping": "Damping", "gain": "Gain"}},
+  {"modules": ["LeadLag"], "params": {"lead_time": "Lead time (s)", "lag_time": "Lag time (s)", "gain": "Gain"}},
+  {"modules": ["TransferFunction"], "params": {"numerator": "Numerator", "denominator": "Denominator"}},
+  {"modules": ["ZerosAndPoles"], "params": {"zeros": "Zeros (rad/s)", "poles": "Poles (rad/s)", "gain": "Gain"}},
+  {"modules": ["Pid"], "params": {"proportional": "Proportional", "integral": "Integral (1/s)", "derivative": "Derivative (s)", "filter": "Derivative filter (1/s)", "initial": "Initial integral", "lower": "Lower limit", "upper": "Upper limit", "anti_windup": "Anti-windup", "back_gain": "Back-calculation gain (1/s)"}},
+  {"modules": ["TransportDelay"], "params": {"delay_time": "Delay (s)"}}
+]

@@ -29,8 +29,12 @@ pub enum ParamKind {
     Boolean,
     /// A variant of an enum.
     Choice,
-    /// A list of `(time, value)` pairs.
+    /// A list of pairs, such as of time and value.
     Points,
+    /// A list of numbers, such as the coefficients of a polynomial.
+    Numbers,
+    /// One sign, `+` or `-`, for each of a list of inputs.
+    Signs,
     /// The waveform of a source.
     Waveform,
     /// A type a form cannot hold.
@@ -329,10 +333,13 @@ struct Watch<'events, 'rows> {
     emitted: Vec<Vec<(String, f64)>>,
     /// Whether records are kept.
     keep: bool,
+    /// Why a model stopped the run, when one did: its instance and what it said.
+    fatal: Option<(String, String)>,
 }
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
+        self.fatal = self.fatal.take().or_else(|| Watch::stopped_by(record));
         self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
@@ -366,6 +373,25 @@ impl RunSink for Watch<'_, '_> {
 }
 
 impl Watch<'_, '_> {
+    /// The instance and the words of a model that ended the run as failed, when `record` is of that.
+    fn stopped_by(record: &Record) -> Option<(String, String)> {
+        let field = |wanted: &str| {
+            record
+                .fields
+                .iter()
+                .find(|(name, _)| name == wanted)
+                .map(|(_, value)| value)
+        };
+        if record.stream != "sim" || !matches!(field("failed"), Some(RecordField::Bool(true))) {
+            return None;
+        }
+        let said = match field("msg") {
+            Some(RecordField::Text(said)) => said.clone(),
+            _ => "the run was stopped".to_string(),
+        };
+        Some((record.instance.clone(), said))
+    }
+
     /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
     fn changed(&mut self, record: &Record) {
         let (Some(time), [(name, value)]) = (record.time, record.fields.as_slice()) else {
@@ -560,6 +586,8 @@ impl Piperine {
             "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
             _ if choice.is_some() => ParamKind::Choice,
             _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
+            _ if base.starts_with("[f64;") => ParamKind::Numbers,
+            _ if base.starts_with("[bool;") => ParamKind::Signs,
             _ => ParamKind::Unsupported,
         };
         let default = param.default().map(|expression| expression.text().to_string());
@@ -634,11 +662,23 @@ impl Piperine {
             cancel,
             emitted: Vec::new(),
             keep: order.keep_emitted,
+            fatal: None,
         };
         let ran = session.run(&mut watch);
         let Watch {
-            rows, cancel, emitted, ..
+            rows,
+            cancel,
+            emitted,
+            fatal,
+            ..
         } = watch;
+        if let Some((instance, said)) = fatal {
+            let name = instance.strip_prefix("Top.").unwrap_or(&instance);
+            return Err(vec![SimulationFault {
+                names: vec![instance.clone()],
+                ..SimulationFault::new("solver", format!("{name}: {said}"))
+            }]);
+        }
         let table = match ran {
             Ok(table) => table,
             Err(_) if cancel.is_cancelled() => return Ok(RunOutput::without_rows(emitted)),

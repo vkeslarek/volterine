@@ -1,0 +1,250 @@
+//! Arithmetic on signals. A value that has no answer (a divisor of 0, the root of a negative number) stops the run with
+//! the part's name; Newton's way there is kept finite, so that a start from 0 is no fault.
+
+/// The base of an exponential or a logarithm.
+pub enum NumberBase { Natural, Ten }
+
+/// A function of an angle, or back to one.
+pub enum TrigonometricShape { Sine, Cosine, Tangent, ArcSine, ArcCosine, ArcTangent, HyperbolicSine, HyperbolicCosine, HyperbolicTangent }
+
+/// Which whole step a value is rounded to.
+pub enum RoundingToward { Nearest, Down, Up, Zero }
+
+/// The sum of the inputs, each added or taken away.
+pub module Sum<const N: usize>(u: [VSignal; N], y: VSignal) {
+    /// Which inputs are taken away.
+    signs: [bool; N];
+}
+
+analog<N> for Sum<N> {
+    let total = 0.0;
+    for k in 0..N {
+        total += if signs[k] { -v(u[k]) } else { v(u[k]) };
+    }
+    potential(y) +> total;
+}
+
+/// The input times a number.
+pub module Gain(u: VSignal, y: VSignal) {
+    /// The number.
+    gain: f64 = 1.0;
+}
+
+analog for Gain {
+    potential(y) +> gain * v(u);
+}
+
+/// The product of the inputs.
+pub module Product<const N: usize>(u: [VSignal; N], y: VSignal) {}
+
+analog<N> for Product<N> {
+    let total = 1.0;
+    for k in 0..N {
+        total *= v(u[k]);
+    }
+    potential(y) +> total;
+}
+
+/// The first input divided by the second.
+pub module Divide(u1: VSignal, u2: VSignal, y: VSignal) {}
+
+analog for Divide {
+    potential(y) +> if v(u2) == 0.0 { 0.0 } else { v(u1) / v(u2) };
+}
+
+digital for Divide {
+    on settle() && v(u2) == 0.0 {
+        fatal("the divisor is 0");
+    }
+}
+
+/// The input without its sign.
+pub module Absolute(u: VSignal, y: VSignal) {}
+
+analog for Absolute {
+    potential(y) +> v(u).abs();
+}
+
+/// The smallest of the inputs.
+pub module Minimum<const N: usize>(u: [VSignal; N], y: VSignal) {}
+
+analog<N> for Minimum<N> {
+    let found = v(u[0]);
+    for k in 1..N {
+        found = if v(u[k]) < found { v(u[k]) } else { found };
+    }
+    potential(y) +> found;
+}
+
+/// The largest of the inputs.
+pub module Maximum<const N: usize>(u: [VSignal; N], y: VSignal) {}
+
+analog<N> for Maximum<N> {
+    let found = v(u[0]);
+    for k in 1..N {
+        found = if v(u[k]) > found { v(u[k]) } else { found };
+    }
+    potential(y) +> found;
+}
+
+/// The square root.
+pub module SquareRoot(u: VSignal, y: VSignal) {}
+
+analog for SquareRoot {
+    potential(y) +> if v(u) > 1e-24 { v(u).sqrt() } else { v(u) * 1e12 };
+}
+
+digital for SquareRoot {
+    on settle() && v(u) < 0.0 {
+        fatal("the square root of a negative number");
+    }
+}
+
+/// The input to a power.
+pub module Raise(u: VSignal, y: VSignal) {
+    /// The power.
+    exponent: f64 = 2.0;
+}
+
+analog for Raise {
+    let whole = exponent == exponent.round();
+    let even = whole && (exponent / 2.0) == (exponent / 2.0).round();
+    let size = v(u).abs();
+    let raised = if size > 1e-24 { size.powf(exponent) } else { 0.0 };
+    potential(y) +> if v(u) < 0.0 && !even { -raised } else { raised };
+}
+
+digital for Raise {
+    on settle() && ((v(u) < 0.0 && exponent != exponent.round()) || (v(u) == 0.0 && exponent < 0.0)) {
+        fatal("this power of this number is no number");
+    }
+}
+
+/// The base raised to the input.
+pub module Exponential(u: VSignal, y: VSignal) {
+    /// The base.
+    base: NumberBase = NumberBase::Natural;
+}
+
+analog for Exponential {
+    potential(y) +> (v(u) * match base { NumberBase::Natural => 1.0, NumberBase::Ten => (10.0).ln() }).exp();
+}
+
+/// The logarithm of the input.
+pub module Logarithm(u: VSignal, y: VSignal) {
+    /// The base.
+    base: NumberBase = NumberBase::Natural;
+}
+
+analog for Logarithm {
+    let natural = if v(u) > 1e-12 { v(u).ln() } else { (1e-12).ln() + (v(u) - 1e-12) * 1e12 };
+    potential(y) +> natural / match base { NumberBase::Natural => 1.0, NumberBase::Ten => (10.0).ln() };
+}
+
+digital for Logarithm {
+    on settle() && v(u) <= 0.0 {
+        fatal("the logarithm of a number that is not above 0");
+    }
+}
+
+/// A trigonometric function, angles in radians.
+pub module Trigonometric(u: VSignal, y: VSignal) {
+    /// The function.
+    shape: TrigonometricShape = TrigonometricShape::Sine;
+}
+
+/// Whether `shape` is the inverse of a function that stays within -1 and 1.
+pub fn inverse_of_a_bounded(shape: TrigonometricShape) -> bool {
+    match shape {
+        TrigonometricShape::ArcSine => true,
+        TrigonometricShape::ArcCosine => true,
+        _ => false,
+    }
+}
+
+analog for Trigonometric {
+    let x = v(u);
+    let within = x.clamp(-0.999999999999, 0.999999999999);
+    potential(y) +> match shape {
+        TrigonometricShape::Sine => x.sin(),
+        TrigonometricShape::Cosine => x.cos(),
+        TrigonometricShape::Tangent => x.tan(),
+        TrigonometricShape::ArcSine => if x.abs() < 1.0 { within.asin() } else { x.clamp(-1.0, 1.0) * PI / 2.0 },
+        TrigonometricShape::ArcCosine => if x.abs() < 1.0 { within.acos() } else { if x > 0.0 { 0.0 } else { PI } },
+        TrigonometricShape::ArcTangent => x.atan(),
+        TrigonometricShape::HyperbolicSine => x.sinh(),
+        TrigonometricShape::HyperbolicCosine => x.cosh(),
+        TrigonometricShape::HyperbolicTangent => x.tanh(),
+    };
+}
+
+digital for Trigonometric {
+    on settle() && v(u).abs() > 1.0 && inverse_of_a_bounded(shape) {
+        fatal("no angle has a sine or a cosine beyond 1");
+    }
+}
+
+/// The angle of the point whose ordinate and abscissa are given, in radians from -pi to pi.
+pub module AngleOfTwo(ordinate: VSignal, abscissa: VSignal, angle: VSignal) {}
+
+analog for AngleOfTwo {
+    potential(angle) +> if v(ordinate) == 0.0 && v(abscissa) == 0.0 { 0.0 } else { v(ordinate).atan2(v(abscissa)) };
+}
+
+/// The input plus a number.
+pub module Bias(u: VSignal, y: VSignal) {
+    /// The number.
+    bias: f64 = 0.0;
+}
+
+analog for Bias {
+    potential(y) +> v(u) + bias;
+}
+
+/// How many whole steps `ratio` is rounded to.
+pub fn rounded(ratio: f64, toward: RoundingToward) -> f64 {
+    match toward {
+        RoundingToward::Nearest => (ratio + 0.5).floor(),
+        RoundingToward::Down => ratio.floor(),
+        RoundingToward::Up => ratio.ceil(),
+        RoundingToward::Zero => if ratio < 0.0 { ratio.ceil() } else { ratio.floor() },
+    }
+}
+
+/// The input moved to a whole number of steps. It jumps where the input crosses from one step to the next.
+pub module Rounding(u: VSignal, y: VSignal) {
+    /// The step.
+    size: f64 = 1.0 where size > 0.0;
+    /// Which step is taken.
+    toward: RoundingToward = RoundingToward::Nearest;
+    signal steps: Bit<f64> = 0.0;
+    signal over: Tracked;
+    signal under: Tracked;
+    let leaves_up = cross(over);
+    let leaves_down = cross(under);
+}
+
+analog for Rounding {
+    // The steps held, as long as the input stays between these two.
+    let below = match toward {
+        RoundingToward::Nearest => steps - 0.5,
+        RoundingToward::Down => steps,
+        RoundingToward::Up => steps - 1.0,
+        RoundingToward::Zero => if steps > 0.0 { steps } else { steps - 1.0 },
+    };
+    let above_it = match toward {
+        RoundingToward::Nearest => steps + 0.5,
+        RoundingToward::Down => steps + 1.0,
+        RoundingToward::Up => steps,
+        RoundingToward::Zero => if steps < 0.0 { steps } else { steps + 1.0 },
+    };
+    potential(over) +> v(u) - above_it * size;
+    potential(under) +> below * size - v(u);
+    potential(y) +> if is_static() { rounded(v(u) / size, toward) * size } else { steps * size };
+}
+
+digital for Rounding {
+    on (settle() && is_static()) || leaves_up || leaves_down {
+        steps <- rounded(v(u) / size, toward);
+    }
+}
