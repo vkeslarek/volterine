@@ -17,6 +17,7 @@ export const PARAM_KINDS = [
   "numbers",
   "signs",
   "waveform",
+  "text",
   "unsupported",
 ] as const;
 
@@ -102,6 +103,8 @@ export interface Part {
   /** The generics of its modules, by name. */
   readonly sizes?: Readonly<Record<string, Size>> | undefined;
   readonly settings?: readonly Setting[] | undefined;
+  /** The output the sheet shows beside the part after a transient or a DC sweep. */
+  readonly shows?: Shows | undefined;
   /** For a part written one instance to each output, the param that tells each which it is. */
   readonly eachParam?: string | undefined;
   readonly starts: Params;
@@ -121,6 +124,13 @@ export interface Part {
   readonly turn: number;
   /** The unit of what a source gives: `V` or `A`. */
   readonly signal: string | undefined;
+}
+
+/** The output whose last value a part shows beside itself after a run. */
+export interface Shows {
+  readonly output: string;
+  /** Written after the number; empty for a number of the sheet's own. */
+  readonly unit: string;
 }
 
 /** One stroke or mark of a symbol, in grid steps. */
@@ -612,6 +622,10 @@ export class CatalogReader {
             most: each.field("most").number(),
           })),
         ) ?? [],
+      shows: json.field("shows").optional((each) => ({
+        output: each.field("output").text(),
+        unit: each.field("unit").text(),
+      })),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),
       caption: json.field("caption").optional((each) => each.list((value) => value.text())) ?? [],

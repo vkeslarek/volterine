@@ -18,5 +18,6 @@
   {"file": "discontinuities", "title": "Discontinuities"},
   {"file": "discrete", "title": "Discrete"},
   {"file": "switches", "title": "Switches"},
-  {"file": "power", "title": "Power electronics"}
+  {"file": "power", "title": "Power electronics"},
+  {"file": "measuring", "title": "Measuring"}
 ]

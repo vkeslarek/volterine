@@ -41,8 +41,8 @@
       "wide_constant": { "part": "bus-constant", "bits": "bits" },
       "resize": { "wider": ["bus-splitter", "bit-select"], "narrower": ["bus-joiner"] },
       "converters": {
-        "electrical": { "from": ["logic-output"], "to": ["logic-input"] },
-        "signal": { "from": ["logic-output"], "to": ["logic-input"] }
+        "electrical": { "from": ["logic-output", "dac"], "to": ["logic-input", "adc"] },
+        "signal": { "from": ["logic-output", "dac"], "to": ["logic-input", "adc"] }
       }
     },
     {
@@ -65,7 +65,7 @@
       "small_signal": true,
       "constant": "signal-constant",
       "reader": "signal-gain",
-      "converters": { "digital": { "from": ["logic-input"], "to": ["logic-output"] } }
+      "converters": { "digital": { "from": ["logic-input", "adc"], "to": ["logic-output", "dac"] } }
     }
   ]
 }

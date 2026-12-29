@@ -17,6 +17,9 @@ use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, Signa
 use crate::results::operating::{HeldStart, OperatingFile};
 use crate::results::table::{ResultTable, TableValue};
 
+/// The analyses whose last row is what they end at.
+const ENDING: [&str; 2] = ["transient", "dc"];
+
 /// Rows between two looks at the room left on the disk.
 const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
 
@@ -101,6 +104,8 @@ pub struct ResultRecorder {
     scale: usize,
     /// The changes between rows.
     levels: LevelChanges,
+    /// The last row written: what a run in time or a sweep ends at.
+    last: Vec<f64>,
     /// The first fault of writing.
     fault: Option<SimulationFault>,
 }
@@ -129,6 +134,7 @@ impl ResultRecorder {
             sources: Vec::new(),
             scale: 0,
             levels: LevelChanges::default(),
+            last: Vec::new(),
             fault: None,
         }
     }
@@ -196,6 +202,8 @@ impl ResultRecorder {
         let Some(writer) = self.writer.as_mut() else {
             return Ok(false);
         };
+        self.last.clear();
+        self.last.extend_from_slice(values);
         let written = writer.row(at, values);
         let rows = writer.rows();
         written.map_err(|error| self.disk_fault(error))?;
@@ -225,6 +233,7 @@ impl ResultRecorder {
             self.manifest.table = self.tabulated(output);
             let notes = self.table_notes();
             self.manifest.notes.extend(notes);
+            self.manifest.notes.extend(output.notes.iter().cloned());
             let numbers = output.numbers();
             self.manifest.readings = self.readings(&numbers);
             self.write_operating(&numbers)?;
@@ -281,10 +290,26 @@ impl ResultRecorder {
         self.manifest.analysis == "op"
     }
 
+    /// The value of each signal at the end of a run in time or of a sweep, which have one.
+    fn ends(&self) -> Vec<Reading> {
+        if !ENDING.contains(&self.manifest.analysis.as_str()) {
+            return Vec::new();
+        }
+        let end = |signal: &SignalEntry| match self.sources.get(signal.column) {
+            Some(ColumnSource::Value(place)) => self.last.get(*place).copied().filter(|value| value.is_finite()),
+            Some(ColumnSource::Unwrapped(_)) | None => None,
+        };
+        let reading = |signal: &SignalEntry| Reading {
+            signal: signal.clone(),
+            value: end(signal),
+        };
+        self.manifest.signals.iter().map(reading).collect()
+    }
+
     /// The values of an operating point, a reading for each signal.
     fn readings(&self, numbers: &HashMap<usize, f64>) -> Vec<Reading> {
         if !self.is_operating_point() {
-            return Vec::new();
+            return self.ends();
         }
         self.recording
             .signals

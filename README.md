@@ -152,12 +152,12 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 158 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 184 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; switches set by hand, by logic, by time or by a signal,
-  ideal diodes, half, full and three-phase bridges with a gate driver and a PWM, a three-phase source, and DC, synchronous and induction motors; clocks and other sources of levels, gates of 2 to 8 inputs,
+  ideal diodes, half, full and three-phase bridges with a gate driver and a three-phase PWM, a three-phase source, and DC, synchronous and induction motors; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
-  splitters and joiners, delays, and a logic input and output between logic and the circuit; signal sources, maths,
+  splitters and joiners, delays, and a logic input and output between logic and the circuit; comparators, ADCs and DACs of up to 32 bits, sample and hold, PWM, sensors and meters; signal sources, maths,
   continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
 - **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
   names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),

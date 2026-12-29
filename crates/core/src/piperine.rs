@@ -20,6 +20,7 @@ use piperine_solver::prelude::{
 };
 
 use crate::library::Library;
+use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::table::ResultTable;
 
@@ -45,6 +46,8 @@ pub enum ParamKind {
     Signs,
     /// The waveform of a source.
     Waveform,
+    /// Words.
+    Text,
     /// A type a form cannot hold.
     Unsupported,
 }
@@ -379,6 +382,9 @@ pub struct RunOutput {
     /// The table an analysis gives beside its curves, such as the noise of each part.
     #[serde(default)]
     pub table: Option<ResultTable>,
+    /// What the run has to tell: the words of a part that ended it.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 impl OutputCell {
@@ -426,6 +432,7 @@ impl RunOutput {
             row_prints: Vec::new(),
             emitted,
             table: None,
+            notes: Vec::new(),
         }
     }
 }
@@ -446,11 +453,14 @@ struct Watch<'events, 'rows> {
     keep: bool,
     /// Why a model stopped the run, when one did: its instance and what it said.
     fatal: Option<(String, String)>,
+    /// What a part said as it ended the run.
+    said: Vec<String>,
 }
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
         self.fatal = self.fatal.take().or_else(|| Watch::stopped_by(record));
+        self.said.extend(Watch::ended_by(record));
         self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
@@ -501,6 +511,29 @@ impl Watch<'_, '_> {
             _ => "the run was stopped".to_string(),
         };
         Some((record.instance.clone(), said))
+    }
+
+    /// What to tell of a part that ended the run, when `record` is of that: its name, the time and its words.
+    fn ended_by(record: &Record) -> Option<String> {
+        let field = |wanted: &str| {
+            record
+                .fields
+                .iter()
+                .find(|(name, _)| name == wanted)
+                .map(|(_, value)| value)
+        };
+        let ends = |name: &str| matches!(field(name), Some(RecordField::Bool(true)));
+        let Some(RecordField::Text(words)) = field("msg") else {
+            return None;
+        };
+        if record.stream != "sim" || !ends("finish") || ends("failed") {
+            return None;
+        }
+        let name = record.instance.strip_prefix("Top.").unwrap_or(&record.instance);
+        let at = record
+            .time
+            .map_or_else(String::new, |time| format!(" at {}", Quantity::said(time, "s")));
+        Some(format!("{name} stopped the run{at}: {words}"))
     }
 
     /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
@@ -774,6 +807,7 @@ impl Piperine {
         let kind = match base {
             "f64" => ParamKind::Real,
             "bool" => ParamKind::Boolean,
+            "str" => ParamKind::Text,
             "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
             _ if choice.is_some() => ParamKind::Choice,
             _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
@@ -781,7 +815,10 @@ impl Piperine {
             _ if base.starts_with("[bool;") => ParamKind::Signs,
             _ => ParamKind::Unsupported,
         };
-        let default = param.default().map(|expression| expression.text().to_string());
+        // Words are held as a person writes them, without the quotes of the source.
+        let default = param
+            .default()
+            .map(|expression| expression.text().trim_matches('"').to_string());
         ParamSpec {
             name: param.name().unwrap_or_default().to_string(),
             title: String::new(),
@@ -945,6 +982,7 @@ impl Piperine {
             emitted: Vec::new(),
             keep: order.keep_emitted,
             fatal: None,
+            said: Vec::new(),
         };
         let ran = session.run(&mut watch);
         let Watch {
@@ -952,6 +990,7 @@ impl Piperine {
             cancel,
             emitted,
             fatal,
+            said,
             ..
         } = watch;
         if let Some((instance, said)) = fatal {
@@ -967,7 +1006,9 @@ impl Piperine {
             Err(failure) => return Err(failed(failure)),
         };
         if transient {
-            return Ok(RunOutput::without_rows(emitted));
+            let mut output = RunOutput::without_rows(emitted);
+            output.notes = said;
+            return Ok(output);
         }
         let mut output = Piperine::output(&table, emitted);
         if order.analysis == "sp" {
@@ -1103,6 +1144,7 @@ impl Piperine {
             row_prints: Vec::new(),
             emitted: Vec::new(),
             table: Some(table),
+            notes: Vec::new(),
         }
     }
 
@@ -1233,6 +1275,7 @@ impl Piperine {
             row_prints,
             emitted,
             table: None,
+            notes: Vec::new(),
         }
     }
 

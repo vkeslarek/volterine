@@ -494,3 +494,61 @@ types pass. No test is asked for W7 beyond a line in an existing one.
 
 The whole gate; the desktop program; the changes to saving and closing that came with the join; the periodic state,
 noise and sensitivity of the motors; a constant given by an expression, which the application refuses by name.
+
+# Delivery 6 (converters, sample and hold, PWM, sensors, meters): verification 1
+
+Verdict: **FAIL**. Two findings are grave: "Bus from a number" gives a wrong number and says nothing, and no oscillator made with the new
+comparator starts. Three are smaller. The rest that was judged keeps its closed form.
+
+Judged: `51ea372`, on sheets of the verifier's own.
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+| --- | --- | --- | --- | --- |
+| K1 | grave, silent | 5 V into Bus from a number (8 bits), Number from a bus, a Sum of both (10), a second Bus from a number | 10 | **5** at the operating point and through a whole transient; no loop in it, no note |
+| K2 | grave | A comparator (hysteresis 5, delay 1 us) into a logic output of -5 to 5 V, 1 kohm and 100 nF back to its minus | A relaxation oscillator, or the loop named | Fails with "There is no loop here ... Make the chain shorter", which is false |
+| K3 | medium, silent | 2.5 into a Sample and hold, operating point | 2.5: the help says that it "holds the value at the start" | **0** |
+| K4 | medium, silent | AC of 1 V into Mean over a window of 1 ms | sin(x)/x with x = pi f W: 0.46 at 631 Hz, 0 at 10 kHz; the help says that it "answers as a mean over the window" | **1** at every frequency |
+| K5 | small, silent | Peak hold in a DC sweep from 5 V down to 1 V | 5, or words that it does not hold there | 1 shown on the sheet as the peak; the part has no help |
+
+- **K1, more:** in a DC sweep of 0 to 6 V in steps of 1 the second bus goes 0, 1 and then stays at 1 where 2 to 12 are due. In a transient
+  whose input goes from 1 to 6 it reads 1 before (2 is due) and 1 after (12 is due). With a Sum that adds 1 to the bus's own number it
+  rests at 1 with 2 at its input. By reading: the part looks again only when its input *crosses* half a step from the
+  number held; if the input moves on in the same settling as the held number, the distance stays above 0, and there is no crossing.
+  Alone, it was exact in 19 jumps (up, down, past both ends, signed), on a sine and on a staircase.
+- **K2, more:** the same with a delay of 0, with the hysteresis made by two resistors, with the comparator's own output on its minus, and with two level
+  shifters of 1 us in a ring. A logic input and an inverter of 1 us in the comparator's place run, with their note. The comparator
+  and the level shifter seem to be left out of what `loops.rs` follows and of the parts that a loop is started by (`loop_param`).
+- **K3, more:** also 0 while high with the clock high, where the output is the input; so its AC is 0 where 1 is right. The first row of
+  a transient is 0 as well, and 2.5 right after. In a DC sweep the rising-edge kind gives the input of the point before.
+
+## What holds
+
+| What | Seen |
+| --- | --- |
+| ADC, DAC | 3 bits, plain, two's complement and -4 to 4 V: every code, both ends and beyond them; 12 and 16 bits over 0 to 5, -10 to 10 and 0 to 3.3 V: 144 edges at, 0.01 below and 0.01 above the step, all exact; with a reference that moves (2 to 6 V), exact in both codings; a sine through 12 bits, exact at 199 samples |
+| Delay, sample and hold | ADC delays of 0, 30 us and past a period (with its note); held within 2e-8 of the input at the edge; an input that steps at the edge is read before it, as the help allows |
+| Level shifter, comparator | Thresholds with hysteresis, delay, the divider of 50 ohm; edges where the sine says |
+| PWM | Saw and triangle, duties 0, 0.1, 50, 99.9 and 100 %, dead times 0, 5 and 60 us of a period of 100: every edge of both outputs within 0.2 ns, also with the dead time longer than the pulse, a duty that moves within the period, and a duty from a bus |
+| Meters | Mean and RMS over windows longer, shorter and equal to the period, from the first microsecond, within 1e-3; RMS of 10 uV to 1 kV; of a PWM exact; peak and least with resets; frequency; phase of 120, -120 and 90 degrees; duty; edges rising, falling, both, with reset and overflow; power of a reactive load 50.4999 W for 50.5. There is no meter of energy, and the design asks for none |
+| Stop the run | At 1.234568 ms, at a rise of time 0, with quotes, an accent and an empty message; a level high from the start does not stop it |
+| Buck | 12 to 5 V, integral control: a step of 1 A at 8 ms dips to 4.42 V, 5.017 at 12 ms and 5.000 at 16 ms |
+| On the sheet | Nine meters with their units (72 mW, 1.5 kHz, 90 °, 40 %) after a transient and a DC sweep; kept after an operating point and after opening again; grey after a change and after a run that fails |
+| Joins | DAC and ADC offered and placed at 3, 5, 12 and 24 bits, from both sides and for signals; a single bit still gets the logic output; the open clock is told |
+| Earlier sheets | The two joined sheets of delivery 3 run with no problem; `logic`, `types`, `titles`, `catalog_files`, `generator` pass |
+
+## Light
+
+- A loop through Bus from a number and Number from a bus is named, but told to "type a delay in one of them": neither has one.
+- The edge counter shows 106 as `0x006A`. The duty meter shows 0 % for a PWM that is always high (its help says why).
+- The frequency meter's hysteresis is half above and half below the level; its description says below.
+
+## Tests
+
+`interfaces` takes 20 to 27 s for one test, over the user's 20. It runs the whole sheet twice; the first row of the transient is the
+operating point, so the second run can go. `a_loop_with_no_delay_is_told...` takes 16 s: two drawings in two analyses each, and the new one
+needs only one. In the browser, the widths are asserted with both at the starting 8, so a width not carried would pass: set
+one to 12. K1 to K4 each need one more line on sheets that exist, not a new test.
+
+Not checked: the whole gate, the other browser files, the native window, noise and the other small-signal runs, a run stopped by hand.

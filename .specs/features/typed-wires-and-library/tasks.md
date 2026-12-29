@@ -166,3 +166,33 @@ change in no time, as design.md gives them only resistances and a diode drop.
 | T35 | A bus of a fixed width; a loop closed through a signal and the circuit named; what the parts refuse | TW-09, TW-15 | core `power` (refusals) |
 | T36 | A journey in headless Chrome: a half bridge and a DC motor drawn and run, its speed and torque read; README | TW-29 | browser `power` |
 | T37 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 6: tasks
+
+The converters of N bits, sample and hold, PWM, the sensors and the meters (design, sections 6 and 9). The new parts
+are in `interfaces.msl` and `measuring.msl`: `converters.msl` stays as it was, so that a project of before generates
+the same text.
+
+## Behaviours of this delivery
+
+- Comparator, level shifter, ADC and DAC of N bits (each also with a reference), sample and hold, oscillator set by a
+  signal, voltage and current sensors and sources, number and bus both ways.
+- PWM of a signal or of a bus: sawtooth or triangle, dead time between the outputs, 0 and all of a period; the duty
+  is taken at the start of each period, by the mechanism the sampled blocks share.
+- Mean and RMS over a window, peak and minimum hold, power, frequency, phase, duty, edge count, stop the run. A meter
+  gives a signal or a bus, which probes, plots and the values on the sheet read as any other.
+- What the operating point gives, and what a value at an edge does, is said in the part's help.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | The two library files, their palettes, symbols, titles and the group Measuring | all | core `interfaces`: every part on one sheet against closed forms, a buck converter under a sampled controller among them |
+| T35 | On the sheet: a buck drawn with the palette, run and read | PWM, meters | browser `converters` |
+| T37 | A meter shows beside itself what a transient or a DC sweep ends at (`shows` of the palette), grey after a change | the meters | core `interfaces`, browser `converters` |
+| T38 | A voltage met with a bus is offered the ADC or the DAC of its width; "Stop the run" says its message; a loop with no delay through the number of a bus is named | converters | browser `converters`, core `logic` |
+| T36 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+## Not in
+
+- The comparator among the converters offered on the spot: its second input would be left open.

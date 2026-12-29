@@ -48,6 +48,8 @@ pub struct Place {
     pub kind: String,
     /// Its delay [s].
     pub delay: f64,
+    /// Whether a person can type a delay in it.
+    pub takes_delay: bool,
     /// How it holds a level through the start, for a part with a delay that can.
     pub hold: Option<Hold>,
     /// The nets it drives, or those the analog circuit is made of.
@@ -68,6 +70,7 @@ impl Place {
             name: component.name.clone(),
             kind: part.id.clone(),
             delay,
+            takes_delay: part.delay_param.is_some(),
             hold: Hold::of(component, part, catalog).filter(|_| delay > 0.0),
             ..Place::default()
         }
@@ -84,8 +87,13 @@ struct Placed<'drawing> {
     inputs: Vec<&'drawing str>,
     /// The nets it drives.
     outputs: Vec<&'drawing str>,
-    /// Its nets of the analog circuit.
+    /// Its nets of the analog circuit, which it joins.
     analog: Vec<&'drawing str>,
+    /// Nets of the analog circuit it reads or drives without joining them to its others: those of a signal, and those of
+    /// a part that says which of its electrical ports it drives.
+    reads: Vec<&'drawing str>,
+    /// Those it drives so.
+    drives: Vec<&'drawing str>,
 }
 
 impl<'drawing> Placed<'drawing> {
@@ -97,19 +105,42 @@ impl<'drawing> Placed<'drawing> {
             inputs: Vec::new(),
             outputs: Vec::new(),
             analog: Vec::new(),
+            reads: Vec::new(),
+            drives: Vec::new(),
+        };
+        let part = placed.part;
+        // A part that holds a level and says which electrical port it drives repeats a node: it conducts nothing.
+        let repeats = part.level_signal.is_some() && !part.outputs.is_empty();
+        let directed_type = |id: &str| {
+            let found = catalog.wire_types.of(id);
+            found.is_some_and(|each| each.drivers == Drivers::One)
         };
         for terminal in Netlist::terminals(component, catalog) {
             let Some(net) = netlist.terminal_nets.get(&terminal.id) else {
                 continue;
             };
-            let found = catalog.wire_types.of(&terminal.wire_type);
-            let directed = found.is_some_and(|each| each.drivers == Drivers::One);
+            let directed = directed_type(&terminal.wire_type);
+            let of_circuit = netlist
+                .nets
+                .iter()
+                .any(|each| each.name == *net && !directed_type(&each.wire_type));
+            let driving = if directed {
+                terminal.drives
+            } else {
+                part.outputs
+                    .iter()
+                    .any(|port| terminal.id.ends_with(&format!(".{port}")))
+            };
+            if directed && of_circuit || !directed && repeats {
+                let way = if driving { &mut placed.drives } else { &mut placed.reads };
+                way.push(net);
+            }
             if terminal.drives {
                 placed.outputs.push(net);
             } else if directed {
                 placed.inputs.push(net);
             }
-            if !directed {
+            if !directed && !repeats {
                 placed.analog.push(net);
             }
         }
@@ -208,8 +239,17 @@ impl Loops {
         let mut drivers: Vec<(usize, &str)> = Vec::new();
         for each in &placed {
             let place = loops.add(Place::of(each.component, each.part, catalog));
-            let around = each.analog.iter().filter_map(|net| islands.island(net));
-            loops.reach_circuit(place, each, &around.map(|island| circuit[island]).collect());
+            let among = |nets: &[&str]| -> BTreeSet<usize> {
+                let around = nets.iter().filter_map(|net| islands.island(net));
+                around.map(|island| circuit[island]).collect()
+            };
+            loops.reach_circuit(place, each, &among(&each.analog));
+            if !each.part.memory {
+                for island in among(&each.reads) {
+                    loops.places[island].next.insert(place);
+                }
+                loops.places[place].next.extend(among(&each.drives));
+            }
             for net in &each.inputs {
                 readers.entry(net).or_default().push(place);
             }
@@ -232,7 +272,11 @@ impl Loops {
         islands: &Islands<'drawing>,
     ) -> BTreeMap<&'drawing str, usize> {
         let mut circuit = BTreeMap::new();
-        for net in placed.iter().flat_map(|each| &each.analog) {
+        for net in placed
+            .iter()
+            .flat_map(|each| [&each.analog, &each.reads, &each.drives])
+            .flatten()
+        {
             if let Some(island) = islands.island(net) {
                 let place = *circuit.entry(island).or_insert_with(|| self.add(Place::default()));
                 self.places[place].nets.insert((*net).to_string());

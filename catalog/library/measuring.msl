@@ -1,0 +1,194 @@
+//! Parts that measure a signal or a level: each gives what it measured as a signal or a bus, which a probe, a plot and
+//! the values on the sheet read as any other.
+
+use crate::logic::{DetectedEdge, Started};
+
+/// The mean of the input over the last window; before a whole window has passed, over the time since the start.
+pub module WindowMean(u: VSignal, y: VSignal) {
+    /// Length of the window [s].
+    window: f64 = 1m where window > 0.0;
+    signal area: VSignal;
+    let before = delay(area, window);
+}
+
+analog for WindowMean {
+    potential(area) +> idt(v(u), 0.0);
+    // A small-signal run is of no instant: it has the response of the whole window.
+    let span = if analysis(Analysis::Ac) || analysis(Analysis::Noise) { window } else { now().min(window) };
+    potential(y) +> if is_static() || span < 1p { v(u) } else { (v(area) - before) / span };
+}
+
+/// The root of the mean of the square of the input over the last window.
+pub module WindowRms(u: VSignal, y: VSignal) {
+    /// Length of the window [s].
+    window: f64 = 20m where window > 0.0;
+    signal squared: VSignal;
+    signal mean: VSignal;
+    let core = WindowMean(squared, mean) { window: window };
+}
+
+analog for WindowRms {
+    potential(squared) +> v(u) * v(u);
+    potential(y) +> (v(mean).max(0.0) + 1e-30).sqrt();
+}
+
+/// The largest the input has been since the start, or since `reset` was last high.
+pub module PeakHold(u: VSignal, in reset: Bit, y: VSignal) {}
+
+analog for PeakHold {
+    let kept = if is_static() || reset { v(u) } else { last_accepted(y).unwrap_or(v(u)) };
+    potential(y) +> kept.max(v(u));
+}
+
+/// The least the input has been since the start, or since `reset` was last high.
+pub module MinimumHold(u: VSignal, in reset: Bit, y: VSignal) {}
+
+analog for MinimumHold {
+    let kept = if is_static() || reset { v(u) } else { last_accepted(y).unwrap_or(v(u)) };
+    potential(y) +> kept.min(v(u));
+}
+
+/// The power into what lies between `p` and `sense`: the current from `p` to `n` through the part, which drops
+/// nothing, times the voltage from `n` to `sense`.
+pub module PowerSensor(p: Electrical, n: Electrical, sense: Electrical, y: VSignal) {}
+
+analog for PowerSensor {
+    v(p, n) +> 0.0;
+    potential(y) +> i(p, n) * v(n, sense);
+}
+
+/// The frequency of a signal that crosses `level` upwards, from the last two crossings; 0 before the second.
+pub module FrequencyMeter(u: VSignal, y: VSignal) {
+    /// Level crossed.
+    level: f64 = 0.0;
+    /// Width about the level, half above and half below: the signal goes under it before the next crossing counts.
+    hysteresis: f64 = 0.0 where hysteresis >= 0.0;
+    signal hertz: Bit<f64> = 0.0;
+    signal last: Bit<f64> = -1.0;
+    signal armed: Bit = true;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for FrequencyMeter {
+    potential(over) +> v(u) - level - hysteresis / 2.0;
+    potential(under) +> level - hysteresis / 2.0 - v(u);
+    potential(y) +> hertz;
+}
+
+digital for FrequencyMeter {
+    on rises {
+        if armed && now() > 0.0 {
+            if last >= 0.0 {
+                hertz <- 1.0 / (now() - last);
+            }
+            last <- now();
+            armed <- hysteresis <= 0.0;
+        }
+    }
+    on falls {
+        armed <- true;
+    }
+}
+
+/// How many degrees `b` crosses `level` upwards after `a` does, between -180 and 180; 0 before both have.
+pub module PhaseMeter(a: VSignal, b: VSignal, y: VSignal) {
+    /// Level crossed.
+    level: f64 = 0.0;
+    signal degrees: Bit<f64> = 0.0;
+    signal last: Bit<f64> = -1.0;
+    signal period: Bit<f64> = 0.0;
+    signal first: Tracked;
+    signal second: Tracked;
+    let leads = above(first);
+    let follows = above(second);
+}
+
+analog for PhaseMeter {
+    potential(first) +> v(a) - level;
+    potential(second) +> v(b) - level;
+    potential(y) +> degrees;
+}
+
+digital for PhaseMeter {
+    on leads {
+        if now() > 0.0 {
+            if last >= 0.0 {
+                period <- now() - last;
+            }
+            last <- now();
+        }
+    }
+    on follows {
+        if period > 0.0 {
+            let turns = (now() - last) / period;
+            degrees <- 360.0 * (turns - turns.round());
+        }
+    }
+}
+
+/// The share of the last whole period of `d` that it was high, in percent; 0 before the second rising edge.
+pub module DutyMeter(in d: Bit, y: VSignal) {
+    signal share: Bit<f64> = 0.0;
+    signal rose: Bit<f64> = -1.0;
+    signal high: Bit<f64> = 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+analog for DutyMeter {
+    potential(y) +> share;
+}
+
+digital for DutyMeter {
+    on d.changed() {
+        if now() > 0.0 || started {
+            if d.rise() {
+                if rose >= 0.0 {
+                    share <- 100.0 * high / (now() - rose);
+                }
+                rose <- now();
+            } else if rose >= 0.0 {
+                high <- now() - rose;
+            }
+        }
+    }
+}
+
+/// Counts the edges of `d` since the start or the last high `reset`.
+pub module EdgeCounter<const N: usize>(in d: Bit, in reset: Bit, out count: Bit<UInt<N>> = 0 as UInt<N>) {
+    /// The edges counted.
+    edge: DetectedEdge = DetectedEdge::Rising;
+    /// Delay from the edge to the count [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal total: Bit<UInt<N>> = 0 as UInt<N>;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital<N> for EdgeCounter<N> {
+    on d.changed() || reset.changed() {
+        let looked = match edge { DetectedEdge::Rising => d.rise(), DetectedEdge::Falling => d.fall(), DetectedEdge::Both => d.changed() };
+        let next = if reset { 0 as UInt<N> } else if looked && (now() > 0.0 || started) { total + (1 as UInt<N>) } else { total };
+        total <- next;
+        count <- next after if delay > 1p { delay } else { 1p };
+    }
+}
+
+/// Ends the run when `d` goes high after the start, and says `message`.
+pub module StopRun(in d: Bit) {
+    /// What is said with the result when it ends the run.
+    message: str = "its input went high";
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for StopRun {
+    on d.rise() {
+        if now() > 0.0 || started {
+            finish(failed: false, msg: message);
+        }
+    }
+}

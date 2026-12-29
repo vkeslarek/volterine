@@ -13,6 +13,8 @@ import { Subjects } from "./Subjects";
 export interface OperatingResult {
   readonly summary: ResultSummary | undefined;
   readonly data: OperatingData | undefined;
+  /** The last transient or DC sweep that is done, whose end the meters show. */
+  readonly ended?: ResultSummary | undefined;
 }
 
 /** The values of one operating point on one drawing. */
