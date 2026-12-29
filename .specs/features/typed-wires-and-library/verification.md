@@ -308,3 +308,34 @@ netlist, titles, files) and the 3 of `signals`, all pass.
 
 The whole gate, the browser journeys and the hints by eye (read in the code that draws them); the operating point on the sheet that came with
 main; what verification 1 left.
+
+# Delivery 3 (the logic library): verification 3
+
+Verdict: **PASS**. J1 to J6 are closed, and logic, signals, measurements and readings live together on one sheet. No wrong value, no
+silent failure and no regression was found in what was judged.
+
+Judged: `6148b98`, joined with the measurements, the signal blocks and the fast tests, on J1 to J6 and one mixed sheet.
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| J1 | PASS | `0xDEADBEEF` on the sheet, "3735928559 (0xDEADBEEF)" in the operating point's table, in Properties and in a transient's table; 8 bits "42 (0x2A)", 4 bits "9", one bit "0" and "1" with no unit; a signal "3.91" with no unit; an electrical net "1.96 V" |
+| J2 | PASS | On wires four steps long the value lies on the other side of the wire from its width, and no value or width covers another text |
+| J3 | PASS | Demultiplexer and decoder onto themselves, splitter with joiner, demultiplexer with multiplexer: every part named, with the advice |
+| J4 | PASS | The words on edges are in Properties of the edge detector and the monostable; those of the pulse and the bit pattern were read in the palette's data |
+| J5 | PASS | "`counts_to` is 20: with 4 bits it goes up to 15", also for `0x10`, the start value, the bus constant (`0x100` at 8 bits, one past the top at 32) and the seed; the largest that fits is taken |
+| J6 | PASS | Loaded with 12 over 9: `carry` is high until the edge that gives 0; low when not enabled; down it is high only at 0 |
+
+**The mixed sheet:** a counter of 4 bits, a bus, a splitter, four logic outputs into a ladder of weighted resistors as the
+digital-to-analog converter (a part of its own comes in a later delivery), a first-order lag of gain 2 and a saturation, with a bus of
+32 bits beside them. Over 18 edges the count is exact, and the ladder, the lag and the saturation are within 0.2 mV of their formulas.
+The operating point from code 9 gives 1.957 V, 3.913 and 3. Measured in the results: greatest count 15, least 0, ladder 3.261 V, lag
+6.522, as worked out. Saved and opened again, the file is the same, with no problem listed, and the results are there.
+
+## Light, none in the way
+
+- The measurement `maximum` of a bus of 32 bits says "3.736 G", as the cursor does: to go with the logic tracks.
+- On a wire too short for it, `0xDEADBEEF` is not written on the sheet; the table and Properties have it.
+- A seed of 0 or a length of 40 is still told by the simulator's `E0317` only when run (seed 0 seen in verification 1).
+
+Tests: the touched core tests (24, in 24 s together), `buses` in the browser (2), `operating` and `results` of the model (52) pass.
+Not checked: the whole gate, the other browser files, the native window, large sheets.
