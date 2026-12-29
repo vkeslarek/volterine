@@ -49,7 +49,7 @@ export function ResultsArea() {
           {readable && summary.signals.length > 0 ? (
             <SignalList summary={summary} plot={Results.plot(tab) ?? Plot.of([])} />
           ) : null}
-          {boarded ? <BoardGrid tab={tab} /> : null}
+          {boarded ? <BoardGrid key={tab.directory} tab={tab} /> : null}
           {readable && summary.analysis === "pz" && summary.table !== undefined ? (
             <PoleZeroMap table={summary.table} />
           ) : null}
