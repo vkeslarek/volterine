@@ -581,6 +581,15 @@ button.part[aria-pressed="true"] {
   stroke-dasharray: 0.5 0.3;
 }
 
+/* A fault at a point that is no terminal: the footer counts it, so the sheet shows it. */
+.problem-place {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: max(0.1px, calc(1.5px / var(--scale, 16)));
+  stroke-dasharray: 0.25 0.2;
+  pointer-events: none;
+}
+
 .joint {
   fill: var(--wire, var(--fg));
 }

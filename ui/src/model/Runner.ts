@@ -129,7 +129,7 @@ export class Runner {
     const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
     const failed: Issue[] = [];
     let elapsed = 0;
-    this.store.update({ found: undefined }, directory);
+    this.store.update({ found: undefined, judged: true }, directory);
     for (const [place, analysis] of queue.entries()) {
       const status = await this.one(directory, command, analysis, place === 0);
       // Replaced by another run, or refused as a whole: the rest is not done.

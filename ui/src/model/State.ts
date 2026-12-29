@@ -60,6 +60,8 @@ export interface Tab {
   readonly held: Readonly<Record<string, Held>>;
   /** How the last paste into each table was read, which holds while the table is as it left it. */
   readonly told: Readonly<Record<string, Told>>;
+  /** Whether a run or a check was asked for since it was opened. */
+  readonly judged: boolean;
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
@@ -179,6 +181,7 @@ export class States {
       inTheWay: [],
       held: {},
       told: {},
+      judged: false,
       found: undefined,
       results: { list: [], shown: undefined, board, tools: {}, operating: undefined },
     };
