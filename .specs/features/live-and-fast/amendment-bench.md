@@ -1,7 +1,7 @@
 # Live and Fast, amended: the bench view
 
-**Status**: DRAFT, for the user to read. Nothing is built and nothing was measured for it. It amends `spec.md`
-(approved 2026-12-29) and stands on its phases 1 and 2. Its four questions are at the end.
+**Status**: ACCEPTED by the user, 2026-12-29, with the four recommendations at the end. Nothing is built and nothing was measured for it. It amends `spec.md`
+(approved 2026-12-29) and stands on its phases 1 and 2. Its four questions, answered, are at the end.
 
 **Asked**: by the user, 2026-12-29, on reading the design: "O Proteus exibe o valor momentâneo no ao vivo e tem um
 marcador de tempo em algum lugar, como se fosse um circuito feito no bench rodando ao vivo. Vale isso e um tipo de
@@ -153,7 +153,7 @@ few tests and none slow (they extend the three files `live` of the feature), the
 | 3 | B8 | S | Read and measure Piperine's memory over a long run of three small circuits (a delay line, a logic counter, a buck); written into the feature's folder; decides whether B9 is offered | VL-48 | T1 |
 | 3 | B9 | M | **Until I press Stop**: slices by `continue_to`, the three ends in plain words | VL-47 | B7, B8 |
 | 4 | B10 | M | The line `set`; Properties while a run goes; the mark of a change; the result that says what was changed | VL-49, VL-50 | T8 |
-| 4 | B11 | M | `touch` in the catalog, the manual switch and the potentiometer, their controls on the sheet | VL-49 | B10 |
+| 4 | B11 | M | `touch` in the catalog, the manual switch, and the potentiometer that the polish makes (its Q1) marked as touched; their controls on the sheet | VL-49 | B10 |
 | | B12 | the Verifier | One check for each behaviour against its test; the gate once | | all |
 
 Proofs, the fewest: `core` `live`: a run held at a pace has the column files of the run never held (B4); the frame's
@@ -176,9 +176,9 @@ the loop: not asked. A scope that floats beside its probe on the sheet (QB2). So
   kept; or what makes it grow.
 - **A1** of `design.md` (change the fast step at a suspended instant) stands.
 
-## Questions only the user can answer
+## Questions, answered by the user as recommended (2026-12-29)
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 | --- | --- | --- |
 | QB1 | What does a number show when the signal moves faster than the eye: the moment, or the mean with its swing? | **The mean with its swing** ("4.53 V ± 21 mV") when it moves, the plain value when it does not; the person changes it for a probe. A moment of a switching node is a number that jumps without sense. |
 | QB2 | The scope: a pane of the results area, or a small screen floating beside its probe? | **A pane**, opened by one click at the probe. It gets room, a real trigger control and the same tools as a plot; a screen on the sheet covers the drawing. The floating one can come after, as a small copy of the pane. |
