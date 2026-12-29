@@ -381,7 +381,7 @@ a very high voltage.
   word. The bridges do stop, also in the middle of a run, and name the leg.
 
 **W5. Constant-power load: the help is half right.** It says that below the lowest voltage the load takes less, down to nothing, so that is
-told. But "with a supply too weak to carry it the run finds no solution" is not so: 12 V behind 5 Ω rests at 0.61 V and 2.3 W with nothing said.
+told. But "with a supply too weak to carry it the run finds no solution" is not so: 12 V behind 5 Ω rests at 0.61 V, where the load takes 1.4 W of its 10, with nothing said.
 What does fail, loudly, is a current source of 2 A into 10 W, which has an answer at 5 V, and a supply that rises slowly through a
 resistance with no capacitor.
 
