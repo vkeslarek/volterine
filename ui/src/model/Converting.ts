@@ -7,18 +7,27 @@
 import type { Terminal } from "./Catalog";
 import type { Component, Params } from "./Design";
 import { Connectivity } from "./Connectivity";
-import { Geometry, type Box, type Orientation, type Point } from "./Geometry";
+import { Geometry, type Box, type Orientation, type Point, type Segment } from "./Geometry";
 import { Joining } from "./Joining";
 import { Keys } from "./Keys";
+import { PartText } from "./PartText";
 import { Reachable } from "./Reachable";
 import { Sheet, type Edited } from "./Sheet";
 import type { WireType } from "./WireTypes";
 
 /** The grid steps a converter is tried at from the end, back along the wire, and to each side of it. */
 const BACK: readonly number[] = [4, 6, 8, 10, 13, 16, 20];
-const ASIDE: readonly number[] = [0, -3, 3, -6, 6, -9, 9];
-/** How many places are wired and checked before one is given up. */
-const TRIED = 24;
+const ASIDE: readonly number[] = [0, -3, 3, -6, 6, -9, 9, -12, 12];
+/** How many places are wired and checked before one is given up, and how many more once one takes the converter. */
+const TRIED = 48;
+const MORE = 10;
+/** The corners two leads may have and be taken at once: one each. */
+const PLAIN = 2;
+/** What a crossing of wires costs beside a corner, in grid steps of wire. */
+const CORNER = 6;
+const CROSSING = 8;
+/** What a lead under a symbol or a caption costs: taken only where no place keeps both leads in the open. */
+const HIDDEN = 1000;
 
 /** The two pins of a converter: the one on the wire's side and the one on the other. */
 interface Pins {
@@ -30,6 +39,16 @@ interface Pins {
 interface Place {
   readonly component: Component;
   readonly pins: Pins;
+  readonly cost: number;
+}
+
+/** A converter wired, and how its two leads read. */
+interface Wired {
+  readonly converted: Converted;
+  readonly corners: number;
+  readonly crossings: number;
+  /** The leads that run under a symbol or a caption. */
+  readonly hidden: number;
   readonly cost: number;
 }
 
@@ -54,16 +73,32 @@ export class Converting {
     this.to = to;
   }
 
-  /** The part `id` wired between the two; nothing when no place near the end takes it. */
+  /**
+   * The part `id` wired between the two: of the places tried, the first whose leads turn once each at most, cross
+   * nothing and run under no symbol and no caption, else the one that reads best. Nothing when no place near the end
+   * takes it.
+   */
   public place(id: string, fitted: Params = {}): Converted | undefined {
     const places = this.places(id, fitted).sort((left, right) => left.cost - right.cost);
-    for (const place of places.slice(0, TRIED)) {
+    let best: Wired | undefined;
+    let last = TRIED;
+    for (let tried = 0; tried < Math.min(last, places.length); tried += 1) {
+      const place = places[tried];
+      if (place === undefined) {
+        break;
+      }
       const wired = this.wired(place);
-      if (wired !== undefined) {
-        return wired;
+      if (wired !== undefined && best === undefined) {
+        last = Math.min(TRIED, tried + MORE);
+      }
+      if (wired !== undefined && (best === undefined || wired.cost < best.cost)) {
+        best = wired;
+        if (wired.corners <= PLAIN && wired.crossings === 0 && wired.hidden === 0) {
+          break;
+        }
       }
     }
-    return undefined;
+    return best?.converted;
   }
 
   /** Every free place for the part `id` around the end of the wire. */
@@ -75,7 +110,7 @@ export class Converting {
     }
     const made = this.sheet.newComponent(part, [0, 0], { turn: part.turn, mirror: false });
     const sample = { ...made, params: { ...made.params, ...fitted } };
-    const taken = this.sheet.design.components.map((component) => this.sheet.catalog.bounds(component));
+    const taken = [...this.sheet.design.components.map((each) => this.sheet.catalog.bounds(each)), ...this.captions()];
     const found: Place[] = [];
     for (const center of this.centers()) {
       for (const orientation of Converting.orientations()) {
@@ -170,18 +205,57 @@ export class Converting {
     return wires + 3 * bends + away(pins.wire, this.from) + away(pins.end, this.to);
   }
 
+  /** What the names and values written beside the parts cover. */
+  private captions(): Box[] {
+    return [...PartText.placed(this.sheet).values()].flatMap(({ name, values }) =>
+      [name, ...values].map((line) => PartText.box(line)),
+    );
+  }
+
   /** The sheet with the part and its two wires, when that changes no net but the two it stands between. */
-  private wired(place: Place): Converted | undefined {
+  private wired(place: Place): Wired | undefined {
     const { component, pins } = place;
     const { catalog, design } = this.sheet;
     const added = new Sheet({ ...design, components: [...design.components, component] }, catalog);
-    const one = new Sheet(added.wired(added.route(this.from, pins.wire, false)), catalog);
-    const two = one.wired(one.route(pins.end, this.to, false));
+    const first = added.route(this.from, pins.wire, false);
+    const one = new Sheet(added.wired(first), catalog);
+    const second = one.route(pins.end, this.to, false);
+    const two = one.wired(second);
     const after = new Sheet(two, catalog);
+    const leads = [...first, ...second];
+    const solid = [...added.design.components.map((each) => catalog.bounds(each)), ...this.captions()];
+    const hidden = leads.filter((lead) => solid.some((box) => Converting.under(lead, box))).length;
     if (!this.stands(after, component) || Joining.refusal(this.sheet, after) !== undefined) {
       return undefined;
     }
-    return { design: two, keys: [Keys.component(component)], component };
+    const corners = first.length + second.length - 2;
+    const crossings = leads.flatMap((lead) =>
+      [...design.wires, ...leads].filter((wire) => Converting.cross(lead, wire)),
+    );
+    const length = leads.reduce((sum, [x1, y1, x2, y2]) => sum + Math.abs(x2 - x1) + Math.abs(y2 - y1), 0);
+    return {
+      converted: { design: two, keys: [Keys.component(component)], component },
+      corners,
+      crossings: crossings.length,
+      hidden,
+      cost: length + CORNER * corners + CROSSING * crossings.length + HIDDEN * hidden,
+    };
+  }
+
+  /** Whether a wire runs inside `box`, not merely up to its edge. */
+  private static under(wire: Segment, box: Box): boolean {
+    const [left, top, right, bottom] = Geometry.box(...Geometry.ends(wire));
+    return left < box[2] - 0.25 && right > box[0] + 0.25 && top < box[3] - 0.25 && bottom > box[1] + 0.25;
+  }
+
+  /** Whether two wires cross at a point that is an end of neither. */
+  private static cross(one: Segment, other: Segment): boolean {
+    const [level, upright] = one[1] === one[3] ? [one, other] : [other, one];
+    if (level[1] !== level[3] || upright[0] !== upright[2]) {
+      return false;
+    }
+    const between = (at: number, from: number, to: number) => at > Math.min(from, to) && at < Math.max(from, to);
+    return between(upright[0], level[0], level[2]) && between(level[1], upright[1], upright[3]);
   }
 
   /** Whether in `after` each side of `component` has joined exactly the net it was wired to, and no other net moved. */
