@@ -59,3 +59,41 @@ the filter and the headings read `types.json` and the catalog, so those parts ta
 | T25 | Repair of verification 1: a search with a wire in hand sets apart what it cannot join, and no click leaves a loose piece in silence; the marked hit stays in sight, a key lays one part, a missing file is named, an offer goes with its drawing | TW-35, TW-07, TW-13 | vitest `offering`; browser `palette`; core `catalog_files` |
 | T26 | Search names a person uses, whole words first, the tools with their own buttons; a second output marked as the checks judge it | TW-33, TW-06 | vitest `palette`, `offering` |
 | T27 | Buttons in place of key names: place, next and close beside the offer, the x of the filtered palette, one thing in the wiring hint | TW-07, TW-35 | browser `palette` |
+
+# Typed wires and library, delivery 5: tasks
+
+Bounds: design.md section 9, the delivery "The signal type; sources, maths, continuous, discontinuities, discrete".
+Branch `feature/signal-blocks`, on `feature/palette-and-converters`. Behaviours are those of spec.md.
+
+## Behaviours of this delivery
+
+In: for the signal type TW-01 to TW-05, TW-07, TW-08, TW-11, TW-14, TW-15, TW-21; TW-23 to TW-27, TW-29, TW-40, TW-45 (the
+type is a row of `types.json`); 49 parts of design.md section 6: 9 sources, 16 of maths, 10 continuous, 7 discontinuities,
+7 discrete.
+
+Not in: From table and Three-phase sine (deliveries 7 and 8), State space (7), the converters of section 4 that are not
+there yet (6), digital logic tracks (4).
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| Which terminal drives | A port of `VSignal` takes no `in` or `out` (`E0310`): the part's `outputs` in the palette says it, for a type marked `direction_by_part` |
+| Outputs on a circuit node | An output on a ground or a supply, and two outputs on one net of any type, are faults while drawing |
+| Operating point and DC sweep | An integrator, a PID's integral and a discrete part with a pole at z = 1 hold their initial value; a transfer function with a pole at s = 0 holds its states at 0; every other state rests; a transport delay gives its input |
+| A loop with no delay | Solved by the simulator with the circuit; one with no answer fails and names the parts |
+| A value with no answer | A divisor of 0, the root or logarithm of what has none, stop the run with the part's name (`fatal`); the run fails |
+| Small signal of a discrete part | The difference equation at z = exp(jwT), without the droop of the hold |
+| Stimulus | Constant, Step and Sine wave have an AC magnitude and phase, as the electrical sources do |
+| Edges and corners | A source says each jump and corner at its instant and bounds the step while it moves (never finer than `finest_edge_step`); a discontinuity is located with `cross`; a transport delay bounds the step to a fiftieth of its delay |
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T28 | The signal type: its row, `direction_by_part`, `outputs`, the converters to and from digital, the colour; the faults of outputs on a mark or doubled | TW-01 to TW-05, TW-07, TW-08, TW-11 | core `signals` (refusals); browser `signals` |
+| T29 | The five library files, their palette, symbols and titles; params of lists and of signs | TW-23 to TW-27, TW-29 | core `signals`: every part of the five groups in one transient against its closed form, those with a response in one AC run |
+| T30 | A run that a model ends with `fatal` fails with the part's name, where it was reported done | TW-15, fail loud | core `signals` (refusals) |
+| T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
+| T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
+| T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
