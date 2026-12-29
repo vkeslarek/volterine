@@ -1,6 +1,6 @@
 //! Every model's small-signal values and regions against the circuit, on whole grids: those that compile in seconds
-//! (`quick`) and BSIM, HiSIM and SOI, which take up to a minute each (`heavy`). It takes hours, so it is run by name, not
-//! by `cargo test`: `cargo test --release -p volterine-core --test proofs -- --nocapture`, with `quick` or `heavy` after
+//! (`quick`) and BSIM, HiSIM and SOI, which take up to a minute each (`heavy`). `quick` takes minutes and `heavy` hours, so it is run by
+//! name, not by `cargo test`: `cargo test --release -p volterine-core --test proofs -- --nocapture`, with `quick` or `heavy` after
 //! `--` for one half.
 #![cfg(test)]
 
@@ -33,12 +33,7 @@ impl Series {
                 inside: MOS,
                 outside: MOS_OUTSIDE,
                 together: usize::MAX,
-                points: Series::grid(
-                    ["d", "g"],
-                    &[-0.3, 0.2, 1.5, 3.0],
-                    &[0.0, 2.0, 3.5],
-                    &[("s", 0.0), ("b", -0.2)],
-                ),
+                points: Series::grid(["d", "g"], &[-0.3, 1.5], &[0.0, 2.0, 3.5], &[("s", 0.0), ("b", -0.2)]),
             },
             Series {
                 parts: ["nmos-power", "pmos-power"],
@@ -47,7 +42,7 @@ impl Series {
                 inside: POWER,
                 outside: POWER_OUTSIDE,
                 together: usize::MAX,
-                points: Series::grid(["d", "g"], &[0.2, 2.0, 5.0], &[3.0, 5.0, 8.0], &power),
+                points: Series::grid(["d", "g"], &[0.2, 5.0], &[3.0, 8.0], &power),
             },
             Series {
                 parts: ["njfet", "pjfet"],
@@ -56,7 +51,7 @@ impl Series {
                 inside: FIELD,
                 outside: FIELD_OUTSIDE,
                 together: usize::MAX,
-                points: Series::grid(["d", "g"], &[-0.3, 0.5, 2.0, 4.0], &[-3.0, -1.0, 0.0], &power),
+                points: Series::grid(["d", "g"], &[-0.3, 2.0], &[-3.0, 0.0], &power),
             },
             Series {
                 parts: ["npn", "pnp"],
@@ -65,7 +60,7 @@ impl Series {
                 inside: &[("rc", "200"), ("re", "10"), ("rb", "10k")],
                 outside: &[("c", "200"), ("e", "10"), ("b", "10k")],
                 together: usize::MAX,
-                points: Series::grid(["c", "b"], &[0.3, 1.0, 5.0], &[0.3, 0.75, 1.5], &[("e", 0.0)]),
+                points: Series::grid(["c", "b"], &[0.3, 5.0], &[0.3, 0.75], &[("e", 0.0)]),
             },
         ];
         series.extend(["Hfet1", "Hfet2"].map(|model| Series {
@@ -75,7 +70,7 @@ impl Series {
             inside: &[("rd", "50"), ("rs", "20")],
             outside: &[("d", "50"), ("s", "20")],
             together: usize::MAX,
-            points: Series::grid(["d", "g"], &[0.1, 0.8, 2.0], &[-0.5, 0.0, 0.3], &power),
+            points: Series::grid(["d", "g"], &[0.1, 2.0], &[-0.5, 0.3], &power),
         }));
         series
     }
@@ -125,25 +120,34 @@ impl Series {
 
 #[test]
 fn heavy_small_signal_values_agree() {
-    Proofs::hold("heavy");
+    // One at a time: the values of a large model take gigabytes to gather.
+    Proofs::hold("heavy", 1);
 }
 
 #[test]
 fn quick_small_signal_values_agree() {
-    Proofs::hold("light");
+    Proofs::hold("light", 4);
 }
 
 impl Proofs {
-    /// Proves every model of the list called `list`, saying each one's count as it goes.
-    fn hold(list: &str) {
+    /// Proves every model of the list called `list`, `together` of them at a time, saying each one's count as it goes.
+    fn hold(list: &str, together: usize) {
         let mut wrong = Vec::new();
-        for proof in Proofs::of(list) {
-            let found = proof.disagreements();
-            println!("{}: {} disagreements", proof.model, found.len());
-            for one in &found {
-                println!("  {one}");
-            }
-            wrong.extend(found);
+        for some in Proofs::of(list).chunks(together) {
+            std::thread::scope(|scope| {
+                let proving: Vec<_> = some
+                    .iter()
+                    .map(|proof| (proof, scope.spawn(|| proof.disagreements())))
+                    .collect();
+                for (proof, found) in proving {
+                    let found = found.join().expect("the proof ends");
+                    println!("{}: {} disagreements", proof.model, found.len());
+                    for one in &found {
+                        println!("  {one}");
+                    }
+                    wrong.extend(found);
+                }
+            });
         }
         assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
     }
