@@ -338,7 +338,8 @@ describe("runs", () => {
     // A cancelled run is followed by asking what results it left.
     expect(desk.calls).toEqual(["cancel_job", "results"]);
     desk.studio.projects.close("/p", true);
-    expect(desk.calls).toEqual(["cancel_job", "results", "cancel_job"]);
+    // The closing of a project also ends what still reads its models' values.
+    expect(desk.calls).toEqual(["cancel_job", "results", "cancel_job", "close_project"]);
     expect(desk.studio.store.get().run).toBeUndefined();
   });
 });

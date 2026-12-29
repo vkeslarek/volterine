@@ -302,6 +302,8 @@ Volterine is at the start. Today:
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
   switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the
   dialog says which part.
+- The operating point is read off the drawing: `Values` in the top bar writes voltages and currents on the sheet, and
+  Properties lists those of a part, with its gm, output conductance, region and every value its model reports.
 - No subcircuits, no symbols of your own, no library of real parts by number.
 - Expressions and measurements are kept while the project is open, not after; they are made when a run has ended.
 - A design is not made from code.
@@ -317,6 +319,7 @@ feature is under `.specs/features/`.
 
 ```sh
 cargo test --workspace                   # the core, the server and the repository's rules
+cargo test --release -p volterine-core --test proofs -- --nocapture   # every model against its circuit, by name: `quick` minutes, `heavy` hours
 (cd ui && npm run lint && npm test)      # the front end's rules and model
 (cd ui && npm run test:browser)          # the application in an installed Chrome
 ```

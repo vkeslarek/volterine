@@ -98,7 +98,7 @@ export interface ModelValue {
 }
 
 /** Where the values of a part's model are: they are read once someone looks. */
-export const MODEL_STATES = ["fetching", "ready", "failed"] as const;
+export const MODEL_STATES = ["fetching", "ready", "failed", "stopped"] as const;
 
 /** One line of the panel: what it is and its number, absent until it is read or when there is none. */
 export interface DeviceLine {
@@ -106,6 +106,10 @@ export interface DeviceLine {
   readonly title: string;
   readonly unit: string;
   readonly value: number | undefined;
+  /** What the pointer tells of the line, when its title does not say all. */
+  readonly hint?: string | undefined;
+  /** Why a value the model has is not shown. */
+  readonly held?: string | undefined;
 }
 
 /** What is shown of one part at an operating point. */
@@ -115,13 +119,14 @@ export interface DeviceReadout {
   /** The values of the model shown first. */
   readonly main: readonly DeviceLine[];
   /** The region, for a model that has a rule. */
-  readonly region: { readonly say: string | undefined } | undefined;
+  readonly region:
+    { readonly say: string | undefined; readonly limit: string; readonly held?: string | undefined } | undefined;
   readonly all: readonly ModelValue[];
   /** The voltages the model reports inside its series resistances. */
   readonly inside: readonly ModelValue[];
   readonly state: (typeof MODEL_STATES)[number];
-  /** Why the model's values could not be read. */
-  readonly fault: string | undefined;
+  /** What the reading is doing while it goes, or why it failed. */
+  readonly said: string | undefined;
 }
 
 /** Readers of the answers about results. */
@@ -149,6 +154,8 @@ export class ResultAnswers {
           title: each.field("title").text(),
           unit: each.field("unit").text(),
           value: each.field("value").optional((value) => value.number()),
+          hint: each.field("hint").optional((hint) => hint.text()),
+          held: each.field("held").optional((held) => held.text()),
         }));
       const values = (name: string): ModelValue[] =>
         device.field(name).list((each) => ({
@@ -162,11 +169,13 @@ export class ResultAnswers {
         main: lines("main"),
         region: device.field("region").optional((region) => ({
           say: region.field("say").optional((say) => say.text()),
+          limit: region.field("limit").text(),
+          held: region.field("held").optional((held) => held.text()),
         })),
         all: values("all"),
         inside: values("inside"),
         state: state.field("state").choice(MODEL_STATES),
-        fault: state.field("fault").optional((fault) => fault.text()),
+        said: state.field("said").optional((said) => said.text()),
       };
     });
   }

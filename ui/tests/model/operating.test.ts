@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 import { Connectivity } from "../../src/model/Connectivity";
 import { DesignReader, type Component, type Design } from "../../src/model/Design";
 import type { Box, Point, Segment } from "../../src/model/Geometry";
+import { DeviceRows } from "../../src/model/DeviceRows";
 import { Operating, type OperatingResult } from "../../src/model/Operating";
 import { PartText, type Line } from "../../src/model/PartText";
-import type { Reading, ResultSummary } from "../../src/model/ResultAnswers";
+import type { DeviceReadout, Reading, ResultSummary } from "../../src/model/ResultAnswers";
 import { Plot } from "../../src/model/Plot";
 import type { Sheet } from "../../src/model/Sheet";
 import { SheetValues, type SheetValue } from "../../src/model/SheetValues";
@@ -92,9 +93,9 @@ class Ladder {
 
 /** What covers what on a sheet, worked out here apart from the program's own index. */
 class Covering {
-  private static text({ x, y, middle, text }: Line): Box {
+  private static text({ x, y, anchor, text }: Line): Box {
     const wide = text.length * 0.57;
-    const left = middle ? x - wide / 2 : x;
+    const left = x - { start: 0, middle: wide / 2, end: wide }[anchor];
     return [left, y - 0.7, left + wide, y + 0.1];
   }
 
@@ -287,7 +288,7 @@ describe("turned and flipped parts", () => {
 
 /** A drawing with one source, waveform or not, and its operating point. */
 class Sourced {
-  public static said(wave: boolean, volts: number) {
+  public static said(wave: boolean, volts: number, changes: Partial<ResultSummary> = {}) {
     const drawn = Ladder.of(1);
     const components = drawn.components.map((each) => {
       const source = { ...each, part: "source" };
@@ -295,7 +296,7 @@ class Sourced {
       return each.name === "V1" ? (wave ? sine : source) : each;
     });
     const design = { ...drawn, components };
-    const { summary, data } = Ladder.result(design);
+    const { summary, data } = Ladder.result(design, changes);
     const readings = summary?.readings.map((each) => ({ ...each, value: volts })) ?? [];
     const solved = { summary: summary === undefined ? undefined : { ...summary, readings }, data };
     const sheet = ModelBench.sheet(design);
@@ -317,6 +318,11 @@ describe("the sources at t = 0", () => {
     expect(Sourced.said(true, 0)?.atRest).toBe("V1");
   });
 
+  it("says nothing from a result of a drawing that has changed since", () => {
+    expect(Sourced.said(true, 0, { stale: true })).toBeUndefined();
+    expect(Sourced.said(true, 2, { stale: true })).toBeUndefined();
+  });
+
   it("writes the offset of a sine only when it has one", () => {
     const captions = { sine: ["{vo?:*} +", "{va:*}", "{freq:Hz}"] };
     const part = { ...ModelBench.part("source"), waveform: "sine" };
@@ -329,5 +335,46 @@ describe("the sources at t = 0", () => {
     };
     expect(under("2.5")).toBe("2.5 V + 1 V 1 kHz");
     expect(under("0")).toBe("1 V 1 kHz");
+  });
+});
+
+describe("the captions of the parts", () => {
+  const [standing] = Ladder.of(1).components;
+  const component: Component = { ...(standing ?? Ladder.part("V1", [0, 6])), at: [0, 6], turn: 1 };
+  const under = (wires: Segment[]) => {
+    const design = { ...DesignReader.empty(), components: [component], wires };
+    return PartText.placed(ModelBench.sheet(design)).get(component.id);
+  };
+
+  it("stand right of an upright part, and left of it when a wire runs where they would be", () => {
+    expect(under([])?.name.anchor).toBe("start");
+    expect(under([[2, 0, 2, 12]])?.name.anchor).toBe("end");
+    expect(under([[2, 0, 2, 12]])?.name.x).toBeLessThan(0);
+  });
+
+  it("stay on the right when the left has no room either", () => {
+    expect(
+      under([
+        [2, 0, 2, 12],
+        [-2, 0, -2, 12],
+      ])?.name.anchor,
+    ).toBe("start");
+  });
+});
+
+describe("the reading of a model's values", () => {
+  const readout = (state: DeviceReadout["state"], said?: string): DeviceReadout => {
+    return { terminals: [], main: [], region: undefined, all: [], inside: [], state, said };
+  };
+
+  it("is told in words while it goes, with a way to stop it", () => {
+    const told = { text: "Reading the model: compiling, 12 s", act: "Stop" };
+    expect(DeviceRows.reading(readout("fetching", "compiling, 12 s"))).toEqual(told);
+  });
+
+  it("can be asked for again after a failure or a stop, and says nothing once done", () => {
+    expect(DeviceRows.reading(readout("failed", "no compiler"))?.act).toBe("Try again");
+    expect(DeviceRows.reading(readout("stopped"))).toEqual({ text: "Reading stopped.", act: "Try again" });
+    expect(DeviceRows.reading(readout("ready"))).toBeUndefined();
   });
 });

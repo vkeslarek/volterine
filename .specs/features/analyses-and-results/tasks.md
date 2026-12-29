@@ -83,8 +83,14 @@ Departures of delivery 2 from the design:
   one that the current does not follow.
 - The values of a large model take much memory to gather: 24 `HisimHv1` on one sheet need more than 6 GB.
 - `Mesa`'s values are shown for the N type only.
-- The heavy models' proof (`cargo test --release -p volterine-core --test heavy_models`) is outside the gate: no test of it
-  compiles one.
+- The output (and body) conductance has the body diode in it. `Vdmos` and `Bsim3V1` report no diode conductance: the value
+  is held back, saying so, while the diode conducts.
+- No region for HiSIM 2 and HiSIM HV set to keep their resistances inside their equations (the analytic `corsrd`).
+- `HisimHv1`'s `gm`, output and body conductance are those inside the resistance it keeps in its equations (`corsrd`, 997 ohm
+  at the drain by default), as the hint says; with `corsrd` at 0 they are the slopes of its current.
+- A bipolar is cut off with collector and emitter both under 1 nA, so a saturated one with an open collector is not.
+- The proof of every model (`cargo test --release -p volterine-core --test proofs`) is outside the gate, which keeps one model
+  of each family that compiles in seconds; no test of the gate proves a BSIM, HiSIM or SOI one.
 - A rename changes the circuit that is written, so the values stay on their nets and parts but are greyed, as the results
   area marks its result.
 - A value without a free place is told on hover only; it is not moved onto a leader line.

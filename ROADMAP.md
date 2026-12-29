@@ -18,7 +18,7 @@ Specified in [`analyses-and-results`](.specs/features/analyses-and-results/spec.
 | Piece | What you can do with it | State |
 | --- | --- | --- |
 | Results area | Curves under the drawing with zoom, cursors, Bode and a table, for operating point, DC sweep, AC and transient | On `main` |
-| Operating point on the sheet | Read the voltage of each net and the current of each part off the drawing; gm, output conductance and region of a transistor | In hand |
+| Operating point on the sheet | Read the voltage of each net and the current of each part off the drawing; gm, output conductance and region of a transistor | On `main` |
 | Transformer and port | Draw isolated supplies; place the ports of an S-parameter run | On `main` |
 | Every analysis | Noise, S parameters, poles and zeros, transfer function, sensitivity, periodic steady state; Smith and polar plots | On `main` |
 | Measure and export | Arithmetic on curves, measurements, CSV, PNG and SVG | On `main` |
