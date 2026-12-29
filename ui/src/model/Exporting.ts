@@ -44,12 +44,16 @@ export class Exporting {
     });
   }
 
-  /** Writes the CSV of the curves of a plot, of the range `range` or of the whole run. */
+  /**
+   * Writes the CSV of the curves of a plot, of the range `range` or of the whole run; the file of what is in view has a
+   * name of its own.
+   */
   public async curves(
     directory: string,
     summary: ResultSummary,
     columns: readonly Exported[],
     range: readonly [number, number] | undefined,
+    view: boolean,
   ): Promise<void> {
     const { analysis, run, scale } = summary;
     const { name: called, unit } = scale ?? { name: "x", unit: "" };
@@ -59,7 +63,7 @@ export class Exporting {
     const asked = { directory, analysis, run, scale: name, columns, ...(changes ? { changes } : {}) };
     const ranged = range === undefined ? asked : { ...asked, from: range[0], to: range[1] };
     await this.projects.attempt(async () => {
-      const file = `${analysis}.csv`;
+      const file = `${analysis}${view ? "-view" : ""}.csv`;
       if (this.backend.chooseFile === undefined) {
         const answer = await this.backend.call("export_csv", ranged);
         Exporting.download(file, new Blob([answer.field("text").text()], { type: "text/csv" }));

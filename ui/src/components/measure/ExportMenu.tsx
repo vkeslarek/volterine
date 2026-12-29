@@ -40,7 +40,7 @@ export function ExportMenu(props: {
     const columns = Exporting.columns(plot, summary, subjects);
     const shown = PlotLayout.across(plot, summary);
     const range = visible && plot.x !== undefined ? ([shown.from, shown.to] as const) : undefined;
-    void studio.exporting.curves(props.directory, summary, columns, range);
+    void studio.exporting.curves(props.directory, summary, columns, range, visible);
   };
   return (
     <div className="export">

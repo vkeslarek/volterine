@@ -1059,6 +1059,6 @@ fn a_level_is_stepped_edge_by_edge_taken_bit_by_bit_measured_and_written_as_its_
     Export::csv(&serde_json::from_value(asked).expect("a query"), &mut text).expect("written");
     assert_eq!(
         String::from_utf8(text).expect("text"),
-        "time,count\n0e0,0\n1e0,1\n2e0,2\n3e0,40000\n4e0,40000\n"
+        "time,count\n0,0\n1,1\n2,2\n3,40000\n4,40000\n"
     );
 }
