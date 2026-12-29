@@ -190,7 +190,7 @@ impl Netlist {
     pub fn shown_nets(&self, design: &Design, catalog: &Catalog) -> BTreeSet<&str> {
         let shown = design.components.iter().filter_map(|component| {
             let shows = catalog.part(&component.part)?.shows.as_ref()?;
-            self.terminal_nets.get(&format!("{}.{}", component.name, shows.port))
+            self.terminal_nets.get(&format!("{}.{}", component.name, shows.output))
         });
         shown.map(String::as_str).collect()
     }

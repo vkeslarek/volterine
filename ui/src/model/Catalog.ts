@@ -128,7 +128,7 @@ export interface Part {
 
 /** The output whose last value a part shows beside itself after a run. */
 export interface Shows {
-  readonly port: string;
+  readonly output: string;
   /** Written after the number; empty for a number of the sheet's own. */
   readonly unit: string;
 }
@@ -553,7 +553,7 @@ export class CatalogReader {
           })),
         ) ?? [],
       shows: json.field("shows").optional((each) => ({
-        port: each.field("port").text(),
+        output: each.field("output").text(),
         unit: each.field("unit").text(),
       })),
       starts: CatalogReader.params(json.field("starts")),

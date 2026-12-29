@@ -120,7 +120,7 @@ export class SheetValues {
       if (shows === undefined || ended === undefined) {
         return [];
       }
-      const terminal = `${component.name}.${shows.port}`;
+      const terminal = `${component.name}.${shows.output}`;
       const lasting = subjects.identified(terminal);
       const reading = ended.readings.find(
         (each) => each.signal.kind !== "current" && each.signal.terminals.includes(lasting),

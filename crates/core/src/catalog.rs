@@ -210,8 +210,8 @@ pub struct Repeats {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shows {
-    /// The port.
-    pub port: String,
+    /// The port that gives it.
+    pub output: String,
     /// The unit written after the number, empty for a number of the sheet's own.
     pub unit: String,
 }
