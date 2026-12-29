@@ -59,6 +59,9 @@ export function MeasureList(props: { summary: ResultSummary; plot: PlotState }) 
             change((current) => Measures.added(current, { kind: "typed", text }));
             setTyping(false);
           }}
+          close={() => {
+            setTyping(false);
+          }}
         />
       ) : null}
     </>

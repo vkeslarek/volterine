@@ -84,6 +84,9 @@ export function LegendEntryView(props: {
             change((current) => Plot.rewritten(current, curve, Curves.computed(text)));
             setEditing(false);
           }}
+          close={() => {
+            setEditing(false);
+          }}
         />
       ) : null}
       <button
