@@ -553,6 +553,10 @@ real part); mechanical and hydraulic networks; RAM and processors; a state chart
   length (`AndGate::<3>([a, b, c], y)`), for any part.
 - A param's editor is data: `number`, `choice`, `list`, `grid`, `file`. A file is copied to `src/` and read by
   `include_str`.
+  As built (delivery 7): the file is copied to `tables/`, and Volterine reads it and writes its numbers into the
+  source instead of `include_str` and `parse_table`, which take no header: the units of a column (`time [ms]`) would be
+  lost or the file would have to be rewritten. The project still runs without Volterine, and the circuit a result is
+  told against holds the numbers, so a file edited by hand marks the result as old.
 
 **What is general for a later type**: the type of a terminal from reflection; the net's type and its faults; the wire's
 look; the join rule and the converters offered; the probe's letter and unit; the value shown on the sheet; the plot a

@@ -7,6 +7,9 @@ import { DesignReader, type Design } from "../../src/model/Design";
 import { Joining } from "../../src/model/Joining";
 import { NetTypes } from "../../src/model/NetTypes";
 import { Offering } from "../../src/model/Offering";
+import { OpenPins } from "../../src/model/OpenPins";
+import { Screen } from "../../src/model/Screen";
+import { Gestures } from "../../src/model/Gesture";
 import { Resizing } from "../../src/model/Resizing";
 import { Sheet } from "../../src/model/Sheet";
 import { WireTypes, type WireType } from "../../src/model/WireTypes";
@@ -177,6 +180,69 @@ describe("the types of nets", () => {
       fault: "`U1.a[2]` is connected: remove what is on it first.",
     });
     expect(Resizing.resized(sheet, gate, "9")).toEqual({ fault: "Inputs goes from 2 to 4." });
+  });
+
+  it("an open pin says whether it takes or gives, by its type, until a wire joins it", () => {
+    const sheet = Logic.laid(["gate", 10, 0], ["wire", 30, 0]);
+    const marks = OpenPins.of(sheet).map((pin) => (pin.form === "dot" ? "dot" : `${pin.form} ${String(pin.pointing)}`));
+    // An input points into its part and an output away from it, here both to the right.
+    expect(marks).toEqual(["in 0", "in 0", "out 0", "dot", "dot"]);
+    expect(OpenPins.of(sheet).map((pin) => pin.words)).toEqual([
+      "a[0]: made, input",
+      "a[1]: made, input",
+      "y: made, output",
+      "p: plain",
+      "n: plain",
+    ]);
+    // Turned and flipped, the arrowhead turns with its side of the part.
+    const [gate] = sheet.design.components;
+    const turned = new Sheet(
+      { ...sheet.design, components: gate === undefined ? [] : [{ ...gate, turn: 1, mirror: true }] },
+      sheet.catalog,
+    );
+    expect(OpenPins.of(turned).map((pin) => pin.pointing)).toEqual([270, 270, 270]);
+    // A wire takes the mark away, and taken off brings it back; a problem at a pin stresses its mark.
+    const y = sheet.terminals().find((terminal) => terminal.id === "U1.y")?.at ?? [0, 0];
+    const wired = Logic.wired(sheet, [y[0], y[1], y[0] + 4, y[1]]);
+    expect(OpenPins.of(wired).map((pin) => pin.id)).not.toContain("U1.y");
+    expect(OpenPins.of(new Sheet(sheet.design, sheet.catalog)).map((pin) => pin.id)).toContain("U1.y");
+    const issue = { message: "open", element: "U1", at: y, parts: [], wires: [], detail: undefined, offer: undefined };
+    expect(
+      OpenPins.of(sheet, [issue])
+        .filter((pin) => pin.faulty)
+        .map((pin) => pin.id),
+    ).toEqual(["U1.y"]);
+  });
+
+  it("a label alone or a probe wires no pin, and a move changes the marks of what it moved", () => {
+    const sheet = Logic.laid(["gate", 10, 0], ["source", 30, 0]);
+    const at = (each: Sheet, id: string) => each.terminals().find((terminal) => terminal.id === id)?.at ?? [0, 0];
+    const open = (each: Sheet) => OpenPins.of(each).map((pin) => pin.id);
+    const named = (each: Sheet, id: string) => new Sheet(each.labelled(at(each, id), "x").design, each.catalog);
+    const alone = named(sheet, "U1.y");
+    const probed = new Sheet(
+      { ...alone.design, probes: [{ id: "p1", name: "p1", measures: "voltage", at: at(alone, "H1.q") }] },
+      sheet.catalog,
+    );
+    expect(open(probed)).toEqual(["U1.a[0]", "U1.a[1]", "U1.y", "H1.q"]);
+    // The same name on another pin joins the two.
+    expect(open(named(alone, "H1.q"))).toEqual(["U1.a[0]", "U1.a[1]"]);
+    const [gate, source] = sheet.design.components;
+    const moved = new Sheet(
+      {
+        ...sheet.design,
+        components: gate === undefined || source === undefined ? [] : [gate, { ...source, at: [30, 5] }],
+      },
+      sheet.catalog,
+    );
+    const [before, after] = [OpenPins.states(sheet), OpenPins.states(moved)];
+    const changed = moved.design.components.filter(
+      (each) => !sheet.design.components.includes(each) || before.get(each.id) !== after.get(each.id),
+    );
+    expect(changed.map((each) => each.name)).toEqual(["H1"]);
+    // And the pointer keeps one look while a part is in hand, so that the sheet is not styled anew at each pin.
+    const press = { screen: [0, 0], world: [0, 0] } as const;
+    expect(Screen.cursor("select", { kind: "move", ...Gestures.pressed(press) }, true)).toBe("select");
   });
 
   it("places the part a fault offers with its output on the terminal named", () => {

@@ -1,5 +1,6 @@
 /** The results of the projects: asking for them, the plot of each analysis, and the drawing's way to a curve. */
 
+import type { Toward } from "./Stepping";
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
 import { Board, type BoardState, type Card, type PlotKind } from "./Board";
@@ -418,6 +419,33 @@ export class Results {
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, from: at, logarithmic };
     const ask = async () => ResultAnswers.values(await this.backend.call("values", request));
     return (await this.read(directory, summary, ["values", request], ask)) ?? [];
+  }
+
+  /** The instant of the change of a level asked for from `at`; none when there is no such change. */
+  public async edge(
+    directory: string,
+    summary: ResultSummary,
+    asked: { readonly column: number; readonly at: number; readonly toward: Toward; readonly within?: number },
+  ): Promise<number | undefined> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, ...asked };
+    const ask = async () => (await this.backend.call("edge", request)).optional((place) => place.number());
+    return this.read(directory, summary, ["edge", request], ask);
+  }
+
+  /** What each of `columns` passed through at the instant `at`. */
+  public async instant(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    at: number,
+  ): Promise<number[][]> {
+    if (columns.length === 0) {
+      return [];
+    }
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, at };
+    const ask = async () =>
+      (await this.backend.call("instant", request)).list((column) => column.list((value) => value.number()));
+    return (await this.read(directory, summary, ["instant", request], ask)) ?? [];
   }
 
   /** The rows from `first` of `columns`: the scale, then each column. */

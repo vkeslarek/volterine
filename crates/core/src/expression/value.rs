@@ -113,6 +113,22 @@ pub enum Data {
     Complex(Vec<f64>, Vec<f64>),
 }
 
+/// What a curve that changes in steps holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steps {
+    /// A digital signal as it was recorded, of this many bits.
+    Signal(u32),
+    /// A number worked out from a bus.
+    Count,
+}
+
+impl Steps {
+    /// Whether it counts rather than being high or low.
+    pub fn counts(self) -> bool {
+        !matches!(self, Steps::Signal(1))
+    }
+}
+
 /// A value of an expression.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Value {
@@ -124,6 +140,19 @@ pub struct Value {
     pub bare: bool,
     /// What is to be said beside it: how much a mean hides.
     pub note: Option<String>,
+    /// What it holds in steps, when it comes of a digital signal.
+    pub steps: Option<Steps>,
+    /// What each wire holds, when it is a signal with states or one bit of one.
+    pub wires: Option<Held>,
+}
+
+/// What the wires of a signal with states hold, row by row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    /// What a wire can hold, in the order of the digits that say them.
+    pub states: Vec<String>,
+    /// For each row, the states of the wires as digits of one number, the lowest wire first.
+    pub codes: Vec<f64>,
 }
 
 impl Value {
@@ -134,6 +163,8 @@ impl Value {
             unit: Unit::NONE,
             bare: true,
             note: None,
+            steps: None,
+            wires: None,
         }
     }
 
@@ -144,6 +175,8 @@ impl Value {
             unit,
             bare: false,
             note: None,
+            steps: None,
+            wires: None,
         }
     }
 
@@ -154,6 +187,8 @@ impl Value {
             unit,
             bare: false,
             note: None,
+            steps: None,
+            wires: None,
         }
     }
 
@@ -213,7 +248,20 @@ impl Value {
             Some(rows) => Data::Real((0..rows).map(|row| join(left.at(row), right.at(row)).held()).collect()),
         };
         let note = left.note.clone().or_else(|| right.note.clone());
-        Value { data, unit, bare, note }
+        // What is made of a count counts too; what is made of bits alone is left to its levels, and what has a curve
+        // without steps in it is such a curve.
+        let mut curves = [left, right].into_iter().filter(|side| side.is_curve());
+        let stepped = curves.clone().all(|side| side.steps.is_some());
+        let counted = curves.any(|side| side.steps.is_some_and(Steps::counts));
+        let steps = (stepped && counted).then_some(Steps::Count);
+        Value {
+            data,
+            unit,
+            bare,
+            note,
+            steps,
+            wires: None,
+        }
     }
 
     /// The value made row by row with `change`; complex when `complex` says so.

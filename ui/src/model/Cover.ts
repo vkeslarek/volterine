@@ -42,7 +42,7 @@ export class Cover {
   }
 
   /** Whether two rectangles share more than an edge. */
-  private static overlap(one: Box, other: Box): boolean {
+  public static overlap(one: Box, other: Box): boolean {
     return one[0] < other[2] && other[0] < one[2] && one[1] < other[3] && other[1] < one[3];
   }
 

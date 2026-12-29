@@ -5,6 +5,7 @@
 
 import type { Part, Size } from "./Catalog";
 import type { Params } from "./Design";
+import { ParamGrid } from "./ParamGrid";
 
 /** A part with the params of one component. */
 export class Sizing {
@@ -126,9 +127,29 @@ export class Sizing {
       }
       case "length":
         return (this.text(size.param) ?? "1").length;
+      case "pairs":
+        return this.rows("points", size.param);
+      case "rows":
+        return this.rows("matrix", size.param);
+      case "count":
+        return this.rows("numbers", size.param);
+      case "row_bits":
+        return Math.ceil(Math.log2(Math.max(this.rows("matrix", size.param), 3)));
+      case "two_to":
+        return 2 ** (repeated(size.param) ? this.count() : (this.number(size.param) ?? 1));
       case "element":
         return this.elementWidth(place);
     }
+  }
+
+  /** The rows of the table `name`, written as a param of `kind` is. */
+  private rows(kind: "points" | "matrix" | "numbers", name: string): number {
+    return ParamGrid.cells(kind, this.text(name) ?? "").length;
+  }
+
+  /** The whole number the setting `name` says, or the elements of the repeated port it is the param of. */
+  public setting(name: string): number | undefined {
+    return this.part.repeats?.param === name ? this.count() : this.number(name);
   }
 
   /** The bits of the element `place` of the repeated port. */

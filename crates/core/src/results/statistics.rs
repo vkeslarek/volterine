@@ -5,7 +5,7 @@
 //! One rule weighs both: a curve is the straight line between its rows, and each piece counts for the width of the
 //! scale it takes (of the logarithm of a logarithmic scale). Rows that are uneven therefore change nothing.
 
-use std::io::Read;
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::reader::ResultReader;
+use crate::results::rows::Rows;
 
 /// The most bins of a histogram.
 const MOST_BINS: usize = 500;
@@ -93,9 +94,6 @@ pub enum Statistics {
     Reason(String),
 }
 
-/// The rows read at a time.
-const CHUNK: usize = 8192;
-
 /// A row of the scale with the values of the curves asked: one, or two.
 #[derive(Debug, Clone, Copy)]
 struct Row {
@@ -173,40 +171,15 @@ struct Scan {
 impl Scan {
     /// Gives `seen` each row in order.
     fn rows(&self, mut seen: impl FnMut(Row)) -> Result<(), Refusal> {
-        let damaged = || Refusal::new("the result is damaged: run again.");
-        let mut open = Vec::with_capacity(self.files.len());
-        for path in &self.files {
-            let file = std::fs::File::open(path).map_err(|error| Refusal::file(path, &error))?;
-            let length = file.metadata().map_err(|error| Refusal::file(path, &error))?.len();
-            if length != 8 * self.rows as u64 {
-                return Err(damaged());
-            }
-            open.push(file);
-        }
-        let mut buffers = vec![vec![0_u8; 8 * CHUNK]; open.len()];
-        let mut left = self.rows;
-        while left > 0 {
-            let count = left.min(CHUNK);
-            for (file, buffer) in open.iter_mut().zip(&mut buffers) {
-                file.read_exact(&mut buffer[..8 * count]).map_err(|_| damaged())?;
-            }
-            for place in 0..count {
-                let value = |column: usize| {
-                    let mut bytes = [0; 8];
-                    bytes.copy_from_slice(&buffers[column][8 * place..8 * place + 8]);
-                    f64::from_le_bytes(bytes)
-                };
-                let first = value(1);
-                let second = if buffers.len() > 2 { value(2) } else { first };
-                seen(Row {
-                    at: value(0),
-                    first,
-                    second,
-                });
-            }
-            left -= count;
-        }
-        Ok(())
+        Rows::each(&self.files, self.rows, |values| {
+            let first = values[1];
+            seen(Row {
+                at: values[0],
+                first,
+                second: values.get(2).copied().unwrap_or(first),
+            });
+            ControlFlow::Continue(())
+        })
     }
 
     /// Gives `seen` each piece between two rows, cut to the range.

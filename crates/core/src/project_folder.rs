@@ -137,7 +137,9 @@ impl ProjectFolder {
     /// part needs one of the library's, and is not one Volterine wrote, is left as it is and is a fault of the design.
     pub fn save(&self, design: &Design, catalog: &Catalog) -> Result<GeneratedSource, Refusal> {
         let package = self.package()?;
-        let mut source = Generator::new(catalog).generate(design, &package);
+        let mut source = Generator::new(catalog)
+            .reading(&self.directory)
+            .generate(design, &package);
         let faults = self.foreign_files(&source.carried);
         if !faults.is_empty() {
             source = Generator::stub(faults.clone());

@@ -64,9 +64,6 @@ pub struct SignalEntry {
     /// What it holds, when it is one of a few things, in the order of the numbers that say them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<String>,
-    /// The bits of its wire: with states and more than one, the value holds a state for each, the lowest first.
-    #[serde(default)]
-    pub bits: u32,
     /// The column of its values, or of its magnitudes in an AC sweep. With states, the number its wires hold, and none
     /// where one of them holds neither 0 nor 1.
     pub column: usize,
@@ -77,6 +74,9 @@ pub struct SignalEntry {
     pub phase: Option<usize>,
     /// The column of its phase without jumps, in an AC sweep.
     pub unwrapped: Option<usize>,
+    /// The bits of a digital signal; none for an analog one. With states, `coded` holds a state for each.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<u32>,
 }
 
 /// One value of an operating point.

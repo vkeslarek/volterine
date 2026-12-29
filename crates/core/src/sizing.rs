@@ -4,6 +4,8 @@
 use crate::catalog::{Part, Repeats, Size};
 use crate::design::Params;
 use crate::generator::Generator;
+use crate::piperine::ParamKind;
+use crate::table_grid::Cells;
 
 /// The most bits a wire of Volterine carries.
 pub const MOST_BITS: u32 = 32;
@@ -32,6 +34,16 @@ impl<'part> Sizing<'part> {
     /// The whole number `name` says.
     fn number(&self, name: &str) -> Option<u32> {
         self.text(name)?.parse().ok()
+    }
+
+    /// The whole number the setting `name` says, or the elements of the repeated port it is the param of.
+    pub fn setting(&self, name: &str) -> Option<u32> {
+        let repeated = self.part.repeats.as_ref().is_some_and(|repeats| repeats.param == name);
+        if repeated {
+            Some(self.count())
+        } else {
+            self.number(name)
+        }
     }
 
     /// The elements the text of `name` asks for.
@@ -111,7 +123,33 @@ impl<'part> Sizing<'part> {
                 u32::try_from(characters).unwrap_or(1)
             }
             Size::Element { .. } => self.element_width(place),
+            Size::Pairs { pairs } => self.rows(ParamKind::Points, pairs),
+            Size::Rows { rows } => self.rows(ParamKind::Matrix, rows),
+            Size::Count { count } => self.rows(ParamKind::Numbers, count),
+            Size::RowBits { row_bits } => {
+                let rows = self.rows(ParamKind::Matrix, row_bits);
+                rows.max(3).next_power_of_two().trailing_zeros()
+            }
+            Size::TwoTo { two_to } => {
+                let repeated = self
+                    .part
+                    .repeats
+                    .as_ref()
+                    .is_some_and(|repeats| repeats.param == *two_to);
+                let bits = if repeated {
+                    self.count()
+                } else {
+                    self.number(two_to).unwrap_or(1)
+                };
+                1_u32.checked_shl(bits).unwrap_or(1)
+            }
         }
+    }
+
+    /// The rows of the table `name`, written as a param of `kind` is.
+    fn rows(&self, kind: ParamKind, name: &str) -> u32 {
+        let rows = self.text(name).map_or(0, |text| Cells::of(kind, text).len());
+        u32::try_from(rows).unwrap_or(0)
     }
 
     /// The bits of the element `place` of the repeated port.
@@ -206,7 +244,15 @@ impl<'part> Sizing<'part> {
     fn span_fault(&self) -> Option<String> {
         let (span, total) = self.part.sizes.values().find_map(|size| match size {
             Size::Span { span, of } => Some((span, of)),
-            Size::Param(_) | Size::Log2 { .. } | Size::Length { .. } | Size::Element { .. } => None,
+            Size::Param(_)
+            | Size::Log2 { .. }
+            | Size::Length { .. }
+            | Size::Element { .. }
+            | Size::Pairs { .. }
+            | Size::Rows { .. }
+            | Size::Count { .. }
+            | Size::RowBits { .. }
+            | Size::TwoTo { .. } => None,
         })?;
         let (low, high) = (self.number(&span[0])?, self.number(&span[1])?);
         let bits = self.number(total)?;

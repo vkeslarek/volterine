@@ -7,6 +7,7 @@ import type { Backend } from "./Backend";
 import { CatalogReader } from "./Catalog";
 import type { Design } from "./Design";
 import type { Editing } from "./Editing";
+import type { Edits } from "./Edits";
 import { Laid } from "./Laid";
 import { States, type Tab } from "./State";
 import type { Store } from "./Store";
@@ -42,8 +43,12 @@ export class Projects {
   /** What was said of the last failed save, by project folder. */
   private readonly failedSaves = new Map<string, string>();
 
+  /** The edits still on their way. */
+  private readonly edits: Edits;
+
   /** The projects of the state in `store`. */
-  public constructor(store: Store, backend: Backend, editing: Editing) {
+  public constructor(store: Store, backend: Backend, editing: Editing, edits: Edits) {
+    this.edits = edits;
     this.store = store;
     this.backend = backend;
     this.editing = editing;
@@ -104,6 +109,10 @@ export class Projects {
    * asked for is written, or was not.
    */
   public async save(directory = this.store.get().active): Promise<boolean> {
+    // What was typed as the save was asked for is part of it.
+    if (this.edits.busy) {
+      await this.edits.done();
+    }
     const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
     const under = this.saving.get(directory);
     if (tab === undefined) {
@@ -119,6 +128,11 @@ export class Projects {
     return saving.done;
   }
 
+  /** Waits until what was typed is read and in its drawing, or held. */
+  public landed(): Promise<void> {
+    return this.edits.done();
+  }
+
   /** Waits until no save is under way. */
   public async settled(): Promise<void> {
     await Promise.all([...[...this.saving.values()].map((saving) => saving.done), ...this.keeping]);
@@ -130,7 +144,7 @@ export class Projects {
    */
   public keepViews(): void {
     for (const tab of this.store.get().tabs) {
-      if (!States.dirty(tab)) {
+      if (!States.changed(tab)) {
         this.keepView(tab);
       }
     }
@@ -226,8 +240,8 @@ export class Projects {
   /** Closes a tab; one with changes asks first unless `discard` is set. */
   public close(directory: string, discard = false): void {
     const under = this.saving.get(directory);
-    if (!discard && under !== undefined) {
-      void under.done.then(() => {
+    if (!discard && (under !== undefined || this.edits.busy)) {
+      void Promise.all([under?.done, this.edits.done()]).then(() => {
         this.close(directory);
       });
       return;
@@ -247,7 +261,7 @@ export class Projects {
         await this.backend.call("cancel_job", { job });
       });
     }
-    if (!States.dirty(tab)) {
+    if (!States.changed(tab)) {
       this.keepView(tab);
     }
     void this.attempt(async () => {
@@ -263,13 +277,13 @@ export class Projects {
     this.store.set({ tabs: rest, active: next, run: kept, dialog: { kind: "none" } });
   }
 
-  /** Saves and closes; a save that something stood in the way of keeps the tab, so that it is read. */
+  /** Saves and closes; one that something stood in the way of, or that left an entry out, keeps the tab. */
   public async saveAndClose(directory: string): Promise<void> {
     if (!(await this.save(directory)) || this.store.get().dialog.kind === "replace-board") {
       return;
     }
     const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
-    if (tab !== undefined && tab.inTheWay.length > 0) {
+    if (tab !== undefined && (tab.inTheWay.length > 0 || States.unread(tab).length > 0)) {
       this.store.set({ active: directory, dialog: { kind: "none" } });
       return;
     }
@@ -283,7 +297,7 @@ export class Projects {
       return;
     }
     await this.attempt(async () => {
-      const answer = await this.backend.call("analyze", { design: tab.design });
+      const answer = await this.backend.call("analyze", { design: tab.design, directory: tab.directory });
       this.store.update({ issues: Answers.issues(answer) }, tab.directory);
     });
   }

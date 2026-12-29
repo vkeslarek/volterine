@@ -34,8 +34,8 @@ export interface Signal {
   readonly unwrapped: number | undefined;
   /** What it holds, when it is one of a few things, as written. */
   readonly states?: readonly string[] | undefined;
-  /** The bits of its wire. */
-  readonly bits?: number | undefined;
+  /** The bits of a digital signal; absent for an analog one. */
+  readonly bits?: number;
   /** The varied value of a curve of a family. */
   readonly varied?: number;
 }
@@ -241,7 +241,9 @@ export class ResultAnswers {
   /** One signal. */
   public static signal(json: Json): Signal {
     const varied = json.field("varied").optional((value) => value.number());
+    const bits = json.field("bits").optional((value) => value.number());
     return {
+      ...(bits === undefined ? {} : { bits }),
       ...(varied === undefined ? {} : { varied }),
       name: json.field("name").text(),
       unit: json.field("unit").text(),
@@ -252,7 +254,6 @@ export class ResultAnswers {
       coded: json.field("coded").optional((value) => value.number()),
       phase: json.field("phase").optional((phase) => phase.number()),
       states: json.field("states").optional((value) => value.list((state) => state.text())),
-      bits: json.field("bits").optional((value) => value.number()),
       unwrapped: json.field("unwrapped").optional((unwrapped) => unwrapped.number()),
     };
   }

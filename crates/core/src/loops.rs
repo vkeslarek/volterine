@@ -230,8 +230,10 @@ pub struct Loops {
     /// The places.
     places: Vec<Place>,
     /// The ways that are a wire of logic, each from a place to one that reads it.
-    #[serde(default)]
     logic: BTreeSet<(usize, usize)>,
+    /// Those of them of one bit, where a part of one bit can stand.
+    #[serde(default)]
+    narrow: BTreeSet<(usize, usize)>,
 }
 
 impl Loops {
@@ -267,12 +269,15 @@ impl Loops {
             let found = catalog.wire_types.of(&net.wire_type);
             found.is_some_and(|kind| kind.records == Records::Changes)
         });
-        let changing: BTreeSet<&str> = changing.map(|net| net.name.as_str()).collect();
+        let changing: BTreeMap<&str, u32> = changing.map(|net| (net.name.as_str(), net.width)).collect();
         for (place, net) in drivers {
             let read = readers.get(net).into_iter().flatten();
             loops.places[place].next.extend(read.clone());
-            if changing.contains(net) {
-                loops.logic.extend(read.map(|reader| (place, *reader)));
+            if let Some(width) = changing.get(net) {
+                loops.logic.extend(read.clone().map(|reader| (place, *reader)));
+                loops
+                    .narrow
+                    .extend(read.filter(|_| *width == 1).map(|reader| (place, *reader)));
             }
             // A terminal of the circuit may read the net too, as that of a converter on a signal does.
             let around = islands.island(net).and_then(|island| circuit.get(island));
@@ -387,6 +392,12 @@ impl Loops {
         });
         let names = latching.flatten().map(|place| self.places[place].name.as_str());
         names.filter(|name| !name.is_empty()).collect()
+    }
+
+    /// Whether a wire of one bit is part of `round`.
+    pub(crate) fn has_narrow(&self, round: &BTreeSet<usize>) -> bool {
+        let within = |(from, to): &(usize, usize)| round.contains(from) && round.contains(to);
+        self.narrow.iter().any(within)
     }
 
     /// Gates of `round` that leave no loop in it that has a gate with a delay, the first being its `starter`.

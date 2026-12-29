@@ -1,6 +1,7 @@
 /** What the two cursors read, and what lies between them. */
 
 import type { Answered } from "./Computed";
+import { Levels, type NumberForm } from "./Levels";
 import { NetValue } from "./NetValue";
 import { Quantity } from "./Quantity";
 
@@ -10,19 +11,18 @@ export interface CurveReading {
   readonly key: string;
   readonly name: string;
   readonly unit: string;
-  /** What the curve holds, when it is one of a few things, as written. */
-  readonly states?: readonly string[] | undefined;
-  /** What is written of each, when not the number itself: what the wires hold, for those with states. */
-  readonly saidA?: number | undefined;
-  readonly saidB?: number | undefined;
-  /** The bits of its wire. */
-  readonly bits?: number | undefined;
   readonly colour: number;
   readonly a: number;
   readonly b: number;
   /** Whether cursor A or B stands on this curve. */
   readonly holdsA: boolean;
   readonly holdsB: boolean;
+  /** Of a digital signal: its bits and the form it is written in. */
+  readonly level?: {
+    readonly bits: number;
+    readonly form: NumberForm | undefined;
+    readonly states?: readonly string[] | undefined;
+  };
 }
 
 /** One line of the readout. */
@@ -30,6 +30,9 @@ export interface Fact {
   readonly name: string;
   readonly text: string;
 }
+
+/** The most letters of the value of a digital signal in a column of the readout: 32 bits in hexadecimal. */
+const WIDEST = 10;
 
 /** Writing what the cursors read. */
 export class CursorFacts {
@@ -39,6 +42,20 @@ export class CursorFacts {
       return answer.fault.message;
     }
     return answer?.kind === "reason" ? answer.reason : "…";
+  }
+
+  /** The value of a reading as it is written; a dash where there is none. */
+  public static read(value: number, { unit, level }: Pick<CurveReading, "unit" | "level">): string {
+    if (level === undefined) {
+      return CursorFacts.written(value, unit);
+    }
+    return Number.isFinite(value) ? Levels.written(value, level.bits, level.form, level.states) : "—";
+  }
+
+  /** A value of a digital signal too long for its column, with its middle left out: both ends tell two apart. */
+  public static short(text: string, { level }: Pick<CurveReading, "level">): string {
+    const cut = level !== undefined && text.length > WIDEST;
+    return cut ? `${text.slice(0, WIDEST / 2)}…${text.slice(1 - WIDEST / 2)}` : text;
   }
 
   /** Whether a unit is written without a prefix. */
@@ -60,6 +77,10 @@ export class CursorFacts {
     }
     if (!Number.isFinite(value)) {
       return "—";
+    }
+    // A count without a unit is told to its last digit.
+    if (unit === "" && Number.isSafeInteger(value)) {
+      return String(value);
     }
     return CursorFacts.isBare(unit) ? `${value.toFixed(2)} ${unit}` : Quantity.written(value, unit);
   }
@@ -88,7 +109,8 @@ export class CursorFacts {
     const from = readings.find((reading) => reading.holdsA);
     const to = readings.find((reading) => reading.holdsB);
     const facts: Fact[] = [{ name: "Δx", text: CursorFacts.written(width, unit) }];
-    if (from !== undefined && to !== undefined && from.unit === to.unit) {
+    const analog = from?.level === undefined && to?.level === undefined;
+    if (from !== undefined && to !== undefined && from.unit === to.unit && analog) {
       // A difference with a value that is not there, or is infinite, is no number.
       const rise = Number.isFinite(to.b - from.a) ? to.b - from.a : Number.NaN;
       facts.push({ name: "Δy", text: CursorFacts.written(rise, from.unit) });

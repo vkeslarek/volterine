@@ -361,12 +361,22 @@ export class Board {
     return JSON.stringify([id, Curves.key(name)]);
   }
 
-  /** `board` with the curve that `held` of a drag names taken to the plot `to`. */
-  public static dropped(board: BoardState, held: string, to: number): BoardState {
+  /** `board` with the curve that `held` of a drag names taken to the plot `to`, before its curve `before` when given. */
+  public static dropped(board: BoardState, held: string, to: number, before?: CurveName): BoardState {
     const curve = board.cards
       .flatMap((card) => card.curves.map((name) => ({ from: card.id, name })))
       .find(({ from, name }) => Board.carrying(from, name) === held);
-    return curve === undefined ? board : Board.carried(board, curve.from, to, curve.name);
+    if (curve === undefined) {
+      return board;
+    }
+    const taken = curve.from === to ? board : Board.carried(board, curve.from, to, curve.name);
+    if (before === undefined) {
+      return taken;
+    }
+    const cards = taken.cards.map((card) =>
+      card.id === to ? { ...card, ...Plot.ordered(card, curve.name, before) } : card,
+    );
+    return taken === board ? Board.stepped(board, cards) : { ...taken, cards };
   }
 
   /** Why the curve that `held` names cannot be taken to the plot `to`, to be said; none when it can. */

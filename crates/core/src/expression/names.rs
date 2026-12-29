@@ -4,7 +4,7 @@
 use crate::catalog::Catalog;
 use crate::design::{Design, Measures};
 use crate::expression::unit::Unit;
-use crate::expression::value::{Complex, Data, Value};
+use crate::expression::value::{Complex, Data, Held, Steps, Value};
 use crate::netlist::{GROUND, Netlist};
 use crate::results::manifest::{Manifest, SignalEntry, SignalKind};
 
@@ -40,7 +40,14 @@ impl Names<'_> {
             format!("`{name}` is in {unit}, a unit that the arithmetic cannot follow.")
         })?;
         let magnitude = self.columns.column(signal.column)?;
-        if signal.coded.is_some() && magnitude.iter().any(|value| value.is_nan()) {
+        let wires = match signal.coded {
+            Some(coded) => Some(Held {
+                states: signal.states.clone(),
+                codes: self.columns.column(coded)?,
+            }),
+            None => None,
+        };
+        if wires.is_some() && magnitude.iter().any(|value| value.is_nan()) {
             self.gaps.set(true);
         }
         let data = match signal.phase {
@@ -61,6 +68,8 @@ impl Names<'_> {
             unit,
             bare: false,
             note: None,
+            steps: signal.bits.map(Steps::Signal),
+            wires,
         })
     }
 

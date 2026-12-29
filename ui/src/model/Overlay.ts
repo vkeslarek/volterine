@@ -1,12 +1,15 @@
 /** Where the marks over a plot stand: cursors, markers, the box being drawn and the values at the pointer. */
 
 import type { PanePicture } from "../plot/Picture";
+import type { Trace } from "../plot/Trace";
+import { Tracks } from "../plot/Track";
 import type { Curve } from "./Curve";
 import { Curves } from "./Curve";
 import type { Point } from "./Geometry";
 import type { Cursor, PlotState } from "./Plot";
 import { PlotLayout, type Drawn, type Frame } from "./PlotLayout";
 import { CursorFacts } from "./Readings";
+import { Readouts } from "./Readouts";
 
 /** A vertical line of a cursor or a marker in one pane, with its dot on the curve it stands on. */
 export interface Mark {
@@ -18,6 +21,8 @@ export interface Mark {
   /** Where the curve crosses it, when it does inside the pane. */
   readonly dot: number | undefined;
   readonly colour: number;
+  /** Whether its name is written here: once, on the first pane. */
+  readonly lettered: boolean;
 }
 
 /** Placing marks. */
@@ -50,7 +55,7 @@ export class OverlayMarks {
           drawn === undefined ? undefined : OverlayMarks.height(pane, drawn, values?.get(drawn.column), frame);
         const curve: Curve | undefined = drawn?.curve;
         const edges = { top: pane.box.top, bottom: pane.box.top + pane.box.height };
-        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0 }];
+        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0, lettered: place === 0 }];
       };
       return [
         ...cursors.flatMap(([name, cursor, values]) =>
@@ -70,8 +75,8 @@ export class OverlayMarks {
     scale: { readonly name: string; readonly unit: string },
   ): string {
     const lines = frame.drawn.map((drawn) => {
-      const value = PlotLayout.shown(drawn.shownAs, values.get(PlotLayout.told(drawn)) ?? Number.NaN);
-      return `${drawn.name}: ${CursorFacts.written(value, drawn.unit, drawn.signal.states, drawn.signal.bits)}`;
+      const value = PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
+      return `${drawn.name}: ${CursorFacts.read(value, { unit: drawn.unit, ...Readouts.level(drawn) })}`;
     });
     return [`${scale.name} ${CursorFacts.written(at, scale.unit)}`, ...lines].join("\n");
   }
@@ -91,10 +96,21 @@ export class OverlayMarks {
     };
   }
 
+  /** Where a value stands in its pane: what a bit with states holds, at the height its track draws that. */
+  private static stood(drawn: Pick<Drawn, "signal">, value: number): number {
+    const { states, bits } = drawn.signal;
+    if (states === undefined || bits !== 1) {
+      return value;
+    }
+    const held: Trace = { kind: "samples", x: new Float64Array(1), y: Float64Array.of(value) };
+    const line = Tracks.line(held, states);
+    return line.kind === "samples" ? (line.y[0] ?? value) : value;
+  }
+
   /** Where the value of a curve falls in a pane, when inside it. */
   private static height(
     pane: PanePicture,
-    drawn: Pick<Drawn, "column" | "side" | "shownAs">,
+    drawn: Pick<Drawn, "column" | "side" | "shownAs" | "signal">,
     value: number | undefined,
     frame: Frame | undefined,
   ): number | undefined {
@@ -102,7 +118,7 @@ export class OverlayMarks {
       return undefined;
     }
     const scale = (drawn.side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
-    const share = scale.share(PlotLayout.shown(drawn.shownAs, value));
+    const share = scale.share(OverlayMarks.stood(drawn, PlotLayout.shown(drawn.shownAs, value)));
     return share >= 0 && share <= 1 ? pane.box.top + (1 - share) * pane.box.height : undefined;
   }
 }

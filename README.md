@@ -25,7 +25,7 @@ The output settles between 14.49 V and 15.77 V: the numbers are read [further do
 
 > [!NOTE]
 > Volterine is young. There is no release to download: you build it from source, on Linux. It runs ten analyses and its
-> parts are the analog parts of SPICE and a library of logic and conversion, 50 signal blocks, ideal switches, power electronics and motors. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> parts are the analog parts of SPICE and a library of logic and conversion, 54 signal blocks, ideal switches, power electronics and motors. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
 **Contents:** [Four circuits](#four-circuits) ·
@@ -152,13 +152,17 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 198 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 206 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; switches set by hand, by logic, by time or by a signal,
   ideal diodes, half, full and three-phase bridges with a gate driver and a three-phase PWM, a three-phase source, and DC, synchronous and induction motors; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
   splitters and joiners, delays, and a logic input and output between logic and the circuit; comparators, ADCs and DACs of up to 32 bits, sample and hold, PWM, sensors and meters; signal sources, maths,
-  continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+  continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks; lookup tables of one
+  and two inputs, a nonlinear resistor, a signal from a table of times, state space, ROM, truth table and state machine. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+- **Fill in a table.** Parts that are tables have a grid in Properties: paste cells from a spreadsheet, add and drop
+  rows, and see the curve or the diagram of the states as you go. A fault is marked at its cell. A table can also come
+  from a file, read with the units of its header and copied into the project, so that the project opens elsewhere.
 - **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
   names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
   and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
@@ -192,6 +196,9 @@ voltage, and a logic input does the reverse.
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
   still there when you open the project again.
+- **Read timing** on tracks under the analog curves: each digital signal has its own, on the same time axis, with the
+  same zoom and cursors. A bus is written in hexadecimal, decimal, signed decimal or binary and opens into its bits, and a
+  cursor steps from edge to edge. Period, duty and delay are measured on them as on any curve.
 - **Compute and measure** on the curves. `+ Expression` draws a curve made of others (`v(out) - v(in)`,
   `v(out) * i(R1)`, `db20(v(out) / v(in))`), with the unit that follows from the arithmetic. The ruler on a curve, or the
   list beside the cursors, measures it: RMS, mean, peak to peak, frequency, duty, rise and fall, overshoot, settling,
@@ -309,9 +316,7 @@ Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
 - Ideal switches change in no time, so they have no switching losses; the transistor models do.
-- Logic has no truth tables, ROM or state machines. Signal blocks have no table source or
-  state-space block. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
-  their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
+- AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
   point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
@@ -324,8 +329,8 @@ Volterine is at the start. Today:
 - Expressions and measurements are made when a run has ended; the plots that hold them are kept with the project.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): the rest of the library of logic and conversion blocks, and a release
-to download. Neither is in the program yet.
+Planned, in the order of the [roadmap](ROADMAP.md): shared digital nets and thermal wires, and a release
+to download. None of these is in the program yet.
 
 ## For developers
 

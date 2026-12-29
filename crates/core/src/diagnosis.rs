@@ -249,7 +249,18 @@ impl<'a> Diagnosis<'a> {
         let mut holders: Vec<&str> = holders.map(|place| place.name.as_str()).collect();
         holders.sort_by_key(|name| NaturalOrder::key(name));
         match holders.split_last() {
-            None => "put a Buffer with a delay, such as 10n, in the loop, which can start it".to_string(),
+            // A Buffer is one bit wide: a loop of buses alone takes a part that works with numbers or buses.
+            None if rounds
+                .iter()
+                .any(|round| !round.is_disjoint(named) && self.loops.has_narrow(round)) =>
+            {
+                "put a Buffer with a delay, such as 10n, in the loop, which can start it".to_string()
+            }
+            None => {
+                "put a Unit delay on one of its signals or a Register on one of its buses, which pass a value on only \
+                     at their time"
+                    .to_string()
+            }
             Some((only, [])) => format!("type a delay, such as 10n, in {only}, which can start it"),
             Some((last, others)) => {
                 let others = others.join(", ");

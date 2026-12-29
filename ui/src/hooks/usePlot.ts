@@ -188,7 +188,7 @@ export function useValues(
     if (at === undefined || directory === "") {
       return undefined;
     }
-    const columns = PlotLayout.read(frames);
+    const columns = PlotLayout.columns(frames);
     return async () => {
       const values = await studio.results.values(directory, summary, columns, at);
       return {

@@ -1,0 +1,275 @@
+//! Parts that read their output from a table. A table of pairs has its abscissas growing; between two points it is read
+//! as `between` says and beyond the ends as `outside` says.
+
+use crate::sources::{paced};
+
+/// How a table is read between two of its points.
+pub enum TableBetween { Linear, Smooth, Nearest }
+
+/// How a table of two inputs is read between its points.
+pub enum TableAxesBetween { Linear, Nearest }
+
+/// What a table gives beyond its first and last point.
+pub enum TableOutside { Hold, Extend, Stop }
+
+/// What a resistor of a table of points does beyond its first and last point.
+pub enum ResistorOutside { Extend, Hold }
+
+/// How a table of times is read between two of its points.
+pub enum TimeBetween { Linear, Hold, Smooth }
+
+/// What a table of times gives after its last point.
+pub enum TimeAfter { Hold, Repeat }
+
+/// Whether a state space rests at an operating point or holds its initial state.
+pub enum StateStart { Resting, Held }
+
+/// Whether a table goes on along its slope beyond the ends.
+fn goes_on(outside: TableOutside) -> bool {
+    match outside { TableOutside::Extend => true, _ => false }
+}
+
+/// Whether a table stops the run beyond the ends.
+fn stops(outside: TableOutside) -> bool {
+    match outside { TableOutside::Stop => true, _ => false }
+}
+
+/// The slope of the line from point `k` to the next.
+fn secant<const N: usize>(points: [(f64, f64); N], k: usize) -> f64 {
+    (points[k + 1].1 - points[k].1) / (points[k + 1].0 - points[k].0)
+}
+
+/// The slope of the smooth curve at point `k`. Where the lines on both sides go the same way it is their harmonic mean,
+/// the shorter line weighing more, and else it is level: the curve then never leaves the values of the points around it,
+/// however unevenly they are set. At an end it is the line there.
+fn tangent<const N: usize>(points: [(f64, f64); N], k: usize) -> f64 {
+    if k == 0 {
+        secant(points, 0)
+    } else if k + 1 == N {
+        secant(points, N - 2)
+    } else {
+        let before = secant(points, k - 1);
+        let onward = secant(points, k);
+        if before * onward > 0.0 {
+            let narrow = points[k].0 - points[k - 1].0;
+            let wide = points[k + 1].0 - points[k].0;
+            let first = 2.0 * wide + narrow;
+            let second = wide + 2.0 * narrow;
+            (first + second) / (first / before + second / onward)
+        } else {
+            0.0
+        }
+    }
+}
+
+/// The value the fraction `f` of the way from point `k` to the next, read as `between` says.
+fn between_points<const N: usize>(points: [(f64, f64); N], k: usize, f: f64, between: TableBetween) -> f64 {
+    let (x0, y0) = points[k];
+    let (x1, y1) = points[k + 1];
+    match between {
+        TableBetween::Linear => y0 + f * (y1 - y0),
+        TableBetween::Nearest => if f < 0.5 { y0 } else { y1 },
+        TableBetween::Smooth => {
+            let h = x1 - x0;
+            let square = f * f;
+            let cube = square * f;
+            (2.0 * cube - 3.0 * square + 1.0) * y0 + (cube - 2.0 * square + f) * h * tangent(points, k)
+                + (3.0 * square - 2.0 * cube) * y1 + (cube - square) * h * tangent(points, k + 1)
+        }
+    }
+}
+
+/// The value of the table at `x`; beyond its ends it holds the end, or with `extends` goes on along the slope there.
+fn looked_up<const N: usize>(points: [(f64, f64); N], x: f64, between: TableBetween, extends: bool) -> f64 {
+    let segment = 0;
+    for k in 1..N - 1 {
+        if x >= points[k].0 {
+            segment = k;
+        }
+    }
+    let (x0, y0) = points[segment];
+    let (x1, y1) = points[segment + 1];
+    if x < points[0].0 {
+        points[0].1 + if extends { tangent(points, 0) * (x - points[0].0) } else { 0.0 }
+    } else if x > points[N - 1].0 {
+        points[N - 1].1 + if extends { tangent(points, N - 1) * (x - points[N - 1].0) } else { 0.0 }
+    } else {
+        between_points(points, segment, (x - x0) / (x1 - x0), between)
+    }
+}
+
+/// The output is the table's value at the input.
+pub module LookupTable<const N: usize>(u: VSignal, y: VSignal) {
+    /// The points, input and output, the inputs growing.
+    points: [(f64, f64); N];
+    /// How the table is read between two points.
+    between: TableBetween = TableBetween::Linear;
+    /// What it gives beyond the ends.
+    outside: TableOutside = TableOutside::Hold;
+}
+
+analog<N> for LookupTable<N> {
+    potential(y) +> looked_up(points, v(u), between, goes_on(outside));
+}
+
+digital<N> for LookupTable<N> {
+    on settle() && stops(outside) && (v(u) < points[0].0 || v(u) > points[N - 1].0) {
+        fatal("the input lies outside the table");
+    }
+}
+
+/// How far along the axis `axis` the value `x` lies, as the segment and the fraction of it.
+fn along<const N: usize>(axis: [f64; N], x: f64, between: TableAxesBetween, extends: bool) -> (usize, f64) {
+    let segment = 0;
+    for k in 1..N - 1 {
+        if x >= axis[k] {
+            segment = k;
+        }
+    }
+    let raw = (x - axis[segment]) / (axis[segment + 1] - axis[segment]);
+    let within = if extends { raw } else { raw.clamp(0.0, 1.0) };
+    let fraction = match between {
+        TableAxesBetween::Nearest => if within < 0.5 { 0.0 } else { 1.0 },
+        TableAxesBetween::Linear => within,
+    };
+    (segment, fraction)
+}
+
+/// The output is read from a table of two inputs: a row for each value of the first, a column for each of the second.
+pub module LookupTableTwo<const R: usize, const C: usize>(u1: VSignal, u2: VSignal, y: VSignal) {
+    /// The values of the first input, growing.
+    rows: [f64; R];
+    /// The values of the second input, growing.
+    columns: [f64; C];
+    /// The outputs, one row for each value of the first input.
+    values: [[f64; C]; R];
+    /// How the table is read between its points: in straight lines along both inputs, or the nearest point.
+    between: TableAxesBetween = TableAxesBetween::Linear;
+    /// What it gives beyond the ends.
+    outside: TableOutside = TableOutside::Hold;
+}
+
+analog<R, C> for LookupTableTwo<R, C> {
+    let (i, a) = along(rows, v(u1), between, goes_on(outside));
+    let (j, b) = along(columns, v(u2), between, goes_on(outside));
+    let low = values[i][j] + b * (values[i][j + 1] - values[i][j]);
+    let high = values[i + 1][j] + b * (values[i + 1][j + 1] - values[i + 1][j]);
+    potential(y) +> low + a * (high - low);
+}
+
+digital<R, C> for LookupTableTwo<R, C> {
+    on settle() && stops(outside) && (v(u1) < rows[0] || v(u1) > rows[R - 1] || v(u2) < columns[0] || v(u2) > columns[C - 1]) {
+        fatal("an input lies outside the table");
+    }
+}
+
+/// A resistor whose current follows a table of its voltage.
+pub module TableResistor<const N: usize>(p: Electrical, n: Electrical) {
+    /// The points, voltage and current, the voltages growing.
+    points: [(f64, f64); N];
+    /// How the table is read between two points.
+    between: TableBetween = TableBetween::Linear;
+    /// What it takes beyond the ends.
+    outside: ResistorOutside = ResistorOutside::Extend;
+}
+
+analog<N> for TableResistor<N> {
+    i(p, n) +> looked_up(points, v(p, n), between, match outside { ResistorOutside::Extend => true, ResistorOutside::Hold => false });
+}
+
+/// Whether a table of times begins again after its last time.
+fn repeats(at_end: TimeAfter) -> bool {
+    match at_end { TimeAfter::Repeat => true, TimeAfter::Hold => false }
+}
+
+/// Whether the signal bends between two times.
+fn curved(between: TimeBetween) -> bool {
+    match between { TimeBetween::Smooth => true, _ => false }
+}
+
+/// The time of the point `c` of a table of times, counted from the first and on through its repeats.
+fn point_time<const N: usize>(points: [(f64, f64); N], c: usize) -> f64 {
+    let turn = if c < N { 0 } else { (c - 1) / (N - 1) };
+    let place = c - turn * (N - 1);
+    points[place].0 + turn as f64 * (points[N - 1].0 - points[0].0)
+}
+
+/// A signal that follows a table of times. It gives the first value before the first time.
+pub module FromTable<const N: usize>(y: VSignal) {
+    /// The points, a time in seconds and a value, the times growing from 0 on.
+    points: [(f64, f64); N];
+    /// How the signal goes from one point to the next.
+    between: TimeBetween = TimeBetween::Linear;
+    /// Whether it keeps the last value or begins again at the last time.
+    at_end: TimeAfter = TimeAfter::Hold;
+    signal passed: Bit<usize> = 0;
+    // A point comes a picosecond late, so that the value before one at time 0 is that of the operating point.
+    signal due: Bit<f64> = points[0].0 + 1p;
+    signal more: Bit = true;
+}
+
+digital<N> for FromTable<N> {
+    on at(due) && more {
+        let next = passed + 1;
+        passed <- next;
+        due <- point_time(points, next) + 1p;
+        more <- repeats(at_end) || next < N;
+    }
+}
+
+analog<N> for FromTable<N> {
+    let done = !repeats(at_end) && passed >= N;
+    let segment = if passed == 0 { 0 } else { (passed - 1) % (N - 1) };
+    let begun = if passed == 0 { 0.0 } else { point_time(points, passed - 1) };
+    let span = points[segment + 1].0 - points[segment].0;
+    let f = ((now() - begun) / span).clamp(0.0, 1.0);
+    let moving = match between {
+        TimeBetween::Linear => between_points(points, segment, f, TableBetween::Linear),
+        TimeBetween::Hold => points[segment].1,
+        TimeBetween::Smooth => between_points(points, segment, f, TableBetween::Smooth),
+    };
+    potential(y) +> if passed == 0 { points[0].1 } else if done { points[N - 1].1 } else { moving };
+    if passed > 0 && !done && curved(between) {
+        bound_step(paced(span / 50.0));
+    }
+}
+
+/// Whether the states hold their initial values at an operating point.
+fn held(start: StateStart) -> bool {
+    match start { StateStart::Held => true, StateStart::Resting => false }
+}
+
+/// A linear system in state space, `x' = Ax + Bu`, `y = Cx + Du`, of one input and one output.
+pub module StateSpace<const N: usize>(u: VSignal, y: VSignal) {
+    /// The matrix A, a row for each state.
+    a: [[f64; N]; N];
+    /// The column B: what the input does to each state.
+    b: [f64; N];
+    /// The row C: what each state does to the output.
+    c: [f64; N];
+    /// What the input does to the output at once.
+    d: f64 = 0.0;
+    /// At an operating point and in a DC sweep: the states rest (`A` must then have an inverse), or hold their
+    /// initial values. A transient begins from there.
+    start: StateStart = StateStart::Resting;
+    /// The initial state.
+    initial: [f64; N];
+    signal state: [State; N];
+}
+
+analog<N> for StateSpace<N> {
+    let sum = d * v(u);
+    for k in 0..N {
+        sum += c[k] * pos(state[k]);
+        if is_static() && held(start) {
+            pos(state[k]) +> initial[k];
+        } else {
+            let change = b[k] * v(u);
+            for j in 0..N {
+                change += a[k][j] * pos(state[j]);
+            }
+            rate(state[k]) +> ddt(state[k]) - change;
+        }
+    }
+    potential(y) +> sum;
+}

@@ -1,0 +1,7 @@
+[
+  {"modules": ["LookupTable"], "params": {"points": "Points", "between": "Between points", "outside": "Outside the table"}},
+  {"modules": ["LookupTableTwo"], "params": {"rows": "First input values", "columns": "Second input values", "values": "Outputs", "between": "Between points", "outside": "Outside the table"}},
+  {"modules": ["TableResistor"], "params": {"points": "Points", "between": "Between points", "outside": "Outside the table"}},
+  {"modules": ["FromTable"], "params": {"points": "Points", "between": "Between points", "at_end": "After the end"}},
+  {"modules": ["StateSpace"], "params": {"a": "A", "b": "B", "c": "C", "d": "D", "start": "At an operating point", "initial": "Initial state"}}
+]

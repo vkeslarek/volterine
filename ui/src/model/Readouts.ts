@@ -2,24 +2,24 @@
 
 import { Curves } from "./Curve";
 import type { Cursor, PlotState } from "./Plot";
-import { PlotLayout, type Frame } from "./PlotLayout";
+import { PlotLayout, type Drawn, type Frame } from "./PlotLayout";
 import { CursorFacts, type CurveReading } from "./Readings";
 
 /** Gathering readings. */
 export class Readouts {
+  /** What a reading says of a digital signal; nothing of an analog one. */
+  public static level({ curve, signal }: Pick<Drawn, "curve" | "signal">): Pick<CurveReading, "level"> {
+    return signal.bits === undefined ? {} : { level: { bits: signal.bits, form: curve.form, states: signal.states } };
+  }
+
   /** The value of the curve a marker stands on, as the first pane of the plot writes it. */
   public static marked(marker: Cursor, frames: readonly Frame[], values: ReadonlyMap<number, number>): string {
-    const [frame] = frames;
-    const drawn = frame?.drawn.find((each) => Curves.same(each.curve, marker.curve));
-    if (frame === undefined || drawn === undefined) {
+    const drawn = frames.flatMap((frame) => frame.drawn).find((each) => Curves.same(each.curve, marker.curve));
+    if (drawn === undefined) {
       return "—";
     }
-    return CursorFacts.written(
-      PlotLayout.shown(drawn.shownAs, values.get(PlotLayout.told(drawn)) ?? Number.NaN),
-      drawn.unit,
-      drawn.signal.states,
-      drawn.signal.bits,
-    );
+    const value = PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
+    return CursorFacts.read(value, { unit: drawn.unit, ...Readouts.level(drawn) });
   }
 
   /** A reading for each curve of each pane, from the values by column at cursor A and at cursor B. */
@@ -33,12 +33,12 @@ export class Readouts {
       frame.drawn.map((drawn) => {
         const value = (values: ReadonlyMap<number, number>) =>
           PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
-        const said = (values: ReadonlyMap<number, number>) =>
-          PlotLayout.shown(drawn.shownAs, values.get(PlotLayout.told(drawn)) ?? Number.NaN);
         const holds = (which: "a" | "b") => {
           const cursor = plot[which];
-          // A cursor of a Bode plot stands on the magnitude: its pane is the first.
-          return place === 0 && cursor !== undefined && Curves.same(cursor.curve, drawn.curve);
+          // A cursor of a Bode plot stands on the magnitude: its pane is the first. A track is a pane of its own.
+          return (
+            (place === 0 || frame.kind === "track") && cursor !== undefined && Curves.same(cursor.curve, drawn.curve)
+          );
         };
         return {
           key: `${Curves.key(drawn.curve)} ${drawn.unit}`,
@@ -49,10 +49,9 @@ export class Readouts {
           colour: drawn.curve.colour,
           a: value(atA),
           b: value(atB),
-          saidA: said(atA),
-          saidB: said(atB),
           holdsA: holds("a"),
           holdsB: holds("b"),
+          ...Readouts.level(drawn),
         };
       }),
     );

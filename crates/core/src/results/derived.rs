@@ -12,7 +12,7 @@ use crate::expression::Fault;
 use crate::expression::evaluation::{Evaluation, Stop};
 use crate::expression::names::{Columns, Names};
 use crate::expression::syntax::{Node, Parser};
-use crate::expression::value::{Data, Value};
+use crate::expression::value::{Data, Steps, Value};
 use crate::netlist::Netlist;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
@@ -130,8 +130,15 @@ impl ResultReader {
             return Ok(Answered::Fault(fault));
         }
         let unit = value.unit.written();
-        let samples = ResultReader::samples(&value);
-        let found = self.with(&columns, |store| store.derive(key, unit, &samples))?;
+        let mut samples = ResultReader::samples(&value);
+        // What the wires hold is kept beside the number, as a recorded signal keeps it.
+        let states = value.wires.as_ref().map_or_else(Vec::new, |held| held.states.clone());
+        samples.extend(value.wires.as_ref().map(|held| held.codes.clone()));
+        let bits = match value.steps {
+            Some(Steps::Signal(bits)) => Some(bits),
+            _ => None,
+        };
+        let found = self.with(&columns, |store| store.derive(key, unit, bits, states, &samples))?;
         Ok(Answered::Signal(ResultReader::entry(query, &found)))
     }
 
@@ -235,16 +242,16 @@ impl ResultReader {
     fn entry(query: &ExpressionQuery, computed: &Computed) -> SignalEntry {
         let columns = &computed.columns;
         SignalEntry {
+            bits: computed.bits,
             name: query.text.clone(),
             unit: computed.unit.clone(),
             kind: SignalKind::Quantity,
             terminals: Vec::new(),
             probe: None,
             column: columns.first().copied().unwrap_or_default(),
-            coded: None,
-            states: Vec::new(),
-            bits: 1,
-            phase: columns.get(1).copied(),
+            coded: columns.get(1).copied().filter(|_| !computed.states.is_empty()),
+            states: computed.states.clone(),
+            phase: columns.get(1).copied().filter(|_| computed.states.is_empty()),
             unwrapped: columns.get(2).copied(),
         }
     }

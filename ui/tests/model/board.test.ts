@@ -239,7 +239,10 @@ describe("the board", () => {
     });
     const open = (file: "read" | "newer") => {
       const board = { ...Made.started("u"), file };
-      studio.store.set({ tabs: [States.tab("/p", ModelBench.sheet().design, undefined, board)], active: "/p" });
+      studio.store.set({
+        tabs: [States.tab("/p", ModelBench.laid(ModelBench.sheet().design, "two", [0, 0]), undefined, board)],
+        active: "/p",
+      });
     };
     const zoom = () => {
       studio.results.change((plot) => ({ ...plot, x: { from: 0, to: 1 } }), 1);
@@ -254,6 +257,21 @@ describe("the board", () => {
     expect(studio.projects.unsaved()).toBe(false);
     studio.projects.close("/p");
     expect(asked.splice(0)).toContainEqual(["save_board", "board"]);
+    // An entry a table did not read goes with a discard, and what was looked at is kept all the same.
+    open("read");
+    zoom();
+    const owner = studio.store.tab()?.design.components[0];
+    const entry = {
+      component: owner?.id ?? "",
+      model: owner?.model ?? "",
+      where: "Points",
+      said: "no value",
+      readings: [],
+    };
+    studio.store.update({ held: { entry } });
+    expect(studio.projects.unsaved()).toBe(true);
+    studio.projects.close("/p", true);
+    expect([asked.splice(0), studio.store.get().tabs]).toEqual([expect.arrayContaining([["save_board", "board"]]), []]);
     open("newer");
     studio.results.arrange((board) => Board.titled(board, 1, "Mine"));
     await studio.projects.save("/p");

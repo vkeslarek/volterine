@@ -10,9 +10,11 @@ export function PlotMarks(props: { marks: readonly Mark[] }) {
           {mark.dot === undefined ? null : (
             <circle className={`trace-${String(mark.colour % 6)}`} cx={mark.x} cy={mark.dot} r={4} />
           )}
-          <text x={mark.x + 4} y={mark.top + 12}>
-            {mark.name}
-          </text>
+          {mark.lettered ? (
+            <text x={mark.x + 4} y={mark.top + 12}>
+              {mark.name}
+            </text>
+          ) : null}
         </g>
       ))}
     </>

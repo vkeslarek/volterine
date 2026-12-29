@@ -16,8 +16,13 @@ describe("faults of a save", () => {
     wires: [],
   };
   let standing = [fault];
+  const asked: string[] = [];
   const studio = new Studio({
     call: (name) => {
+      asked.push(name);
+      if (name === "read_numbers") {
+        return Promise.reject(new Error("`x` is no value"));
+      }
       if (name === "save_project") {
         return Promise.resolve(new Json({ issues: [], inTheWay: standing }));
       }
@@ -45,6 +50,37 @@ describe("faults of a save", () => {
     standing = [];
     await studio.projects.saveAndClose("/p");
     expect(studio.store.get().tabs).toHaveLength(0);
+  });
+
+  it("a text a table refused is one, stops a run and a close, and goes with an undo and with its part", async () => {
+    const drawn = Bench.laid(Bench.sheet().design, "two", [0, 0]);
+    studio.store.set({ tabs: [States.tab("/p", drawn)], active: "/p" });
+    const refuse = async () => {
+      const [part] = studio.store.tab()?.design.components ?? [];
+      const owned = { component: part?.id ?? "", model: part?.model ?? "", param: "points", label: "Points" };
+      const cell = { row: 1, column: 1, called: "row 2, Value" };
+      await studio.entries.enter(owned, cell, { column: 1, inputs: undefined, typed: true }, "x", () => "");
+      return `${part?.name ?? ""}, Points, row 2, Value: \`x\` is no value`;
+    };
+    const said = await refuse();
+    expect(problems()).toEqual([said]);
+    await studio.projects.save("/p");
+    expect([studio.projects.unsaved(), problems()]).toEqual([true, [said]]);
+    asked.length = 0;
+    await studio.runner.start("start_run");
+    expect(asked).not.toContain("start_run");
+    expect(studio.store.get().run?.status?.issues.map((issue) => issue.message)).toEqual([said]);
+    await studio.projects.saveAndClose("/p");
+    expect(studio.store.get().tabs).toHaveLength(1);
+    studio.editing.undo();
+    expect([studio.projects.unsaved(), problems()]).toEqual([false, []]);
+    // A new part takes the free name, and nothing of what was typed for the one before.
+    await refuse();
+    studio.editing.selectAll();
+    studio.editing.remove();
+    studio.editing.change(Bench.laid(studio.store.tab()?.design ?? drawn, "two", [0, 0]));
+    expect(studio.store.tab()?.design.components[0]?.name).toBe(drawn.components[0]?.name);
+    expect(problems()).toEqual([]);
   });
 });
 

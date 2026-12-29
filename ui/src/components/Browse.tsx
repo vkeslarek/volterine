@@ -2,29 +2,30 @@ import { useState } from "react";
 
 import type { Catalog } from "../model/Catalog";
 import type { Reachable } from "../model/Reachable";
-import { PaletteView, type Fold, type Group, type Section } from "../model/PaletteView";
+import { PaletteView, type Fold, type Group, type Open, type Section } from "../model/PaletteView";
 import { PaletteEntry } from "./PaletteEntry";
 import { PartGroup } from "./PartGroup";
 import { TypeSign } from "./TypeSign";
 
-/** Which fold and which group are open: one of each. */
-interface Open {
-  readonly fold: string | undefined;
-  readonly group: string | undefined;
-}
-
-/** The parts by the type of wire they work with, one group open at a time; a wire in hand leaves those it can end on. */
+/**
+ * The parts by the type of wire they work with, one group open at a time; a wire in hand leaves those it can end on, and
+ * has a group of its own type open until the person opens another.
+ */
 export function Browse(props: { catalog: Catalog; wire: Reachable | undefined }) {
   const { catalog, wire } = props;
   const sections = PaletteView.sections(catalog, wire);
-  // With few parts left by a wire in hand, all of them are in sight.
-  const all = wire !== undefined && PaletteView.few(sections);
-  const [open, setOpen] = useState<Open>(() => ({ fold: undefined, group: sections[0]?.folds[0]?.groups[0]?.name }));
+  const type = wire?.side?.type;
+  // What the person opened with each type of wire in hand, and with none.
+  const [chosen, setChosen] = useState<Readonly<Record<string, Open>>>({});
+  const open = chosen[type?.id ?? ""] ?? PaletteView.opened(sections, type);
+  const setOpen = (next: Open) => {
+    setChosen({ ...chosen, [type?.id ?? ""]: next });
+  };
   const parts = (group: Group, inside: string | undefined) => (
     <PartGroup
       key={group.name}
       name={group.name}
-      open={all || open.group === group.name}
+      open={open.group === group.name}
       toggle={() => {
         setOpen({ fold: inside, group: open.group === group.name ? undefined : group.name });
       }}
@@ -38,7 +39,7 @@ export function Browse(props: { catalog: Catalog; wire: Reachable | undefined })
         key={each.name}
         name={each.name}
         folding
-        open={all || open.fold === each.name}
+        open={open.fold === each.name}
         toggle={() => {
           setOpen({ fold: open.fold === each.name ? undefined : each.name, group: undefined });
         }}

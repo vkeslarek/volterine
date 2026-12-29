@@ -23,6 +23,15 @@ pub struct ExportColumn {
     pub title: String,
     /// The column of the result.
     pub column: usize,
+    /// Whether its values are whole, the level of a bit or of a bus: written with every digit.
+    #[serde(default)]
+    pub whole: bool,
+    /// Of a curve worked out from wires with states, which the result does not list: what they can hold.
+    #[serde(default)]
+    pub states: Vec<String>,
+    /// And how many wires.
+    #[serde(default)]
+    pub bits: Option<u32>,
 }
 
 /// What a CSV of a result holds.
@@ -45,6 +54,9 @@ pub struct ExportQuery {
     /// The greatest.
     #[serde(default)]
     pub to: Option<f64>,
+    /// Whether only the rows where a column changes are written, with the first and the last: the file of levels.
+    #[serde(default)]
+    pub changes: bool,
     /// The file to write; the text is answered without one.
     #[serde(default)]
     pub path: Option<PathBuf>,
@@ -69,8 +81,9 @@ impl Export {
             .map(|each| {
                 let mut signals = manifest.signals.iter();
                 let signal = signals.find(|signal| [Some(signal.column), signal.coded].contains(&Some(each.column)));
-                let coded = signal.and_then(|signal| Some((signal.coded?, signal.states.as_slice(), signal.bits)));
-                coded.unwrap_or((each.column, &[], 1))
+                let listed = signal.and_then(|signal| Some((signal.coded?, signal.states.as_slice(), signal.bits)));
+                let (column, states, bits) = listed.unwrap_or((each.column, &each.states, each.bits));
+                (column, states, bits.unwrap_or(1))
             })
             .collect();
         let mut paths = vec![ResultFolder::scale(&folder)];
@@ -92,6 +105,7 @@ impl Export {
         ];
         let mut written = 0;
         let mut row = 0;
+        let mut held: Vec<u64> = Vec::new();
         while row < manifest.rows {
             let count = CHUNK.min(manifest.rows - row);
             let chunks = files
@@ -103,14 +117,28 @@ impl Export {
                 if at < from || at > to {
                     continue;
                 }
+                if query.changes {
+                    let now: Vec<u64> = chunks[1..].iter().map(|column| column[place].to_bits()).collect();
+                    if now == held && row + place + 1 < manifest.rows {
+                        continue;
+                    }
+                    held = now;
+                }
                 write!(target, "{at:e}").map_err(failed)?;
-                for (column, (_, states, bits)) in chunks[1..].iter().zip(&taken) {
+                for (column, ((_, states, bits), asked)) in chunks[1..].iter().zip(taken.iter().zip(&query.columns)) {
                     target.write_all(b",").map_err(failed)?;
                     let value = column[place];
                     // No number is an empty cell; a number without end stays one; a state is said as it is named.
                     if let Some(state) = Export::state(states, *bits, value) {
                         target.write_all(Export::quoted(&state).as_bytes()).map_err(failed)?;
-                    } else if !value.is_nan() {
+                        continue;
+                    }
+                    if value.is_nan() {
+                        continue;
+                    }
+                    if asked.whole {
+                        write!(target, "{value:.0}").map_err(failed)?;
+                    } else {
                         write!(target, "{value:e}").map_err(failed)?;
                     }
                 }

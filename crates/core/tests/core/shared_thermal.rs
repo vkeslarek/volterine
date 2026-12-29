@@ -317,6 +317,23 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
         "{refused}"
     );
 
+    // Its edges are the changes of what its wires hold, and a bit taken out of it keeps what that wire holds.
+    let edges = measured("edges(wide)", Some([0.1e-3, 1.9e-3]));
+    assert_eq!(edges["number"]["value"], 3.0, "{edges}");
+    let query = serde_json::json!({
+        "directory": directory, "analysis": "transient", "run": summary["run"], "design": timed, "text": "bit(wide, 1)",
+    });
+    let bit = Bench::call(application, "expression", query)["signal"].clone();
+    let query = serde_json::json!({
+        "directory": directory, "analysis": "transient", "run": summary["run"], "scale": "time",
+        "columns": [{ "title": "bit", "column": bit["coded"], "states": bit["states"], "bits": bit["bits"] }],
+    });
+    let answer = Bench::call(application, "export_csv", query);
+    let csv = answer["text"].as_str().expect("text");
+    for ends in [",X", ",0", ",1", ",Z"] {
+        assert!(csv.lines().any(|row| row.ends_with(ends)), "{ends}: {csv}");
+    }
+
     // A result kept before its number had a column of its own is not read as numbers: it is asked for again.
     let path = ResultFolder::manifest(&ResultFolder::of(Path::new(&directory), "transient"));
     let kept = std::fs::read_to_string(&path).expect("manifest");
@@ -348,6 +365,29 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
         let way = "found no resting state: type a delay, such as 10n, in N, which can start it";
         assert!(refused.contains(way), "{refused}");
     }
+
+    // A loop of buses alone takes no Buffer, which is one bit wide: it is told of parts that fit, and one of them runs.
+    let ring = |back: &str| {
+        Sheet::new()
+            .part("H", "logic-constant", &[("level", "High")], &[("q", "one")])
+            .part(
+                "T",
+                "tri-state",
+                &[("bits", "8"), ("delay", "10n")],
+                &[("a", "back"), ("enable", "one"), ("y", "bus")],
+            )
+            .part("RD", "shared-reader", &[("bits", "8")], &[("w", "bus"), ("y", "read")])
+            .part("D", "number-from-bus", &[], &[("bus", "read"), ("y", "number")])
+            .part("O", "bias", &[("bias", "1")], &[("u", "number"), ("y", "more")])
+            .part("E", "bus-from-number", &[], &[("u", back), ("q", "back")])
+    };
+    let mut wide = ring("more").design();
+    wide.run.analysis = Analysis::Transient;
+    let refused = Refused::of(&wide);
+    let way = "put a Unit delay on one of its signals or a Register on one of its buses";
+    assert!(refused.contains(way), "{refused}");
+    let delayed = ring("later").part("Z", "unit-delay", &[], &[("u", "more"), ("y", "later")]);
+    Curves::of(delayed.design(), "1m");
 
     // Buses of two widths are refused when joined, and one wider than a result keeps says why it is the widest.
     let widths = Sheet::new()
