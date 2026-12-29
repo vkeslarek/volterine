@@ -73,7 +73,9 @@ export function useDerived(summary: ResultSummary | undefined, plot: PlotState |
     };
   }, [studio, target, texts]);
   const held = fetched !== undefined && fetched.run === summary?.run ? fetched.answers : undefined;
-  return useMemo(() => Results.derived(summary, plot, held), [summary, plot, held]);
+  // By the curves alone: a range or a cursor moved gives the same result, and nothing is asked of it anew.
+  const curves = plot?.curves;
+  return useMemo(() => Results.derived(summary, curves, held), [summary, curves, held]);
 }
 
 /** The text and the answer of each measurement of the plot, by its number. */
