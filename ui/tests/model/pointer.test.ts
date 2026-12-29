@@ -302,7 +302,7 @@ describe("a name", () => {
 });
 
 describe("a name the simulator keeps", () => {
-  it("is refused with the reason, for a part and for a net", () => {
+  it("is refused with the reason, for a part, a net and a probe", () => {
     const sheet = new Sheet(Circuit.make(), Bench.catalog());
     const [first] = sheet.design.components;
     const [wire] = sheet.design.wires;
@@ -315,6 +315,11 @@ describe("a name the simulator keeps", () => {
     expect(Fields.renamedComponent(sheet, first, "PI")).toEqual(kept("PI"));
     expect(Fields.renamedComponent(sheet, first, "v")).toEqual(kept("v"));
     expect(Fields.namedNet(sheet, wire, "v")).toEqual(kept("v"));
+    expect(Fields.renamedComponent(sheet, first, "out")).toEqual(kept("out"));
+    expect(Fields.namedNet(sheet, wire, "out")).toEqual(kept("out"));
+    const probe = { id: "x", name: "p1", measures: "voltage", at: [0, 0] } as const;
+    expect(Fields.renamedProbe(sheet, probe, "out")).toEqual(kept("out"));
+    expect(Fields.renamedProbe(sheet, probe, "v")).not.toHaveProperty("fault");
     expect(Fields.namedNet(sheet, wire, "PI")).not.toHaveProperty("fault");
   });
 });

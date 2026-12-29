@@ -285,16 +285,19 @@ impl Catalog {
         }
         let enums = enums.into_iter().map(|choice| (choice.name.clone(), choice)).collect();
         let wire_types = WireTypes::written()?;
-        let catalog = Catalog {
+        let mut catalog = Catalog {
             palette,
             symbols,
             modules,
             enums,
             run_params,
-            kept_names: KeptNames::of(values, &wire_types),
+            kept_names: KeptNames::default(),
             wire_types,
         };
         catalog.typed()?;
+        let names = catalog.modules.keys().chain(catalog.enums.keys());
+        let imported = names.filter(|name| catalog.is_taken(name)).cloned().collect();
+        catalog.kept_names = KeptNames::of(values, &catalog.wire_types, imported);
         Ok(catalog)
     }
 

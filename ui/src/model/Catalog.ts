@@ -140,8 +140,9 @@ export interface CatalogData {
   readonly keptNames: KeptNames;
 }
 
-/** The names the simulator keeps for itself: from parts and nets, and those from parts alone. */
+/** The names the simulator keeps for itself: from all that is drawn, from parts and nets, and from parts alone. */
 export interface KeptNames {
+  readonly words: readonly string[];
   readonly everywhere: readonly string[];
   readonly parts: readonly string[];
 }
@@ -347,7 +348,7 @@ export class CatalogReader {
   /** The names the simulator keeps. */
   private static keptNames(json: Json): KeptNames {
     const names = (field: string): string[] => json.field(field).list((value) => value.text());
-    return { everywhere: names("everywhere"), parts: names("parts") };
+    return { words: names("words"), everywhere: names("everywhere"), parts: names("parts") };
   }
 
   /** The types of wire. */

@@ -242,6 +242,8 @@ fn a_name_the_simulator_keeps_is_refused_where_it_would_not_run() {
         "inf",
         "None",
         "Current",
+        "bool",
+        "UInt",
         "Power",
         "Electrical",
         "Bit",
@@ -262,5 +264,16 @@ fn a_name_the_simulator_keeps_is_refused_where_it_would_not_run() {
     // A net may take the name of a constant or of a unit: the source never reads them.
     for name in ["PI", "Power", "Current", "analysis"] {
         assert_eq!(faults(&net(name)), Vec::<String>::new(), "a net {name}");
+    }
+}
+
+#[test]
+fn a_word_of_the_language_names_nothing_drawn() {
+    let kept = &Bench::catalog().kept_names;
+    for name in ["_", "if", "let", "out", "Top", "gnd", "Resistor", "Analysis"] {
+        assert!(kept.words.contains(name), "{name} is refused as it is typed");
+    }
+    for name in ["Clock", "AndGate", "R1", "v"] {
+        assert!(!kept.words.contains(name), "{name}");
     }
 }

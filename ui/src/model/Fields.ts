@@ -28,7 +28,7 @@ export class Fields {
   private static refusal(
     name: string,
     taken: readonly string[],
-    kept: readonly string[] = [],
+    kept: readonly string[],
   ): { fault: string } | undefined {
     if (!Names.isLegal(name)) {
       return { fault: `"${name}" is not a name: letters, digits and _, not first a digit.` };
@@ -39,10 +39,16 @@ export class Fields {
     return taken.includes(name) ? { fault: `${name} is taken.` } : undefined;
   }
 
+  /** The names no net may have. */
+  private static keptFromNets(sheet: Sheet): string[] {
+    const { words, everywhere } = sheet.catalog.data.keptNames;
+    return [...words, ...everywhere];
+  }
+
   /** Renames a component, its current probes following. */
   public static renamedComponent(sheet: Sheet, component: Component, name: string): Naming {
-    const { everywhere, parts } = sheet.catalog.data.keptNames;
-    const refused = Fields.refusal(name, sheet.componentNames(), [...everywhere, ...parts]);
+    const { words, everywhere, parts } = sheet.catalog.data.keptNames;
+    const refused = Fields.refusal(name, sheet.componentNames(), [...words, ...everywhere, ...parts]);
     if (refused !== undefined) {
       return refused;
     }
@@ -61,7 +67,7 @@ export class Fields {
   /** Renames a probe. */
   public static renamedProbe(sheet: Sheet, probe: Probe, name: string): Naming {
     const taken = sheet.design.probes.filter((other) => other !== probe).map((other) => other.name);
-    const refused = Fields.refusal(name, taken);
+    const refused = Fields.refusal(name, taken, sheet.catalog.data.keptNames.words);
     if (refused !== undefined) {
       return refused;
     }
@@ -72,7 +78,7 @@ export class Fields {
 
   /** Renames a label. */
   public static renamedLabel(sheet: Sheet, label: Label, name: string): Naming {
-    const refused = Fields.refusal(name, [], sheet.catalog.data.keptNames.everywhere);
+    const refused = Fields.refusal(name, [], Fields.keptFromNets(sheet));
     if (refused !== undefined) {
       return refused;
     }
@@ -83,7 +89,7 @@ export class Fields {
 
   /** Names the net of `wire`: its labels take the name, or it gets one; an empty name takes its labels away. */
   public static namedNet(sheet: Sheet, wire: Segment, name: string): Naming {
-    const refused = name === "" ? undefined : Fields.refusal(name, [], sheet.catalog.data.keptNames.everywhere);
+    const refused = name === "" ? undefined : Fields.refusal(name, [], Fields.keptFromNets(sheet));
     if (refused !== undefined) {
       return refused;
     }

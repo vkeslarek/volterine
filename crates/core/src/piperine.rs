@@ -437,7 +437,6 @@ impl Piperine {
                     declaration.kind(),
                     DeclarationKind::Struct(StructData {
                         form: DeclaredFieldsForm::Unit,
-                        abi: None,
                         ..
                     })
                 );
