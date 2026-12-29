@@ -65,9 +65,9 @@ pub struct Exception {
     /// Those the library says read the past of their quantities.
     #[serde(default)]
     pub keeps_past: bool,
-    /// Those the library says give logic that switches by itself.
+    /// Those the library says switch by a phase that never comes back.
     #[serde(default)]
-    pub makes_events: bool,
+    pub phase_grows: bool,
     /// The waveforms of sources.
     #[serde(default)]
     pub waveforms: Vec<String>,
