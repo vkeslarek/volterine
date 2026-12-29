@@ -33,8 +33,8 @@ const DESIGN: &str = include_str!("../sample/design.json");
 /// The parts added to the sheet of a measure of gestures, so that a zoom of it costs what a full sheet's does.
 const CROWD: usize = 200;
 
-/// The file a measure of gestures leaves its figures in.
-const GESTURES: &str = "/var/tmp/volterine-gestures.txt";
+/// The file a measure of gestures leaves its figures in, beside where the sample was.
+const GESTURES: &str = "volterine-gestures.txt";
 
 /// Making the sample.
 pub struct SampleResult;
@@ -304,9 +304,10 @@ impl SpeedSample {
             printed.push(format!("the sample stays in {}: {error}", self.parent.display()));
         }
         if self.gestures {
-            match std::fs::write(GESTURES, printed.join("\n")) {
-                Ok(()) => printed.push(format!("written to {GESTURES}")),
-                Err(error) => printed.push(format!("{GESTURES} was not written: {error}")),
+            let path = self.parent.with_file_name(GESTURES);
+            match std::fs::write(&path, printed.join("\n")) {
+                Ok(()) => printed.push(format!("written to {}", path.display())),
+                Err(error) => printed.push(format!("{} was not written: {error}", path.display())),
             }
         }
         printed.join("\n")
