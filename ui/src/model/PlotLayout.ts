@@ -76,6 +76,9 @@ const UNITLESS = "signal";
 /** The most the two axes of a pane may cover together, in times what each covers, to be drawn as one. */
 const ALIKE = 2;
 
+/** What of a plot the panes are drawn from, the curves aside. */
+export type Ranges = Pick<PlotState, "x" | "logarithmicX" | "y" | "logarithmicY">;
+
 /** Building the layout of a plot. */
 export class PlotLayout {
   /** The panes of a plot of `plotted` curves over `summary` in an area of `width` by `height`. */
@@ -213,9 +216,12 @@ export class PlotLayout {
     return 20 * Math.log10(value);
   }
 
-  /** The panes with their curves as they are drawn, from the traces fetched, by column. */
+  /**
+   * The panes with their curves as they are drawn, from the traces fetched, by column. Of the plot only the ranges are
+   * read, so that a cursor moved leaves the panes as they are.
+   */
   public static panes(
-    plot: PlotState,
+    plot: Ranges,
     summary: ResultSummary,
     frames: readonly Frame[],
     traces: ReadonlyMap<number, Trace>,
@@ -313,7 +319,7 @@ export class PlotLayout {
    * stretches of one size in one place, so that equal values stand at one height.
    */
   private static agreeing(
-    plot: PlotState,
+    plot: Ranges,
     units: Frame["units"],
     [left, right]: [AxisScale, AxisScale | undefined],
   ): [AxisScale, AxisScale | undefined] {
@@ -340,7 +346,7 @@ export class PlotLayout {
   }
 
   /** The vertical range of the unit `unit`: the person's, else around what shows. */
-  private static along(plot: PlotState, unit: string, curves: readonly CurvePicture[], x: AxisScale): AxisScale {
+  private static along(plot: Ranges, unit: string, curves: readonly CurvePicture[], x: AxisScale): AxisScale {
     const logarithmic = plot.logarithmicY.includes(unit);
     const given = plot.y[unit];
     if (given !== undefined) {

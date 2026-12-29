@@ -7,7 +7,7 @@ import type { Backend } from "./Backend";
 import { Board, type BoardState, type Card, type PlotKind } from "./Board";
 import type { Answered } from "./Computed";
 import { Connectivity } from "./Connectivity";
-import { Curves, type CurveName } from "./Curve";
+import { Curves, type CurveName, type Curve } from "./Curve";
 import { Json } from "./Json";
 import type { Probe } from "./Design";
 import { Subjects } from "./Subjects";
@@ -108,12 +108,12 @@ export class Results {
    */
   public static derived(
     summary: ResultSummary | undefined,
-    plot: PlotState | undefined,
+    curves: readonly Curve[] | undefined,
     answers: ReadonlyMap<string, Answered> | undefined,
   ): { summary: ResultSummary | undefined; lacking: ReadonlyMap<string, string> } {
     const lacking = new Map<string, string>();
     const signals: Signal[] = [];
-    for (const curve of plot?.curves ?? []) {
+    for (const curve of curves ?? []) {
       if (curve.subject.kind !== "expression") {
         continue;
       }

@@ -235,7 +235,7 @@ describe("the results area", () => {
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });
-    await bench.page.waitForTimeout(1000);
+    await expect.poll(() => bench.results.locator(".results-about").innerText()).toMatch(/[1-9]\d* points/);
     await bench.results.getByRole("button", { name: "Cancel" }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
     expect(await bench.results.locator(".results-about").innerText()).toContain("points");
