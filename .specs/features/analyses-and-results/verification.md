@@ -346,3 +346,11 @@ of the gate were not run.
 What holds: redo brings back every content; the arrows pass neighbours stacked without gaps, of six sizes, one a press, both ways
 to the end; the 3180 presses with nowhere to go, a side step at the edge and a size at its limit give the same board, with no
 undo step and nothing to save.
+
+## Delivery 6, fourth time (4de31ec)
+
+**PASS.** D6-10 and D6-11 are repaired in 4de31ec, written by the verifier. The two plots of S parameters take one place of the whole
+width, and every change that adds or places plots, every run and every undo ends in the settling that lets none cover another. An
+arrow takes a plot to the far side of its neighbour, measured from the neighbour. The model row "no plot ever covers another, and
+an arrow passes the neighbour or does nothing" (60 random boards, 0.3 s) replaces the fixed one; it failed for each cause alone,
+and holds over 4000 boards. All model tests, lint and the two browser tests of the board pass.
