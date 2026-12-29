@@ -100,6 +100,13 @@ describe("measuring and taking out", () => {
       }
       await route.continue();
     });
+    // The curves under it are not drawn again for that.
+    const drawing = bench.results.locator("canvas[data-curves]");
+    await drawing.evaluate((canvas: HTMLElement) => {
+      new MutationObserver(() => {
+        canvas.dataset["drawn"] = "again";
+      }).observe(canvas, { attributeFilter: ["data-span"] });
+    });
     await Area.over(0.85);
     await bench.page.mouse.down();
     for (let move = 1; move <= 10; move += 1) {
@@ -107,6 +114,7 @@ describe("measuring and taking out", () => {
     }
     await bench.page.mouse.up();
     expect(asked).toBe(1);
+    expect(await drawing.getAttribute("data-drawn")).toBeNull();
     free();
     await expect.poll(() => asked).toBe(2);
     await bench.page.unrouteAll({ behavior: "wait" });

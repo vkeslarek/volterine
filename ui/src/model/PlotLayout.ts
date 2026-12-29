@@ -67,6 +67,9 @@ export const DEGREES = "°";
 /** A curve with the name and the signal it has now. */
 type Shown = Pick<Drawn, "curve" | "name" | "signal">;
 
+/** What of a plot the panes are drawn from, the curves aside. */
+export type Ranges = Pick<PlotState, "x" | "logarithmicX" | "y" | "logarithmicY">;
+
 /** Building the layout of a plot. */
 export class PlotLayout {
   /** The panes of a plot of `plotted` curves over `summary` in an area of `width` by `height`. */
@@ -189,9 +192,12 @@ export class PlotLayout {
     return 20 * Math.log10(value);
   }
 
-  /** The panes with their curves as they are drawn, from the traces fetched, by column. */
+  /**
+   * The panes with their curves as they are drawn, from the traces fetched, by column. Of the plot only the ranges are
+   * read, so that a cursor moved leaves the panes as they are.
+   */
   public static panes(
-    plot: PlotState,
+    plot: Ranges,
     summary: ResultSummary,
     frames: readonly Frame[],
     traces: ReadonlyMap<number, Trace>,
@@ -279,7 +285,7 @@ export class PlotLayout {
   }
 
   /** The vertical range of the unit `unit`: the person's, else around what shows. */
-  private static along(plot: PlotState, unit: string, curves: readonly CurvePicture[], x: AxisScale): AxisScale {
+  private static along(plot: Ranges, unit: string, curves: readonly CurvePicture[], x: AxisScale): AxisScale {
     const logarithmic = plot.logarithmicY.includes(unit);
     const given = plot.y[unit];
     if (given !== undefined) {

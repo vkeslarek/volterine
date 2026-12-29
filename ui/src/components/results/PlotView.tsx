@@ -54,10 +54,11 @@ export function PlotView(props: {
   const { x: range, logarithmicX } = drawn;
   const x = useMemo(() => PlotLayout.across({ x: range, logarithmicX }, summary), [range, logarithmicX, summary]);
   const traces = useTraces(summary, frames, x, ratio);
-  const panes = useMemo(
-    () => PlotLayout.panes(drawn, summary, frames, traces, inks?.colours ?? [], inks?.level),
-    [drawn, summary, frames, traces, inks],
-  );
+  const { y, logarithmicY } = drawn;
+  const panes = useMemo(() => {
+    const ranges = { x: range, logarithmicX, y, logarithmicY };
+    return PlotLayout.panes(ranges, summary, frames, traces, inks?.colours ?? [], inks?.level);
+  }, [range, logarithmicX, y, logarithmicY, summary, frames, traces, inks]);
   const picture = useMemo(
     () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink)),
     [panes, width, height, ratio, inks],
