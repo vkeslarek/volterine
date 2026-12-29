@@ -11,6 +11,7 @@ import type { Orientation, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { Laid } from "./Laid";
 import { Moving, Transforms, type Transform } from "./Moving";
+import { Names } from "./Names";
 import type { History } from "./History";
 import { Sliding } from "./Sliding";
 import { Sheet, type Edited } from "./Sheet";
@@ -130,7 +131,7 @@ export class Editing {
 
   /** Lets the wire go for a part that cannot join it, and answers what is said of it. */
   private refused(laid: Laid, { part, wire }: Unjoined): string {
-    const refusal = `${part} does not join a ${wire} wire`;
+    const refusal = `${part} does not join ${Names.withArticle(wire)} wire`;
     if (this.takeBack(laid)) {
       return `${refusal}: the wire was taken back.`;
     }

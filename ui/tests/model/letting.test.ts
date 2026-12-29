@@ -398,3 +398,16 @@ describe("what the third verdict found", () => {
     expect(hand.wires.length).toBeGreaterThan(0);
   });
 });
+
+describe("the article of the notice", () => {
+  it.each([
+    ["alien", "H1.q", "made"],
+    ["source", "A1.x", "alien"],
+  ])("is chosen by the word: a %s from %s", (part, terminal, type) => {
+    const hand = new Wired(Made.laid(["source", 0, 0], ["alien", 0, 20]));
+    hand.press(Made.at(hand.sheet, terminal));
+    hand.take(part);
+    const article = type === "alien" ? "an" : "a";
+    expect(hand.said).toBe(`${part} does not join ${article} ${type} wire.`);
+  });
+});

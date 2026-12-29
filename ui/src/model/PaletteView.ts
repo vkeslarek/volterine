@@ -282,7 +282,7 @@ export class PaletteView {
 
   /**
    * How well `part` answers `wanted`, the lower the better, and what of it did; nothing when it does not. The phrase as a
-   * whole comes first; failing that, each of its words for itself.
+   * whole comes first; failing that in the part's own names, each of its words for itself.
    */
   private static hit(
     catalog: Catalog,
@@ -291,16 +291,18 @@ export class PaletteView {
   ): { rank: number; why: string | undefined } | undefined {
     const whole = PaletteView.phrase(catalog, part, wanted);
     const pieces = wanted.split(" ");
-    if (whole !== undefined || pieces.length === 1) {
+    if (pieces.length === 1 || (whole !== undefined && whole.rank < BY_PARAM)) {
       return whole;
     }
     const each = pieces.map((piece) => PaletteView.phrase(catalog, part, piece, true));
     const hits = each.flatMap((hit) => hit ?? []);
     if (hits.length < pieces.length) {
-      return undefined;
+      return whole;
     }
     // One word found in a param's name alone makes the whole a hit by a param.
-    return { rank: SCATTERED + Math.max(...hits.map((hit) => hit.rank)), why: undefined };
+    const apart = { rank: SCATTERED + Math.max(...hits.map((hit) => hit.rank)), why: undefined };
+    // A param that holds the phrase says less than the part's own names that hold its words.
+    return whole === undefined || apart.rank < BY_PARAM ? apart : whole;
   }
 
   /**

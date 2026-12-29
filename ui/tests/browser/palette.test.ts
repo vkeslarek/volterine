@@ -237,6 +237,27 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     await bench.page.keyboard.press("Escape");
   });
 
+  it("marks NMOS for `n mos` with the catalog the application serves", async () => {
+    await bench.search.fill("n mos");
+    expect(await bench.page.locator(".palette .entry.marked button.part").getAttribute("aria-label")).toBe("NMOS");
+    await bench.search.fill("");
+    await bench.search.blur();
+  });
+
+  it.each(["New", "Open", "Run"])("closes the %s dialog by Escape and leaves the wire in hand", async (name) => {
+    await bench.click(3, 2);
+    await bench.page.getByRole("button", { name, exact: true }).click();
+    const dialog = bench.page.getByRole("dialog");
+    // The keys are inside the dialog, as after a press of Tab.
+    await dialog.getByRole("button", { name: "Close dialog" }).focus();
+    await bench.page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    expect(await Sight.hint()).toContain("Click to end or turn");
+    await bench.page.keyboard.press("Escape");
+    expect(await Sight.hint()).not.toContain("Click to end or turn");
+    await bench.page.keyboard.press("Escape");
+  });
+
   it("takes blanks alone for no search", async () => {
     await bench.search.fill("  ");
     expect(await bench.page.getByText("No part answers this.").count()).toBe(0);
