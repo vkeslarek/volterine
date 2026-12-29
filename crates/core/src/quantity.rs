@@ -50,6 +50,45 @@ impl Quantity {
         (pointed != text.trim() && Quantity::read(&pointed).is_some()).then_some(pointed)
     }
 
+    /// The unit written after the number of `text`, `Ω` for every spelling of the ohm; none when none is, or when it
+    /// is no value.
+    pub fn unit(text: &str) -> Option<&'static str> {
+        let text = text.trim();
+        Quantity::read(text)?;
+        let written = UNITS.iter().find(|unit| text.ends_with(**unit))?;
+        Some(match *written {
+            "ohms" | "Ohms" | "ohm" | "Ohm" | "\u{2126}" => "Ω",
+            written => written,
+        })
+    }
+
+    /// Why `text` is no value of a field in `field` (`Ω`, `V or A`, or empty for none): the letters of another unit
+    /// would be dropped and the number taken as the field's.
+    pub fn misfit(text: &str, field: &str) -> Option<String> {
+        let written = Quantity::unit(text)?;
+        if field.split(" or ").any(|unit| unit == written) {
+            return None;
+        }
+        let what = match field {
+            "" => return Some(format!("this takes no unit, not {written}")),
+            "Ω" => "a resistance",
+            "F" => "a capacitance",
+            "H" => "an inductance",
+            "V" => "a voltage",
+            "A" => "a current",
+            "W" => "a power",
+            "Hz" => "a frequency",
+            "s" => "a time",
+            _ => "this",
+        };
+        Some(format!("{what} is in {field}, not {written}"))
+    }
+
+    /// `text` as a number with a suffix and no unit: a cell of a list, whose columns say their units themselves.
+    pub fn bare(text: &str) -> Option<Quantity> {
+        Quantity::read(text).filter(|_| Quantity::unit(text).is_none())
+    }
+
     /// The number of `text` as MSL writes it and its suffix: the unit, the blanks and the other spellings gone.
     fn plain(text: &str) -> Option<(String, Option<char>)> {
         let number = |from: &str| {
@@ -201,5 +240,18 @@ mod tests {
         }
         assert_eq!(Quantity::meant("2,2k").as_deref(), Some("2.2k"));
         assert_eq!(Quantity::meant("1,x"), None);
+        // The unit of another kind of value is refused, and the suffixes are no units.
+        let said = Some("a capacitance is in F, not Ω");
+        assert_eq!(Quantity::misfit("10 ohm", "F").as_deref(), said);
+        for (text, field) in [
+            ("10u", "F"),
+            ("10uF", "F"),
+            ("1f", "F"),
+            ("1F", "F"),
+            ("5m", "Ω"),
+            ("1kV", "V or A"),
+        ] {
+            assert_eq!(Quantity::misfit(text, field), None, "{text} in {field}");
+        }
     }
 }

@@ -239,7 +239,7 @@ export class ParamGrid {
           return [{ row, column, said: "empty" }];
         }
         const whole = this.kind === "words" || rules.states;
-        const read = whole ? ParamGrid.whole(cell) : Quantity.read(cell);
+        const read = whole ? ParamGrid.whole(cell) : Quantity.bare(cell);
         return read === undefined ? [{ row, column, said: whole ? "a whole number" : "a number" }] : [];
       }),
     );

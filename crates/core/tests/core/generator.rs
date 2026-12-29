@@ -103,7 +103,11 @@ fn each_fault_is_on_its_element() {
             .net("gnd", &["R1.n", "R2.n"])
     };
     let cases: [(Drawing, &str, &str); 7] = [
-        (base().set("R1", "r", "1meg"), "R1", "R1: `1meg` is not a value for `r`"),
+        (
+            base().set("R1", "r", "10 F"),
+            "R1",
+            "R1: `10 F` is not a value for `r`: a resistance is in Ω, not F",
+        ),
         (base().set("R1", "q", "3"), "R1", "R1: `Resistor` has no param `q`"),
         (
             base().voltage("on", "R1.p"),

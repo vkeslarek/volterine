@@ -687,6 +687,10 @@ impl<'catalog> Generator<'catalog> {
         for (name, value) in params {
             match module.param(name) {
                 None => faults.push(format!("`{}` has no param `{name}`", module.name)),
+                Some(param) if param.kind == ParamKind::Real && Quantity::misfit(value, &param.unit).is_some() => {
+                    let why = Quantity::misfit(value, &param.unit).unwrap_or_default();
+                    faults.push(format!("`{value}` is not a value for `{name}`: {why}"));
+                }
                 Some(param) if self.value(param, value).is_none() => {
                     let meant = Quantity::meant(value).map_or_else(String::new, |meant| format!(": write {meant}"));
                     faults.push(format!("`{value}` is not a value for `{name}`{meant}"));
@@ -779,7 +783,7 @@ impl<'catalog> Generator<'catalog> {
     fn matrix(text: &str, whole: bool) -> Option<String> {
         let cell = |word: &str| match whole {
             true => Generator::whole(word).map(|number| number.to_string()),
-            false => Quantity::read(word).map(|quantity| quantity.msl()),
+            false => Quantity::bare(word).map(|quantity| quantity.msl()),
         };
         let row = |row: Vec<&str>| {
             let cells: Option<Vec<String>> = row.into_iter().map(cell).collect();
@@ -820,7 +824,7 @@ impl<'catalog> Generator<'catalog> {
         let words = text.split(|each: char| each.is_whitespace() || each == ',');
         let numbers = words.filter(|word| !word.is_empty());
         let numbers: Option<Vec<String>> = numbers
-            .map(|word| Quantity::read(word).map(|quantity| quantity.msl()))
+            .map(|word| Quantity::bare(word).map(|quantity| quantity.msl()))
             .collect();
         let numbers = numbers.filter(|numbers| !numbers.is_empty())?;
         Some(format!("[{}]", numbers.join(", ")))
@@ -870,7 +874,7 @@ impl<'catalog> Generator<'catalog> {
     /// `[(t, v), ...]` for `t v, t v, ...`.
     fn points(text: &str) -> Option<String> {
         let pairs = text.split(',').map(|pair| {
-            let mut numbers = pair.split_whitespace().map(Quantity::read);
+            let mut numbers = pair.split_whitespace().map(Quantity::bare);
             match (numbers.next(), numbers.next(), numbers.next()) {
                 (Some(Some(time)), Some(Some(value)), None) => Some(format!("({}, {})", time.msl(), value.msl())),
                 _ => None,

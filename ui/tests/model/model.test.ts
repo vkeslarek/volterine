@@ -205,6 +205,12 @@ describe("the model", () => {
       expect(Quantity.read(wrong), wrong).toBeUndefined();
     }
     expect(Quantity.meant("2,2k")).toBe("2.2k");
+    expect(Quantity.misfit("10 ohm", "F")).toBe("a capacitance is in F, not Ω");
+    const fitting = ["10u F", "10uF F", "1f F", "1F F", "5m Ω", "1kV V or A"].map((each) => {
+      const [text = "", ...field] = each.split(" ");
+      return Quantity.misfit(text, field.join(" "));
+    });
+    expect(fitting.filter((why) => why !== undefined)).toEqual([]);
     expect(Caption.value("4k7Ω", "Ω")).toBe("4.7 kΩ");
     expect(Quantity.written(0.0012, "A")).toBe("1.2 mA");
     expect([0.5, 27.015].map((value) => Quantity.written(value, "°C"))).toEqual(["0.5 °C", "27.015 °C"]);

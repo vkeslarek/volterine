@@ -21,7 +21,19 @@ const SUFFIXES: Readonly<Record<string, number>> = {
 
 /** A number, then an exponent, or a suffix (with what follows the point after it) and a unit, each optional. */
 const SPELLED =
-  /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|(?:\s*([mM][eE][gG]|[TGMkKmuµμnpfa])(\d*))?(?:\s*(?:[Oo]hms?|Ω|Ω|Hz|[FHVAWs]))?)$/;
+  /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|(?:\s*([mM][eE][gG]|[TGMkKmuµμnpfa])(\d*))?(?:\s*([Oo]hms?|Ω|Ω|Hz|[FHVAWs]))?)$/;
+
+/** What a value in each unit is. */
+const KINDS: Readonly<Partial<Record<string, string>>> = {
+  Ω: "a resistance",
+  F: "a capacitance",
+  H: "an inductance",
+  V: "a voltage",
+  A: "a current",
+  W: "a power",
+  Hz: "a frequency",
+  s: "a time",
+};
 
 /** A value as MSL writes it. */
 export interface Spelled {
@@ -69,6 +81,32 @@ export class Quantity {
     }
     const value = Number(spelled.number) * (spelled.suffix === "" ? 1 : (SUFFIXES[spelled.suffix] ?? 1));
     return Number.isFinite(value) ? value : undefined;
+  }
+
+  /** The unit written after the number of `text`, `Ω` for every spelling of the ohm; empty when none is. */
+  public static unit(text: string): string {
+    const written = Quantity.spelled(text) === undefined ? "" : (SPELLED.exec(text.trim())?.[5] ?? "");
+    return /^([Oo]hms?|Ω)$/.test(written) ? "Ω" : written;
+  }
+
+  /**
+   * Why `text` is no value of a field in `field` (`Ω`, `V or A`, or empty for none): the letters of another unit
+   * would be dropped and the number taken as the field's. Nothing when they are the field's, or none.
+   */
+  public static misfit(text: string, field: string): string | undefined {
+    const written = Quantity.unit(text);
+    if (written === "" || field.split(" or ").includes(written)) {
+      return undefined;
+    }
+    if (field === "") {
+      return `this takes no unit, not ${written}`;
+    }
+    return `${KINDS[field] ?? "this"} is in ${field}, not ${written}`;
+  }
+
+  /** The number of `text` with a suffix and no unit: a cell of a list, whose columns say their units themselves. */
+  public static bare(text: string): number | undefined {
+    return Quantity.unit(text) === "" ? Quantity.read(text) : undefined;
   }
 
   /** The text meant by `text` written with a decimal comma, which no value takes: `2.2k` for `2,2k`. */

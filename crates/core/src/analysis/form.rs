@@ -282,6 +282,9 @@ impl<'design> Forms<'design> {
                 let meant = Quantity::meant(text).map_or_else(String::new, |meant| format!(": write {meant}"));
                 Some(format!("`{title}`: `{text}` is not a number{meant}"))
             }
+            Some(_) if Quantity::misfit(text, &field.unit).is_some() => {
+                Quantity::misfit(text, &field.unit).map(|why| format!("`{title}`: `{text}`: {why}"))
+            }
             Some(value) if value <= 0.0 => Some(format!("`{title}` must be above zero")),
             Some(value) if field.kind == FieldKind::Count && value.fract() != 0.0 => {
                 Some(format!("`{title}` must be a whole number"))

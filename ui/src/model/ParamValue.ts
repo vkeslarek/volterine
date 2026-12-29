@@ -13,7 +13,7 @@ export class ParamValue {
     switch (param.kind) {
       case "real":
         if (Quantity.read(text) !== undefined) {
-          return undefined;
+          return Quantity.misfit(text, param.unit);
         }
         return Quantity.meant(text) === undefined
           ? "a number, with a suffix T G M k m u n p f a"
@@ -44,7 +44,7 @@ export class ParamValue {
   /** Whether `text` is numbers set apart by blanks or commas. */
   private static isNumbers(text: string): boolean {
     const words = text.split(/[\s,]+/).filter((word) => word !== "");
-    return words.length > 0 && words.every((word) => Quantity.read(word) !== undefined);
+    return words.length > 0 && words.every((word) => Quantity.bare(word) !== undefined);
   }
 
   /** Whether `text` is rows of numbers set apart by `;`. */
@@ -56,7 +56,7 @@ export class ParamValue {
   private static isPoints(text: string): boolean {
     return text.split(",").every((pair) => {
       const numbers = pair.trim().split(/\s+/);
-      return numbers.length === 2 && numbers.every((number) => Quantity.read(number) !== undefined);
+      return numbers.length === 2 && numbers.every((number) => Quantity.bare(number) !== undefined);
     });
   }
 }
