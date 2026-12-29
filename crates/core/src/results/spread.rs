@@ -168,8 +168,6 @@ pub(crate) type Line = (f64, f64, f64);
 
 /// The search for the two bounds of one column, narrowed pass by pass.
 pub(crate) struct SpreadSearch {
-    /// The logarithm of the scale is what is measured.
-    logarithmic: bool,
     /// The length of the scale the rows span.
     length: f64,
     /// The lower bound's histogram.
@@ -179,11 +177,9 @@ pub(crate) struct SpreadSearch {
 }
 
 impl SpreadSearch {
-    /// A search over the values from `least` to `greatest`, the length of each line in the logarithm of the scale when
-    /// `logarithmic`.
-    pub(crate) fn over(least: f64, greatest: f64, logarithmic: bool) -> SpreadSearch {
+    /// A search over the values from `least` to `greatest`.
+    pub(crate) fn over(least: f64, greatest: f64) -> SpreadSearch {
         SpreadSearch {
-            logarithmic,
             length: 0.0,
             lower: Histogram::over(least, greatest),
             upper: Histogram::over(least, greatest),
@@ -213,13 +209,6 @@ impl SpreadSearch {
         })
     }
 
-    /// Takes the lines between the rows of one pass.
-    pub(crate) fn take(&mut self, at: &[f64], values: &[f64]) {
-        for line in SpreadSearch::lines(self.logarithmic, at, values) {
-            self.add(line);
-        }
-    }
-
     /// Takes one line of a pass: its least and greatest value and the length of the scale it spans.
     pub(crate) fn add(&mut self, (low, high, length): Line) {
         self.length += length;
@@ -237,19 +226,16 @@ impl SpreadSearch {
     }
 
     /// The last pass, which finds the values the curve has in the bins of the bounds.
-    pub(crate) fn finish(self) -> Bounds {
+    pub(crate) fn finish(&self) -> Bounds {
         Bounds {
             lower: Nearest::about(&self.lower, false),
             upper: Nearest::about(&self.upper, true),
-            search: self,
         }
     }
 }
 
 /// The last pass of a search.
 pub(crate) struct Bounds {
-    /// What was narrowed.
-    search: SpreadSearch,
     /// The least value the curve has at the lower bound.
     lower: Nearest,
     /// The greatest at the upper.
@@ -257,13 +243,6 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
-    /// Takes the lines between the rows.
-    pub(crate) fn take(&mut self, at: &[f64], values: &[f64]) {
-        for line in SpreadSearch::lines(self.search.logarithmic, at, values) {
-            self.add(line);
-        }
-    }
-
     /// Takes one line.
     pub(crate) fn add(&mut self, (low, high, _): Line) {
         self.lower.take(low, high);

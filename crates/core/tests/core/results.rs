@@ -275,6 +275,11 @@ fn a_result_saved_with_one_level_of_its_pyramid_is_given_the_others_when_it_open
     for level in 1..5 {
         std::fs::remove_file(ResultFolder::pyramid(written.folder.path(), 0, level)).expect("removed");
     }
+    // Where they cannot be made, a folder standing where one is to be written, what there is is read.
+    let block = ResultFolder::pyramid(written.folder.path(), 0, 1).with_extension("part");
+    std::fs::create_dir(&block).expect("a folder in the way");
+    assert_eq!(written.store().window(&[0], span).expect("a window"), expected);
+    std::fs::remove_dir(&block).expect("removed");
     let mut store = written.store();
     assert_eq!(store.window(&[0], span).expect("a window"), expected);
     assert!(store.numbers_read() < 20_000, "{} read", store.numbers_read());
@@ -741,6 +746,11 @@ fn a_spread_of_short_pulses_over_zero_rests_at_zero_itself() {
         })
         .collect();
     let spread = Rows::spread(&rows);
+    assert_eq!(spread, [0.0, 5.0, 0.0, 0.0]);
+    // So do three rows in every thousand of a long result, each inside one block of its pyramid.
+    let pulse = |place| if place % 1000 < 3 { 5.0 } else { 0.0 };
+    let long = Written::of(300_000, |place| place as f64, pulse);
+    let spread = long.store().spread(&[0], false).expect("a spread");
     assert_eq!(spread, [0.0, 5.0, 0.0, 0.0]);
 }
 

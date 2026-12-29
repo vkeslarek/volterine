@@ -26,17 +26,38 @@ const CHUNK: usize = 1 << 16;
 /// The most rows one request of a table gives.
 const MOST_ROWS: usize = 100_000;
 
-/// Entries of the index read at once.
-const INDEX_PART: usize = 512;
+/// Numbers of the index and of the pyramids read at once and held.
+const PAGE: usize = 64;
+
+/// The pages held of a store, 64 MB, past which a window starts with none.
+const MOST_PAGES: usize = 1 << 17;
+
+/// The most places of rows of columns of pixels a store holds: plots that move together look for the same ones.
+const MOST_VIEWS: usize = 4;
 
 /// Rows up to which where a curve spends the scale is measured on the rows themselves.
 const EXACT_ROWS: usize = 1 << 18;
 
 /// The most blocks of a pyramid that a longer curve is measured on.
-const MOST_BLOCKS: usize = 1 << 17;
+const MOST_BLOCKS: usize = 1 << 20;
+
+/// The share of the range of a curve that a block may span and still be measured as a line: less than an axis shows.
+const FLAT: f64 = 1.0 / 256.0;
+
+/// Blocks between two that are measured on their rows under which theirs are read with them.
+const NEAR: usize = 16;
 
 /// The numbers read of the files of results, counted.
 pub(crate) type Read = Arc<AtomicU64>;
+
+/// The pages held of a file, by place: a view that moves or is zoomed asks for much of what the one before it did.
+#[derive(Default)]
+struct Pages {
+    /// The pages, none where nothing was asked.
+    held: Vec<Option<Box<[f64]>>>,
+    /// How many there are.
+    count: usize,
+}
 
 /// A file of 64-bit numbers.
 struct Numbers {
@@ -46,6 +67,8 @@ struct Numbers {
     path: PathBuf,
     /// Where what is read of it is counted.
     counted: Read,
+    /// The pages held of it, when they are.
+    pages: Option<RefCell<Pages>>,
 }
 
 impl Numbers {
@@ -53,7 +76,30 @@ impl Numbers {
     fn open(path: PathBuf, counted: &Read) -> Result<Numbers, Refusal> {
         let file = File::open(&path).map_err(|error| Refusal::file(&path, &error))?;
         let counted = Arc::clone(counted);
-        Ok(Numbers { file, path, counted })
+        Ok(Numbers {
+            file,
+            path,
+            counted,
+            pages: None,
+        })
+    }
+
+    /// Opens the file at `path`, what is read of it held in memory.
+    fn paged(path: PathBuf, counted: &Read) -> Result<Numbers, Refusal> {
+        let pages = Some(RefCell::default());
+        Numbers::open(path, counted).map(|numbers| Numbers { pages, ..numbers })
+    }
+
+    /// How many pages are held of it.
+    fn pages(&self) -> usize {
+        self.pages.as_ref().map_or(0, |pages| pages.borrow().count)
+    }
+
+    /// Lets the pages go.
+    fn forget(&self) {
+        if let Some(pages) = &self.pages {
+            pages.take();
+        }
     }
 
     /// Its length in bytes.
@@ -83,6 +129,49 @@ impl Numbers {
 
     /// The numbers from `first` up to `end`.
     fn read(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        let mut numbers = Vec::with_capacity(end.saturating_sub(first));
+        self.visit(first, end, |piece| numbers.extend_from_slice(piece))?;
+        Ok(numbers)
+    }
+
+    /// The number at `place`.
+    fn number(&self, place: usize) -> Result<Option<f64>, Refusal> {
+        let mut number = None;
+        self.visit(place, place + 1, |piece| number = piece.first().copied())?;
+        Ok(number)
+    }
+
+    /// Hands the numbers from `first` up to `end` to `take`, a piece of pairs at a time when `first` is even.
+    fn visit(&self, first: usize, end: usize, mut take: impl FnMut(&[f64])) -> Result<(), Refusal> {
+        let Some(pages) = &self.pages else {
+            take(&self.fetched(first, end)?);
+            return Ok(());
+        };
+        let mut pages = pages.borrow_mut();
+        let mut at = first;
+        while at < end {
+            let (place, start) = (at / PAGE, at / PAGE * PAGE);
+            let to = (end - start).min(PAGE);
+            if pages.held.len() <= place {
+                pages.held.resize_with(place + 1, || None);
+            }
+            // A page read while the result was growing may end before what is asked of it now.
+            if pages.held[place].as_ref().is_none_or(|page| page.len() < to) {
+                let page = self.fetched(start, (start + PAGE).min(self.count()?.max(start + to)))?;
+                if pages.held[place].replace(page.into()).is_none() {
+                    pages.count += 1;
+                }
+            }
+            if let Some(page) = &pages.held[place] {
+                take(&page[at - start..to]);
+            }
+            at = start + to;
+        }
+        Ok(())
+    }
+
+    /// The numbers from `first` up to `end` from the disk.
+    fn fetched(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
         let mut bytes = vec![0; end.saturating_sub(first) * 8];
         let offset = u64::try_from(first).unwrap_or(u64::MAX).saturating_mul(8);
         self.file
@@ -110,7 +199,8 @@ impl Numbers {
 struct Series {
     /// The samples.
     values: Numbers,
-    /// The extents of whole blocks on disk, level by level.
+    /// The extents of whole blocks on disk, level by level. A result of an earlier build that could not be given the
+    /// coarser ones has fewer, and is read through those it has.
     levels: Vec<Numbers>,
     /// The whole blocks each level had at the last look.
     whole: [usize; LEVELS],
@@ -121,10 +211,13 @@ struct Series {
 impl Series {
     /// The column `number` in `folder`.
     fn open(folder: &Path, number: usize, counted: &Read) -> Result<Series, Refusal> {
+        let levels = (0..LEVELS).map(|level| ResultFolder::pyramid(folder, number, level));
         Ok(Series {
             values: Numbers::open(ResultFolder::column(folder, number), counted)?,
-            levels: (0..LEVELS)
-                .map(|level| Numbers::open(ResultFolder::pyramid(folder, number, level), counted))
+            levels: levels
+                .enumerate()
+                .take_while(|(level, path)| *level == 0 || path.exists())
+                .map(|(_, path)| Numbers::paged(path, counted))
                 .collect::<Result<_, Refusal>>()?,
             whole: [0; LEVELS],
             cached: None,
@@ -191,17 +284,22 @@ impl Series {
             return self.take_range(extent, first, end, rows, level);
         }
         self.take_range(extent, first, start * size, rows, level)?;
-        let pairs = self.levels[level].read(start * 2, stop * 2)?;
-        let (pairs, _) = pairs.as_chunks::<2>();
-        for (place, &[least, greatest]) in pairs.iter().enumerate() {
-            let block = Extent { least, greatest };
-            if block.is_plain() {
-                extent.join(block);
-            } else {
-                // A block written with a number without end is worked out again from what is finer.
-                let at = (start + place) * size;
-                self.take_range(extent, at, at + size, rows, level)?;
+        let (mut at, mut unplain) = (start * size, Vec::new());
+        self.levels[level].visit(start * 2, stop * 2, |piece| {
+            let (pairs, _) = piece.as_chunks::<2>();
+            for &[least, greatest] in pairs {
+                let block = Extent { least, greatest };
+                if block.is_plain() {
+                    extent.join(block);
+                } else {
+                    unplain.push(at);
+                }
+                at += size;
             }
+        })?;
+        // A block written with a number without end is worked out again from what is finer.
+        for at in unplain {
+            self.take_range(extent, at, at + size, rows, level)?;
         }
         self.take_range(extent, stop * size, end, rows, level)
     }
@@ -214,38 +312,21 @@ impl Series {
     }
 }
 
-/// Every sixteenth value of the scale, on disk, read by parts as a search needs them.
+/// Every sixteenth value of the scale, on disk, read by pages as a search needs them.
 struct Index {
     /// The file.
     file: Numbers,
     /// The entries there are for the rows seen.
     entries: usize,
-    /// The parts read so far.
-    parts: RefCell<HashMap<usize, Vec<f64>>>,
 }
 
 impl Index {
-    /// The entry at `place`.
-    fn entry(&self, place: usize) -> Result<f64, Refusal> {
-        let (part, within) = (place / INDEX_PART, place % INDEX_PART);
-        let mut parts = self.parts.borrow_mut();
-        // A part read while the result was growing may end before the entry asked of it now.
-        if parts.get(&part).is_none_or(|held| held.len() <= within) {
-            let first = part * INDEX_PART;
-            let end = (first + INDEX_PART).min(self.entries);
-            parts.insert(part, self.file.read(first, end)?);
-        }
-        let held = parts.get(&part).and_then(|held| held.get(within));
-        held.copied()
-            .ok_or_else(|| Refusal::new("the index of the result ends before its rows"))
-    }
-
     /// How many entries stand before the first that is not `within`.
     fn count(&self, within: impl Fn(&f64) -> bool) -> Result<usize, Refusal> {
         let (mut low, mut high) = (0, self.entries);
         while low < high {
             let middle = low + (high - low) / 2;
-            if within(&self.entry(middle)?) {
+            if self.file.number(middle)?.is_some_and(|number| within(&number)) {
                 low = middle + 1;
             } else {
                 high = middle;
@@ -284,7 +365,7 @@ pub(crate) enum Measuring {
     /// Already measured: `least, greatest, lower, upper`.
     Known([f64; 4]),
     /// To be measured.
-    Due(Measure),
+    Due(Box<Measure>),
 }
 
 /// The level of a pyramid that a long curve is measured on.
@@ -297,9 +378,18 @@ struct Blocks {
     size: usize,
 }
 
+/// What a long curve is measured on.
+#[derive(Default)]
+struct Held {
+    /// The blocks that hardly move, each as one line.
+    lines: Vec<Line>,
+    /// The rows of the others, as the first and the last of each stretch, read at each pass.
+    stretches: Vec<[usize; 2]>,
+}
+
 /// The measure of one column: it reads from files it opened itself, so that nothing waits for it. A short curve is
-/// measured on its rows; a long one on the blocks of its pyramid, each taken as spread evenly from its least to its
-/// greatest sample, so that the bounds are values of the curve within what one block spans.
+/// measured on its rows. Of a long one the blocks of its pyramid that hardly move are taken as lines, and the rows are
+/// read where it moves: a block that a pulse crosses does not say for how long.
 pub(crate) struct Measure {
     /// The scale.
     scale: Numbers,
@@ -325,75 +415,98 @@ impl Measure {
         if greatest <= least || self.rows < 2 {
             return Ok([least, greatest, least, greatest]);
         }
-        let mut search = SpreadSearch::over(least, greatest, self.logarithmic);
-        // The blocks of a long curve are read once and passed over in memory; its rows are read at each pass.
-        let held = self.blocks.as_ref().map(|blocks| self.lines(blocks)).transpose()?;
+        let mut search = SpreadSearch::over(least, greatest);
+        let held = match &self.blocks {
+            Some(blocks) => self.held(blocks, FLAT * (greatest - least))?,
+            None => Held {
+                lines: Vec::new(),
+                stretches: vec![[0, self.rows - 1]],
+            },
+        };
         for pass in 0..PASSES {
             if pass > 0 {
                 search.narrow();
             }
-            match &held {
-                Some(lines) => lines.iter().for_each(|line| search.add(*line)),
-                None => self.pieces(0, |at, values| search.take(at, values))?,
-            }
+            self.pass(&held, |line| search.add(line))?;
         }
         search.narrow();
         let mut bounds = search.finish();
-        match &held {
-            Some(lines) => lines.iter().for_each(|line| bounds.add(*line)),
-            None => self.pieces(0, |at, values| bounds.take(at, values))?,
-        }
+        self.pass(&held, |line| bounds.add(line))?;
         let [lower, upper] = bounds.found(self.extent);
         Ok([least, greatest, lower, upper])
     }
 
-    /// The blocks of a long curve, and the rows after the last, as lines: the least and the greatest value of each and
-    /// the length of the scale it spans.
-    fn lines(&self, blocks: &Blocks) -> Result<Vec<Line>, Refusal> {
+    /// Hands every line of the curve to `take`.
+    fn pass(&self, held: &Held, mut take: impl FnMut(Line)) -> Result<(), Refusal> {
+        held.lines.iter().copied().for_each(&mut take);
+        held.stretches
+            .iter()
+            .try_for_each(|stretch| self.stretch(*stretch, &mut take))
+    }
+
+    /// The blocks of a long curve that span no more than `flat`, and the rows of the others and after the last.
+    fn held(&self, blocks: &Blocks, flat: f64) -> Result<Held, Refusal> {
         let count = self.rows / blocks.size;
         let pairs = blocks.extents.read(0, count * 2)?;
         let entries = blocks.index.read(0, self.rows.div_ceil(BLOCK))?;
-        // The last block ends where the rows after it begin, which is measured with them.
-        let last = self.scale.read(
-            (count * blocks.size).min(self.rows - 1),
-            self.rows.min(count * blocks.size + 1),
-        )?;
-        let place = |block: usize| match entries.get(block * blocks.size / BLOCK) {
-            Some(at) if block < count => *at,
-            _ => last.first().copied().unwrap_or(f64::NAN),
-        };
+        let place = |block: usize| entries.get(block * blocks.size / BLOCK).copied();
         let (pairs, _) = pairs.as_chunks::<2>();
-        let mut lines = Vec::with_capacity(pairs.len());
+        let mut held = Held::default();
+        // The lines there were at the end of the last stretch: those after it are let go when it goes on over them.
+        let mut since = 0;
         for (number, &[least, greatest]) in pairs.iter().enumerate() {
-            let length = SpreadSearch::length_of(self.logarithmic, place(number), place(number + 1));
             let block = Extent { least, greatest };
-            if !block.is_plain() {
-                // A block written with a number without end is measured on its rows.
-                let (first, end) = (number * blocks.size, (number + 1) * blocks.size);
-                lines.extend(SpreadSearch::lines(
-                    self.logarithmic,
-                    &self.scale.read(first, end)?,
-                    &self.values.samples(first, end)?,
-                ));
-            } else if !block.is_empty() && length.is_finite() {
-                lines.push((least, greatest, length));
+            let next = place(number + 1).filter(|_| block.is_empty() || (block.is_plain() && greatest - least <= flat));
+            if let (Some(from), Some(to)) = (place(number), next) {
+                let length = SpreadSearch::length_of(self.logarithmic, from, to);
+                if !block.is_empty() && length.is_finite() {
+                    held.lines.push((least, greatest, length));
+                }
+                continue;
+            }
+            let first = number * blocks.size;
+            let last = (first + blocks.size).min(self.rows - 1);
+            match held.stretches.last_mut() {
+                Some(stretch) if first <= stretch[1] + NEAR * blocks.size => {
+                    held.lines.truncate(since);
+                    stretch[1] = last;
+                }
+                _ => held.stretches.push([first, last]),
+            }
+            since = held.lines.len();
+        }
+        held.stretches
+            .push([(count * blocks.size).min(self.rows - 1), self.rows - 1]);
+        // Few rows are read once and kept.
+        if held.stretches.iter().map(|[first, last]| last - first).sum::<usize>() <= EXACT_ROWS {
+            for stretch in std::mem::take(&mut held.stretches) {
+                self.stretch(stretch, &mut |line| held.lines.push(line))?;
             }
         }
-        let tail = |at: &[f64], values: &[f64]| lines.extend(SpreadSearch::lines(self.logarithmic, at, values));
-        self.pieces(count * blocks.size, tail)?;
-        Ok(lines)
+        Ok(held)
     }
 
-    /// Hands the rows from `first` to `take` a piece at a time.
-    fn pieces(&self, mut first: usize, mut take: impl FnMut(&[f64], &[f64])) -> Result<(), Refusal> {
-        while first + 1 < self.rows {
-            let end = (first + CHUNK + 1).min(self.rows);
-            let at = self.scale.read(first, end)?;
-            take(&at, &self.values.samples(first, end)?);
-            first = end - 1;
+    /// Hands the lines between the rows from the first to the last of a stretch to `take`, read a piece at a time.
+    fn stretch(&self, [mut first, last]: [usize; 2], take: &mut impl FnMut(Line)) -> Result<(), Refusal> {
+        while first < last {
+            let end = (first + CHUNK).min(last);
+            let at = self.scale.read(first, end + 1)?;
+            let values = self.values.samples(first, end + 1)?;
+            SpreadSearch::lines(self.logarithmic, &at, &values).for_each(&mut *take);
+            first = end;
         }
         Ok(())
     }
+}
+
+/// The rows of the columns of pixels of a view.
+struct View {
+    /// What it spans.
+    span: Span,
+    /// The rows there were in the result.
+    rows: usize,
+    /// The first row of each column of pixels, and the one after its last.
+    pixels: Arc<[[usize; 2]]>,
 }
 
 /// The columns computed from others, and the unit of the first.
@@ -421,6 +534,8 @@ pub struct ResultStore {
     index: Index,
     /// The numbers read of its files.
     counted: Read,
+    /// The last views looked for.
+    views: Vec<View>,
     /// The columns.
     series: Vec<Series>,
     /// The measurements answered so far, by what was asked.
@@ -449,7 +564,7 @@ impl ResultStore {
     /// Opens the result in `folder`, whose manifest is `manifest`.
     pub(crate) fn counted(folder: &Path, manifest: Manifest, counted: &Read) -> Result<ResultStore, Refusal> {
         if manifest.state != ResultState::Running {
-            ResultStore::complete(folder, &manifest)?;
+            ResultStore::complete(folder, &manifest);
         }
         let series = (0..manifest.columns())
             .map(|column| Series::open(folder, column, counted))
@@ -459,11 +574,11 @@ impl ResultStore {
             manifest,
             scale: Numbers::open(ResultFolder::scale(folder), counted)?,
             index: Index {
-                file: Numbers::open(ResultFolder::index(folder), counted)?,
+                file: Numbers::paged(ResultFolder::index(folder), counted)?,
                 entries: 0,
-                parts: RefCell::new(HashMap::new()),
             },
             counted: Arc::clone(counted),
+            views: Vec::new(),
             series,
             answers: HashMap::new(),
             derived: HashMap::new(),
@@ -475,21 +590,15 @@ impl ResultStore {
         Ok(store)
     }
 
-    /// Makes the coarser levels of the pyramids of a result that an earlier build saved without them, once.
-    fn complete(folder: &Path, manifest: &Manifest) -> Result<(), Refusal> {
+    /// Makes the coarser levels of the pyramids of a result that an earlier build saved without them, once. Where they
+    /// cannot be written, as in a folder that is only read, the result is read through what it has.
+    fn complete(folder: &Path, manifest: &Manifest) {
         for column in 0..manifest.columns() {
             let lacks = (1..LEVELS).any(|level| !ResultFolder::pyramid(folder, column, level).exists());
-            if lacks && ResultFolder::pyramid(folder, column, 0).exists() {
-                Pyramid::coarsen(folder, column).map_err(|error| {
-                    Refusal::new(format!(
-                        "the result in `{}` was saved without what long results are read through, and it cannot be \
-                         made: {error}",
-                        folder.display()
-                    ))
-                })?;
+            if lacks {
+                let _unwritten = Pyramid::coarsen(folder, column);
             }
         }
-        Ok(())
     }
 
     /// What `key` computed, when it did.
@@ -689,10 +798,20 @@ impl ResultStore {
         }
     }
 
+    /// Lets every page go when there are too many.
+    fn make_room(&self) {
+        let levels = self.series.iter().flat_map(|series| &series.levels);
+        let files = || levels.clone().chain([&self.index.file]);
+        if files().map(Numbers::pages).sum::<usize>() > MOST_PAGES {
+            files().for_each(Numbers::forget);
+        }
+    }
+
     /// What a view of `span` sees of `columns`. With fewer than two rows for each column of pixels the answer is
     /// `0, n, x..., y of the first..., y of the next...`; else `1, pixels, least..., greatest..., least..., ...`, where a
     /// column of pixels without a row has the value of the line that crosses it.
     pub fn window(&mut self, columns: &[usize], span: Span) -> Result<Vec<f64>, Refusal> {
+        self.make_room();
         self.check(columns)?;
         let pixels = span.pixels.clamp(1, MOST_PIXELS);
         let ordered = span.from.is_finite() && span.to.is_finite() && span.from < span.to;
@@ -727,7 +846,14 @@ impl ResultStore {
     }
 
     /// The rows of each column of pixels, as places among all rows: its first and the one after its last.
-    fn rows_of_pixels(&self, span: Span, inside: [usize; 2]) -> Result<Vec<[usize; 2]>, Refusal> {
+    fn rows_of_pixels(&mut self, span: Span, inside: [usize; 2]) -> Result<Arc<[[usize; 2]]>, Refusal> {
+        let held = self
+            .views
+            .iter()
+            .find(|view| view.span == span && view.rows == self.rows);
+        if let Some(view) = held {
+            return Ok(Arc::clone(&view.pixels));
+        }
         let pixels = span.pixels;
         let count = f64::from(u32::try_from(pixels).unwrap_or(1));
         let mut edges = (1..pixels)
@@ -747,7 +873,16 @@ impl ResultStore {
         if self.direction < 0.0 {
             rows.reverse();
         }
-        Ok(rows)
+        let found: Arc<[[usize; 2]]> = rows.into();
+        if self.views.len() >= MOST_VIEWS {
+            self.views.remove(0);
+        }
+        self.views.push(View {
+            span,
+            rows: self.rows,
+            pixels: Arc::clone(&found),
+        });
+        Ok(found)
     }
 
     /// The least and the greatest of each column of pixels, for each of `columns`.
@@ -832,9 +967,10 @@ impl ResultStore {
             return Ok(Measuring::Known([f64::NAN; 4]));
         };
         let blocks = if self.rows > EXACT_ROWS {
-            let level = (0..LEVELS)
+            let levels = self.series[column].levels.len();
+            let level = (0..levels)
                 .find(|level| self.rows / Pyramid::samples_of(*level) <= MOST_BLOCKS)
-                .unwrap_or(LEVELS - 1);
+                .unwrap_or(levels - 1);
             Some(Blocks {
                 extents: Numbers::open(ResultFolder::pyramid(&self.folder, column, level), &self.counted)?,
                 index: Numbers::open(ResultFolder::index(&self.folder), &self.counted)?,
@@ -843,7 +979,7 @@ impl ResultStore {
         } else {
             None
         };
-        Ok(Measuring::Due(Measure {
+        Ok(Measuring::Due(Box::new(Measure {
             scale: Numbers::open(ResultFolder::scale(&self.folder), &self.counted)?,
             values: Numbers::open(ResultFolder::column(&self.folder, column), &self.counted)?,
             blocks,
@@ -851,7 +987,7 @@ impl ResultStore {
             column,
             extent,
             logarithmic,
-        }))
+        })))
     }
 
     /// Keeps what `measure` found.
