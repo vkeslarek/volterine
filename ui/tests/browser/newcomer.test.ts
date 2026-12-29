@@ -26,6 +26,11 @@ describe("a newcomer's first circuit", () => {
     await footer.click();
     const listed = bench.page.locator(".properties").locator("#problems-list .fault-item");
     await expect.poll(() => listed.count()).toBe(3);
+    // A ground put a step under an open end takes it.
+    await bench.page.getByRole("button", { name: "Ground", exact: true }).first().click();
+    await bench.click(3, 1);
+    await bench.page.keyboard.press("Escape");
+    await expect.poll(() => footer.innerText()).toMatch(/^1 problem: /);
   });
 
   it("is told before an AC run that nothing moves it, and takes the offered stimulus", async () => {
