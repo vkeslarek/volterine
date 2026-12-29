@@ -339,3 +339,95 @@ The operating point from code 9 gives 1.957 V, 3.913 and 3. Measured in the resu
 
 Tests: the touched core tests (24, in 24 s together), `buses` in the browser (2), `operating` and `results` of the model (52) pass.
 Not checked: the whole gate, the other browser files, the native window, large sheets.
+
+# Delivery 8 (switches and power electronics): verification 1
+
+Verdict: **FAIL**, for one grave finding: a three-phase motor joined to a three-phase source starts from the currents that the voltages of
+time 0 would drive for ever, so the induction motor as placed stands still, runs backwards and is right only after 1.5 s (W1). The bridges, drivers,
+converters, the DC motor and the equations of all three motors are right.
+
+Judged: `feature/power-electronics` at 36d0687, by an agent that wrote none of it. How: sheets of my own with the default largest step, against
+closed forms, the equivalent circuit, or the motors' equations solved apart by Runge-Kutta.
+
+## Findings, by weight
+
+**W1. The three-phase motors start a transient with a standing current (TW-25, TW-29; grave, silent).** The DC motor starts with no
+current, as its help says. The other two take the direct current that the voltages at time 0 would settle to.
+
+| Induction motor as placed, on the Three-phase source as placed, no load | Expected from rest | Found |
+| --- | --- | --- |
+| Current of b at time 0 | 0 | -279 A |
+| Speed at 10, 50, 100, 300 ms | 142, 149, 156, 157 rad/s | 0.1, 0.2, 0.0, 0.2 |
+| Speed at 1 s | 157 | about -200, backwards |
+
+The equations started from that current give the same curve, and 157 rad/s by 1.5 s: the start is the fault, not the motor. The magnetic field that current holds is some
+forty times what the motor runs with, and it brakes the rotor. Through three switches that close at 1 ms the same motor reaches 147 at 10 ms and 157 at
+the end, and on a PWM inverter it starts too, since its outputs are alike at time 0. The permanent-magnet motor has the same start (12 A at time 0
+on 5 V RMS, where 0 is right) and is wrong for its first turns: -16.7 rad/s at 2 ms where -6.5 is right. The help of neither
+says it. The author's test does not see it: it uses 40 Ω and 20 mH, starts at half the speed of the field, and looks after 6 ms.
+
+**W2. The help of the induction motor promises what it does not give.** "An operating point shows the steady speed": it shows 0 on any
+source of alternating voltage, as that point is of direct voltages. A person reads 0 rad/s for a motor that runs at 157.
+
+**W3. The Threshold switch is late when its control falls (silent).** Only the rise is located. A control that falls through 0.5 at 0.5137 ms
+switches at 0.520 ms in a run of 1 ms, so the integral of the output is 2.7 % off; the rise is exact, and so is Relay both ways. It is late by up to one step of the
+solver, which may be a fiftieth of the run.
+
+**W4. What the help should say and does not.** The rule of `tasks.md` has the help say that a short is a large current and an opened coil
+a very high voltage.
+- The coil is named on Switch alone. The logic, changeover and timed switches, which are what opens a coil in a run, say nothing:
+  1.2 A in 1 mH gives -1.1e9 V, and the run ends as done.
+- The short is named nowhere. Two "Ideal switch with diode" that make a leg, both on across 12 V, carry 600 A and give 6 V with no
+  word. The bridges do stop, also in the middle of a run, and name the leg.
+
+**W5. Constant-power load: the help is half right.** It says that below the lowest voltage the load takes less, down to nothing, so that is
+told. But "with a supply too weak to carry it the run finds no solution" is not so: 12 V behind 5 Ω rests at 0.61 V and 2.3 W with nothing said.
+What does fail, loudly, is a current source of 2 A into 10 W, which has an answer at 5 V, and a supply that rises slowly through a
+resistance with no capacitor.
+
+**W6. A Constant is drawn "1" whatever it holds (design section 6: "box with its value").** The value stands under the box in grey: a load of 0 is
+a box that says 1 over a small 0. A person reads the box first, so a constant 0 reads as 1. The value belongs in the box, or the box should
+carry a sign that is no number. It is of delivery 5, and I missed it there.
+
+## What holds
+
+| Case | Expected | Found |
+| --- | --- | --- |
+| Buck, continuous, 12 V, 40 %, 4 Ω | 4.3680 V | 4.3679 |
+| Buck, discontinuous, 200 Ω | 9.578 V (ripple left out), peak 0.1938 A | 9.603, 0.1938; the current stays at 0 |
+| Boost, continuous, 20 Ω | 19.27 V | 19.25 |
+| Boost, discontinuous, 300 Ω and 1 kΩ | 32.54, 53.98 V | 32.47, 53.45 |
+| Half bridge, dead time 1 µs, current out and in | diode of the lower, then of the upper side; mean 5.33, 6.67 V | -0.713, 12.743 V; mean 5.32, 6.71 |
+| Inverter on 10 Ω and 10 mH, 600 V, depth 0.8 | below 22.90 A by the dead time, at -17.4°, -137.4°, 102.6° | 22.53 A, -17.2°, -137.2°, 102.8° |
+| Line voltage a to b | below 415.7 V, at 30° | 408.7 V, 30.3° |
+| Three-phase source with 1 Ω and 5 mH on 10 Ω | 292.73 V, order a, b, c | 292.63 V, same order |
+| Induction motor under 5 N·m | 156.24 rad/s, 6.866 A, 858.69 W in | 156.26, 6.865, 858.68 |
+
+- **DC motor:** start, load step and braking at ten instants within 0.2 %, its current within 1 %; steady speed at an operating point; AC exact.
+- **Power balance**, electrical in against load, friction, heat and stored: DC 7.5626 and 7.5634 J, magnets 60.0929 and 60.0930 J, induction in the table.
+  The magnets' speed, angle and current follow the equations, from the start they are given.
+- **Gate driver:** the turn-on waits the dead time and the turn-off does not; a pulse of 50 ns turns nothing on; a dead time of 0 is right.
+- **A converter does start with a constant-power load:** 24 V, 20 W, a coil with 0.2 Ω: 11.38 V as worked out. With 10 mΩ it swings between -0.4 and 27 V, as theory
+  has it for a damping under the load's negative resistance.
+- **Refused by name:** a motor with no load signal, a bus of 4 bits on six gates.
+- **Operating point and AC** of the bridges, diode, transformer, changeover, timed switch and constant-power load: right (gain 1.1455 of the load behind 1 Ω).
+- **Relay or contactor:** the library has neither; Switch set by logic closes and opens at its level, either way round.
+
+## What changed outside its files
+
+- `sizing.rs`: a width written as a number in a port's type; before, it counted as 1. No earlier part has such a port.
+- `loops.rs`: a signal output goes on to the circuit it touches. It only adds ways, and the suites of starts, flip-flops and types pass.
+- `readings.json`: speed and torque of the three motors; seen in the panel.
+
+Tests run, all pass: `power` (18.8 s and 6.4 s), 52 of the core (starts, flip-flops, types, titles), the browser journey (3.5 s). None is
+over 20 s and none repeats another; `every_switch...` is close to the limit.
+
+## Frictions
+
+- In discontinuous conduction at a light load the boost is 1 % low with the automatic step (53.45 V) and 0.05 % with one of 100 ns.
+- The load of a motor is a torque with a fixed sign: with no supply it turns the motor backwards. The help says "against it".
+- An ideal switch is not a loss-free switch, and the help of the switches says so: accepted.
+
+## Not judged
+
+The whole gate and the other browser journeys; noise, poles and sensitivity of these parts; the periodic state; large sheets; the dark theme.
