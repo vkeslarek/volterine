@@ -40,7 +40,7 @@ export class GestureRun {
     lines.push(GestureRun.said("sheet, drag", await this.timed(this.sheetDrag())));
     this.studio.results.area({ open: true, full: true });
     await GestureRun.wait(2_000);
-    lines.push(GestureRun.said("plot, wheel", await this.timed(GestureRun.turning("canvas[data-curves]"))));
+    lines.push(GestureRun.said("plot, wheel", await this.timed(GestureRun.turning(".plot-surface"))));
     lines.push(GestureRun.said("plot, range moved", await this.timed(this.plotMove())));
     this.studio.results.area({ open: true, full: false });
     await GestureRun.wait(1_000);

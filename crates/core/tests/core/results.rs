@@ -506,7 +506,7 @@ fn a_run_that_would_fill_the_disk_stops_and_says_so() {
 #[test]
 fn the_sample_of_the_speed_measure_reads_as_a_result() {
     let folder = tempfile::tempdir().expect("a folder");
-    let directory = SampleResult::write(folder.path(), 5_000, Bench::catalog()).expect("the sample is written");
+    let directory = SampleResult::write(folder.path(), 5_000, 0, Bench::catalog()).expect("the sample is written");
     let application = Bench::application();
     let summary = Bench::summary(application, directory.to_str().expect("a path"), "transient");
     assert_eq!(summary["rows"], 5_000);
