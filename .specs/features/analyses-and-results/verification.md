@@ -322,8 +322,8 @@ measurement typed and not yet added stays in its field.
 | Run again | 1.6 s |
 
 The first page can go to `beforeAll`, as `scale` now does: that is half of it and no behaviour. Without losing one, the third
-plot made and deleted can go too, the one added under the sheet being deleted the same way, and five of the six presses of
-ArrowLeft: about half a second. The rest is each held nowhere else in a browser. In "a histogram and a scatter" the AC run
+plot made and deleted can go too, the one added under the sheet being deleted the same way: about 0.3 s. The rest is each held
+nowhere else in a browser. In "a histogram and a scatter" the AC run
 serves only the absence of `wrap phase`.
 
 `scale` now takes 9.7 and 9.0 s and passes; the model tests of the board and of the results pass. The native window and the rest
