@@ -20,6 +20,7 @@
   /* The colour of each wire type, at least 4.5 to 1 against the sheet. */
   --wire-electrical: var(--fg);
   --wire-digital: light-dark(#1a3a9c, #7f9cf5);
+  --wire-signal: light-dark(#2f7a34, #86c487);
   --on-accent: light-dark(#fbfbf7, #22211e);
   --shade: light-dark(rgb(46 45 41 / 35%), rgb(0 0 0 / 55%));
   --font-title: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -747,6 +748,22 @@ button.part[aria-pressed="true"] {
   color: var(--error);
   font-size: 11px;
   font-style: normal;
+}
+
+.signs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.signs button {
+  min-width: 2.4em;
+  justify-content: center;
+  font-family: var(--font-mono);
+}
+
+.signs button.count {
+  color: var(--muted);
 }
 
 button.item {

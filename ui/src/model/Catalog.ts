@@ -6,7 +6,17 @@ import { DRIVERS, TERMINAL_SHAPES, WireTypes, type Converters, type WireType } f
 import { Geometry, type Box, type Point } from "./Geometry";
 
 /** The types of a param as a field holds them. */
-export const PARAM_KINDS = ["real", "integer", "boolean", "choice", "points", "waveform", "unsupported"] as const;
+export const PARAM_KINDS = [
+  "real",
+  "integer",
+  "boolean",
+  "choice",
+  "points",
+  "numbers",
+  "signs",
+  "waveform",
+  "unsupported",
+] as const;
 
 /** One param of a module. */
 export interface ParamSpec {
@@ -60,6 +70,8 @@ export interface Part {
   readonly symbol: string;
   readonly models: readonly string[];
   readonly ports: readonly string[];
+  /** The list params that may be left empty. */
+  readonly empty?: readonly string[] | undefined;
   /** A param that numbers the parts that share it. */
   readonly numbered: string | undefined;
   readonly sets: Readonly<Record<string, readonly string[]>>;
@@ -98,7 +110,7 @@ export interface SymbolShape {
   readonly bounds: Box;
   readonly draw: readonly Stroke[];
   /** Where on the body the leads of a repeated port end; its one pin in `pins` gives their place across. */
-  readonly repeat: { readonly to: number } | undefined;
+  readonly repeat: { readonly to: number; readonly marks?: string | undefined } | undefined;
 }
 
 /** A supply symbol: a net label drawn as a bar. */
@@ -199,32 +211,42 @@ export class Catalog {
       return 0;
     }
     const written = component.params[repeats.param] ?? part.starts[repeats.param] ?? "";
-    const count = Number(written);
+    const count = Catalog.counted(written);
     return Number.isInteger(count) && count >= repeats.least && count <= repeats.most ? count : repeats.least;
+  }
+
+  /** The number of terminals a text asks for: a number, or one for each sign of a text such as `+-`. */
+  public static counted(written: string): number {
+    return /^[+-]+$/.test(written.trim()) ? written.trim().length : Number(written);
   }
 
   /** The symbol of a component, with the pins and leads of its repeated port. */
   public symbolOf(component: Component): SymbolShape | undefined {
     const part = this.part(component.part);
-    return part === undefined ? undefined : this.shapeOf(part, this.count(part, component));
+    if (part === undefined) {
+      return undefined;
+    }
+    return this.shapeOf(part, this.count(part, component), component.params);
   }
 
   /** The symbol of a part as it is placed, for the palette. */
   public glyphOf(part: Part): SymbolShape | undefined {
-    const count = Number(part.repeats === undefined ? 0 : (part.starts[part.repeats.param] ?? part.repeats.least));
-    return this.shapeOf(part, count);
+    const written = part.repeats === undefined ? "" : part.starts[part.repeats.param];
+    return this.shapeOf(part, Catalog.counted(written ?? String(part.repeats?.least)), part.starts);
   }
 
-  /** The symbol of `part` with `count` terminals on its repeated port. */
-  private shapeOf(part: Part, count: number): SymbolShape | undefined {
+  /** The symbol of `part` with `count` terminals on its repeated port, marked as `params` say. */
+  private shapeOf(part: Part, count: number, params: Params): SymbolShape | undefined {
     const symbol = this.symbol(part.symbol);
     if (symbol === undefined || part.repeats === undefined || symbol.repeat === undefined) {
       return symbol;
     }
-    const key = `${part.symbol} ${String(count)}`;
+    const { marks: named } = symbol.repeat;
+    const marks = named === undefined ? "" : (params[named] ?? part.starts[named] ?? "");
+    const key = `${part.symbol} ${String(count)} ${marks}`;
     let found = this.stretched.get(key);
     if (found === undefined) {
-      found = Catalog.stretch(symbol, part.ports.indexOf(part.repeats.array), symbol.repeat.to, count);
+      found = Catalog.stretch(symbol, part.ports.indexOf(part.repeats.array), symbol.repeat.to, count, marks);
       this.stretched.set(key, found);
     }
     return found;
@@ -236,19 +258,23 @@ export class Catalog {
     return place % 2 === 0 ? -out : out;
   }
 
-  /** `symbol` whose pin at `place` is `count` pins, each with its lead to the body at `to`. */
-  private static stretch(symbol: SymbolShape, place: number, to: number, count: number): SymbolShape {
+  /** `symbol` whose pin at `place` is `count` pins, each with its lead to the body at `to` and its mark over it. */
+  private static stretch(symbol: SymbolShape, place: number, to: number, count: number, marks: string): SymbolShape {
     const [x, y] = symbol.pins[place] ?? [0, 0];
     const added = Array.from({ length: count }, (_, each): Point => [x, y + Catalog.repeatedHeight(each)]);
     const heights = added.map((pin) => pin[1]);
     const [top, bottom] = [Math.min(...heights), Math.max(...heights)];
     const leads = added.map((pin): Stroke => ({ kind: "line", ends: [x, pin[1], to, pin[1]] }));
     const bar: Stroke = { kind: "line", ends: [to, top, to, bottom] };
+    const signs = added.slice(0, marks.length).map((pin, each): Stroke => {
+      const text = marks[each] === "-" ? "\u2212" : "+";
+      return { kind: "text", at: [to - 0.45, pin[1] - 0.45], text };
+    });
     const [left, lowest, right, highest] = symbol.bounds;
     return {
       pins: [...symbol.pins.slice(0, place), ...added, ...symbol.pins.slice(place + 1)],
       bounds: [left, Math.min(lowest, top - 0.5), right, Math.max(highest, bottom + 0.5)],
-      draw: [...symbol.draw, ...leads, bar],
+      draw: [...symbol.draw, ...leads, bar, ...signs],
       repeat: undefined,
     };
   }
@@ -425,6 +451,7 @@ export class CatalogReader {
       symbol: json.field("symbol").text(),
       models: texts("models"),
       ports: texts("ports"),
+      empty: texts("empty"),
       numbered: json.field("numbered").optional((each) => each.text()),
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
       repeats: json.field("repeats").optional((each) => ({
@@ -455,7 +482,10 @@ export class CatalogReader {
       pins: json.field("pins").list((each) => DesignReader.point(each)),
       bounds: [left ?? 0, top ?? 0, (left ?? 0) + (width ?? 0), (top ?? 0) + (height ?? 0)],
       draw: json.field("draw").list((each) => CatalogReader.stroke(each)),
-      repeat: json.field("repeat").optional((each) => ({ to: each.field("to").number() })),
+      repeat: json.field("repeat").optional((each) => ({
+        to: each.field("to").number(),
+        marks: each.field("marks").optional((value) => value.text()),
+      })),
     };
   }
 
