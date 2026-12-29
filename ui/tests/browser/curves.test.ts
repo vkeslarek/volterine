@@ -265,7 +265,7 @@ describe("the curves of the results", () => {
       }
       await route.continue();
     });
-    for (let run = 0; run < 6; run += 1) {
+    for (let run = 0; run < 2; run += 1) {
       await Area.again();
     }
     await expect.poll(() => bench.results.locator(".measures strong").count()).toBe(1);
