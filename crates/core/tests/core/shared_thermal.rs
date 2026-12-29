@@ -228,17 +228,20 @@ impl Sheet {
 #[test]
 fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     let curves = Curves::of(Sheet::shared().design(), "2m");
-    // 2 is Z and 3 is X.
-    let held = |name: &str| [0.25e-3, 0.75e-3, 1.25e-3, 1.75e-3].map(|time| curves.at(name, time));
-    assert_eq!(held("plain"), [3.0, 0.0, 1.0, 2.0]);
-    assert_eq!(held("pulled"), [3.0, 0.0, 1.0, 1.0]);
-    assert_eq!(held("kept"), [1.0, 0.0, 0.0, 0.0]);
-    assert_eq!(held("low"), [1.0, 1.0, 0.0, 0.0]);
-    assert_eq!(held("seen"), [0.0, 0.0, 1.0, 1.0]);
-    // Each bit of a bus is resolved on its own, and is a digit of the number that says the bus, the lowest first: 0XX1,
-    // then 5, then 3, then ZZZZ.
-    assert_eq!(held("wide"), [61.0, 17.0, 5.0, 170.0]);
-    assert_eq!(held("number"), [1.0, 5.0, 3.0, 0.0]);
+    // A wire that holds neither 0 nor 1 has no number.
+    let held = |name: &str| {
+        let at = [0.25e-3, 0.75e-3, 1.25e-3, 1.75e-3];
+        format!("{:?}", at.map(|time| curves.at(name, time)))
+    };
+    assert_eq!(held("plain"), "[NaN, 0.0, 1.0, NaN]");
+    assert_eq!(held("pulled"), "[NaN, 0.0, 1.0, 1.0]");
+    assert_eq!(held("kept"), "[1.0, 0.0, 0.0, 0.0]");
+    assert_eq!(held("low"), "[1.0, 1.0, 0.0, 0.0]");
+    assert_eq!(held("seen"), "[0.0, 0.0, 1.0, 1.0]");
+    // Each bit of a bus is resolved on its own, and its curve is the number they say: 0XX1 has none, then 5, then 3,
+    // then ZZZZ.
+    assert_eq!(held("wide"), "[NaN, 5.0, 3.0, NaN]");
+    assert_eq!(held("number"), "[1.0, 5.0, 3.0, 0.0]");
     for told in [
         "`plain` is Z for 500 µs, first at 1.5 ms: nothing drives it",
         "`plain` is X for 500 µs, first at 1 ps: its drives disagree, or nothing has set it",
@@ -262,6 +265,11 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     let directory = Bench::project(application, folder.path(), "rest", &at_rest);
     let notes = Bench::result(application, &directory)["summary"]["notes"].clone();
     let told = notes.as_array().expect("notes");
+    let readings = Bench::result(application, &directory)["summary"]["readings"].clone();
+    let readings = readings.as_array().expect("readings");
+    let plain = readings.iter().find(|each| each["signal"]["name"] == "plain");
+    let plain = plain.unwrap_or_else(|| panic!("no plain in {readings:?}"));
+    assert_eq!((plain["value"].as_f64(), plain["coded"].as_f64()), (None, Some(2.0)));
     assert!(
         told.iter().any(|note| note == "`plain` is Z: nothing drives it"),
         "{notes}"
@@ -290,6 +298,22 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
         assert!(csv.lines().any(|row| row.ends_with(ends)), "{ends}: {csv}");
     }
 
+    // A measurement of a bus is of its values: over a range where it has one, and refused with the reason where not.
+    let measured = |text: &str, range: Option<[f64; 2]>| {
+        let query = serde_json::json!({
+            "directory": directory, "analysis": "transient", "run": summary["run"], "design": timed,
+            "text": text, "from": range.map(|[from, _]| from), "to": range.map(|[_, to]| to),
+        });
+        Bench::call(application, "measurement", query)
+    };
+    let greatest = measured("maximum(wide)", Some([0.6e-3, 1.4e-3]));
+    assert_eq!(greatest["number"]["value"], 5.0, "{greatest}");
+    let refused = measured("maximum(wide)", None).to_string();
+    assert!(
+        refused.contains("A wire with a Z or an unknown bit has no number there"),
+        "{refused}"
+    );
+
     // A loop through a Tri-state output has a delay, and is not told it has none.
     let mut looped = Sheet::new()
         .part("H", "logic-constant", &[("level", "High")], &[("q", "one")])
@@ -302,9 +326,28 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
         .part("RD", "shared-reader", &[], &[("w", "bus"), ("y", "read")])
         .part("N", "inverter", &[], &[("a", "read"), ("y", "back")])
         .design();
-    looped.run.analysis = Analysis::Op;
-    let refused = Refused::of(&looped);
-    assert!(refused.contains("found no resting state"), "{refused}");
+    // Nothing on it can start it: at rest and in time it says where a delay would, and never to do what was done.
+    for analysis in [Analysis::Op, Analysis::Transient] {
+        looped.run.analysis = analysis;
+        let refused = Refused::of(&looped);
+        let way = "found no resting state: type a delay, such as 10n, in N, which can start it";
+        assert!(refused.contains(way), "{refused}");
+    }
+
+    // Buses of two widths are refused when joined, and one wider than a result keeps says why it is the widest.
+    let widths = Sheet::new()
+        .part("T", "tri-state", &[("bits", "8")], &[("y", "bus")])
+        .part("R", "pull-up", &[], &[("w", "bus")])
+        .design();
+    let faults = Netlist::of(&widths, Bench::catalog()).issues;
+    let said: Vec<&str> = faults.iter().map(|issue| issue.message.as_str()).collect();
+    let expected = "`R.w` is 1 bit wide and `T.y` is 8 bits wide: a wire cannot join them";
+    assert!(said.contains(&expected), "{said:?}");
+    let widest = Sheet::new().part("W", "pull-up", &[("bits", "27")], &[("w", "bus")]);
+    let refused = Refused::of(&widest.design());
+    let why =
+        "Bits goes from 1 to 26: a result keeps what each wire holds, two bits to a wire, in one number of 52 bits";
+    assert!(refused.contains(why), "{refused}");
 
     let mut joined = Sheet::new()
         .part("B", "buffer", &[], &[("a", "data")])

@@ -35,7 +35,8 @@ export class Table {
         return [];
       }
       if (signal.phase === undefined) {
-        const own = { title: entry.name, unit: signal.unit, column: signal.column, own: signal.unit };
+        const column = signal.coded ?? signal.column;
+        const own = { title: entry.name, unit: signal.unit, column, own: signal.unit };
         return [{ ...own, kind: "curves", wire: subjects.wire(signal) }];
       }
       const phase = (plot.wrapped ? signal.phase : signal.unwrapped) ?? signal.phase;
@@ -79,6 +80,10 @@ export class Table {
     const lines = Array.from(x, (at, place) => {
       const cells = columns.map((column, each) => {
         const value = PlotLayout.shown(column.kind, values[each]?.[place] ?? Number.NaN);
+        const held = NetValue.held(column.wire?.type.states, column.wire?.width ?? 1, value);
+        if (held !== undefined) {
+          return String(held);
+        }
         if (value === -Infinity) {
           return "-inf";
         }

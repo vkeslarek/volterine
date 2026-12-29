@@ -74,6 +74,8 @@ export interface Setting {
   readonly title: string;
   readonly least: number;
   readonly most: number;
+  /** Why it may be no more. */
+  readonly why?: string | undefined;
 }
 
 /** What a generic of a module is for a component. */
@@ -625,6 +627,7 @@ export class CatalogReader {
             title: each.field("title").text(),
             least: each.field("least").number(),
             most: each.field("most").number(),
+            why: each.field("why").optional((value) => value.text()),
           })),
         ) ?? [],
       shows: json.field("shows").optional((each) => ({

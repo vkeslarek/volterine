@@ -225,6 +225,7 @@ impl ResultReader {
             catalog,
             netlist: &netlist,
             columns: &files,
+            gaps: std::cell::Cell::default(),
         };
         let value = Evaluation { names, range }.value(&node)?;
         Ok((node, value))
@@ -240,6 +241,7 @@ impl ResultReader {
             terminals: Vec::new(),
             probe: None,
             column: columns.first().copied().unwrap_or_default(),
+            coded: None,
             states: Vec::new(),
             bits: 1,
             phase: columns.get(1).copied(),

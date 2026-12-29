@@ -122,19 +122,22 @@ impl<'drawing> WireCheck<'drawing> {
     /// The fault of a net whose terminals carry different numbers of bits: both are said, and the part that would join
     /// them.
     fn width_fault(&self, group: &Group) -> Option<Issue> {
-        let members = group.terminals.iter().map(|place| &self.terminals[*place]);
         let types = &self.catalog.wire_types;
-        let buses = members.filter(|each| types.of(&each.wire_type).is_some_and(|found| found.resize.is_some()));
-        let buses: Vec<&Terminal> = buses.collect();
-        let first = buses.iter().find(|each| each.drives).or_else(|| buses.first())?;
-        let other = buses.iter().find(|each| each.width != first.width)?;
-        let resize = types.of(&first.wire_type)?.resize.as_ref()?;
-        let parts = if first.width > other.width {
-            &resize.wider
-        } else {
-            &resize.narrower
-        };
-        let part = parts.first().and_then(|id| self.catalog.part(id));
+        let members = group.terminals.iter().map(|place| &self.terminals[*place]);
+        let typed: Vec<&Terminal> = members.filter(|each| types.of(&each.wire_type).is_some()).collect();
+        let first = typed.iter().find(|each| each.drives).or_else(|| typed.first())?;
+        let other = typed.iter().find(|each| each.width != first.width)?;
+        // A type with a part that takes bits apart or puts them together says which would join the two.
+        let parts = types.of(&first.wire_type)?.resize.as_ref().map(|resize| {
+            if first.width > other.width {
+                &resize.wider
+            } else {
+                &resize.narrower
+            }
+        });
+        let part = parts
+            .and_then(|parts| parts.first())
+            .and_then(|id| self.catalog.part(id));
         let way_out = part.map_or_else(String::new, |part| format!("; put {} between them", part.title));
         let said = |terminal: &Terminal| {
             let noun = if terminal.width == 1 { "bit" } else { "bits" };

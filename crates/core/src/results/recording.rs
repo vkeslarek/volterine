@@ -312,13 +312,14 @@ impl ResultRecorder {
         if !ENDING.contains(&self.manifest.analysis.as_str()) {
             return Vec::new();
         }
-        let end = |signal: &SignalEntry| match self.sources.get(signal.column) {
-            Some(ColumnSource::Value(place)) => self.last.get(*place).copied().filter(|value| value.is_finite()),
-            Some(ColumnSource::Unwrapped(_)) | None => None,
+        let last = |column: usize| {
+            let source = self.sources.get(column)?;
+            source.of(&self.last).filter(|value| value.is_finite())
         };
         let reading = |signal: &SignalEntry| Reading {
             signal: signal.clone(),
-            value: end(signal),
+            value: last(signal.column),
+            coded: signal.coded.and_then(last),
         };
         self.manifest.signals.iter().map(reading).collect()
     }
@@ -328,14 +329,21 @@ impl ResultRecorder {
         if !self.is_operating_point() {
             return self.ends();
         }
-        self.recording
-            .signals
-            .iter()
-            .map(|signal| Reading {
+        let reading = |signal: &PlannedSignal| {
+            let held = numbers.get(&signal.print).copied();
+            let (value, coded) = if signal.states.is_empty() {
+                (held, None)
+            } else {
+                let number = held.and_then(|held| State::number(signal.states.len(), signal.bits, held));
+                (number.map(|number| number as f64), held)
+            };
+            Reading {
                 signal: ResultRecorder::entry(signal, 0, None),
-                value: numbers.get(&signal.print).copied(),
-            })
-            .collect()
+                value,
+                coded,
+            }
+        };
+        self.recording.signals.iter().map(reading).collect()
     }
 
     /// Watches the one value of each net of an operating point, which gives no rows.
@@ -376,6 +384,7 @@ impl ResultRecorder {
             terminals: signal.terminals.clone(),
             probe: signal.probe.clone(),
             column,
+            coded: None,
             states: signal.states.iter().map(|state| state.text.clone()).collect(),
             bits: signal.bits,
             phase: phase.map(|[wrapped, _]| wrapped),
@@ -452,14 +461,23 @@ impl RowSink for ResultRecorder {
             let Some(value) = place(signal.print, false) else {
                 continue;
             };
-            let column = ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(value));
+            // What has states is kept as its number, which every view reads, and as what each wire holds.
+            let states = (!signal.states.is_empty()).then_some(ColumnSource::Number {
+                place: value,
+                count: signal.states.len(),
+                bits: signal.bits,
+            });
+            let source = states.unwrap_or(ColumnSource::Value(value));
+            let column = ResultRecorder::column_of(&mut self.sources, source);
+            let coded = states.map(|_| ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(value)));
             let phase = place(signal.print, true).map(|phase| {
                 [
                     ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(phase)),
                     ResultRecorder::column_of(&mut self.sources, ColumnSource::Unwrapped(phase)),
                 ]
             });
-            self.manifest.signals.push(ResultRecorder::entry(signal, column, phase));
+            let entry = ResultRecorder::entry(signal, column, phase);
+            self.manifest.signals.push(SignalEntry { coded, ..entry });
         }
     }
 

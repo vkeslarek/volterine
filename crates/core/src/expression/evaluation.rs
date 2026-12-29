@@ -377,7 +377,14 @@ impl Evaluation<'_> {
         let points = |place: usize| -> Result<Points, Stop> {
             let value = arguments.real(place)?;
             let samples: Vec<f64> = (0..scale.len()).map(|row| value.at(row).real).collect();
-            Points::over(scale, &samples, range).map_err(Stop::Missing)
+            Points::over(scale, &samples, range).map_err(|reason| {
+                let why = if self.names.gaps.get() {
+                    " A wire with a Z or an unknown bit has no number there: measure a range where it has one."
+                } else {
+                    ""
+                };
+                Stop::Missing(format!("{reason}{why}"))
+            })
         };
         let unit = arguments.value(0)?.unit;
         let curve = points(0)?;

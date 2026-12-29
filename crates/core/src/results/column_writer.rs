@@ -10,6 +10,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent};
+use crate::wire_types::State;
 
 /// The longest a row waits in a buffer before a reader can see it.
 const FLUSH_EVERY: Duration = Duration::from_millis(150);
@@ -21,6 +22,28 @@ pub enum ColumnSource {
     Value(usize),
     /// The phase in degrees at this place, without the jumps of a whole turn.
     Unwrapped(usize),
+    /// The number that the states at this place say, of `bits` wires with `count` states each; no number where a wire
+    /// holds neither 0 nor 1.
+    Number {
+        /// The place of the states.
+        place: usize,
+        /// How many states a wire has.
+        count: usize,
+        /// How many wires.
+        bits: u32,
+    },
+}
+
+impl ColumnSource {
+    /// What a column of this takes of `row`; of a phase without jumps, the phase as the row has it.
+    pub(crate) fn of(self, row: &[f64]) -> Option<f64> {
+        let (ColumnSource::Value(place) | ColumnSource::Unwrapped(place) | ColumnSource::Number { place, .. }) = self;
+        let held = row.get(place).copied()?;
+        match self {
+            ColumnSource::Number { count, bits, .. } => State::number(count, bits, held).map(|number| number as f64),
+            ColumnSource::Value(_) | ColumnSource::Unwrapped(_) => Some(held),
+        }
+    }
 }
 
 /// One column as it is written.
@@ -40,20 +63,18 @@ struct Column {
 impl Column {
     /// The value this column takes from a row.
     fn value(&mut self, row: &[f64]) -> f64 {
-        match self.source {
-            ColumnSource::Value(place) => row.get(place).copied().unwrap_or(f64::NAN),
-            ColumnSource::Unwrapped(place) => {
-                let phase = row.get(place).copied().unwrap_or(f64::NAN);
-                let turned = match self.last {
-                    Some(last) => phase + 360.0 * ((last - phase) / 360.0).round(),
-                    None => phase,
-                };
-                if turned.is_finite() {
-                    self.last = Some(turned);
-                }
-                turned
-            }
+        let value = self.source.of(row).unwrap_or(f64::NAN);
+        let ColumnSource::Unwrapped(_) = self.source else {
+            return value;
+        };
+        let turned = match self.last {
+            Some(last) => value + 360.0 * ((last - value) / 360.0).round(),
+            None => value,
+        };
+        if turned.is_finite() {
+            self.last = Some(turned);
         }
+        turned
     }
 
     /// Writes one sample, the `count`-th, and the extent of its block when it is full.

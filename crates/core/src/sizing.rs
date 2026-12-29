@@ -156,8 +156,10 @@ impl<'part> Sizing<'part> {
     pub fn faults(&self) -> Vec<String> {
         let settings = self.part.settings.iter().filter_map(|setting| {
             let fits = |number: &u32| (setting.least..=setting.most).contains(number);
-            (!self.number(&setting.param).is_some_and(|number| fits(&number)))
-                .then(|| format!("{} goes from {} to {}", setting.title, setting.least, setting.most))
+            (!self.number(&setting.param).is_some_and(|number| fits(&number))).then(|| {
+                let why = setting.why.as_ref().map_or_else(String::new, |why| format!(": {why}"));
+                format!("{} goes from {} to {}{why}", setting.title, setting.least, setting.most)
+            })
         });
         let mut faults: Vec<String> = settings.collect();
         faults.extend(self.repeat_fault());

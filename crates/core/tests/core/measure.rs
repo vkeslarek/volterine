@@ -71,6 +71,7 @@ impl Written {
                 terminals: signal.terminals.iter().map(ToString::to_string).collect(),
                 probe: None,
                 column: place,
+                coded: None,
                 phase: None,
                 unwrapped: None,
             };

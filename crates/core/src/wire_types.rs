@@ -133,6 +133,15 @@ impl State {
         });
         digits.collect()
     }
+
+    /// The number of a wire of `bits` whose states `value` holds among `count`, the first two of which are 0 and 1; none
+    /// when a wire holds another.
+    pub fn number(count: usize, bits: u32, value: f64) -> Option<u64> {
+        let digits = State::digits(count, bits, value)?;
+        digits.iter().rev().try_fold(0_u64, |number, digit| {
+            (*digit < 2).then(|| number * 2 + u64::from(*digit == 1))
+        })
+    }
 }
 
 /// One type of wire.

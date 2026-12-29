@@ -139,6 +139,17 @@ export class PlotLayout {
     return [...new Set(frames.flatMap((frame) => frame.drawn.map((drawn) => drawn.column)))];
   }
 
+  /** The column a curve is written from: what its wires hold when they have states, else the one that is drawn. */
+  public static told(drawn: Pick<Drawn, "column" | "signal">): number {
+    return drawn.signal.coded ?? drawn.column;
+  }
+
+  /** The columns a place of the scale is read at: those drawn and those written from. */
+  public static read(frames: readonly Frame[]): number[] {
+    const told = frames.flatMap((frame) => frame.drawn.map((drawn) => PlotLayout.told(drawn)));
+    return [...new Set([...PlotLayout.columns(frames), ...told])];
+  }
+
   /** The value a column of a pane shows for a value of the file: a magnitude of zero is `-Infinity` decibels. */
   public static shown(kind: PaneKind, value: number): number {
     if (kind !== "magnitude") {

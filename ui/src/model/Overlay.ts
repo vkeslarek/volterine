@@ -70,7 +70,7 @@ export class OverlayMarks {
     scale: { readonly name: string; readonly unit: string },
   ): string {
     const lines = frame.drawn.map((drawn) => {
-      const value = PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
+      const value = PlotLayout.shown(drawn.shownAs, values.get(PlotLayout.told(drawn)) ?? Number.NaN);
       return `${drawn.name}: ${CursorFacts.written(value, drawn.unit, drawn.signal.states, drawn.signal.bits)}`;
     });
     return [`${scale.name} ${CursorFacts.written(at, scale.unit)}`, ...lines].join("\n");

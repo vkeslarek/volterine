@@ -4,7 +4,7 @@
  */
 
 import { Connectivity } from "./Connectivity";
-import type { Part } from "./Catalog";
+import type { Part, Setting } from "./Catalog";
 import type { Component } from "./Design";
 import { Fields, type Naming } from "./Fields";
 import { Geometry } from "./Geometry";
@@ -56,6 +56,16 @@ export class Resizing {
     );
   }
 
+  /** Why `value` is beyond what `setting` allows; nothing when it is allowed. */
+  public static beyond(setting: Setting, value: string): string | undefined {
+    const number = Number(value);
+    if (Number.isInteger(number) && number >= setting.least && number <= setting.most) {
+      return undefined;
+    }
+    const why = setting.why === undefined ? "" : `: ${setting.why}`;
+    return `${setting.title} goes from ${String(setting.least)} to ${String(setting.most)}${why}.`;
+  }
+
   /**
    * `component` with `value` for the param `name` that shapes its terminals: the elements of its repeated port, its
    * groups, or the bits they share; or why it cannot have them.
@@ -71,8 +81,9 @@ export class Resizing {
     if (param === repeats.groupsOf) {
       const bits = Number(value);
       const setting = part.settings?.find((each) => each.param === param);
-      if (setting !== undefined && (!Number.isInteger(bits) || bits < setting.least || bits > setting.most)) {
-        return { fault: `${setting.title} goes from ${String(setting.least)} to ${String(setting.most)}.` };
+      const fault = setting === undefined ? undefined : Resizing.beyond(setting, value);
+      if (fault !== undefined) {
+        return { fault };
       }
       params = Fields.withParam(params, repeats.param, new Sizing(part, component.params).regrouped(bits));
     }

@@ -282,6 +282,9 @@ pub struct Setting {
     pub least: u32,
     /// The most it may be.
     pub most: u32,
+    /// Why it may be no more, for a limit that a person may not expect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// An array of outputs written one instance to each element.

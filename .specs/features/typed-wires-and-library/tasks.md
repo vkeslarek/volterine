@@ -213,7 +213,8 @@ the same text.
 | --- | --- |
 | A net read through a module | A type whose value is no number names a module that gives one (`read_through`), and what each number is (`states`); such a net is recorded whatever is asked |
 | Devices that count from their own ambient | A part's `rise` puts a module between its thermal terminals and the wire, so that a thermal wire is always in °C |
-| Buses | A shared wire of N bits (1 to 24) is N wires of one bit, each resolved on its own; it is said by its number when all are driven, else bit by bit (`ZZ01`). No splitter: a wire of the std joins no part of another |
+| Buses | A shared wire of N bits (1 to 26, the most whose states fit one number) is N wires of one bit, each resolved on its own; it is said by its number when all are driven, else bit by bit (`ZZ01`). No splitter: a wire of the std joins no part of another |
+| A result of wires with states | Decoded once, where it is written: one column holds the number, none where a wire holds neither 0 nor 1, and another what each wire holds (`coded`). Curves, cursors, measures and expressions read the first; what is written for a person, and a logic track, the second with the states |
 | A port that is one wire of N | A part's `wires` names the array ports that are one terminal, of as many bits as the generic `N` |
 | What a shared wire is told of | A state is told when it lasts between settled instants, not for 1 ps or less |
 | Which side says the way | Between a type that takes one output and one that takes several, the first says which way the value goes |

@@ -62,12 +62,21 @@ impl Export {
             return Err(Refusal::new("the result was replaced by another run"));
         }
         let failed = |error: std::io::Error| Refusal::new(format!("the file cannot be written: {error}"));
+        // What has states is written from the column of what its wires hold.
+        let taken: Vec<(usize, &[String], u32)> = query
+            .columns
+            .iter()
+            .map(|each| {
+                let signal = manifest.signals.iter().find(|signal| signal.column == each.column);
+                let coded = signal.and_then(|signal| Some((signal.coded?, signal.states.as_slice(), signal.bits)));
+                coded.unwrap_or((each.column, &[], 1))
+            })
+            .collect();
         let mut paths = vec![ResultFolder::scale(&folder)];
         paths.extend(
-            query
-                .columns
+            taken
                 .iter()
-                .map(|each| ResultFolder::column(&folder, each.column)),
+                .map(|(column, _, _)| ResultFolder::column(&folder, *column)),
         );
         let mut files = paths
             .iter()
@@ -76,14 +85,6 @@ impl Export {
         let heads = std::iter::once(&query.scale).chain(query.columns.iter().map(|each| &each.title));
         let heads: Vec<String> = heads.map(|head| Export::quoted(head)).collect();
         writeln!(target, "{}", heads.join(",")).map_err(failed)?;
-        let states: Vec<(&[String], u32)> = query
-            .columns
-            .iter()
-            .map(|each| {
-                let signal = manifest.signals.iter().find(|signal| signal.column == each.column);
-                signal.map_or((&[] as &[String], 1), |signal| (signal.states.as_slice(), signal.bits))
-            })
-            .collect();
         let [from, to] = [
             query.from.unwrap_or(f64::NEG_INFINITY),
             query.to.unwrap_or(f64::INFINITY),
@@ -102,7 +103,7 @@ impl Export {
                     continue;
                 }
                 write!(target, "{at:e}").map_err(failed)?;
-                for (column, (states, bits)) in chunks[1..].iter().zip(&states) {
+                for (column, (_, states, bits)) in chunks[1..].iter().zip(&taken) {
                     target.write_all(b",").map_err(failed)?;
                     let value = column[place];
                     // No number is an empty cell; a number without end stays one; a state is said as it is named.
@@ -146,11 +147,9 @@ impl Export {
     /// a state for each bit, the highest first; none for a column of numbers.
     fn state(states: &[String], bits: u32, value: f64) -> Option<String> {
         let digits = State::digits(states.len(), bits, value)?;
-        if bits > 1 && digits.iter().all(|digit| *digit < 2) {
-            let number = digits
-                .iter()
-                .rev()
-                .fold(0_u64, |number, digit| number * 2 + u64::from(*digit == 1));
+        if bits > 1
+            && let Some(number) = State::number(states.len(), bits, value)
+        {
             return Some(number.to_string());
         }
         let mut said = digits.iter().rev().map(|digit| states.get(*digit).map(String::as_str));

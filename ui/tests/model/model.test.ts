@@ -10,7 +10,9 @@ import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms } from "../../src/model/Moving";
 import { NetValue } from "../../src/model/NetValue";
+import { PlotLayout } from "../../src/model/PlotLayout";
 import { Quantity } from "../../src/model/Quantity";
+import { ReadingsOrder } from "../../src/model/ReadingsOrder";
 import { Sheet } from "../../src/model/Sheet";
 import { Studio } from "../../src/model/Studio";
 import { States } from "../../src/model/State";
@@ -202,5 +204,21 @@ describe("the model", () => {
     expect([0.5, 27.015].map((value) => Quantity.written(value, "°C"))).toEqual(["0.5 °C", "27.015 °C"]);
     const held = [61, 17, 170].map((value) => NetValue.held(["0", "1", "Z", "X"], 4, value));
     expect(held).toEqual(["0XX1", 5, "ZZZZ"]);
+    // A shared bus is drawn and measured by its number and written by what its wires hold.
+    const bus = {
+      name: "w",
+      unit: "",
+      kind: "net",
+      terminals: [],
+      probe: undefined,
+      column: 3,
+      coded: 4,
+      phase: undefined,
+      unwrapped: undefined,
+      states: ["0", "1", "Z", "X"],
+      bits: 4,
+    } as const;
+    expect(PlotLayout.told({ column: bus.column, signal: bus })).toBe(4);
+    expect(ReadingsOrder.written({ signal: bus, value: undefined, coded: 61 })).toBe("61");
   });
 });

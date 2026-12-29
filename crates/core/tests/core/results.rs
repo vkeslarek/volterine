@@ -53,6 +53,7 @@ impl Written {
             terminals: Vec::new(),
             column: 0,
             probe: None,
+            coded: None,
             phase: None,
             unwrapped: None,
         }]

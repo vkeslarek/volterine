@@ -12,6 +12,9 @@ export interface CurveReading {
   readonly unit: string;
   /** What the curve holds, when it is one of a few things, as written. */
   readonly states?: readonly string[] | undefined;
+  /** What is written of each, when not the number itself: what the wires hold, for those with states. */
+  readonly saidA?: number | undefined;
+  readonly saidB?: number | undefined;
   /** The bits of its wire. */
   readonly bits?: number | undefined;
   readonly colour: number;

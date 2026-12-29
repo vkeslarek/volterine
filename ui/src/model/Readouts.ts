@@ -15,7 +15,7 @@ export class Readouts {
       return "—";
     }
     return CursorFacts.written(
-      PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN),
+      PlotLayout.shown(drawn.shownAs, values.get(PlotLayout.told(drawn)) ?? Number.NaN),
       drawn.unit,
       drawn.signal.states,
       drawn.signal.bits,
@@ -33,6 +33,8 @@ export class Readouts {
       frame.drawn.map((drawn) => {
         const value = (values: ReadonlyMap<number, number>) =>
           PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
+        const said = (values: ReadonlyMap<number, number>) =>
+          PlotLayout.shown(drawn.shownAs, values.get(PlotLayout.told(drawn)) ?? Number.NaN);
         const holds = (which: "a" | "b") => {
           const cursor = plot[which];
           // A cursor of a Bode plot stands on the magnitude: its pane is the first.
@@ -47,6 +49,8 @@ export class Readouts {
           colour: drawn.curve.colour,
           a: value(atA),
           b: value(atB),
+          saidA: said(atA),
+          saidB: said(atB),
           holdsA: holds("a"),
           holdsB: holds("b"),
         };

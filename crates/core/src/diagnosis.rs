@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::design::Design;
+use crate::design::{Analysis, Design};
 use crate::generator::GeneratedSource;
 use crate::issue::Issue;
 use crate::loops::Loops;
@@ -229,9 +229,32 @@ impl<'a> Diagnosis<'a> {
             )
         } else {
             format!(
-                "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
-                 transient, which starts it."
+                "{parts} {keep} changing without time passing. This loop was found no resting state: {}.",
+                self.starting(&named)
             )
+        }
+    }
+
+    /// What can be done about a loop with a delay that was found no resting state: a transient starts one that has a
+    /// part able to hold its level through the start; otherwise such a part needs a delay.
+    fn starting(&self, named: &BTreeSet<usize>) -> String {
+        let rounds = self.loops.rounds(&BTreeSet::new());
+        let on_loop = rounds.iter().filter(|round| !round.is_disjoint(named)).flatten();
+        let on_loop: Vec<_> = on_loop.map(|place| self.loops.place(*place)).collect();
+        let started = on_loop.iter().any(|place| place.hold.is_some());
+        if started && self.design.run.analysis != Analysis::Transient {
+            return "run it as a transient, which starts it".to_string();
+        }
+        let holders = on_loop.iter().filter(|place| place.can_hold && place.delay <= 0.0);
+        let mut holders: Vec<&str> = holders.map(|place| place.name.as_str()).collect();
+        holders.sort_by_key(|name| NaturalOrder::key(name));
+        match holders.split_last() {
+            None => "put a Buffer with a delay, such as 10n, in the loop, which can start it".to_string(),
+            Some((only, [])) => format!("type a delay, such as 10n, in {only}, which can start it"),
+            Some((last, others)) => {
+                let others = others.join(", ");
+                format!("type a delay, such as 10n, in {others} or {last}, which can start it")
+            }
         }
     }
 

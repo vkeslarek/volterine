@@ -171,7 +171,7 @@ voltage, and a logic input does the reverse.
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant. A bus is drawn thicker with its width on it; where two widths meet, a splitter,
   joiner or bit select set to fit is offered.
-- **Share a wire.** Tri-state outputs, pull-ups, pull-downs and a keeper meet on one wire of 1 to 24 bits, drawn as two lines.
+- **Share a wire.** Tri-state outputs, pull-ups, pull-downs and a keeper meet on one wire of 1 to 26 bits, drawn as two lines.
   Each bit holds 0, 1, Z (nothing drives it) or X (its drives disagree), a bus reads as its number or bit by bit
   (`ZZ01`), and the result says when a wire was Z or X.
 - **See how hot a part gets.** A thermal wire holds a temperature in °C: thermal resistance and mass, heat sink, ambient,

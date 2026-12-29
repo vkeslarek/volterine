@@ -67,8 +67,12 @@ pub struct SignalEntry {
     /// The bits of its wire: with states and more than one, the value holds a state for each, the lowest first.
     #[serde(default)]
     pub bits: u32,
-    /// The column of its values, or of its magnitudes in an AC sweep.
+    /// The column of its values, or of its magnitudes in an AC sweep. With states, the number its wires hold, and none
+    /// where one of them holds neither 0 nor 1.
     pub column: usize,
+    /// With states, the column of what each wire holds, as [`crate::wire_types::State::digits`] reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coded: Option<usize>,
     /// The column of its phase in degrees, in an AC sweep.
     pub phase: Option<usize>,
     /// The column of its phase without jumps, in an AC sweep.
@@ -80,8 +84,11 @@ pub struct SignalEntry {
 pub struct Reading {
     /// The signal.
     pub signal: SignalEntry,
-    /// Its value; absent when it is not finite.
+    /// Its value; absent when it is not finite, and for wires with states when one holds neither 0 nor 1.
     pub value: Option<f64>,
+    /// With states, what each wire holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coded: Option<f64>,
 }
 
 /// The scale the rows stand on.
@@ -161,7 +168,7 @@ impl Manifest {
     pub fn columns(&self) -> usize {
         self.signals
             .iter()
-            .flat_map(|signal| [Some(signal.column), signal.phase, signal.unwrapped])
+            .flat_map(|signal| [Some(signal.column), signal.coded, signal.phase, signal.unwrapped])
             .flatten()
             .map(|column| column + 1)
             .max()

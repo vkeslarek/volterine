@@ -55,7 +55,8 @@
      "param": "bits",
      "title": "Bits",
      "least": 1,
-     "most": 24
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
     }
    ],
    "sizes": {
@@ -94,7 +95,8 @@
      "param": "bits",
      "title": "Bits",
      "least": 1,
-     "most": 24
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
     }
    ],
    "sizes": {
@@ -133,7 +135,8 @@
      "param": "bits",
      "title": "Bits",
      "least": 1,
-     "most": 24
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
     }
    ],
    "sizes": {
@@ -172,7 +175,8 @@
      "param": "bits",
      "title": "Bits",
      "least": 1,
-     "most": 24
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
     }
    ],
    "sizes": {
@@ -215,7 +219,8 @@
      "param": "bits",
      "title": "Bits",
      "least": 1,
-     "most": 24
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
     }
    ],
    "sizes": {
