@@ -1769,7 +1769,7 @@ progress {
   display: flex;
   /* The bar stands clear of the numbers of the scale over it and of the line under the plot. */
   align-items: flex-end;
-  padding-bottom: 2px;
+  padding-bottom: 5px;
   box-sizing: border-box;
   height: var(--bar-row);
   flex: none;
@@ -1794,7 +1794,7 @@ progress {
 }
 
 .run-row .axis-tools {
-  top: 3px;
+  top: 1px;
 }
 
 .run-bar {

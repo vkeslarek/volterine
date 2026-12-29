@@ -6,9 +6,6 @@ import { Screen } from "../../model/Screen";
 import type { AxisScale } from "../../plot/AxisScale";
 import { useChange } from "../../hooks/useCard";
 
-/** The height of the bar in CSS pixels. */
-const HEIGHT = 14;
-
 /** A drag of the window: what was taken, where, and what showed then. */
 interface Held {
   readonly grip: Grip;
@@ -39,7 +36,7 @@ export function RunBar(props: {
       className={held === undefined ? "run-bar" : "run-bar held"}
       style={{ marginLeft: props.left }}
       width={width}
-      height={HEIGHT}
+      height={RangeBar.HEIGHT}
       role="group"
       aria-label="The whole run"
       tabIndex={0}
@@ -79,17 +76,17 @@ export function RunBar(props: {
       }}
     >
       <title>Drag the window to move, an end of it to magnify; double-click for the whole run</title>
-      <rect className="run-bar-ground" width={width} height={HEIGHT} />
+      <rect className="run-bar-ground" width={width} height={RangeBar.HEIGHT} />
       {props.curves.map((curve) => (
         <path key={curve.key} className={`run-bar-curve trace-${String(curve.colour % 6)}`} d={curve.path} />
       ))}
-      <rect className="run-bar-window" data-grip="window" {...RangeBar.span(left, right, width)} height={HEIGHT} />
+      <rect className="run-bar-window" data-grip="window" {...RangeBar.span(left, right, width)} height={RangeBar.HEIGHT} />
       {beyond.left ? <path className="run-bar-beyond" data-side="left" d={RangeBar.chevron("left", width)} /> : null}
       {beyond.right ? <path className="run-bar-beyond" data-side="right" d={RangeBar.chevron("right", width)} /> : null}
       {(["from", "to"] as const).map((grip) => (
         <g key={grip} transform={RangeBar.handle(grip === "from" ? left : right, width)}>
-          <rect className="run-bar-take" data-grip={grip} x={-6} width={12} height={HEIGHT} />
-          <rect className="run-bar-handle" data-handle={grip} x={-2} y={3} width={4} height={HEIGHT - 6} rx={2} />
+          <rect className="run-bar-take" data-grip={grip} x={-6} width={12} height={RangeBar.HEIGHT} />
+          <rect className="run-bar-handle" data-handle={grip} x={-2} y={3} width={4} height={RangeBar.HEIGHT - 6} rx={2} />
         </g>
       ))}
     </svg>

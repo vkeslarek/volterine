@@ -71,7 +71,7 @@ export function PlotView(props: {
   const box = frames.at(-1)?.box;
   const last = panes.at(-1);
   const curvesInSmall = useMemo(
-    () => RangeBar.curves(frames[0], small, offered.spreads, whole, [box?.width ?? 0, 20]),
+    () => RangeBar.curves(frames[0], small, offered.spreads, whole, box?.width ?? 0),
     [frames, small, offered.spreads, whole, box],
   );
   const atA = useValues(summary, frames, plot.a?.at);
