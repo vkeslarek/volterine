@@ -95,7 +95,7 @@ Departures of delivery 2 from the design:
    are deliveries 1 and 3 of `.specs/features/typed-wires-and-library/` (approved).
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34):
    below.
-5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
+5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45): below.
 6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
 
 ## Delivery 3: carried modules, transformers and the numbered port
@@ -206,3 +206,34 @@ table. One for each segment is kept.
 - A periodic steady state refuses a D flip-flop and a closed loop of gates: it failed on both with Piperine's own words.
 - An operating point keeps the flags and levels its run held, so that the models' values are read from the same state.
 - `LogicOutput` bounds the step while its edge lasts.
+
+## Delivery 5: expressions, measurements and export
+
+`measure` is `crates/core/tests/core/measure.rs`. One rule serves every measurement: an expression is evaluated on the
+computed points of the result; a function either gives a curve from curves or one number from curves over a range (the
+whole run, or between the cursors, its ends found by interpolation). A new measurement is a function, not a case.
+
+| Task | What | Behaviour | Test |
+| --- | --- | --- | --- |
+| T24 | `crates/core/src/expression/`: text to curve or number, units followed, faults by place | 5.1 `+ - * / ^`, brackets, numbers with suffixes, `v(out)`, `v(a, b)`, `i(R1)`, probes, quantities, `time`, `freq`, `pi`; volts by amperes are watts; volts and amperes are not added, and the fault underlines the place; an unknown name suggests the nearest one (AR-19) | measure: `arithmetic_follows_the_units`, `a_wrong_expression_says_where_and_why`, `names_are_those_of_the_drawing` |
+| | | 5.2 In an AC or S-parameter result the values are complex; `db20`, `db10`, `mag`, `phase`, `real`, `imag` take them apart; a function that needs a real number says so | measure: `the_frequency_measurements_of_a_two_pole_amplifier` |
+| | | 5.3 A digital net is its level as a number without unit, held between its changes; an AC run has none of it | measure: `a_digital_level_is_a_number_held_between_changes` |
+| T25 | Measurements on the points | 5.4 `minimum`, `maximum`, `mean`, `rms`, `peak_to_peak`, `at`, `crossing`, weighted by the uneven steps (AR-20) | measure: `levels_and_averages_of_a_sine_on_uneven_steps` |
+| | | 5.5 `frequency`, `period`, `duty`, `rise_time`, `fall_time`, `overshoot`, `settling_time`, `delay` between two curves; a level is where the curve dwells, so overshoot does not move it | measure: `edges_of_a_trapezoid`, `a_second_order_step`, `the_delay_between_two_curves` |
+| | | 5.6 `gain`, `bandwidth` (-3 dB from the greatest), `unity_gain_frequency`, `phase_margin`, `gain_margin`, noise `total` | measure: `the_frequency_measurements_of_a_two_pole_amplifier`, `the_total_of_a_noise_density` |
+| | | 5.7 A measurement the curve does not hold says why and gives no number: no crossing, less than a period, an edge never finished, not settled, no -3 dB point (AR-20) | measure: `a_measurement_the_curve_does_not_hold_says_why` |
+| T26 | Expression curves as columns with their pyramid | 5.8 An expression is drawn, zoomed, read by cursors and listed in the table as any signal; 10 million points in under 2 s (AR-45) | measure; browser `measure` |
+| | | 5.9 End to end: a run of the simulator, a curve and measurements against the formula of an RC | measure: `the_rise_and_the_expression_of_an_rc_run` |
+| T27 | The page: `+ Expression`, "Measure" on a curve and beside the cursors | 5.10 A curve typed in a field that keeps the text and marks the place when wrong; a function picked from a list (AR-19) | browser `measure`: `measure on a curve` |
+| | | 5.11 A measurement picked from the curve's button or typed, over the whole curve or between A and B, following each run; it follows a rename (AR-20) | browser `measure`: `measure on a curve` |
+| T28 | Export | 5.12 CSV of the curves, of the range in view or the whole run, every sample at full precision, names and units in the head; a table of an analysis as CSV (AR-21) | measure: `csv_holds_every_point_with_names_and_units`; browser `measure`: `export and read the file back` |
+| | | 5.13 PNG and SVG of the plot as it is seen, in light colours or as shown (AR-21) | model `picture`; browser `measure`: `export and read the file back` |
+
+Not in delivery 5:
+
+- Logic tracks, buses in hexadecimal and their own measurements by edge (delivery 4 of `typed-wires-and-library`);
+  a digital net is measured here as the number it holds.
+- Expressions and measurements while a run is still going: they come when it ends.
+- Expressions of two analyses, and `plots.json` (delivery 6): curves and measurements are kept while the project is open.
+- A progress bar for a long expression: the legend says it is being computed, and the page stays usable.
+- Marks on the curve of the instants a measurement used.
