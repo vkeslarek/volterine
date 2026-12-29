@@ -210,6 +210,14 @@ impl Netlist {
         cross == 0 && within(point[0], x1, x2) && within(point[1], y1, y2)
     }
 
+    /// The place of the wire read by what only looks at `at`, and so joins nothing there (SE-15): the upright one
+    /// through it, else a level one. The front end's `Connectivity.netAt` is its twin.
+    fn wire_read(design: &Design, at: [i32; 2]) -> Option<usize> {
+        let through = || (0..design.wires.len()).filter(|place| Netlist::lies_on(design.wires[*place], at));
+        let upright = through().find(|place| design.wires[*place][0] == design.wires[*place][2]);
+        upright.or_else(|| through().next())
+    }
+
     /// The nets of `design`.
     pub fn of(design: &Design, catalog: &Catalog) -> Netlist {
         let mut components: Vec<&Component> = design.components.iter().collect();
@@ -233,7 +241,6 @@ impl Netlist {
             .map(|terminal| terminal.at)
             .chain(design.labels.iter().map(|label| label.at))
             .chain(design.grounds.iter().copied())
-            .chain(design.probes.iter().filter_map(|probe| probe.at))
             .chain(
                 design
                     .wires
@@ -328,17 +335,24 @@ impl Netlist {
             for terminal in &net.terminals {
                 self.terminal_nets.insert(terminal.clone(), net.name.clone());
             }
-            self.note_probes(design, terminals, &group.terminals, &net);
+            let grounds = design.grounds.iter().copied().filter(|_| group.grounded);
+            let points: Vec<[i32; 2]> = group
+                .terminals
+                .iter()
+                .map(|place| terminals[*place].at)
+                .chain(labels.iter().map(|label| label.at))
+                .chain(grounds)
+                .collect();
+            self.note_probes(design, &points, &net);
             self.nets.push(net);
         }
     }
 
-    /// Notes the voltage probes that sit on `net`.
-    fn note_probes(&mut self, design: &Design, terminals: &[Terminal], members: &[usize], net: &Net) {
-        let on_net = |at: [i32; 2]| {
-            net.wires.iter().any(|place| Netlist::lies_on(design.wires[*place], at))
-                || members.iter().any(|place| terminals[*place].at == at)
-                || (net.name == GROUND && design.grounds.contains(&at))
+    /// Notes the voltage probes that read `net`, whose terminals, labels and grounds are at `points`.
+    fn note_probes(&mut self, design: &Design, points: &[[i32; 2]], net: &Net) {
+        let on_net = |at: [i32; 2]| match Netlist::wire_read(design, at) {
+            Some(wire) => net.wires.contains(&wire),
+            None => points.contains(&at),
         };
         for probe in design.probes.iter().filter(|probe| probe.measures == Measures::Voltage) {
             if probe.at.is_some_and(on_net) {

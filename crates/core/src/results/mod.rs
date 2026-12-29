@@ -10,6 +10,7 @@ pub mod manifest;
 mod pyramid;
 pub mod reader;
 pub mod recording;
+mod spread;
 pub mod store;
 
 use std::path::{Path, PathBuf};

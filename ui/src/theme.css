@@ -1039,6 +1039,7 @@ progress {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  container: results / size;
   /* A window made smaller must still show some sheet. */
   max-height: calc(100vh - 226px);
   background: var(--surface);
@@ -1306,6 +1307,14 @@ progress {
   cursor: grabbing;
 }
 
+.plot-surface svg.cursor-x {
+  cursor: ew-resize;
+}
+
+.plot-surface svg.cursor-y {
+  cursor: ns-resize;
+}
+
 .mark line {
   stroke: var(--fg);
   stroke-width: 1;
@@ -1351,12 +1360,190 @@ progress {
   transform: translate(calc(-100% - 14px), -50%);
 }
 
-.plot-hint {
+.plot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+}
+
+.peaks-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 var(--s3) 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.peaks-note button {
+  padding: 0 var(--s2);
+  font-size: 12px;
+}
+
+.plot-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  container-type: size;
+}
+
+.axis-tools {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.axis-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+}
+
+.plot-column:hover .axis-tools,
+.axis-tools:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .axis-tools {
+    opacity: 1;
+  }
+}
+
+.run-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  flex: none;
+}
+
+/* In a low area the lines about the plot give way to its frame: first the notes, then the names, then the bar. */
+.result-signs {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+
+.result-signs > span {
+  display: inline-flex;
+}
+
+@container results (max-height: 240px) {
+  .result-notes:not([role="alert"]) {
+    display: none;
+  }
+
+  .result-signs {
+    display: inline-flex;
+  }
+}
+
+@container results (max-height: 200px) {
+  .plot-head {
+    display: none;
+  }
+}
+
+@container (max-height: 125px) {
+  .run-row {
+    display: none;
+  }
+}
+
+.run-row .axis-tools {
+  top: 3px;
+}
+
+.run-bar {
+  flex: none;
+  overflow: visible;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.run-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.run-bar-beyond {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 1.5;
+}
+
+.run-bar-ground {
+  fill: none;
+  stroke: var(--line);
+}
+
+.run-bar-curve {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.run-bar-window {
+  fill: var(--fg);
+  fill-opacity: 0.09;
+  stroke: var(--muted);
+  cursor: grab;
+}
+
+.run-bar.held,
+.run-bar.held .run-bar-window {
+  cursor: grabbing;
+}
+
+.run-bar-take {
+  fill: transparent;
+  cursor: ew-resize;
+}
+
+.run-bar-handle {
+  fill: var(--muted);
+  pointer-events: none;
+}
+
+.edge-mark {
+  stroke: none;
+}
+
+.edge-mark text {
+  font: 600 9px var(--font-mono);
+  text-anchor: middle;
+}
+
+.empty-pane {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s2);
   margin: 0;
-  padding: 2px var(--s3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.empty-pane button {
+  pointer-events: auto;
 }
 
 .readout {

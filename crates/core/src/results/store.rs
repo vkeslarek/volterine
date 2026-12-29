@@ -1,6 +1,7 @@
 //! Answers what of a result a view sees: the samples of a span, or the least and the greatest of each of its columns of
 //! pixels. The samples stay on disk; the pyramids and every sixteenth value of the scale are kept.
 
+use std::collections::HashMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
@@ -8,12 +9,15 @@ use std::path::{Path, PathBuf};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
-use crate::results::pyramid::{BLOCK, Extent};
+use crate::results::pyramid::{BLOCK, Extent, Sample};
+use crate::results::spread::{PASSES, SpreadSearch};
 
 /// The most columns of pixels a window may ask for.
 const MOST_PIXELS: usize = 8192;
 /// Samples for each column of pixels under which a range is read whole rather than through the pyramid.
 const READ_WHOLE: usize = 64;
+/// Rows read at once when every row of a column is looked at.
+const CHUNK: usize = 1 << 16;
 /// The most rows one request of a table gives.
 const MOST_ROWS: usize = 100_000;
 
@@ -67,6 +71,18 @@ impl Numbers {
         let (chunks, _) = bytes.as_chunks::<8>();
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
     }
+
+    /// The samples from `first` up to `end`, each as [`Sample::plain`] has it.
+    fn samples(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        let numbers = self.read(first, end)?;
+        Ok(numbers.into_iter().map(Sample::plain).collect())
+    }
+
+    /// The samples from `first` up to `end` as a table tells them.
+    fn told(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        let numbers = self.read(first, end)?;
+        Ok(numbers.into_iter().map(Sample::told).collect())
+    }
 }
 
 /// One column with its pyramid.
@@ -88,8 +104,16 @@ impl Series {
         if whole > self.pyramid.len() {
             let pairs = self.blocks.read(self.pyramid.len() * 2, whole * 2)?;
             let (pairs, _) = pairs.as_chunks::<2>();
-            self.pyramid
-                .extend(pairs.iter().map(|&[least, greatest]| Extent { least, greatest }));
+            for &[least, greatest] in pairs {
+                let mut extent = Extent { least, greatest };
+                // A block written with a number without end is worked out again from its samples.
+                if !extent.is_plain() {
+                    let first = self.pyramid.len() * BLOCK;
+                    extent = Extent::EMPTY;
+                    extent.take_all(&self.values.samples(first, first + BLOCK)?);
+                }
+                self.pyramid.push(extent);
+            }
         }
         Ok(())
     }
@@ -103,7 +127,7 @@ impl Series {
         // A block read while the result was growing may end before what is asked of it now.
         let holds = |(place, samples): &(usize, Vec<f64>)| *place == block && samples.len() >= end - block * BLOCK;
         if !self.cached.as_ref().is_some_and(holds) {
-            let samples = self.values.read(block * BLOCK, ((block + 1) * BLOCK).min(rows))?;
+            let samples = self.values.samples(block * BLOCK, ((block + 1) * BLOCK).min(rows))?;
             self.cached = Some((block, samples));
         }
         if let Some((_, samples)) = &self.cached {
@@ -164,6 +188,72 @@ impl Span {
     }
 }
 
+/// What a spread is, or what will measure it.
+pub(crate) enum Measuring {
+    /// Already measured: `least, greatest, lower, upper`.
+    Known([f64; 4]),
+    /// To be measured.
+    Due(Measure),
+}
+
+/// The measure of one column: it reads every row from files it opened itself, so that nothing waits for it.
+pub(crate) struct Measure {
+    /// The scale.
+    scale: Numbers,
+    /// The samples.
+    values: Numbers,
+    /// The rows measured.
+    rows: usize,
+    /// Which column.
+    column: usize,
+    /// Its least and greatest value.
+    extent: [f64; 2],
+    /// Whether the logarithm of the scale is measured.
+    logarithmic: bool,
+}
+
+impl Measure {
+    /// The spread, `least, greatest, lower, upper`; none when `wanted` said no, which is asked between the pieces.
+    pub(crate) fn run(&self, wanted: impl Fn() -> bool) -> Result<Option<[f64; 4]>, Refusal> {
+        let [least, greatest] = self.extent;
+        // A constant, or a lone row, has nothing to leave out.
+        if greatest <= least || self.rows < 2 {
+            return Ok(Some([least, greatest, least, greatest]));
+        }
+        let mut search = SpreadSearch::over(least, greatest, self.logarithmic);
+        for pass in 0..PASSES {
+            if pass > 0 {
+                search.narrow();
+            }
+            if !self.pieces(&wanted, |at, values| search.take(at, values))? {
+                return Ok(None);
+            }
+        }
+        search.narrow();
+        let mut bounds = search.finish();
+        if !self.pieces(&wanted, |at, values| bounds.take(at, values))? {
+            return Ok(None);
+        }
+        let [lower, upper] = bounds.found(self.extent);
+        Ok(Some([least, greatest, lower, upper]))
+    }
+
+    /// Hands the rows to `take` a piece at a time; answers whether all of them were.
+    fn pieces(&self, wanted: &impl Fn() -> bool, mut take: impl FnMut(&[f64], &[f64])) -> Result<bool, Refusal> {
+        let mut first = 0;
+        while first + 1 < self.rows {
+            if !wanted() {
+                return Ok(false);
+            }
+            let end = (first + CHUNK + 1).min(self.rows);
+            let at = self.scale.read(first, end)?;
+            take(&at, &self.values.samples(first, end)?);
+            first = end - 1;
+        }
+        Ok(true)
+    }
+}
+
 /// A result being read.
 pub struct ResultStore {
     /// Where it is.
@@ -178,6 +268,8 @@ pub struct ResultStore {
     index: Vec<f64>,
     /// The columns.
     series: Vec<Series>,
+    /// The spreads answered so far, by column and measure of the scale, with the rows they were made of.
+    spreads: HashMap<(usize, bool), (usize, [f64; 4])>,
     /// Rows every column holds.
     pub rows: usize,
     /// 1 when the scale grows with the rows, -1 when it falls, as in a sweep downwards.
@@ -204,6 +296,7 @@ impl ResultStore {
             sixteenth: Numbers::open(ResultFolder::index(folder))?,
             index: Vec::new(),
             series,
+            spreads: HashMap::new(),
             rows: 0,
             direction: 1.0,
         };
@@ -311,7 +404,7 @@ impl ResultStore {
         let after = self.count_to(at, false)?.clamp(1, self.rows);
         let next = after.min(self.rows - 1);
         let ends = self.scale.read(after - 1, next + 1)?;
-        let values = self.series[column].values.read(after - 1, next + 1)?;
+        let values = self.series[column].values.samples(after - 1, next + 1)?;
         let (Some(&low), Some(&high)) = (ends.first(), ends.last()) else {
             return Ok(f64::NAN);
         };
@@ -385,7 +478,7 @@ impl ResultStore {
         let mut answer = vec![0.0, f64::from(u32::try_from(count).unwrap_or(u32::MAX))];
         answer.extend(self.scale.read(first, first + count)?);
         for column in columns {
-            answer.extend(self.series[*column].values.read(first, first + count)?);
+            answer.extend(self.series[*column].values.samples(first, first + count)?);
         }
         Ok(answer)
     }
@@ -422,7 +515,7 @@ impl ResultStore {
         let whole = inside[1] - inside[0] <= span.pixels * READ_WHOLE;
         for column in columns {
             let samples = if whole {
-                Some(self.series[*column].values.read(inside[0], inside[1])?)
+                Some(self.series[*column].values.samples(inside[0], inside[1])?)
             } else {
                 None
             };
@@ -461,13 +554,62 @@ impl ResultStore {
         Ok((!extent.is_empty()).then_some([extent.least, extent.greatest]))
     }
 
+    /// Where each of `columns` spends the scale: `least, greatest, lower, upper` for each, `NaN` when it has no number.
+    /// Only a small share of the scale is spent under `lower` and over `upper`, which are values of the curve; with
+    /// `logarithmic` the scale is measured in its logarithm.
+    pub fn spread(&mut self, columns: &[usize], logarithmic: bool) -> Result<Vec<f64>, Refusal> {
+        self.check(columns)?;
+        let mut answer = Vec::with_capacity(columns.len() * 4);
+        for column in columns {
+            let spread = match self.measuring(*column, logarithmic)? {
+                Measuring::Known(spread) => spread,
+                Measuring::Due(measure) => {
+                    let spread = measure.run(|| true)?.unwrap_or([f64::NAN; 4]);
+                    self.keep(&measure, spread);
+                    spread
+                }
+            };
+            answer.extend(spread);
+        }
+        Ok(answer)
+    }
+
+    /// The spread of `column` when it is known, else what measures it from files of its own, without this store.
+    pub(crate) fn measuring(&mut self, column: usize, logarithmic: bool) -> Result<Measuring, Refusal> {
+        self.check(&[column])?;
+        let known = self.spreads.get(&(column, logarithmic));
+        if let Some((_, spread)) = known.filter(|(of, _)| *of == self.rows) {
+            return Ok(Measuring::Known(*spread));
+        }
+        let Some(extent) = self.extent(column)? else {
+            return Ok(Measuring::Known([f64::NAN; 4]));
+        };
+        Ok(Measuring::Due(Measure {
+            scale: Numbers::open(ResultFolder::scale(&self.folder))?,
+            values: Numbers::open(ResultFolder::column(&self.folder, column))?,
+            rows: self.rows,
+            column,
+            extent,
+            logarithmic,
+        }))
+    }
+
+    /// Keeps what `measure` found.
+    pub(crate) fn keep(&mut self, measure: &Measure, spread: [f64; 4]) {
+        let key = (measure.column, measure.logarithmic);
+        self.spreads.insert(key, (measure.rows, spread));
+    }
+
     /// The rows from `first`, `count` of them: `n, x..., y of the first column..., y of the next...`.
     pub fn table(&self, columns: &[usize], first: usize, count: usize) -> Result<Vec<f64>, Refusal> {
         self.check(columns)?;
         let first = first.min(self.rows);
         let end = first.saturating_add(count.min(MOST_ROWS)).min(self.rows);
-        let mut answer = self.samples(columns, first, end)?;
-        answer.remove(0);
+        let mut answer = vec![f64::from(u32::try_from(end - first).unwrap_or(u32::MAX))];
+        answer.extend(self.scale.read(first, end)?);
+        for column in columns {
+            answer.extend(self.series[*column].values.told(first, end)?);
+        }
         Ok(answer)
     }
 }
