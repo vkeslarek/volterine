@@ -1,6 +1,6 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -192,6 +192,9 @@ pub struct RunOrder {
     /// Flags of the source, such as `U1.looped`, that this run sets true; what is compiled is the same.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<String>,
+    /// Levels of the source, such as `U1.starts`, that this run sets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub levels: BTreeMap<String, bool>,
 }
 
 impl RunOrder {
@@ -291,6 +294,16 @@ impl OutputCell {
 }
 
 impl RunOutput {
+    /// The value of the printed signal `print` in an operating point.
+    pub fn reading(&self, print: usize) -> Option<f64> {
+        let value = self
+            .columns
+            .iter()
+            .position(|column| column.role == ColumnRole::Value)?;
+        let row = self.row_prints.iter().position(|each| *each == Some(print))?;
+        self.rows.get(row)?.get(value)?.number()
+    }
+
     /// The answer of a run whose rows all went to its sink.
     fn without_rows(emitted: Vec<Vec<(String, f64)>>) -> RunOutput {
         RunOutput {
@@ -641,22 +654,25 @@ impl Piperine {
     /// What Piperine is asked for `order`.
     fn overrides(order: &RunOrder) -> RequestOverrides {
         let transient = order.analysis == "transient";
+        let at_rest = order.analysis == "op";
+        // The operating point of a sweep is that of its first point.
+        let from = order.sweep.clone().zip(order.from).filter(|_| at_rest);
+        let from = from.map(|(path, from)| (path, HostValue::Real(from)));
+        let held = order.held.iter().map(|path| (path.clone(), HostValue::Bool(true)));
+        let levels = order.levels.iter();
+        let levels = levels.map(|(path, level)| (path.clone(), HostValue::Bool(*level)));
         RequestOverrides {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
             stop: order.stop,
             max_step: order.max_step,
-            sweep: order.sweep.clone(),
-            from: order.from,
-            to: order.to,
-            step: order.step,
-            per_decade: order.per_decade,
+            sweep: order.sweep.clone().filter(|_| !at_rest),
+            from: order.from.filter(|_| !at_rest),
+            to: order.to.filter(|_| !at_rest),
+            step: order.step.filter(|_| !at_rest),
+            per_decade: order.per_decade.filter(|_| !at_rest),
             print: order.print.clone(),
-            params: order
-                .held
-                .iter()
-                .map(|path| (path.clone(), HostValue::Bool(true)))
-                .collect(),
+            params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()

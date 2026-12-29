@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+mod gate_flip_flops;
 mod generator;
 mod logic;
 mod logic_start;

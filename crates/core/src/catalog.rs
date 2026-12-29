@@ -51,10 +51,16 @@ pub struct Part {
     /// it holds against a ground or a supply joins nothing that is on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub holds_voltage: bool,
-    /// The param of its modules that makes a part with a delay hold its starting level, to start a loop that does not
-    /// settle. A run sets it, so no person sees it.
+    /// The param of its modules that makes a part with a delay hold a level through the start, for a loop that does not
+    /// settle at once. A run sets it, so no person sees it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loop_param: Option<String>,
+    /// The param that is the level held; a run sets it, too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_param: Option<String>,
+    /// The signal of its modules that is the level its inputs call for, whatever it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_signal: Option<String>,
     /// The param that is its delay from input to output, for a part that acts on levels or edges.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay_param: Option<String>,
@@ -225,6 +231,9 @@ pub struct Catalog {
     pub enums: BTreeMap<String, EnumSpec>,
     /// The types a wire can have.
     pub wire_types: WireTypes,
+    /// The defaults of the params that a run sets and no person sees, by `Module.param`.
+    #[serde(skip)]
+    pub run_params: BTreeMap<String, String>,
     /// The names that no part, or no net, may take.
     pub kept_names: KeptNames,
 }
@@ -263,21 +272,7 @@ impl Catalog {
             .into_iter()
             .map(|module| (module.name.clone(), module))
             .collect();
-        for part in &palette.parts {
-            for model in part.loop_param.iter().flat_map(|_| &part.models) {
-                let told = modules.get_mut(model).and_then(|module| {
-                    let place = module
-                        .params
-                        .iter()
-                        .position(|param| Some(&param.name) == part.loop_param.as_ref())?;
-                    Some(module.params.remove(place))
-                });
-                if told.is_none() {
-                    let name = part.loop_param.as_deref().unwrap_or_default();
-                    return Err(Refusal::new(format!("`{model}` has no param `{name}`")));
-                }
-            }
-        }
+        let run_params = Catalog::take_run_params(&palette, &mut modules)?;
         let titles = ParamTitles::written()?;
         for module in modules.values_mut() {
             for param in &mut module.params {
@@ -295,11 +290,33 @@ impl Catalog {
             symbols,
             modules,
             enums,
+            run_params,
             kept_names: KeptNames::of(values, &wire_types),
             wire_types,
         };
         catalog.typed()?;
         Ok(catalog)
+    }
+
+    /// Takes from `modules` the params that a run sets, with the defaults they have.
+    fn take_run_params(
+        palette: &Palette,
+        modules: &mut BTreeMap<String, ModuleSpec>,
+    ) -> Result<BTreeMap<String, String>, Refusal> {
+        let mut taken = BTreeMap::new();
+        for part in &palette.parts {
+            for name in part.loop_param.iter().chain(&part.level_param) {
+                for model in &part.models {
+                    let found = modules.get_mut(model).and_then(|module| {
+                        let place = module.params.iter().position(|param| param.name == *name)?;
+                        module.params.remove(place).default
+                    });
+                    let default = found.ok_or_else(|| Refusal::new(format!("`{model}` has no param `{name}`")))?;
+                    taken.insert(format!("{model}.{name}"), default);
+                }
+            }
+        }
+        Ok(taken)
     }
 
     /// Every port of every model of a part has a type, and a port that a type drives says its direction.

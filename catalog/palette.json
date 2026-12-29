@@ -819,7 +819,7 @@
       "common": ["level"]
     },
     {
-      "id": "buffer", "loop_param": "looped", "delay_param": "delay",
+      "id": "buffer", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "group": "Logic",
       "title": "Buffer",
       "letter": "U",
@@ -830,7 +830,7 @@
       "common": ["delay"]
     },
     {
-      "id": "inverter", "loop_param": "looped", "delay_param": "delay",
+      "id": "inverter", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "group": "Logic",
       "title": "Inverter (NOT)",
       "letter": "U",
@@ -841,7 +841,7 @@
       "common": ["delay"]
     },
     {
-      "id": "and", "loop_param": "looped", "delay_param": "delay",
+      "id": "and", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "group": "Logic",
       "title": "AND",
       "letter": "U",
@@ -853,7 +853,7 @@
       "common": ["delay"]
     },
     {
-      "id": "or", "loop_param": "looped", "delay_param": "delay",
+      "id": "or", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "group": "Logic",
       "title": "OR",
       "letter": "U",
@@ -887,7 +887,7 @@
       "common": ["threshold", "hysteresis"]
     },
     {
-      "id": "logic-output",
+      "id": "logic-output", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "group": "Converters",
       "title": "Logic output",
       "letter": "U",

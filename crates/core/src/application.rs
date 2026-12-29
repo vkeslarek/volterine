@@ -320,7 +320,6 @@ impl Application {
         let refused = !context.refused.is_empty();
         let loops = plan
             .as_ref()
-            .filter(|(order, _)| order.analysis == Analysis::Transient.simulator_name())
             .map(|_| Loops::of(&design, &Netlist::of(&design, catalog), catalog));
         context.design = Some(design);
         context.source = source;

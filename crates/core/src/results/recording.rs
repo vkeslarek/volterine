@@ -1,6 +1,7 @@
 //! What a run records and how its rows become a result: the plan the application sends with a job, and the sink that
 //! writes the rows as Piperine makes them.
 
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
@@ -79,6 +80,8 @@ impl ResultRecorder {
     pub fn new(project: &std::path::Path, order: &RunOrder, recording: Recording) -> ResultRecorder {
         let manifest_order = RunOrder {
             print: Vec::new(),
+            held: Vec::new(),
+            levels: BTreeMap::new(),
             ..order.clone()
         };
         let mut manifest = Manifest::new(&order.analysis, manifest_order, recording.circuit.clone());
@@ -203,15 +206,6 @@ impl ResultRecorder {
 
     /// The values of an operating point, a reading for each signal.
     fn readings(&self, output: &RunOutput) -> Vec<Reading> {
-        let value = output
-            .columns
-            .iter()
-            .position(|column| column.role == ColumnRole::Value);
-        let of_print = |print: usize| {
-            let row = output.row_prints.iter().position(|each| *each == Some(print))?;
-            let cell = output.rows.get(row)?.get(value?)?;
-            cell.number()
-        };
         if self.recording.scale.is_some() {
             return Vec::new();
         }
@@ -220,7 +214,7 @@ impl ResultRecorder {
             .iter()
             .map(|signal| Reading {
                 signal: ResultRecorder::entry(signal, 0, None),
-                value: of_print(signal.print),
+                value: output.reading(signal.print),
             })
             .collect()
     }

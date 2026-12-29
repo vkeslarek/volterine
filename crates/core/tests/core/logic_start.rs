@@ -336,7 +336,7 @@ fn a_latch_with_nothing_pressed_rests_and_clocks_nothing() {
     let curves = Curves::of(design, "4m");
     assert_eq!(curves.at("Q0", 0.9e-3), 0.0, "{:?}", curves.edges("Q0"));
     assert!(curves.edges("Q0").len() <= 2, "{:?}", curves.edges("Q0"));
-    assert_eq!(curves.notes.len(), 1);
+    assert_eq!(curves.notes, Vec::<String>::new(), "it rests, so nothing is told");
 }
 
 #[test]

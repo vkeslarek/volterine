@@ -122,20 +122,25 @@ impl<'a> Diagnosis<'a> {
         let keep = if parts.len() == 1 { "keeps" } else { "keep" };
         let parts = parts.join(", ");
         let named = Diagnosis::places(&self.loops, &[fault]);
-        let held = BTreeSet::new();
-        let rounds = self.loops.rounds(&held);
-        if rounds
-            .iter()
-            .any(|round| !self.loops.beyond(round, &held).is_disjoint(&named))
-        {
-            format!(
-                "{parts} {keep} changing without time passing. A loop needs a delay in one of its parts; with one, run \
-                 it as a transient, which can start a loop that has no resting state."
-            )
-        } else {
+        let reached = |held: &BTreeSet<usize>| {
+            let rounds = self.loops.rounds(held);
+            let mut beyond = rounds.iter().map(|round| self.loops.beyond(round, held));
+            beyond.any(|beyond| !beyond.is_disjoint(&named))
+        };
+        if !reached(&BTreeSet::new()) {
             format!(
                 "The simulator gave up before the values settled, {parts} still changing. There is no loop here: at one \
                  instant it follows only so many logic outputs and inputs one after another. Make the chain shorter."
+            )
+        } else if reached(&self.loops.gates()) {
+            format!(
+                "{parts} {keep} changing without time passing. No part of this loop has a delay: type one, such as \
+                 10n, in one of them."
+            )
+        } else {
+            format!(
+                "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
+                 transient, which starts it."
             )
         }
     }

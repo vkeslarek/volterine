@@ -11,6 +11,34 @@ use crate::netlist::{GROUND, NaturalOrder, Netlist};
 use crate::quantity::Quantity;
 use crate::wire_types::Drivers;
 
+/// How a part holds a level through the start of a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hold {
+    /// The param that makes it hold, such as `U1.looped`.
+    pub flag: String,
+    /// The param that is the level it holds, such as `U1.starts`.
+    pub level: String,
+    /// The level it holds when that is not set.
+    pub declared: bool,
+    /// The signal of the level its inputs call for, such as `Top.U1.value`.
+    pub signal: String,
+}
+
+impl Hold {
+    /// How `component` holds a level, when its part can.
+    fn of(component: &Component, part: &Part, catalog: &Catalog) -> Option<Hold> {
+        let own = |name: &String| format!("{}.{name}", component.name);
+        let level = part.level_param.as_ref()?;
+        let declared = catalog.run_params.get(&format!("{}.{level}", component.model))?;
+        Some(Hold {
+            flag: own(part.loop_param.as_ref()?),
+            level: own(level),
+            declared: declared == "true",
+            signal: format!("Top.{}", own(part.level_signal.as_ref()?)),
+        })
+    }
+}
+
 /// Where a value stops on its way: a part, or the nets of the analog circuit that parts join.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Place {
@@ -20,8 +48,8 @@ pub struct Place {
     pub kind: String,
     /// Its delay [s].
     pub delay: f64,
-    /// The flag that makes it hold its starting level, such as `U1.looped`, for a part with a delay that has one.
-    pub flag: Option<String>,
+    /// How it holds a level through the start, for a part with a delay that can.
+    pub hold: Option<Hold>,
     /// The nets it drives, or those the analog circuit is made of.
     pub nets: BTreeSet<String>,
     /// The places its value goes to.
@@ -36,12 +64,11 @@ impl Place {
             Some(Quantity::read(&written)?.value())
         });
         let delay = delay.unwrap_or_default();
-        let flag = part.loop_param.as_ref().filter(|_| delay > 0.0);
         Place {
             name: component.name.clone(),
             kind: part.id.clone(),
             delay,
-            flag: flag.map(|param| format!("{}.{param}", component.name)),
+            hold: Hold::of(component, part, catalog).filter(|_| delay > 0.0),
             ..Place::default()
         }
     }
@@ -239,8 +266,12 @@ impl Loops {
 
     /// The closed loops once the places of `held` pass nothing on: each the places that all reach one another.
     pub(crate) fn rounds(&self, held: &BTreeSet<usize>) -> Vec<BTreeSet<usize>> {
-        let free = (0..self.places.len()).filter(|place| !held.contains(place)).collect();
-        let left = self.turning(free);
+        self.rounds_among((0..self.places.len()).filter(|place| !held.contains(place)).collect())
+    }
+
+    /// The closed loops among `places`.
+    fn rounds_among(&self, places: BTreeSet<usize>) -> Vec<BTreeSet<usize>> {
+        let left = self.turning(places);
         let before = self.before(&left);
         let mut seen = BTreeSet::<usize>::new();
         let mut found = Vec::new();
@@ -266,6 +297,34 @@ impl Loops {
         found
     }
 
+    /// Gates of `round` that leave no loop in it that has a gate with a delay, the first being its `starter`.
+    pub(crate) fn cut(&self, round: &BTreeSet<usize>) -> Vec<usize> {
+        let mut cut = Vec::new();
+        let mut left = vec![round.clone()];
+        while let Some(mut round) = left.pop() {
+            if let Some(gate) = self.starter(&round) {
+                cut.push(gate);
+                round.remove(&gate);
+                left.extend(self.rounds_among(round));
+            }
+        }
+        cut
+    }
+
+    /// The places that can hold a level.
+    pub(crate) fn gates(&self) -> BTreeSet<usize> {
+        let gates = (0..self.places.len()).filter(|place| self.places[*place].hold.is_some());
+        gates.collect()
+    }
+
+    /// The gates of `held` in the order in which a loop is settled: as `starter` tells gates apart.
+    pub(crate) fn in_turn(&self, round: &BTreeSet<usize>, held: &BTreeSet<usize>) -> Vec<usize> {
+        let alike = self.ranks(round);
+        let mut gates: Vec<usize> = round.intersection(held).copied().collect();
+        gates.sort_by_key(|gate| (alike[gate], NaturalOrder::key(&self.places[*gate].name)));
+        gates
+    }
+
     /// The places a value of `round` gets to, those of `held` passing nothing on.
     pub(crate) fn beyond(&self, round: &BTreeSet<usize>, held: &BTreeSet<usize>) -> BTreeSet<usize> {
         let Some(start) = round.first() else {
@@ -282,7 +341,7 @@ impl Loops {
     /// alike in all of that, any of which would do, are told apart by their names.
     pub(crate) fn starter(&self, round: &BTreeSet<usize>) -> Option<usize> {
         let alike = self.ranks(round);
-        let gates = round.iter().copied().filter(|place| self.places[*place].flag.is_some());
+        let gates = round.iter().copied().filter(|place| self.places[*place].hold.is_some());
         gates.min_by_key(|gate| {
             let rest = round.iter().copied().filter(|place| place != gate).collect();
             (
