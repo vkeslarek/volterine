@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { Peaks, type Spread } from "../../src/model/Peaks";
 import { Plot, type PlotState } from "../../src/model/Plot";
 import { PlotGestures, type PlotGesture } from "../../src/model/PlotGestures";
-import type { Frame } from "../../src/model/PlotLayout";
+import { PlotLayout, type Frame } from "../../src/model/PlotLayout";
+import type { ResultSummary } from "../../src/model/ResultAnswers";
 import { PlotLimits, type Extents } from "../../src/model/PlotLimits";
 import { RangeBar } from "../../src/model/RangeBar";
 import { AxisScale, type Range } from "../../src/plot/AxisScale";
@@ -28,7 +29,7 @@ class Run {
       x: new AxisScale(x),
       ticks: [],
       labelled: true,
-      left: { scale: new AxisScale(y), ticks: [], title: "A" },
+      left: { scale: new AxisScale(y), ticks: [], unit: "A", title: "A" },
       right: undefined,
       curves,
     };
@@ -279,5 +280,63 @@ describe("the bar of the whole run", () => {
     };
     const path = RangeBar.path(trace, new AxisScale(whole), { from: 0, to: 1 }, 100, 20);
     expect(path.replaceAll(/[\d.]+ [\d.]+/g, "")).toBe("MLML");
+  });
+});
+
+describe("the two axes of a pane", () => {
+  /** A pane of a voltage from 0 to 1 and of a signal from 0 to `top`, and the plot it is of. */
+  const pane = (top: number, plot = Plot.of([])) => {
+    const drawn = [
+      { ...Run.drawn("V"), column: 0 },
+      { ...Run.drawn(""), column: 1, side: "right" as const },
+    ];
+    const frame: Frame = {
+      kind: "curves",
+      box: { left: 0, top: 0, width: 1000, height: 500 },
+      drawn,
+      units: { left: "V", right: "" },
+    };
+    const samples = (high: number): Samples => {
+      return { kind: "samples", x: Float64Array.of(0, 1e-3), y: Float64Array.of(0, high) };
+    };
+    const summary: ResultSummary = {
+      analysis: "transient",
+      signals: [],
+      scale: { name: "time", unit: "s", logarithmic: false },
+      run: "1",
+      state: "done",
+      rows: 2,
+      reach: [0, 1e-3],
+      readings: [],
+      notes: [],
+      elapsed: 1,
+      stale: false,
+      gone: undefined,
+      table: undefined,
+      references: [],
+      superseded: false,
+    };
+    const traces = new Map([
+      [0, samples(1)],
+      [1, samples(top)],
+    ]);
+    const [found] = PlotLayout.panes(plot, summary, [frame], traces, ["red"]);
+    if (found === undefined) {
+      throw new Error("a pane");
+    }
+    return found;
+  };
+
+  it("are one where they cover one stretch, named each, and stay one as they are turned", () => {
+    const one = pane(1.02);
+    expect(one.right?.ticks).toEqual(one.left.ticks);
+    expect(one.right?.scale.share(1)).toBe(one.left.scale.share(1));
+    expect([one.left.title, one.right?.title]).toEqual(["V", "signal"]);
+    // Turned out to the data, which each unit has its own of, both still end at one range.
+    const data = { x: undefined, y: { V: { from: -0.1, to: 1.1 }, "": { from: -0.1, to: 1.12 } }, body: {} };
+    const zoomed = PlotGestures.wheeled(Plot.of([]), [one], [500, 250], { factor: 0.5, vertical: false }, data);
+    expect(zoomed.y[""]).toEqual(zoomed.y["V"]);
+    const far = pane(300);
+    expect([far.left.scale.to < 2, (far.right?.scale.to ?? 0) > 300]).toEqual([true, true]);
   });
 });

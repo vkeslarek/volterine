@@ -10,7 +10,12 @@ import { VectorPainter } from "../../src/plot/VectorPainter";
 
 describe("a picture taken out", () => {
   it("holds the dense curve as drawn, the cursors, the names and the measurements, as XML", () => {
-    const side = { scale: new AxisScale({ from: 0, to: 2 }), ticks: [{ value: 0, share: 0, label: "0" }], title: "V" };
+    const side = {
+      scale: new AxisScale({ from: 0, to: 2 }),
+      ticks: [{ value: 0, share: 0, label: "0" }],
+      unit: "V",
+      title: "V",
+    };
     const svg = VectorPainter.svg({
       background: "white",
       legend: [

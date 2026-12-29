@@ -28,7 +28,7 @@ class View {
       x: new AxisScale(x),
       ticks: [],
       labelled: true,
-      left: { scale: new AxisScale(y), ticks: [], title: "A" },
+      left: { scale: new AxisScale(y), ticks: [], unit: "A", title: "A" },
       right: undefined,
       curves: traces.map((trace) => ({ trace, side: "left", colour: "red" })),
     };

@@ -65,6 +65,7 @@ export function PlotView(props: {
   const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
   const small = useTraces(summary, frames, whole, ratio);
   const data = useLimits(summary, frames, small, offered, plot.logarithmicY, x.logarithmic);
+  const sides = useMemo(() => PlotLayout.sides(frames), [frames]);
   const box = frames.at(-1)?.box;
   const last = panes.at(-1);
   const curvesInSmall = useMemo(
@@ -87,6 +88,7 @@ export function PlotView(props: {
       surface,
       colours,
       legend: Legend.entries(plot.curves, summary.signals, subjects, props.lacking),
+      sides,
       marks: OverlayMarks.of(plot, frames, drawing, atA, atB),
       notes: Scenes.notes(plot, measured, subjects),
     });
@@ -97,7 +99,7 @@ export function PlotView(props: {
   return (
     <div className="plot-column">
       <div className="plot-head">
-        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} />
+        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} sides={sides} />
         <ExpressionAdder summary={summary} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
         <ExportMenu summary={summary} plot={plot} directory={props.directory} scene={scene} />

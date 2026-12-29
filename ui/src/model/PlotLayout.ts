@@ -4,7 +4,7 @@ import { Family } from "./Family";
 import { AxisScale } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
-import type { Curve } from "./Curve";
+import { Curves, type Curve } from "./Curve";
 import { Legend } from "./Legend";
 import { Levels } from "./Levels";
 import { Tracks } from "../plot/Track";
@@ -66,6 +66,12 @@ export const DEGREES = "°";
 
 /** A curve with the name and the signal it has now. */
 type Shown = Pick<Drawn, "curve" | "name" | "signal">;
+
+/** The name of an axis whose curves have no unit. */
+const UNITLESS = "signal";
+
+/** The most the two axes of a pane may cover together, in times what each covers, to be drawn as one. */
+const ALIKE = 2;
 
 /** Building the layout of a plot. */
 export class PlotLayout {
@@ -226,7 +232,7 @@ export class PlotLayout {
         const held = trace === undefined ? undefined : Tracks.stepped(trace);
         const line = held === undefined || signal.states === undefined ? held : Tracks.line(held, signal.states);
         const lines = bits === 1 && line !== undefined ? [{ trace: line, side: "left" as const, colour: level }] : [];
-        const left = { scale: new AxisScale(LEVEL, false), ticks: [], title: "" };
+        const left = { scale: new AxisScale(LEVEL, false), ticks: [], unit: "", title: "" };
         return { ...shared, left, right: undefined, curves: lines, track };
       }
       const curves = frame.drawn.flatMap((drawn): CurvePicture[] => {
@@ -243,28 +249,52 @@ export class PlotLayout {
             : Family.colour(value, ends, colours[1] ?? "gray", colours[0] ?? "gray");
         return [{ trace: mapped, side: drawn.side, colour }];
       });
-      const axis = (side: Side): SidePicture | undefined => {
-        const unit = frame.units[side];
-        if (unit === undefined && side === "right") {
-          return undefined;
-        }
-        const scale = PlotLayout.along(
+      const scaled = (side: Side) =>
+        PlotLayout.along(
           plot,
-          unit ?? "",
+          frame.units[side] ?? "",
           curves.filter((curve) => curve.side === side),
           x,
         );
+      const two = frame.units.right !== undefined;
+      const [leftward, rightward] = PlotLayout.agreeing(plot, frame.units, [
+        scaled("left"),
+        two ? scaled("right") : undefined,
+      ]);
+      const axis = (side: Side, scale: AxisScale): SidePicture => {
+        const unit = frame.units[side];
         const ticks = scale.ticks(Math.max(3, Math.floor(frame.box.height / DOWN)));
-        return { scale, ticks, title: unit ?? "" };
+        return { scale, ticks, unit: unit ?? "", title: unit === "" ? UNITLESS : (unit ?? "") };
       };
-      const right = axis("right");
-      return {
-        ...shared,
-        left: axis("left") ?? { scale: AxisScale.around(0, 0), ticks: [], title: "" },
-        right,
-        curves,
-      };
+      const right = rightward === undefined ? undefined : axis("right", rightward);
+      return { ...shared, left: axis("left", leftward), right, curves };
     });
+  }
+
+  /** The side each curve is read on, by the key of the curve, in a pane that has two axes. */
+  public static sides(frames: readonly Pick<Frame, "drawn" | "units">[]): Map<string, Side> {
+    const two = frames.filter((frame) => frame.units.right !== undefined);
+    return new Map(two.flatMap((frame) => frame.drawn.map((drawn) => [Curves.key(drawn.curve), drawn.side])));
+  }
+
+  /**
+   * The two scales of a pane as they are drawn: one for both when neither was set by the person and they cover
+   * stretches of one size in one place, so that equal values stand at one height.
+   */
+  private static agreeing(
+    plot: PlotState,
+    units: Frame["units"],
+    [left, right]: [AxisScale, AxisScale | undefined],
+  ): [AxisScale, AxisScale | undefined] {
+    const given = [units.left, units.right].some((unit) => unit !== undefined && plot.y[unit] !== undefined);
+    if (right === undefined || given || left.logarithmic || right.logarithmic) {
+      return [left, right];
+    }
+    const from = Math.min(left.from, right.from);
+    const to = Math.max(left.to, right.to);
+    const alike = to - from <= ALIKE * Math.min(left.to - left.from, right.to - right.from);
+    const both = new AxisScale({ from, to });
+    return alike ? [both, both] : [left, right];
   }
 
   /** The whole picture. */

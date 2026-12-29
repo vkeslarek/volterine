@@ -1,6 +1,6 @@
 /** What the pointer does on a plot: zoom at the wheel, box, pan, and drag of an axis or a cursor. */
 
-import { AxisScale } from "../plot/AxisScale";
+import { AxisScale, type Range } from "../plot/AxisScale";
 import type { PanePicture } from "../plot/Picture";
 import type { Point } from "./Geometry";
 import type { PlotState } from "./Plot";
@@ -251,7 +251,7 @@ export class PlotGestures {
     if (axis === undefined) {
       return plot;
     }
-    const middle = data.body[axis.title];
+    const middle = data.body[axis.unit];
     const share = middle === undefined ? Number.NaN : axis.scale.share(middle);
     const held = share >= 0 && share <= 1 ? share : 0.5;
     return PlotGestures.along(plot, view, side, axis.scale.zoomedAt(held, factor), data, "zoom");
@@ -262,7 +262,7 @@ export class PlotGestures {
     if (side === "x") {
       return { ...plot, x: undefined };
     }
-    const unit = view[side]?.title ?? "";
+    const unit = view[side]?.unit ?? "";
     const { [unit]: range, ...y } = plot.y;
     const { [unit]: taken, ...cut } = plot.cut;
     return range === undefined && taken === undefined ? plot : { ...plot, y, cut };
@@ -314,7 +314,24 @@ export class PlotGestures {
     if (axis === undefined) {
       return plot;
     }
-    return PlotGestures.ranged(plot, axis.title, PlotLimits.held(axis.scale, next, data.y[axis.title], motion));
+    return PlotGestures.ranged(
+      plot,
+      axis.unit,
+      PlotLimits.held(axis.scale, next, PlotGestures.whole(view, side, data), motion),
+    );
+  }
+
+  /** The data that holds the axis of `side`: that of both when the two are drawn as one. */
+  private static whole(view: PanePicture, side: "left" | "right", data: Extents): Range | undefined {
+    const units = [view[side]?.unit ?? ""];
+    if (view.right?.scale.same(view.left.scale) === true) {
+      units.push(view[side === "left" ? "right" : "left"]?.unit ?? "");
+    }
+    const found = units.flatMap((unit) => data.y[unit] ?? []);
+    if (found.length === 0) {
+      return undefined;
+    }
+    return { from: Math.min(...found.map((each) => each.from)), to: Math.max(...found.map((each) => each.to)) };
   }
 
   /** `plot` with the range of the unit `unit` set by hand, which is no longer a cut. */

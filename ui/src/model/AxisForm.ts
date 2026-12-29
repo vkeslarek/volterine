@@ -23,7 +23,7 @@ export class AxisForm {
     if (pane === undefined || axis === undefined) {
       return undefined;
     }
-    const unit = side === "x" ? "" : (pane[side]?.title ?? "");
+    const unit = side === "x" ? "" : (pane[side]?.unit ?? "");
     const text = (value: number) => String(Number(value.toPrecision(6)));
     return { from: text(axis.from), to: text(axis.to), logarithmic: axis.logarithmic, unit };
   }

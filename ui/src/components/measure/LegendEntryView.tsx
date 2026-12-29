@@ -1,4 +1,4 @@
-import { PenLine, Ruler, X } from "lucide-react";
+import { PanelLeft, PanelRight, PenLine, Ruler, X } from "lucide-react";
 import { useState } from "react";
 
 import { useFunctions, useTarget } from "../../hooks/useComputed";
@@ -8,6 +8,7 @@ import { Curves } from "../../model/Curve";
 import type { LegendEntry } from "../../model/Legend";
 import { Plot, type PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
+import type { Side } from "../../plot/Picture";
 import { ExpressionField } from "./ExpressionField";
 import { MeasurePicker } from "./MeasurePicker";
 import { useCard, useChange } from "../../hooks/useCard";
@@ -15,7 +16,12 @@ import { useStudio } from "../../hooks/useStudio";
 import { LevelTools } from "./LevelTools";
 
 /** One curve of the legend: its name, a button that measures it, one that writes it anew and one that takes it out. */
-export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState; entry: LegendEntry }) {
+export function LegendEntryView(props: {
+  summary: ResultSummary;
+  plot: PlotState;
+  entry: LegendEntry;
+  side: Side | undefined;
+}) {
   const change = useChange();
   const studio = useStudio();
   const card = useCard();
@@ -54,6 +60,11 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
     >
       <span className={entry.family === undefined ? `swatch trace-${String(curve.colour % 6)}` : "swatch family"} />
       <span>{name}</span>
+      {props.side === undefined ? null : (
+        <span className="side" title={`Read on the ${props.side} axis`}>
+          {props.side === "left" ? <PanelLeft size={12} /> : <PanelRight size={12} />}
+        </span>
+      )}
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}
       {entry.signal?.bits === undefined ? null : <LevelTools curve={curve} name={name} signal={entry.signal} />}
       {entry.signal === undefined ? null : (
