@@ -20,7 +20,7 @@ Specified in [`analyses-and-results`](.specs/features/analyses-and-results/spec.
 | Results area | Curves under the drawing with zoom, cursors, Bode and a table, for operating point, DC sweep, AC and transient | On `main` |
 | Operating point on the sheet | Read the voltage of each net and the current of each part off the drawing; gm, output conductance and region of a transistor | In hand |
 | Transformer and port | Draw isolated supplies; place the ports of an S-parameter run | On `main` |
-| Every analysis | Noise, S parameters, poles and zeros, transfer function, sensitivity, periodic steady state; Smith and polar plots | Next |
+| Every analysis | Noise, S parameters, poles and zeros, transfer function, sensitivity, periodic steady state; Smith and polar plots | In hand |
 | Measure and export | Arithmetic on curves, measurements, CSV, PNG and SVG | Next |
 | The board | Many plots in one run that come back with the project; histogram, scatter and families of curves | Next |
 
@@ -32,10 +32,10 @@ signal, takes its type from the terminal it starts at, and converters join the w
 | | Piece | What you can do with it | State |
 | --- | --- | --- | --- |
 | 1 | Types on the sheet, with the first nine digital parts | Draw logic, and logic that drives a circuit | On `main` |
-| 2 | A converter offered where two types meet; the palette by type, with search and favourites | Draw a mixed sheet without leaving the wire | Next |
-| 3 | The logic library and buses | Counters, registers, adders, multiplexers | Next |
+| 2 | A converter offered where two types meet; the palette by type, with search and favourites | Draw a mixed sheet without leaving the wire | On `main` |
+| 3 | The logic library and buses | Counters, registers, adders, multiplexers | In hand |
 | 4 | Logic tracks under the analog curves | Read a timing diagram against a voltage | Next |
-| 5 | The signal wire: sources, maths, integrators, transfer functions, PID, limits, discrete blocks | Close a control loop of boxes around a circuit | Next |
+| 5 | The signal wire: sources, maths, integrators, transfer functions, PID, limits, discrete blocks | Close a control loop of boxes around a circuit | In hand |
 | 6 | ADC and DAC of N bits, sample and hold, PWM, sensors, meters | Build conversion chains; measure RMS, frequency and duty | Next |
 | 7 | Tables: lookup, ROM, truth table, state machine, state space | Fill in a table, or point at a file | Next |
 | 8 | Switches and power electronics | A half bridge with its gate driver, a motor and a controller | Next |
