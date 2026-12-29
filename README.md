@@ -312,7 +312,7 @@ feature is under `.specs/features/`.
 
 ```sh
 cargo test --workspace                   # the core, the server and the repository's rules
-cargo test --release -p volterine-core --test proofs -- --nocapture   # every model and random sheets; hours, by name
+cargo test --release -p volterine-core --test proofs -- --nocapture   # every model and random sheets, by name: `quick` minutes, `heavy` hours
 (cd ui && npm run lint && npm test)      # the front end's rules and model
 (cd ui && npm run test:browser)          # the application in an installed Chrome
 ```
