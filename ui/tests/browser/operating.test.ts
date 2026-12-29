@@ -229,7 +229,7 @@ describe("the operating point on the sheet", () => {
     await Sheets.solved();
     await expect.poll(() => Sheets.written()).toContain("4 V");
     await bench.move(5, 7);
-    for (let step = 0; step < 5; step += 1) {
+    for (let step = 0; step < 10; step += 1) {
       await bench.page.mouse.wheel(0, 300);
     }
     await expect.poll(() => Sheets.written()).toEqual([]);
@@ -302,6 +302,8 @@ describe("the operating point on the sheet", () => {
     await bench.page.keyboard.press("Shift+F4");
     // Zoomed in: two hundred parts fitted are too small for any value to be written.
     await bench.move(6, 0);
+    // Two notches: an event zooms one at most.
+    await bench.page.mouse.wheel(0, -600);
     await bench.page.mouse.wheel(0, -600);
     const without = await Sheets.drag(6, 0);
     await Sheets.show("V I");

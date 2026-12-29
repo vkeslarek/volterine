@@ -1,11 +1,14 @@
 import { useMemo } from "react";
 
+import { useSettled } from "../hooks/useSettled";
 import { useStudio, useView } from "../hooks/useStudio";
 import { useSheetSurface } from "../hooks/useSheetSurface";
 import { Gestures } from "../model/Gesture";
 import { Screen } from "../model/Screen";
 import { SheetPreview } from "../model/SheetPreview";
+import { LEAST_ZOOM } from "../model/SheetValues";
 import { States } from "../model/State";
+import { STEP } from "../model/Viewport";
 import { ContextMenu } from "./ContextMenu";
 import { Grid } from "./Grid";
 import { HintLine } from "./HintLine";
@@ -20,6 +23,9 @@ import { ValueTip } from "./ValueTip";
 import { Welcome } from "./Welcome";
 import { Wiring } from "./Wiring";
 
+/** How long the view stands still before lines take the width of the new zoom. */
+const STILL = 120;
+
 /** The drawing of the project in view. */
 export function SheetView() {
   const studio = useStudio();
@@ -31,6 +37,9 @@ export function SheetView() {
   const drag = useView((state) => Gestures.drag(state.gesture));
   const onConnector = useView((state) => state.onConnector);
   const surface = useSheetSurface();
+  // Every line's width follows the scale, so a change of it restyles the whole drawing: while the zoom turns, only the
+  // drawing's transform changes.
+  const widthScale = useSettled(tab?.viewport.scale() ?? STEP, STILL);
   const design = tab?.design;
   const chosen = tab?.selection;
   const view = useMemo(
@@ -82,14 +91,14 @@ export function SheetView() {
         <Grid viewport={viewport} />
         <g
           transform={`translate(${String(viewport.x)} ${String(viewport.y)}) scale(${String(viewport.scale())})`}
-          style={{ "--scale": viewport.scale() }}
+          style={{ "--scale": widthScale }}
         >
           <Wiring sheet={sheet} selection={selection} />
           <PlacedParts sheet={sheet} selection={selection} layer="lines" />
           <OpenPinMarks sheet={sheet} />
           <PlacedParts sheet={sheet} selection={selection} layer="letters" />
           <Marks sheet={sheet} selection={selection} />
-          <ValueMarks sheet={sheet} zoom={viewport.zoom} />
+          <ValueMarks sheet={sheet} shown={viewport.zoom >= LEAST_ZOOM} />
           <Overlay sheet={sheet} />
         </g>
       </svg>
