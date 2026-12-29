@@ -51,9 +51,8 @@ large drawings, long results and big libraries. What is found is put in order of
 
 ### Piece 11: a program to download
 
-It waits for Piperine to be ready: the first release stands on a released Piperine with its faster analog solver and its libraries of
-modules compiled beforehand, so that a downloaded Volterine does not make a person wait for models to compile. Until then it is built
-from source.
+It comes right after Piperine 0.5.0, on which it stands, and it is release 0.1.0. Making models compile beforehand comes to Piperine
+later and is not waited for. Until then Volterine is built from source.
 
 It closes the feature.
 
@@ -67,14 +66,26 @@ It closes the feature.
   piece is specified, after measuring size and start time, and with the licences of what is carried.
 - **An entry in the menu of applications**, with the icon (`assets/icon.svg`, already on the window and the page).
 
+## Workspace improvements
+
+The first thing after release 0.1.0: one window with a tab for each file, modules of your own, and code and drawing that follow each
+other. Ideas only, one folder each, listed in [`workspace-improvements`](.specs/features/workspace-improvements/idea.md).
+
+| | Piece | What you can do with it | State |
+| --- | --- | --- | --- |
+| 1 | Workspace tabs | Several files of a project open in one window, drawings and MSL | Later |
+| 2 | Custom modules | Write a module, place it as a block, double click it to change it | Later |
+| 3 | Code and drawing | Change the code and see it on the drawing, and the other way round | Later |
+| 4 | Drawing as component | Place a whole drawing inside another | Later |
+| 5 | Symbols | Give your module a symbol of its own | Later |
+| 6 | Code help | Completion, errors while you type, go to the definition, rename | Later |
+
 ## Later
 
 - **Variations:** sweeps of a param, Monte Carlo, optimisation, Fourier and distortion, variables on the sheet, live tuning.
 - **Documentation:** texts and shapes on the sheet, printing to PDF.
 - **Sources by equation**, and import of SPICE models.
-- **Your own parts:** one library tied to the models, with their symbols, once Piperine can hold them.
-- **Harmonic balance**, when Piperine has it.
 
 ## Not planned now
 
-Subcircuits, RF and microstrip parts, Verilog-A, board layout, and a catalogue of real parts by number.
+RF and microstrip parts, Verilog-A, board layout, and a catalogue of real parts by number.
