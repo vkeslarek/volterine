@@ -1,12 +1,14 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { States } from "../model/State";
 
 /** Problems of the drawing, the grid point under the pointer and the zoom. */
 export function StatusBar() {
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
+  const zoom = useView((state) => States.active(state)?.viewport.zoom);
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
   const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
@@ -72,7 +74,7 @@ export function StatusBar() {
           x {pointer[0]} y {pointer[1]}
         </span>
       )}
-      {tab === undefined ? null : <span className="mono">{Math.round(tab.viewport.zoom * 100)} %</span>}
+      {zoom === undefined ? null : <span className="mono">{Math.round(zoom * 100)} %</span>}
     </footer>
   );
 }

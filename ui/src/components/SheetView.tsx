@@ -2,6 +2,7 @@ import { useMemo } from "react";
 
 import { useSettled } from "../hooks/useSettled";
 import { useStudio, useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { useSheetSurface } from "../hooks/useSheetSurface";
 import { Gestures } from "../model/Gesture";
 import { Screen } from "../model/Screen";
@@ -30,7 +31,8 @@ const STILL = 120;
 export function SheetView() {
   const studio = useStudio();
   const catalog = useView((state) => state.catalog);
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
+  const viewport = useView((state) => States.active(state)?.viewport);
   const tool = useView((state) => state.tool.kind);
   const gesture = useView((state) => state.gesture);
   // Panning and boxing change nothing of the drawing: only a drag of parts or wires is previewed.
@@ -39,7 +41,7 @@ export function SheetView() {
   const surface = useSheetSurface();
   // Every line's width follows the scale, so a change of it restyles the whole drawing: while the zoom turns, only the
   // drawing's transform changes.
-  const widthScale = useSettled(tab?.viewport.scale() ?? STEP, STILL);
+  const widthScale = useSettled(viewport?.scale() ?? STEP, STILL);
   const design = tab?.design;
   const chosen = tab?.selection;
   const view = useMemo(
@@ -49,7 +51,7 @@ export function SheetView() {
         : SheetPreview.of(design, chosen, catalog, drag),
     [catalog, design, chosen, drag],
   );
-  if (view === undefined || tab === undefined || catalog === undefined) {
+  if (view === undefined || viewport === undefined || catalog === undefined) {
     return (
       <div className="sheet" ref={surface}>
         <Welcome />
@@ -57,7 +59,6 @@ export function SheetView() {
     );
   }
   const { sheet, selection } = view;
-  const { viewport } = tab;
   const cursor = Screen.cursor(tool, gesture, onConnector);
   return (
     <div className="sheet" ref={surface}>

@@ -1,17 +1,16 @@
 import { useDevice } from "../hooks/useValues";
-import { useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import type { Component } from "../model/Design";
 import { DeviceRows } from "../model/DeviceRows";
 import { Operating } from "../model/Operating";
 import { Results } from "../model/Results";
 import type { Sheet } from "../model/Sheet";
-import { States } from "../model/State";
 import { AllValues } from "./AllValues";
 import { ModelReading } from "./ModelReading";
 
 /** What the operating point says of one part. */
 export function DeviceValues(props: { sheet: Sheet; component: Component }) {
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const { readout, act } = useDevice(props.component.id);
   if (tab === undefined) {
     return null;
