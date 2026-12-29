@@ -13,6 +13,7 @@ import type { Point } from "../model/Geometry";
 import type { Trace } from "../plot/Trace";
 import type { Spread } from "../model/Peaks";
 import { useCard } from "./useCard";
+import { useLatest } from "./useLatest";
 import { useStudio, useView } from "./useStudio";
 
 /** The size of an element in CSS pixels, followed. */
@@ -82,34 +83,6 @@ export function useWheel(
       watched.removeEventListener("wheel", wheel);
     };
   }, [element]);
-}
-
-/**
- * What `ask` answers for the latest `key`. One request is out at a time; while it is, the last one wanted replaces those
- * waiting. Until an answer comes, the one before stays.
- */
-function useLatest<Answer>(ask: (() => Promise<Answer>) | undefined): Answer | undefined {
-  const studio = useStudio();
-  const [answer, setAnswer] = useState<Answer | undefined>(undefined);
-  const wanted = useRef<(() => Promise<Answer>) | undefined>(undefined);
-  const busy = useRef(false);
-  useEffect(() => {
-    wanted.current = ask;
-    if (busy.current || ask === undefined) {
-      return;
-    }
-    busy.current = true;
-    void (async () => {
-      for (let next = wanted.current; next !== undefined; next = wanted.current) {
-        wanted.current = undefined;
-        await studio.projects.attempt(async () => {
-          setAnswer(await next());
-        });
-      }
-      busy.current = false;
-    })();
-  }, [studio, ask]);
-  return ask === undefined ? undefined : answer;
 }
 
 /**

@@ -9,6 +9,7 @@ import type { PlotState } from "../model/Plot";
 import type { ResultSummary } from "../model/ResultAnswers";
 import { Results } from "../model/Results";
 import { States } from "../model/State";
+import { useLatest } from "./useLatest";
 import { useStudio, useView } from "./useStudio";
 import { useSubjects } from "./useSubjects";
 
@@ -83,31 +84,26 @@ export function useMeasured(summary: ResultSummary, plot: PlotState) {
   const requests = JSON.stringify(
     plot.measures.map((measure) => [measure.id, Measures.text(measure, subjects), Measures.range(measure, plot)]),
   );
-  const [fetched, setFetched] = useState<{ run: string; answers: ReadonlyMap<number, Answered> }>();
-  useEffect(() => {
+  const ask = useMemo(() => {
     if (target === undefined) {
       return undefined;
     }
-    let wanted = true;
-    void studio.projects.attempt(async () => {
+    return async () => {
       const answers = new Map<number, Answered>();
       for (const [id, text, range] of Results.requests(requests)) {
         const { directory, summary: asked } = target;
-        const ask = () => studio.computing.measure(target, text, range);
+        const measured = () => studio.computing.measure(target, text, range);
         const request = ["measurement", text, range, target.design];
-        const answer = await studio.results.read(directory, asked, request, ask);
+        const answer = await studio.results.read(directory, asked, request, measured);
+        // None of a result that a run has replaced meanwhile.
         if (answer === undefined) {
-          return;
+          return undefined;
         }
         answers.set(id, answer);
       }
-      if (wanted) {
-        setFetched({ run: target.summary.run, answers });
-      }
-    });
-    return () => {
-      wanted = false;
+      return { run: target.summary.run, answers };
     };
   }, [studio, target, requests]);
+  const fetched = useLatest(ask);
   return fetched?.run === summary.run ? fetched.answers : new Map<number, Answered>();
 }

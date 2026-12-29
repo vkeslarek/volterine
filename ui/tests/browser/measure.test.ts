@@ -87,6 +87,29 @@ describe("measuring and taking out", () => {
     await bench.page.keyboard.press("b");
     await bench.results.getByRole("button", { name: "Between the cursors: rise_time(probe1)" }).click();
     await expect.poll(() => Area.value("rise_time(probe1)")).not.toContain("µs");
+    // A cursor dragged over an answer that is slow to come asks once, and then for where it was left.
+    let asked = 0;
+    let free: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      free = resolve;
+    });
+    await bench.page.route("**/call", async (route) => {
+      if ((route.request().postData() ?? "").includes('"measurement"')) {
+        asked += 1;
+        await held;
+      }
+      await route.continue();
+    });
+    await Area.over(0.85);
+    await bench.page.mouse.down();
+    for (let move = 1; move <= 10; move += 1) {
+      await Area.over(0.85 - 0.01 * move);
+    }
+    await bench.page.mouse.up();
+    expect(asked).toBe(1);
+    free();
+    await expect.poll(() => asked).toBe(2);
+    await bench.page.unrouteAll({ behavior: "wait" });
   });
 
   it("export and read the file back", async () => {
