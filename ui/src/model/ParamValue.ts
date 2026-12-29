@@ -12,7 +12,12 @@ export class ParamValue {
     }
     switch (param.kind) {
       case "real":
-        return Quantity.read(text) === undefined ? "a number, with a suffix T G M k m u n p f a" : undefined;
+        if (Quantity.read(text) !== undefined) {
+          return undefined;
+        }
+        return Quantity.meant(text) === undefined
+          ? "a number, with a suffix T G M k m u n p f a"
+          : `a number: write ${Quantity.meant(text) ?? ""}`;
       case "integer":
         return /^(\d+|0x[\da-fA-F]+|0b[01]+)$/.test(text.trim()) ? undefined : "a whole number, or 0x.. or 0b..";
       case "bits":

@@ -1,4 +1,7 @@
-/** Numbers as a person types them: digits with an optional exponent or a suffix of MSL. */
+/**
+ * Numbers as a person types them: digits with an optional exponent, or with a suffix of MSL as engineers write one
+ * (`1k5`, `1meg`, `10 K`), and the letters of a unit after them (`4.7kΩ`). The core reads them alike.
+ */
 
 /** What a suffix multiplies by. */
 const SUFFIXES: Readonly<Record<string, number>> = {
@@ -16,6 +19,18 @@ const SUFFIXES: Readonly<Record<string, number>> = {
   a: 1e-18,
 };
 
+/** A number, then an exponent, or a suffix (with what follows the point after it) and a unit, each optional. */
+const SPELLED =
+  /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|(?:\s*([mM][eE][gG]|[TGMkKmuµμnpfa])(\d*))?(?:\s*(?:[Oo]hms?|Ω|Ω|Hz|[FHVAWs]))?)$/;
+
+/** A value as MSL writes it. */
+export interface Spelled {
+  /** The digits, with a point where there is one, and the exponent. */
+  readonly number: string;
+  /** The suffix, or nothing. */
+  readonly suffix: string;
+}
+
 /** The prefixes a result is written with. */
 const PREFIXES: readonly (readonly [number, string])[] = [
   [1e9, "G"],
@@ -31,16 +46,35 @@ const PREFIXES: readonly (readonly [number, string])[] = [
 
 /** Reading and writing of quantities. */
 export class Quantity {
-  /** The number `text` names; nothing when it is not a number with an optional suffix. */
-  public static read(text: string): number | undefined {
-    const trimmed = text.trim();
-    const match = /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|([TGMkmuµμnpfa]))?$/.exec(trimmed);
+  /** The number and suffix `text` is written with, the unit and the blanks gone; nothing when it is no value. */
+  public static spelled(text: string): Spelled | undefined {
+    const match = SPELLED.exec(text.trim());
     if (match === null) {
       return undefined;
     }
-    const [, number = "", exponent = "", suffix] = match;
-    const value = Number(`${number}${exponent}`) * (suffix === undefined ? 1 : (SUFFIXES[suffix] ?? 1));
+    const [, digits = "", exponent = "", written = "", fraction = ""] = match;
+    // What follows a suffix stands for what follows the point, which a number with a point has already.
+    if (fraction !== "" && digits.includes(".")) {
+      return undefined;
+    }
+    const suffix = written.length === 3 ? "M" : written === "K" ? "k" : written;
+    return { number: `${digits}${fraction === "" ? "" : `.${fraction}`}${exponent}`, suffix };
+  }
+
+  /** The number `text` names; nothing when it is no value. */
+  public static read(text: string): number | undefined {
+    const spelled = Quantity.spelled(text);
+    if (spelled === undefined) {
+      return undefined;
+    }
+    const value = Number(spelled.number) * (spelled.suffix === "" ? 1 : (SUFFIXES[spelled.suffix] ?? 1));
     return Number.isFinite(value) ? value : undefined;
+  }
+
+  /** The text meant by `text` written with a decimal comma, which no value takes: `2.2k` for `2,2k`. */
+  public static meant(text: string): string | undefined {
+    const pointed = text.trim().replace(",", ".");
+    return pointed !== text.trim() && Quantity.read(pointed) !== undefined ? pointed : undefined;
   }
 
   /**

@@ -688,7 +688,8 @@ impl<'catalog> Generator<'catalog> {
             match module.param(name) {
                 None => faults.push(format!("`{}` has no param `{name}`", module.name)),
                 Some(param) if self.value(param, value).is_none() => {
-                    faults.push(format!("`{value}` is not a value for `{name}`"));
+                    let meant = Quantity::meant(value).map_or_else(String::new, |meant| format!(": write {meant}"));
+                    faults.push(format!("`{value}` is not a value for `{name}`{meant}"));
                 }
                 Some(_) => {}
             }

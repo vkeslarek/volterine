@@ -1,4 +1,5 @@
-//! A number as a person types it: digits with an optional exponent or a suffix of MSL.
+//! A number as a person types it: digits with an optional exponent, or with a suffix of MSL as engineers write one (`1k5`,
+//! `1meg`, `10 K`), and the letters of a unit after them (`4.7kΩ`).
 
 /// The suffixes of MSL and what each multiplies by.
 const SUFFIXES: [(char, f64); 10] = [
@@ -14,6 +15,11 @@ const SUFFIXES: [(char, f64); 10] = [
     ('a', 1e-18),
 ];
 
+/// The units a value may end with: they say nothing the field does not.
+const UNITS: [&str; 13] = [
+    "ohms", "Ohms", "ohm", "Ohm", "Ω", "\u{2126}", "Hz", "F", "H", "V", "A", "W", "s",
+];
+
 /// A number that was read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Quantity {
@@ -26,23 +32,61 @@ pub struct Quantity {
 }
 
 impl Quantity {
-    /// Reads `text`; none when it is not a number with an optional suffix of `T G M k m u n p f a`.
+    /// Reads `text`; none when it is not a number with an optional suffix of `T G M meg k K m u n p f a`, which may
+    /// stand in place of the point (`1k5`), and an optional unit.
     pub fn read(text: &str) -> Option<Quantity> {
         let text = text.trim().replace(['µ', 'μ'], "u");
-        let suffix = text
-            .chars()
-            .last()
-            .and_then(|last| SUFFIXES.iter().find(|entry| entry.0 == last));
-        let number = match suffix {
-            Some(_) => &text[..text.len() - 1],
-            None => text.as_str(),
+        let (written, suffix) = Quantity::plain(&text)?;
+        let size = SUFFIXES.iter().find(|entry| Some(entry.0) == suffix);
+        let value = written.parse::<f64>().ok()? * size.map_or(1.0, |entry| entry.1);
+        let is_whole = suffix.is_none() && !written.contains(['.', 'e', 'E']);
+        let text = suffix.map_or_else(|| written.clone(), |suffix| format!("{written}{suffix}"));
+        value.is_finite().then_some(Quantity { text, value, is_whole })
+    }
+
+    /// The text meant by `text` written with a decimal comma, which no value takes: `2.2k` for `2,2k`.
+    pub fn meant(text: &str) -> Option<String> {
+        let pointed = text.trim().replacen(',', ".", 1);
+        (pointed != text.trim() && Quantity::read(&pointed).is_some()).then_some(pointed)
+    }
+
+    /// The number of `text` as MSL writes it and its suffix: the unit, the blanks and the other spellings gone.
+    fn plain(text: &str) -> Option<(String, Option<char>)> {
+        let number = |from: &str| {
+            let signed = from.strip_prefix('-').unwrap_or(from);
+            let digits = signed.find(|each: char| !each.is_ascii_digit() && each != '.');
+            from.len() - signed.len() + digits.unwrap_or(signed.len())
         };
-        if !Quantity::is_number(number) || (suffix.is_some() && number.contains(['e', 'E'])) {
+        let (mantissa, rest) = text.split_at(number(text));
+        if !Quantity::is_number(mantissa) {
             return None;
         }
-        let value = number.parse::<f64>().ok()? * suffix.map_or(1.0, |entry| entry.1);
-        let is_whole = suffix.is_none() && !number.contains(['.', 'e', 'E']);
-        value.is_finite().then_some(Quantity { text, value, is_whole })
+        if rest.starts_with(['e', 'E']) {
+            return Quantity::is_number(text).then(|| (text.to_string(), None));
+        }
+        let (suffix, rest) = Quantity::suffix(rest.trim_start());
+        let fraction = rest.len() - rest.trim_start_matches(|each: char| each.is_ascii_digit()).len();
+        let (fraction, rest) = rest.split_at(fraction);
+        let unit = rest.trim_start();
+        let lettered = unit.is_empty() || UNITS.contains(&unit);
+        let placed = fraction.is_empty() || (suffix.is_some() && !mantissa.contains('.'));
+        let written = match fraction {
+            "" => mantissa.to_string(),
+            fraction => format!("{mantissa}.{fraction}"),
+        };
+        (lettered && placed).then_some((written, suffix))
+    }
+
+    /// The suffix `text` begins with and what follows it.
+    fn suffix(text: &str) -> (Option<char>, &str) {
+        if text.get(..3).is_some_and(|start| start.eq_ignore_ascii_case("meg")) {
+            return (Some('M'), &text[3..]);
+        }
+        let first = text.chars().next().map(|each| if each == 'K' { 'k' } else { each });
+        match first.filter(|first| SUFFIXES.iter().any(|entry| entry.0 == *first)) {
+            Some(suffix) => (Some(suffix), &text[1..]),
+            None => (None, text),
+        }
     }
 
     /// The number.
@@ -123,5 +167,39 @@ impl Quantity {
     /// Whether `text` is one digit or more.
     fn is_digits(text: &str) -> bool {
         !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Quantity;
+
+    /// The rows of the page's own test of its reader, so that both read alike.
+    #[test]
+    fn the_spellings_of_an_engineer_are_read_and_a_comma_is_not() {
+        let read = [
+            ("1k5", "1.5k"),
+            ("1meg", "1M"),
+            ("1K", "1k"),
+            ("10 k", "10k"),
+            ("4.7kΩ", "4.7k"),
+            ("1kohm", "1k"),
+            ("4k7 Ω", "4.7k"),
+            ("100nF", "100n"),
+            ("5 V", "5"),
+            ("2.2MHz", "2.2M"),
+            ("1e-3", "1e-3"),
+        ];
+        for (written, plain) in read {
+            let quantity = Quantity::read(written).map(|quantity| (quantity.text, quantity.value));
+            let wanted = Quantity::read(plain).map(|quantity| (quantity.text, quantity.value));
+            assert_eq!(quantity, wanted, "{written}");
+            assert!(quantity.is_some_and(|quantity| quantity.0 == plain), "{written}");
+        }
+        for wrong in ["2,2k", "1.5k3", "1k5k", "10 5", "1e3V", "1kX", "k", "1.2.3", ""] {
+            assert_eq!(Quantity::read(wrong), None, "{wrong}");
+        }
+        assert_eq!(Quantity::meant("2,2k").as_deref(), Some("2.2k"));
+        assert_eq!(Quantity::meant("1,x"), None);
     }
 }
