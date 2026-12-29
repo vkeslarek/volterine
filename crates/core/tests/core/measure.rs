@@ -774,6 +774,14 @@ fn the_frequency_measurements_of_a_two_pole_amplifier() {
         1e-3,
     );
     assert!(written.reason("gain_margin(gain_out)").contains("never reaches -180"));
+    // A margin of any curve but a loop gain means nothing, which the reading says.
+    let margin = written.answer("phase_margin(gain_out)", None);
+    assert!(
+        margin["number"]["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("loop gain")),
+        "{margin}"
+    );
     assert!(written.fault("phase_margin(db20(gain_out))").1.contains("not its dB"));
     assert!(written.fault("maximum(gain_out)").1.contains("`mag()` or `db20()`"));
     written.holds(

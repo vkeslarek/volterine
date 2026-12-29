@@ -29,7 +29,7 @@ export interface FunctionEntry {
   readonly required: number;
   /** What the numbers it may take are called. */
   readonly numbers: readonly string[];
-  readonly needs: "any" | "time" | "frequency";
+  readonly needs: "any" | "time" | "response" | "density";
 }
 
 /** Reading the answers, and choosing the functions of a result. */
@@ -66,14 +66,15 @@ export class Computed {
       curves: each.field("curves").number(),
       required: each.field("least").number() - each.field("curves").number(),
       numbers: each.field("numbers").list((number) => number.text()),
-      needs: each.field("needs").choice(["any", "time", "frequency"]),
+      needs: each.field("needs").choice(["any", "time", "response", "density"]),
     }));
   }
 
-  /** The measurements that a result's scale allows. */
+  /** The measurements that fit a result: its scale, and over frequency whether it is of noise. */
   public static measurements(functions: readonly FunctionEntry[], summary: ResultSummary): FunctionEntry[] {
     const unit = summary.scale?.unit;
-    const allowed = { any: true, time: unit === "s", frequency: unit === "Hz" };
+    const noise = summary.analysis === "noise";
+    const allowed = { any: true, time: unit === "s", response: unit === "Hz" && !noise, density: noise };
     return functions.filter((each) => each.measure && allowed[each.needs]);
   }
 

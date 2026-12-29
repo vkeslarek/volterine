@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { AxisForm } from "../../src/model/AxisForm";
 import { Board } from "../../src/model/Board";
+import { Computed } from "../../src/model/Computed";
 import { Curves, type CurveName } from "../../src/model/Curve";
 import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
@@ -316,6 +317,28 @@ describe("a curve", () => {
     const curve = { subject: { kind: "probe", id: "p1" }, called: "vout", colour: 0 } as const;
     const asked = { kind: "picked", name: "rms", curves: [curve], numbers: [] } as const;
     expect(Measures.text({ id: 1, between: false, asked }, subjects)).toBe('rms("my out [1]")');
+  });
+
+  it("is offered the measurements that fit its analysis", () => {
+    const needs = ["any", "time", "response", "density"] as const;
+    const functions = needs.map((each) => ({
+      name: each,
+      title: each,
+      measure: true,
+      curves: 1,
+      numbers: [],
+      required: 0,
+      needs: each,
+    }));
+    const offered = (analysis: ResultSummary["analysis"], unit: string) => {
+      const summary = { ...Results.of([]), analysis, scale: { name: "x", unit, logarithmic: false } };
+      return Computed.measurements(functions, summary).map((each) => each.name);
+    };
+    expect([offered("transient", "s"), offered("ac", "Hz"), offered("noise", "Hz")]).toEqual([
+      ["any", "time"],
+      ["any", "response"],
+      ["any", "density"],
+    ]);
   });
 
   it("is said to be gone with its probe, and is back at undo", () => {

@@ -366,10 +366,10 @@ impl Evaluation<'_> {
         if needs == Needs::Time && unit != Unit::SECOND {
             return Err(arguments.wrong(0, "is of a run in time."));
         }
-        if needs == Needs::Frequency && unit != Unit::HERTZ {
+        if matches!(needs, Needs::Response | Needs::Density) && unit != Unit::HERTZ {
             return Err(arguments.wrong(0, "is of a run over frequency."));
         }
-        if needs == Needs::Frequency && arguments.function.name != "total" {
+        if needs == Needs::Response {
             return self.of_response(arguments, &scale);
         }
         if arguments.value(0)?.steps.is_some_and(Steps::counts) {
@@ -409,7 +409,11 @@ impl Evaluation<'_> {
         if !number.is_finite() {
             return Err(Stop::Missing("The response is nought everywhere.".to_string()));
         }
-        Ok(Value::number(number, unit))
+        let mut answer = Value::number(number, unit);
+        // A margin means something of the gain round a loop alone, which nothing here can know a curve to be.
+        answer.note = matches!(arguments.function.name, "phase_margin" | "gain_margin")
+            .then(|| "Of this curve taken as a loop gain.".to_string());
+        Ok(answer)
     }
 
     /// A measurement of the points of a real curve.
