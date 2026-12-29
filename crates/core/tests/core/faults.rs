@@ -27,6 +27,12 @@ struct Hung {
 }
 
 impl Hung {
+    /// The operating point of one transistor whose models' values nobody has looked at.
+    fn unread() -> Hung {
+        let ports = [("d", 3.0), ("g", 2.0), ("s", 0.0), ("b", 0.0)];
+        Hung::of("nmos4", "Mos1", &[], &ports, "27")
+    }
+
     /// `part` of `model` with `params`, each port at its voltage, at `temperature`.
     fn of(part: &str, model: &str, params: &[(&str, &str)], ports: &[(&str, f64)], temperature: &str) -> Hung {
         let mut drawing = Drawing::new().part_of("X1", part, model, [0, 0]);
@@ -201,6 +207,7 @@ fn every_transistor_of_every_model_shows_its_currents_and_voltages() {
             .iter()
             .map(|port| TerminalValue {
                 port: port.clone(),
+                net: String::new(),
                 current: Some(1.0),
                 voltage: Some(2.0),
             })
@@ -213,7 +220,7 @@ fn every_transistor_of_every_model_shows_its_currents_and_voltages() {
                 current: None,
                 terminals: terminals.clone(),
             };
-            let shown = readings.readout(part, &values, None, ValuesState::Fetching);
+            let shown = readings.readout(part, &values, None, ValuesState::Fetching(String::new()));
             assert!(
                 shown.terminals.len() > part.ports.len(),
                 "{} {model}: {shown:?}",
@@ -246,7 +253,8 @@ fn the_values_of_the_models_are_read_only_when_somebody_looks() {
     };
     assert_eq!(names(&first), names(&shown));
     assert_eq!(first["terminals"], shown["terminals"]);
-    assert_eq!(first["region"], json!({ "say": null }));
+    let limit = "Cut off: at or under the threshold with under 1 mA of drain current. With more: off, conducting.";
+    assert_eq!(first["region"], json!({ "say": null, "limit": limit }));
     assert_eq!(shown["region"]["say"], "saturation");
     assert!(shown["all"].as_array().is_some_and(|all| all.len() > 20));
     let inside = shown["inside"].as_array().expect("inside");
@@ -273,6 +281,15 @@ fn a_fault_of_a_metered_circuit_names_no_meter() {
     let answer = Bench::finish(&application, &start);
     let said = answer.to_string();
     assert!(!said.contains("_meter"), "{said}");
+    // A terminal that has its meter is still said once.
+    for issue in answer["issues"].as_array().expect("issues") {
+        let message = issue["message"].as_str().expect("a message");
+        let listed = message.split_once(": ").map_or(message, |(_, rest)| rest);
+        let listed = listed.split(". ").next().unwrap_or(listed);
+        let named: Vec<&str> = listed.split("; ").collect();
+        let once: std::collections::BTreeSet<&str> = named.iter().copied().collect();
+        assert_eq!(named.len(), once.len(), "{message}");
+    }
 }
 
 #[test]
@@ -285,4 +302,44 @@ fn a_missing_file_is_said_in_words() {
     let refused = hung.application.call("operating_point", arguments);
     let said = refused.expect_err("nothing to read").message;
     assert!(said.ends_with("operating.json`: the file is not there"), "{said}");
+}
+
+#[test]
+fn a_reading_says_what_it_does_and_can_be_stopped_and_asked_for_again() {
+    let hung = Hung::unread();
+    let first = Bench::call(&hung.application, "device_values", hung.asked());
+    assert_eq!(first["values"]["state"], "fetching");
+    let said = first["values"]["said"].as_str().expect("what it does");
+    assert!(said.ends_with(" s"), "{said}");
+    Bench::call(&hung.application, "stop_values", hung.asked());
+    for _ in 0..3 {
+        let stopped = Bench::call(&hung.application, "device_values", hung.asked());
+        assert_eq!(stopped["values"]["state"], "stopped", "it does not start by itself");
+    }
+    Bench::call(&hung.application, "read_values_again", hung.asked());
+    assert_eq!(hung.shown()["values"]["state"], "ready");
+}
+
+#[test]
+fn closing_the_project_ends_the_reading() {
+    let hung = Hung::unread();
+    Bench::call(&hung.application, "device_values", hung.asked());
+    Bench::call(&hung.application, "close_project", hung.asked());
+    std::thread::sleep(std::time::Duration::from_secs(20));
+    let folder = ResultFolder::of(std::path::Path::new(&hung.directory), "op");
+    assert!(!ResultFolder::values(&folder).exists(), "nothing went on reading");
+}
+
+#[test]
+fn a_reading_waits_for_a_run_in_course() {
+    let hung = Hung::unread();
+    let asked = json!({ "directory": hung.directory, "analysis": "transient" });
+    let run = Bench::call(&hung.application, "start_run", asked);
+    let waiting = Bench::call(&hung.application, "device_values", hung.asked());
+    assert_eq!(
+        waiting["values"],
+        json!({ "state": "fetching", "said": "waiting for the run" })
+    );
+    Bench::finish(&hung.application, &run);
+    assert_eq!(hung.shown()["values"]["state"], "ready");
 }

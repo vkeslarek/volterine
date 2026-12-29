@@ -2,6 +2,7 @@
 //! writes the rows as Piperine makes them.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
@@ -224,8 +225,9 @@ impl ResultRecorder {
             self.manifest.table = self.tabulated(output);
             let notes = self.table_notes();
             self.manifest.notes.extend(notes);
-            self.manifest.readings = self.readings(output);
-            self.write_operating(output)?;
+            let numbers = output.numbers();
+            self.manifest.readings = self.readings(&numbers);
+            self.write_operating(&numbers)?;
         }
         if let Some(writer) = self.writer.as_mut() {
             let flushed = writer.flush();
@@ -280,7 +282,7 @@ impl ResultRecorder {
     }
 
     /// The values of an operating point, a reading for each signal.
-    fn readings(&self, output: &RunOutput) -> Vec<Reading> {
+    fn readings(&self, numbers: &HashMap<usize, f64>) -> Vec<Reading> {
         if !self.is_operating_point() {
             return Vec::new();
         }
@@ -289,20 +291,20 @@ impl ResultRecorder {
             .iter()
             .map(|signal| Reading {
                 signal: ResultRecorder::entry(signal, 0, None),
-                value: output.reading(signal.print),
+                value: numbers.get(&signal.print).copied(),
             })
             .collect()
     }
 
     /// Writes what an operating point gives of the parts.
-    fn write_operating(&self, output: &RunOutput) -> Result<(), SimulationFault> {
+    fn write_operating(&self, numbers: &HashMap<usize, f64>) -> Result<(), SimulationFault> {
         if !self.is_operating_point() {
             return Ok(());
         }
         let file = OperatingFile {
             run: self.manifest.run.clone(),
             grounded: self.recording.parts.grounded.clone(),
-            parts: self.recording.parts.values(|print| output.reading(print)),
+            parts: self.recording.parts.values(|print| numbers.get(&print).copied()),
             start: self.start.clone(),
         };
         file.write(&self.folder)

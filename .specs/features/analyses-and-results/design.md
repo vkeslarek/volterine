@@ -175,7 +175,7 @@ No sign or factor of a current or voltage is worked out from a model. The meters
 A small-signal value is the model's, so that of the transistor inside its series resistances. Its sign and multiplier are
 data (`value`, and `exchanged` for a model that goes on reporting by the port names after drain and source changed places), and
 each is held by a finite difference of the terminal current in three operating points, N and P, and with a multiplier
-(`tests/core/proof.rs`; BSIM, HiSIM and SOI in `tests/heavy_models.rs`). A value that does not agree is not shown.
+(`tests/core/proof.rs`; `cargo test` proves one model of each family; every model, BSIM, HiSIM and SOI included, is the target `proofs`, run by name). A value that does not agree is not shown.
 
 **Region.** A voltage times the part's `polarity` is written as of its N twin. Drain and source are taken as they conduct: the
 lower of the two is the source (`reversed` is added when that is the port `d`).
@@ -186,17 +186,31 @@ lower of the two is the source (`reversed` is added when that is the port `d`).
 | | off, conducting | the same with 1 mA or more (a body diode) |
 | | linear | otherwise, `VDS` under the saturation voltage, or under gate overdrive for a model that reports none |
 | | saturation | otherwise |
-| junctions | cut off | every terminal under 1 µA |
+| junctions | cut off | collector and emitter under 1 nA |
 | | active | the forward junction carries, the reverse under a hundredth of it |
 | | reverse active | the other way round |
 | | saturation | both carry |
+
+The voltages of a channel are those inside the series resistances: the ones the model reports (`across`, `gate` and
+`gate_exchanged` in `readings.json`), or for HiSIM HV the terminal voltages less the drops it reports. Where a formula cannot
+be read there is no region. A model set to keep its resistances inside its equations (`folded`:
+HiSIM 2 and HV with their analytic `corsrd`) has none. The limit under which a part is cut off is told in the region's hint.
+
+**The body diode.** An output (or body) conductance is the slope of the terminal current: a model that reports `gbd` and `gbs`
+has them in its formula, `tied` being the one for a reversed channel whose bulk and source are one net (two nets at one
+voltage are not tied). For one that does not (VDMOS, BSIM3 v1), `diode` names its diode currents and a value is held back
+when the conductance one of them adds, its slope at the point, is over a thousandth of it: `I`/25 mV forward; none backward
+while the current is no more than a leak of 1 nS drives, and as forward past that (breakdown). A value held back shows a
+mark that gives the reason; a value the model does not report is not listed.
 
 A junction's current is what the model reports (`cbe`, `cbc`; VBIC from `gpi`, `gmu` and `kT/q`). When neither accounts for what
 the terminals carry, or a model gives no threshold, no region is said.
 
 **The wait.** A run asks for the circuit's currents and voltages alone, so it is no longer than before. The models' values need
 a second run that prints them all; it is started the first time a part is looked at (selected), kept in `values.json` beside the
-result, and the panel shows the same lines before and after, with `…` for a number on its way.
+result, and the panel shows the same lines before and after, with `…` for a number on its way. It says what the reading is
+doing and can stop it; a failed or stopped one is asked again by "Try again". A reading waits for a run in course and ends
+when its project is closed. Nothing is said from a result in words while the drawing is not the one it came from.
 
 ## 6. The analyses in the dialog
 

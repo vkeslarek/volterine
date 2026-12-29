@@ -36,6 +36,9 @@ pub struct Family {
     pub regions: Vec<String>,
     /// Params set where the model has them, so that every slope is more than noise.
     pub params: BTreeMap<String, String>,
+    /// The values that must not be shown at any point, the model not reporting what they would need.
+    #[serde(default)]
+    pub silent: Vec<String>,
 }
 
 /// What is written in `proofs.json`.
@@ -43,30 +46,32 @@ pub struct Family {
 pub struct Proofs {
     /// The families, by name.
     families: BTreeMap<String, Family>,
-    /// The models that compile in seconds, by family.
+    /// The models that compile in seconds, by family; families joined by `+` go on one sheet, so that it compiles once.
     light: BTreeMap<String, Vec<String>>,
     /// The models that take up to a minute each to compile, by family.
     heavy: BTreeMap<String, Vec<String>>,
+    /// One model that compiles in seconds of each family: what `cargo test` proves.
+    everyday: BTreeMap<String, Vec<String>>,
     /// The families whose models' values take so much memory to gather that few copies go on one sheet, and how many.
     together: BTreeMap<String, usize>,
 }
 
 impl Proofs {
-    /// The proofs of the list called `list`: `light` or `heavy`.
+    /// The proofs of the list called `list`: `everyday`, `light` or `heavy`.
     pub fn of(list: &str) -> Vec<Proof> {
         let written: Proofs = serde_json::from_str(PROOFS).expect("the proofs are written");
-        let models = if list == "heavy" {
-            &written.heavy
-        } else {
-            &written.light
+        let models = match list {
+            "heavy" => &written.heavy,
+            "light" => &written.light,
+            _ => &written.everyday,
         };
         models
             .iter()
-            .flat_map(|(family, models)| {
-                let together = written.together.get(family).copied().unwrap_or(usize::MAX);
-                let family = &written.families[family];
+            .flat_map(|(joined, models)| {
+                let together = written.together.get(joined).copied().unwrap_or(usize::MAX);
+                let families: Vec<Family> = joined.split('+').map(|name| written.families[name].clone()).collect();
                 models.iter().map(move |model| Proof {
-                    family: family.clone(),
+                    families: families.clone(),
                     model: model.clone(),
                     together,
                 })
@@ -78,6 +83,8 @@ impl Proofs {
 /// One copy of the transistor: which point, which port is stepped and by how much, and its multiplier.
 #[derive(Debug, Clone)]
 struct Copy {
+    /// Which of the proof's families.
+    family: usize,
     /// Which operating point.
     point: usize,
     /// The port stepped, and by how much.
@@ -162,6 +169,11 @@ impl Solved {
         self.sources.extend(other.sources);
     }
 
+    /// What the panel shows of copy `copy`.
+    pub fn readout(&self, copy: usize) -> &Value {
+        &self.copies[copy]
+    }
+
     /// The number of the line `name` of the list `list` of copy `copy`.
     fn number(&self, copy: usize, list: &str, name: &str) -> Option<f64> {
         let lines = self.copies[copy][list].as_array()?;
@@ -187,8 +199,8 @@ impl Solved {
 
 /// The proof of one model.
 pub struct Proof {
-    /// How its family is worked.
-    pub family: Family,
+    /// How each family on its sheet is worked.
+    pub families: Vec<Family>,
     /// The model proved.
     pub model: String,
     /// How many copies are on one sheet: a large model's values take much memory to gather.
@@ -203,11 +215,19 @@ impl Proof {
         let entry = readings.entry(&self.model).expect("an entry");
         let catalog = Bench::catalog();
         let multiplies = catalog.module(&self.model).expect("a model").param("m").is_some();
-        let copies: Vec<(f64, &str, Copy)> = [(1.0, &self.family.parts[0]), (-1.0, &self.family.parts[1])]
+        let copies: Vec<(f64, &str, Copy)> = [1.0, -1.0]
             .into_iter()
-            .flat_map(|(sign, part)| {
+            .flat_map(|sign| {
+                self.families
+                    .iter()
+                    .enumerate()
+                    .map(move |(family, worked)| (sign, family, worked))
+            })
+            .flat_map(|(sign, family, worked)| {
+                let part = &worked.parts[usize::from(sign < 0.0)];
                 let ports = &catalog.part(part).expect("a part").ports;
-                self.copies(ports, multiplies)
+                // One multiplied point for each model tells whether its multiplier is in every value.
+                self.copies(family, ports, multiplies && family == 0)
                     .into_iter()
                     .map(move |copy| (sign, part.as_str(), copy))
             })
@@ -234,7 +254,8 @@ impl Proof {
             let place = from + usize::try_from(at).expect("few");
             let name = format!("X{place}");
             drawing = drawing.part_of(&name, part, &self.model, [at % 6 * 100, at / 6 * 60]);
-            for (param, value) in &self.family.params {
+            let family = &self.families[copy.family];
+            for (param, value) in &family.params {
                 if module.param(param).is_some() {
                     drawing = drawing.set(&name, param, value);
                 }
@@ -250,7 +271,7 @@ impl Proof {
                         "voltage-dc",
                         [at % 6 * 100 + 8 + number * 10, at / 6 * 60 + 30],
                     )
-                    .set(&source, "dc", &format!("{}", copy.voltage(&self.family, *sign, port)));
+                    .set(&source, "dc", &format!("{}", copy.voltage(family, *sign, port)));
                 nets.push((
                     format!("n{place}_{port}"),
                     [format!("{source}.p"), format!("{name}.{port}")],
@@ -268,7 +289,7 @@ impl Proof {
 
     /// The copies one part needs: each point as it is and with each port stepped up and down, and the first point again
     /// with a multiplier.
-    fn copies(&self, ports: &[String], multiplies: bool) -> Vec<Copy> {
+    fn copies(&self, family: usize, ports: &[String], multiplies: bool) -> Vec<Copy> {
         let steps: Vec<Option<(String, f64)>> = std::iter::once(None)
             .chain(
                 ports
@@ -276,15 +297,17 @@ impl Proof {
                     .flat_map(|port| [STEP, -STEP].map(|step| Some((port.clone(), step)))),
             )
             .collect();
-        let points = self.family.points.len();
+        let points = self.families[family].points.len();
         let plain = steps.iter().flat_map(|stepped| {
             (0..points).map(move |point| Copy {
+                family,
                 point,
                 stepped: stepped.clone(),
                 multiplied: false,
             })
         });
         let multiplied = steps.iter().filter(|_| multiplies).map(|stepped| Copy {
+            family,
             point: 0,
             stepped: stepped.clone(),
             multiplied: true,
@@ -301,11 +324,15 @@ impl Proof {
     ) -> Vec<String> {
         let mut places: BTreeMap<String, usize> = BTreeMap::new();
         for (place, (sign, copy)) in copies.iter().enumerate() {
-            let key = format!("{sign} {} {:?} {}", copy.point, copy.stepped, copy.multiplied);
+            let key = format!(
+                "{sign} {} {} {:?} {}",
+                copy.family, copy.point, copy.stepped, copy.multiplied
+            );
             places.insert(key, place);
         }
-        let find = |sign: f64, point: usize, stepped: Option<(String, f64)>, multiplied: bool| {
-            places.get(&format!("{sign} {point} {stepped:?} {multiplied}")).copied()
+        let find = |sign: f64, of: &Copy, stepped: Option<(String, f64)>| {
+            let key = format!("{sign} {} {} {stepped:?} {}", of.family, of.point, of.multiplied);
+            places.get(&key).copied()
         };
         let mut wrong: Vec<String> = (0..copies.len())
             .flat_map(|place| solved.meters(place))
@@ -315,15 +342,14 @@ impl Proof {
             if copy.stepped.is_some() {
                 continue;
             }
-            let exchanged = self.family.points[copy.point]
-                .get("d")
-                .is_some_and(|volts| *volts < 0.0);
+            let family = &self.families[copy.family];
+            let exchanged = family.points[copy.point].get("d").is_some_and(|volts| *volts < 0.0);
             let turned = |port: &str| match port {
                 "d" if exchanged => "s".to_string(),
                 "s" if exchanged => "d".to_string(),
                 other => other.to_string(),
             };
-            if let Some(said) = self.family.regions.get(copy.point).filter(|_| entry.region.is_some()) {
+            if let Some(said) = family.regions.get(copy.point).filter(|_| entry.region.is_some()) {
                 let shown = &solved.copies[place]["region"]["say"];
                 if shown != said.as_str() {
                     eprintln!("{}", solved.copies[place]["main"]);
@@ -333,10 +359,21 @@ impl Proof {
                     ));
                 }
             }
+            let ports = &Bench::catalog().part(&family.parts[0]).expect("a part").ports;
             for first in entry.first.iter().filter(|first| !first.n_only || *sign > 0.0) {
+                if family.silent.contains(&first.name) {
+                    let shown = solved.number(place, "main", &first.name);
+                    if shown.is_some() {
+                        wrong.push(format!(
+                            "{} sign {sign} point {}: {} {shown:?} is shown beside a conducting diode",
+                            self.model, copy.point, first.name
+                        ));
+                    }
+                    continue;
+                }
                 let Some(slope) = &first.slope else {
                     // A voltage of the model, such as a threshold, is turned around in the P twin.
-                    let twin = find(-*sign, copy.point, None, copy.multiplied).expect("the twin");
+                    let twin = find(-*sign, copy, None).expect("the twin");
                     let shown = solved.number(place, "main", &first.name);
                     let other = solved.number(twin, "main", &first.name);
                     // The two polarities start from their own params: the sizes differ, the signs are opposite.
@@ -352,16 +389,19 @@ impl Proof {
                     continue;
                 };
                 let (current, voltage) = (turned(&slope.current), turned(&slope.voltage));
-                let [up, down] = [STEP, -STEP].map(|step| {
-                    find(*sign, copy.point, Some((voltage.clone(), step)), copy.multiplied).expect("the stepped copy")
-                });
+                // A part whose bulk is tied to its source has no voltage of its own to move.
+                if !ports.contains(&voltage) {
+                    continue;
+                }
+                let [up, down] = [STEP, -STEP]
+                    .map(|step| find(*sign, copy, Some((voltage.clone(), step))).expect("the stepped copy"));
                 let difference = (solved.current(up, &current) - solved.current(down, &current)) / (2.0 * STEP);
                 let shown = solved.number(place, "main", &first.name);
                 let agrees = shown.is_some_and(|shown| (shown - difference).abs() <= difference.abs() * SHARE + LEAST);
                 if !agrees {
                     wrong.push(format!(
                         "{} {} sign {sign} point {} m3 {}: {} {shown:?} is not {difference:e}",
-                        self.model, self.family.parts[0], copy.point, copy.multiplied, first.name
+                        self.model, family.parts[0], copy.point, copy.multiplied, first.name
                     ));
                 }
             }

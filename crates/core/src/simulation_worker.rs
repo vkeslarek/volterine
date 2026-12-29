@@ -1,5 +1,6 @@
 //! The child process: it reads one job, has Piperine do it and answers line by line. It ends when its input closes.
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -257,6 +258,7 @@ impl SimulationWorker {
 
     /// Reads every value the models report from the circuit that the run `run` kept, and writes `values.json`.
     fn values(job: &Job, run: &str) -> Result<(), Vec<SimulationFault>> {
+        SimulationWorker::stage("preparing");
         let refused = |refusal: Refusal| vec![SimulationFault::new("host", refusal.message)];
         let folder = ResultFolder::of(&job.directory, ANALYSIS);
         let operating = OperatingFile::read(&folder, run).map_err(refused)?;
@@ -268,14 +270,19 @@ impl SimulationWorker {
         order.levels.clone_from(&operating.start.levels);
         let variables = Piperine::model_variables(&circuit, &order)?;
         let plan = ValuePlan::ask(&operating.parts, &mut order, variables);
-        let output = if order.print.is_empty() {
-            None
+        let numbers = if order.print.is_empty() {
+            HashMap::new()
         } else {
-            Some(Piperine::run(&circuit, &order, &mut |_| {}, &mut NoRows)?)
+            let mut events = |event: RunEvent| match event {
+                RunEvent::Compiling => SimulationWorker::stage("compiling the models"),
+                RunEvent::Running => SimulationWorker::stage("solving"),
+                RunEvent::Share(_) => {}
+            };
+            Piperine::run(&circuit, &order, &mut events, &mut NoRows)?.numbers()
         };
         let values = ValuesFile {
             run: run.to_string(),
-            parts: plan.values(|print| output.as_ref().and_then(|answer| answer.reading(print))),
+            parts: plan.values(|print| numbers.get(&print).copied()),
         };
         // A later run has the folder by now.
         OperatingFile::read(&folder, run).map_err(refused)?;

@@ -198,8 +198,8 @@ describe("the operating point on the sheet", () => {
     await expect.poll(() => Sheets.greyed()).toBe(1);
     expect(await Sheets.note()).toEqual([expect.stringContaining("Changed since")]);
     expect(await panel.innerText()).toContain("From before the last change.");
-    await bench.click(20, 6);
-    await bench.page.keyboard.press("Control+z");
+    // By the button: in a field, Ctrl+Z takes back the typing.
+    await bench.page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect.poll(() => Sheets.greyed()).toBe(0);
     expect(await Sheets.note()).toEqual([]);
     // A rename changes the circuit that is written, and keeps every value on its net and part.
@@ -257,6 +257,18 @@ describe("the operating point on the sheet", () => {
     expect(await said.innerText()).toContain("the whole circuit is at rest; give V1 an offset");
     await said.getByRole("button", { name: "V1" }).click();
     await expect.poll(() => bench.field("Name").inputValue()).toBe("V1");
+    // Once the source is changed, nothing is said from the run of the drawing as it was, in the dialog either.
+    await bench.enter(bench.field("Offset (V)"), "5");
+    await expect.poll(() => said.count()).toBe(0);
+    await bench.page.keyboard.press("F5");
+    const dialog = bench.page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Run", exact: true }).waitFor();
+    expect(await dialog.locator(".sources-line").count()).toBe(0);
+    await bench.page.keyboard.press("Escape");
+    // Undone back to the drawing that ran, it speaks again.
+    // By the button: in a field, Ctrl+Z takes back the typing.
+    await bench.page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
+    await expect.poll(() => said.innerText()).toContain("the whole circuit is at rest");
   });
 
   it("never mixes the values of two open projects", async () => {

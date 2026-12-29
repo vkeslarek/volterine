@@ -348,7 +348,7 @@ impl<'catalog> Generator<'catalog> {
                     metered: free(format!("{stem}_metered")),
                     terminal: terminal.id.clone(),
                 };
-                meters.insert(terminal.id, meter);
+                meters.insert(terminal.id.clone(), meter);
             }
         }
         meters
@@ -707,6 +707,10 @@ impl<'catalog> Generator<'catalog> {
             })
             .collect();
         let params = params.join(", ");
+        let written = self
+            .catalog
+            .module(&meter.model)
+            .map_or_else(|| meter.model.clone(), Generator::written_name);
         for placed in wiring.meters.values() {
             let component = placed.terminal.split('.').next().unwrap_or_default();
             let Some(upstream) = wiring.upstream(&placed.terminal) else {
@@ -714,7 +718,7 @@ impl<'catalog> Generator<'catalog> {
             };
             let line = format!(
                 "    let {} = {}({upstream}, {}) {{ {params} }};",
-                placed.instance, meter.model, placed.metered
+                placed.instance, written, placed.metered
             );
             writing.element_line(component, line);
         }
