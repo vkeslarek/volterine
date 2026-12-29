@@ -931,6 +931,13 @@ button.part[aria-pressed="true"] {
   color: var(--muted);
 }
 
+.held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
 .grid-tools {
   display: flex;
   gap: var(--s1);

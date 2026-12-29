@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { GridFault, ParamGrid } from "../model/ParamGrid";
 import { RowWindow } from "../model/RowWindow";
+import type { Held } from "../model/TableEntry";
 import type { Tabled } from "../model/Tabled";
 import { GridCell } from "./GridCell";
 
@@ -13,7 +14,9 @@ export function GridRows(props: {
   table: Tabled;
   faults: readonly GridFault[];
   locked: boolean;
-  paste: (row: number, column: number, text: string) => void;
+  held: readonly Held[];
+  enter: (row: number, column: number, text: string, typed: boolean) => void;
+  forget: (row: number, column: number) => void;
   edit: (grid: ParamGrid) => void;
 }) {
   const { grid, table, faults, locked } = props;
@@ -63,8 +66,12 @@ export function GridRows(props: {
                       label={`${props.label}, row ${String(row + 1)}, ${titles[column] ?? String(column + 1)}`}
                       value={cell}
                       fault={marks.get(`${String(row)} ${String(column)}`)}
-                      paste={(text) => {
-                        props.paste(row, column, text);
+                      held={props.held.find((entry) => entry.cell?.row === row && entry.cell.column === column)}
+                      enter={(text, typed) => {
+                        props.enter(row, column, text, typed);
+                      }}
+                      forget={() => {
+                        props.forget(row, column);
                       }}
                     />
                   ),

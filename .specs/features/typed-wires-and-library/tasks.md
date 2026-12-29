@@ -160,14 +160,19 @@ ROM, Truth table, State machine. The grid and file editors of Properties.
 | T37 | A journey in headless Chrome; README | TW-28 | browser `tables` |
 | T38 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
 
-## Numbers into a table (repair after verification 1)
+## Numbers into a table (repairs after verifications 1 and 2)
 
 One reader (`number_block.rs`) serves typed cells, pasted blocks and files, by one rule:
 
-- Cells are set apart by tabs if the text has any, else by semicolons, else by commas and blanks.
-- A comma between two digits is a decimal one under tabs or semicolons, or when the whole text is one value. Where commas
-  set cells apart, one that may as well be decimal is refused: beside blanks, or as the only comma of a row of a
-  one-column table.
+- Cells are set apart by tabs if the text has any, else by semicolons, else by blanks or by commas.
+- A comma may be a decimal one, one of thousands or (where no tab or semicolon is there) set cells apart; a point may
+  be decimal or of thousands. Every such reading of the whole text in which each cell is a number is kept, then those
+  that fit the table's columns (in a file, a point has a time and a value). One left is used, several are asked side by
+  side (`0,5` is 0.5 / `0,5` is 0 and 5) and a file keeps the choice in its param (`:comma`), none is refused.
+- A typed cell is one number, never two. What is refused or asked stays in its cell, marked, until it is settled.
+- A save waits for what is still being read, a cell open at the save included.
+- A line before the numbers that begins with `#` and a blank or a word is a comment; `#N/A`, `###` and `#DIV/0!` are
+  faults at their cell.
 - A first row is a header only when no cell of it can be a number and each reads as a name or a unit; a unit scales its
   column. A byte order mark is skipped.
 - An empty cell stays empty (`?` in the text of the param), marked at its cell and refused in a file.

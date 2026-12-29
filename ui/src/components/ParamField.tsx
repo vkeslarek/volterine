@@ -15,12 +15,15 @@ export function ParamField(props: {
   taking?: object | undefined;
   /** For a param edited as a grid. */
   table?: Tabled | undefined;
+  /** The component whose param this is. */
+  owner?: string | undefined;
 }) {
   const { param, value, commit } = props;
   const hint = [param.description, param.writtenType, param.condition].filter(Boolean).join(" · ");
   const kind = ParamGrid.kindOf(param);
   if (props.table !== undefined && kind !== undefined) {
-    return <GridField param={param} kind={kind} table={props.table} value={value} commit={commit} />;
+    const owner = props.owner ?? "";
+    return <GridField owner={owner} param={param} kind={kind} table={props.table} value={value} commit={commit} />;
   }
   if (param.kind === "boolean" || param.kind === "choice") {
     const variants = param.kind === "boolean" ? ["true", "false"] : param.variants;

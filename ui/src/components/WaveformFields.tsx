@@ -37,6 +37,7 @@ export function WaveformFields(props: { sheet: Sheet; component: Component }) {
               key={param.name}
               param={param}
               table={Tables.waveform(model, param)}
+              owner={component.name}
               value={component.waveform?.params[param.name] ?? ""}
               commit={(value) => {
                 studio.editing.param(component.name, param.name, value, true);

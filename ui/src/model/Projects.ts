@@ -5,6 +5,7 @@ import type { Backend } from "./Backend";
 import { CatalogReader } from "./Catalog";
 import type { Design } from "./Design";
 import type { Editing } from "./Editing";
+import type { Edits } from "./Edits";
 import { Laid } from "./Laid";
 import { States } from "./State";
 import type { Store } from "./Store";
@@ -30,8 +31,12 @@ export class Projects {
   /** What was said of the last failed save, by project folder. */
   private readonly failedSaves = new Map<string, string>();
 
+  /** The edits still on their way. */
+  private readonly edits: Edits;
+
   /** The projects of the state in `store`. */
-  public constructor(store: Store, backend: Backend, editing: Editing) {
+  public constructor(store: Store, backend: Backend, editing: Editing, edits: Edits) {
+    this.edits = edits;
     this.store = store;
     this.backend = backend;
     this.editing = editing;
@@ -92,6 +97,10 @@ export class Projects {
    * asked for is written, or was not.
    */
   public async save(directory = this.store.get().active): Promise<boolean> {
+    // What was typed as the save was asked for is part of it.
+    if (this.edits.busy) {
+      await this.edits.done();
+    }
     const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
     const under = this.saving.get(directory);
     if (tab === undefined) {
@@ -143,8 +152,8 @@ export class Projects {
   /** Closes a tab; one with changes asks first unless `discard` is set. */
   public close(directory: string, discard = false): void {
     const under = this.saving.get(directory);
-    if (!discard && under !== undefined) {
-      void under.done.then(() => {
+    if (!discard && (under !== undefined || this.edits.busy)) {
+      void Promise.all([under?.done, this.edits.done()]).then(() => {
         this.close(directory);
       });
       return;

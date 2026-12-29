@@ -84,6 +84,10 @@ struct Arguments {
     column: Option<usize>,
     /// The inputs of the truth table pasted into.
     inputs: Option<usize>,
+    /// Whether the text was typed in one cell.
+    typed: Option<bool>,
+    /// The reading chosen of a file that may be read in more than one way.
+    reading: Option<String>,
 }
 
 impl Arguments {
@@ -324,8 +328,8 @@ impl Application {
         );
         let shape = self.table_shape(&model, &param)?;
         let name = Arguments::need(arguments.name, "name")?;
-        let value = files.take(&name, &Arguments::need(arguments.text, "text")?, &shape)?;
-        Ok(json!({ "value": value }))
+        let text = Arguments::need(arguments.text, "text")?;
+        Application::answer(&files.take(&name, &text, &shape, arguments.reading.as_deref())?)
     }
 
     /// The table of a param that names a file of the project.
@@ -348,6 +352,7 @@ impl Application {
         let target = Target {
             column: Arguments::need(arguments.column, "column")?,
             inputs: arguments.inputs,
+            typed: arguments.typed.unwrap_or(false),
         };
         let text = Arguments::need(arguments.text, "text")?;
         Application::answer(&self.table_shape(&model, &param)?.pasted(&text, target)?)

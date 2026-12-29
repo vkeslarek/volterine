@@ -1,6 +1,7 @@
 /** The files of tables: taken into the project of the drawing in view, and read from it. */
 
 import type { Backend } from "./Backend";
+import type { Json } from "./Json";
 import { Projects } from "./Projects";
 import type { Store } from "./Store";
 
@@ -13,10 +14,18 @@ export interface Filed {
   readonly param: string;
 }
 
-/** Where in a table a text goes: the column of its first cell, and the inputs of a truth table. */
+/** Where in a table a text goes: the column of its first cell, the inputs of a truth table, and whether it was typed. */
 export interface Place {
   readonly column: number;
   readonly inputs?: number | undefined;
+  readonly typed?: boolean | undefined;
+}
+
+/** One way a text may be read: its name, what it makes of the text, and the rows of a paste read so. */
+export interface Reading {
+  readonly id: string;
+  readonly said: string;
+  readonly rows: string[][];
 }
 
 /** The core's files of tables. */
@@ -32,25 +41,50 @@ export class TableFiles {
     this.backend = backend;
   }
 
-  /** Copies a file called `name` with `text` into the project: what the param then holds, or why it was refused. */
-  public async take(table: Filed, name: string, text: string): Promise<{ value: string } | { fault: string }> {
+  /** Copies a file called `name` into the project: what the param holds, how it may be read, or why it was refused. */
+  public async take(
+    table: Filed,
+    name: string,
+    text: string,
+    reading?: string,
+  ): Promise<{ value: string } | { readings: Reading[] } | { fault: string }> {
     const directory = this.store.tab()?.directory ?? "";
+    const { model, param } = table;
     try {
-      const answer = await this.backend.call("take_table_file", { directory, ...table, name, text });
-      return { value: answer.field("value").text() };
+      const answer = await this.backend.call("take_table_file", { directory, model, param, name, text, reading });
+      const readings = answer.field("readings").optional((list) => TableFiles.readings(list));
+      return readings === undefined ? { value: answer.field("value").text() } : { readings };
     } catch (error) {
       return { fault: Projects.said(error) };
     }
   }
 
-  /** The cells of `text` pasted or typed at `place` of a table, as the core reads them, or why it does not. */
-  public async numbers(table: Filed, place: Place, text: string): Promise<{ rows: string[][] } | { fault: string }> {
+  /** The cells of `text` pasted or typed at `place`, as the core reads them: one way, several or none. */
+  public async numbers(
+    table: Filed,
+    place: Place,
+    text: string,
+  ): Promise<{ rows: string[][] } | { readings: Reading[] } | { fault: string }> {
+    const { model, param } = table;
     try {
-      const answer = await this.backend.call("read_numbers", { ...table, ...place, text });
-      return { rows: answer.field("rows").list((row) => row.list((cell) => cell.text())) };
+      const answer = await this.backend.call("read_numbers", { model, param, ...place, text });
+      const readings = answer.field("readings").optional((list) => TableFiles.readings(list));
+      return readings === undefined ? { rows: TableFiles.rows(answer.field("rows")) } : { readings };
     } catch (error) {
       return { fault: Projects.said(error) };
     }
+  }
+
+  private static rows(json: Json): string[][] {
+    return json.list((row) => row.list((cell) => cell.text()));
+  }
+
+  private static readings(json: Json): Reading[] {
+    return json.list((each) => ({
+      id: each.field("id").text(),
+      said: each.field("said").text(),
+      rows: TableFiles.rows(each.field("rows")),
+    }));
   }
 
   /** The table of the param value `value`. */

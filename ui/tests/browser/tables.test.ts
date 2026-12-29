@@ -89,10 +89,30 @@ describe("tables", () => {
     await Hand.shows("Points", 2, "Value", "8");
     expect((await Hand.params("from-table"))["points"]).toBe("0 7, 1m 8, 2m 2, 3m 2.5");
     await Hand.paste("Points", 1, "Time (s)", "0\t1\n1m\t3");
-    await Hand.paste("Points", 1, "Time (s)", "1,5 2,5");
-    await bench.page.getByText("may be one number or two").waitFor();
     await Hand.shows("Points", 2, "Value", "3");
-    expect((await Hand.params("from-table"))["points"]).toBe("0 1, 1m 3, 2m 2, 3m 2.5");
+    // A save asked for with a cell still open takes it in, every time.
+    for (let time = 100; time < 120; time += 1) {
+      await Hand.cell("Points", 1, "Value").fill(String(time));
+      expect((await Hand.params("from-table"))["points"]).toBe(`0 ${String(time)}, 1m 3, 2m 2, 3m 2.5`);
+    }
+    await bench.enter(Hand.cell("Points", 1, "Value"), "1");
+    await Hand.shows("Points", 1, "Value", "1");
+    // What is refused stays in its cell, marked, while another thing is in view.
+    await bench.enter(Hand.cell("Points", 1, "Time (s)"), "1,5 2,5");
+    await Hand.told("Points", 1, "Time (s)", "is no value");
+    await bench.click(10, 10);
+    await bench.click(0, 0);
+    await Hand.shows("Points", 1, "Time (s)", "1,5 2,5");
+    await Hand.told("Points", 1, "Time (s)", "is no value");
+    await bench.enter(Hand.cell("Points", 1, "Time (s)"), "0");
+    await expect.poll(() => Hand.cell("Points", 1, "Time (s)").getAttribute("title"), SAVED).toBeNull();
+    // A column that reads two ways changes nothing until one is picked.
+    await Hand.paste("Points", 1, "Time (s)", "0,0\n0,001");
+    await bench.page.getByRole("button", { name: "`0,0` is 0 and 0" }).waitFor();
+    await Hand.shows("Points", 2, "Time (s)", "1m");
+    await bench.page.getByRole("button", { name: "`0,0` is 0.0" }).click();
+    await Hand.shows("Points", 2, "Time (s)", "0.001");
+    expect((await Hand.params("from-table"))["points"]).toBe("0.0 1, 0.001 3, 2m 2, 3m 2.5");
     expect(await bench.page.locator(".table-picture polyline").count()).toBe(1);
 
     const file = join(bench.folder, "scope.csv");

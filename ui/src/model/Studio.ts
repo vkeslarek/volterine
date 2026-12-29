@@ -1,5 +1,7 @@
 /** The studio: the state and everything that changes it. */
 
+import { Edits } from "./Edits";
+import { TableEntry } from "./TableEntry";
 import { TableFiles } from "./TableFiles";
 import type { Backend } from "./Backend";
 import { Computing } from "./Computing";
@@ -41,18 +43,22 @@ export class Studio {
   public readonly hover: PlotHover;
   /** The files of tables. */
   public readonly tables: TableFiles;
+  /** What is typed, pasted and chosen for them. */
+  public readonly entries: TableEntry;
 
   /** A studio over `backend`. */
   public constructor(backend: Backend, theme: Theme = "system", parent?: string, shelf?: Shelf) {
     this.store = new Store(theme, parent, shelf);
     this.backend = backend;
     this.editing = new Editing(this.store);
-    this.projects = new Projects(this.store, backend, this.editing);
+    const edits = new Edits();
+    this.projects = new Projects(this.store, backend, this.editing, edits);
     this.results = new Results(this.store, backend, this.projects);
     this.computing = new Computing(backend);
     this.exporting = new Exporting(backend, this.projects);
     this.hover = new PlotHover(this.store, this.results);
     this.tables = new TableFiles(this.store, backend);
+    this.entries = new TableEntry(this.store, this.tables, edits);
     this.pointing = new Pointing(this.store, this.editing, this.results);
     this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing);
     this.keyboard = new Keyboard(this.store, this.editing, this.pointing, {

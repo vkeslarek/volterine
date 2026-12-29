@@ -1,23 +1,66 @@
 //! The one reader of the numbers a person gives a table: typed in a cell, pasted, or in a file.
 //!
-//! The rule. Cells are set apart by tabs if the text has any, else by semicolons if it has any, else by commas and
-//! blanks. A comma between two digits is a decimal one where tabs or semicolons set the cells apart, or where the whole
-//! text is one value. Where commas set cells apart, one that may as well be decimal is refused: beside blanks, or as
-//! the only comma of a row of a table of one column. A first row is a header only when no cell of it can be a number
-//! and each reads as a name or a unit; `time [ms]` there scales its column. An empty cell stays empty.
+//! The rule. Tabs set cells apart if the text has any, else semicolons, and every mark inside a cell belongs to its
+//! number; else cells are set apart by blanks, or by commas and blanks. A comma inside a number is then a decimal one
+//! (`0,5`), one of thousands (`1,234`) or no part of it (`0,5` is 0 and 5), and a point is decimal, or of thousands in a
+//! text that has a comma too or a number with two points. Every reading of the whole text by one of these is kept when
+//! each cell of it is a number; the table then keeps those that fit its columns. One left is used, several are asked,
+//! none is refused. A typed cell is one number, never two. A first row is a header only when no cell of it can be a
+//! number and each reads as a name or a unit; `time [ms]` there scales its column. A line before the numbers that
+//! begins with `#` and a blank or a word is a comment. An empty cell stays empty.
 
+use crate::generator::Generator;
 use crate::quantity::Quantity;
 
 /// The units a header may name, each after an SI prefix or none.
 const UNITS: [&str; 7] = ["s", "V", "A", "Hz", "Ω", "ohm", "Ohm"];
 
-/// Why a text does not read, and the line of it.
+/// What the cells of a text are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Content {
+    /// Numbers with a suffix of MSL.
+    Numbers,
+    /// Whole numbers.
+    Words,
+    /// Words in hexadecimal, as a file holds them; each is judged by its reader.
+    Hexadecimal,
+    /// Levels of a truth table, judged by its reader.
+    Levels,
+}
+
+/// What a comma and a point are in one reading of a text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Convention {
+    /// The point is decimal and the comma, if any, of thousands.
+    Point,
+    /// The comma is decimal and the point, if any, of thousands.
+    Comma,
+    /// Commas set cells apart and the point is decimal.
+    Apart,
+}
+
+impl Convention {
+    /// Its name, which a file param keeps.
+    pub fn name(self) -> &'static str {
+        match self {
+            Convention::Point => "point",
+            Convention::Comma => "comma",
+            Convention::Apart => "apart",
+        }
+    }
+}
+
+/// Why no reading of a text holds, and the line of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unread {
     /// The line, the first being 1.
     pub line: usize,
-    /// What is wrong there.
-    pub said: String,
+    /// The column of the cell that is no value, the first being 1.
+    pub column: usize,
+    /// What is written on the line.
+    pub written: String,
+    /// The cell.
+    pub cell: String,
 }
 
 /// One row of a text.
@@ -27,63 +70,182 @@ pub struct Line {
     pub number: usize,
     /// What is written on it.
     pub written: String,
-    /// Its cells, a decimal comma made a point; an empty one is empty.
+    /// Its cells, their numbers with a point and no mark of thousands; an empty one is empty.
     pub cells: Vec<String>,
 }
 
-/// The rows of a text, cut into cells.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// The rows of a text, cut into cells by one convention.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NumberBlock {
+    /// The convention it is read by.
+    pub convention: Convention,
+    /// The mark that sets its cells apart, where it has one.
+    pub apart: Option<char>,
     /// The first row when it is a header.
     pub header: Option<Line>,
     /// The rows under it.
     pub lines: Vec<Line>,
-    /// Whether commas set the cells apart.
-    pub comma_apart: bool,
 }
 
 impl NumberBlock {
-    /// Reads `text` for a table of `columns` columns, none where it may have any number; `hexadecimal` where a word of
-    /// hexadecimal digits is a number.
-    pub fn read(text: &str, columns: Option<usize>, hexadecimal: bool) -> Result<NumberBlock, Unread> {
-        let text = text.trim_start_matches('\u{feff}');
-        let written: Vec<(usize, &str)> = text
-            .lines()
-            .enumerate()
-            .map(|(place, line)| (place + 1, line.split("//").next().unwrap_or_default()))
-            .filter(|(_, line)| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-            .collect();
+    /// Every reading of `text` whose cells are all what `content` says; `typed` where the text is one cell.
+    pub fn readings(text: &str, content: Content, typed: bool) -> Result<Vec<NumberBlock>, Unread> {
+        let written = NumberBlock::written(text.trim_start_matches('\u{feff}'));
         let apart = ['\t', ';']
             .into_iter()
-            .find(|mark| written.iter().any(|(_, line)| line.trim_matches(' ').contains(*mark)));
-        let single = matches!(written.as_slice(), [(_, line)] if !line.trim().contains(char::is_whitespace));
-        let mut block = NumberBlock {
-            comma_apart: apart.is_none() && written.iter().any(|(_, line)| line.contains(',')),
-            ..NumberBlock::default()
-        };
-        for (number, line) in written {
-            let cells = match apart {
-                Some(mark) => line.split(mark).map(|cell| NumberBlock::pointed(cell.trim())).collect(),
-                None if single && NumberBlock::is_decimal_comma(line.trim()) => {
-                    vec![NumberBlock::pointed(line.trim())]
-                }
-                None => {
-                    NumberBlock::cut_at_commas(line.trim(), columns).map_err(|said| Unread { line: number, said })?
-                }
+            .find(|mark| !typed && written.iter().any(|(_, line)| line.trim_matches(' ').contains(*mark)));
+        let comma = written.iter().any(|(_, line)| line.contains(','));
+        let pointed_twice = written
+            .iter()
+            .flat_map(|(_, line)| line.split([',', ';', ' ', '\t']))
+            .any(|word| word.matches('.').count() > 1);
+        let mut conventions = Vec::new();
+        if content == Content::Numbers {
+            conventions.push(Convention::Point);
+            if comma || pointed_twice {
+                conventions.push(Convention::Comma);
+            }
+        } else if apart.is_some() || typed || !comma {
+            conventions.push(Convention::Point);
+        }
+        if apart.is_none() && !typed && comma {
+            conventions.push(Convention::Apart);
+        }
+        let mut found = Vec::new();
+        let mut worst: Option<(usize, Unread)> = None;
+        for convention in conventions {
+            let mut block = NumberBlock {
+                convention,
+                apart,
+                header: None,
+                lines: Vec::new(),
             };
-            let row = Line {
-                number,
-                written: line.trim().to_string(),
-                cells,
-            };
-            let names = NumberBlock::names(&row.written, apart);
-            if block.header.is_none() && block.lines.is_empty() && NumberBlock::is_header(&names, hexadecimal) {
-                block.header = Some(Line { cells: names, ..row });
-            } else {
-                block.lines.push(row);
+            let mut bad = Vec::new();
+            for (number, line) in &written {
+                let cells: Vec<&str> = match (apart, convention) {
+                    _ if typed => vec![line.trim()],
+                    (Some(mark), _) => line.split(mark).map(str::trim).collect(),
+                    (None, Convention::Apart) => NumberBlock::cut_at_commas(line),
+                    (None, Convention::Point | Convention::Comma) => line.split_whitespace().collect(),
+                };
+                if block.header.is_none() && block.lines.is_empty() && !typed {
+                    let names = NumberBlock::names(line.trim(), apart);
+                    if NumberBlock::is_header(&names, content == Content::Hexadecimal) {
+                        block.header = Some(Line {
+                            number: *number,
+                            written: line.trim().to_string(),
+                            cells: names,
+                        });
+                        continue;
+                    }
+                }
+                let cells = cells
+                    .iter()
+                    .enumerate()
+                    .map(|(column, cell)| {
+                        NumberBlock::value(cell, content, convention).unwrap_or_else(|| {
+                            bad.push(Unread {
+                                line: *number,
+                                column: column + 1,
+                                written: line.trim().to_string(),
+                                cell: (*cell).to_string(),
+                            });
+                            String::new()
+                        })
+                    })
+                    .collect();
+                block.lines.push(Line {
+                    number: *number,
+                    written: line.trim().to_string(),
+                    cells,
+                });
+            }
+            match bad.first() {
+                None => found.push(block),
+                Some(first) if worst.as_ref().is_none_or(|(count, _)| bad.len() < *count) => {
+                    worst = Some((bad.len(), first.clone()));
+                }
+                Some(_) => {}
             }
         }
-        Ok(block)
+        match worst {
+            Some((_, unread)) if found.is_empty() => Err(unread),
+            _ => Ok(found),
+        }
+    }
+
+    /// The lines of `text` that are not blank nor a comment, each with its number.
+    fn written(text: &str) -> Vec<(usize, &str)> {
+        let mut found: Vec<(usize, &str)> = Vec::new();
+        for (place, line) in text.lines().enumerate() {
+            let line = line.split("//").next().unwrap_or_default();
+            if line.trim().is_empty() || (found.is_empty() && NumberBlock::is_comment(line.trim())) {
+                continue;
+            }
+            found.push((place + 1, line));
+        }
+        found
+    }
+
+    /// Whether a line begins with `#` and a blank or a word, which an error of a spreadsheet (`#N/A`, `###`,
+    /// `#DIV/0!`) does not.
+    fn is_comment(line: &str) -> bool {
+        let Some(rest) = line.strip_prefix('#') else {
+            return false;
+        };
+        let word = rest.split([' ', '\t', ',', ';']).next().unwrap_or_default();
+        rest.is_empty()
+            || rest.starts_with([' ', '\t'])
+            || (word.starts_with(char::is_alphabetic) && !word.contains(['/', '!', '?']))
+    }
+
+    /// `cell` as the reading writes it, when it is what `content` says.
+    fn value(cell: &str, content: Content, convention: Convention) -> Option<String> {
+        if cell.is_empty() {
+            return Some(String::new());
+        }
+        match content {
+            Content::Numbers => NumberBlock::number(cell, convention),
+            Content::Words => Generator::whole(cell).map(|_| cell.to_string()),
+            Content::Hexadecimal => Some(cell.to_string()),
+            Content::Levels => (!cell.contains([',', ' '])).then(|| cell.to_string()),
+        }
+    }
+
+    /// `cell` read as a number by `convention`, written with a point and no mark of thousands.
+    fn number(cell: &str, convention: Convention) -> Option<String> {
+        let (decimal, thousands) = match convention {
+            Convention::Point => ('.', Some(',')),
+            Convention::Comma => (',', Some('.')),
+            Convention::Apart => ('.', None),
+        };
+        let (sign, digits) = cell.strip_prefix('-').map_or(("", cell), |rest| ("-", rest));
+        let end = digits
+            .find(|each: char| !(each.is_ascii_digit() || Some(each) == thousands))
+            .unwrap_or(digits.len());
+        let (whole, rest) = digits.split_at(end);
+        let groups: Vec<&str> = thousands.map_or_else(|| vec![whole], |mark| whole.split(mark).collect());
+        let grouped = match groups.as_slice() {
+            [_] => true,
+            [first, others @ ..] => {
+                (1..=3).contains(&first.len()) && !first.starts_with('0') && others.iter().all(|group| group.len() == 3)
+            }
+            [] => false,
+        };
+        let (fraction, tail) = match rest.strip_prefix(decimal) {
+            Some(after) => {
+                let end = after.find(|each: char| !each.is_ascii_digit()).unwrap_or(after.len());
+                let (fraction, tail) = after.split_at(end);
+                (Some(fraction), tail)
+            }
+            None => (None, rest),
+        };
+        if !grouped || fraction.is_some_and(str::is_empty) || tail.contains(['.', ',']) {
+            return None;
+        }
+        let point = fraction.map(|fraction| format!(".{fraction}")).unwrap_or_default();
+        let written = format!("{sign}{}{point}{tail}", groups.concat());
+        Quantity::read(&written).map(|_| written)
     }
 
     /// What each of `cells` of a header multiplies the numbers under it by; `columns` are the titles of the table's,
@@ -153,57 +315,18 @@ impl NumberBlock {
         names
     }
 
-    /// The cells of a line of a text that has no tab and no semicolon.
-    fn cut_at_commas(line: &str, columns: Option<usize>) -> Result<Vec<String>, String> {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let commas = line.matches(',').count();
-        let doubtful = if words.len() > 1 {
-            words.iter().find(|word| NumberBlock::has_digits_around_comma(word))
-        } else {
-            words
-                .first()
-                .filter(|word| columns == Some(1) && commas == 1 && NumberBlock::has_digits_around_comma(word))
-        };
-        if let Some(word) = doubtful {
-            return Err(format!(
-                "`{word}` may be one number or two: write a decimal one with a point, or set the cells apart with `;` \
-                 or tabs"
-            ));
+    /// The cells of a line where commas and blanks set them apart; nothing between two commas is an empty one.
+    fn cut_at_commas(line: &str) -> Vec<&str> {
+        let line = line.trim();
+        if !line.contains(',') {
+            return line.split_whitespace().collect();
         }
-        if commas == 0 {
-            return Ok(words.into_iter().map(str::to_string).collect());
-        }
-        let cells = line.split(',').flat_map(|part| {
-            let words: Vec<String> = part.split_whitespace().map(str::to_string).collect();
-            if words.is_empty() { vec![String::new()] } else { words }
-        });
-        Ok(cells.collect())
-    }
-
-    /// Whether `word` has a comma with a digit on each side.
-    fn has_digits_around_comma(word: &str) -> bool {
-        let bytes = word.as_bytes();
-        bytes.windows(3).any(|three| match three {
-            [before, b',', after] => before.is_ascii_digit() && after.is_ascii_digit(),
-            _ => false,
-        })
-    }
-
-    /// Whether `cell` is one number written with a decimal comma.
-    fn is_decimal_comma(cell: &str) -> bool {
-        cell.matches(',').count() == 1
-            && !cell.contains('.')
-            && NumberBlock::has_digits_around_comma(cell)
-            && Quantity::read(&cell.replace(',', ".")).is_some()
-    }
-
-    /// `cell` with its decimal comma made a point.
-    fn pointed(cell: &str) -> String {
-        if NumberBlock::is_decimal_comma(cell) {
-            cell.replace(',', ".")
-        } else {
-            cell.to_string()
-        }
+        line.split(',')
+            .flat_map(|part| {
+                let words: Vec<&str> = part.split_whitespace().collect();
+                if words.is_empty() { vec![""] } else { words }
+            })
+            .collect()
     }
 
     /// Whether no cell can be a number and each one reads as a name or a unit.

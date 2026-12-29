@@ -1,5 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
+import type { Held } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
@@ -118,6 +119,8 @@ export interface State {
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
   readonly naming: { readonly key: string } | undefined;
+  /** What was typed, pasted or chosen for a table and is not taken, by where it was meant for. */
+  readonly held: Readonly<Record<string, Held>>;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
@@ -150,6 +153,7 @@ export class States {
       values: "off",
       parent,
       shelf,
+      held: {},
       notice: undefined,
       naming: undefined,
       area: [900, 600],

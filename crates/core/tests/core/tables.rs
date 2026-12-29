@@ -241,7 +241,12 @@ impl Filled {
         let arguments = json!({ "directory": directory, "model": model, "param": param, "name": name, "text": text });
         Bench::application()
             .call("take_table_file", arguments)
-            .map(|answer| answer["value"].as_str().expect("a value").to_string())
+            .map(|answer| {
+                let value = answer["value"].as_str();
+                value
+                    .unwrap_or_else(|| panic!("`{text}` is not taken: {answer}"))
+                    .to_string()
+            })
             .map_err(|refusal| refusal.message)
     }
 }
@@ -466,30 +471,72 @@ fn a_table_that_cannot_be_is_refused_at_its_part() {
     );
 }
 
-/// What is typed, pasted or put in a file reads by one rule, and what may be read two ways is refused.
+/// What is typed, pasted or put in a file reads by one rule, and what may be read two ways is asked.
 #[test]
 fn numbers_read_the_same_however_they_come_and_are_never_guessed() {
-    let read = |model: &str, param: &str, column: usize, inputs: Option<usize>, text: &str| {
+    let ask = |model: &str, param: &str, column: usize, inputs: Option<usize>, typed: bool, text: &str| {
         let mut arguments = json!({ "model": model, "param": param, "column": column, "text": text });
         arguments["inputs"] = json!(inputs);
+        arguments["typed"] = json!(typed);
         Bench::application()
             .call("read_numbers", arguments)
-            .map(|answer| answer["rows"].clone())
             .map_err(|refusal| refusal.message)
+    };
+    let read = |model: &str, param: &str, column: usize, inputs: Option<usize>, text: &str| {
+        ask(model, param, column, inputs, false, text).map(|answer| answer["rows"].clone())
     };
     let points = |column: usize, text: &str| read("LookupTable", "points", column, None, text);
     let list = |text: &str| read("StateSpace", "b", 0, None, text);
     let truth = |text: &str| read("TruthTable", "outputs", 0, Some(2), text);
+    let typed = |text: &str| ask("LookupTable", "points", 0, None, true, text);
+    let ways = |answer: Result<Value, String>| {
+        let answer = answer.expect("read");
+        assert!(answer["readings"].is_array(), "{answer}");
+        let ways = answer["readings"].as_array().expect("several readings");
+        ways.iter()
+            .map(|way| way["said"].as_str().expect("said").to_string())
+            .collect::<Vec<_>>()
+    };
 
-    // A decimal comma, where nothing else can be meant.
-    assert_eq!(points(0, "1,5"), Ok(json!([["1.5"]])));
+    // A typed cell is one number: its comma is decimal or of thousands, never between two cells.
+    for (text, meant) in [
+        ("1,5", "1.5"),
+        ("0,5", "0.5"),
+        ("1.234,56", "1234.56"),
+        ("1,234.56", "1234.56"),
+    ] {
+        assert_eq!(
+            typed(text).map(|answer| answer["rows"].clone()),
+            Ok(json!([[meant]])),
+            "{text}"
+        );
+    }
+    assert_eq!(ways(typed("1,234")), ["`1,234` is 1234", "`1,234` is 1.234"]);
+    assert!(typed("1,5 2,5").expect_err("refused").contains("`1,5 2,5` is no value"));
+    // A pasted column that could be decimals or two columns is asked, in a matrix too.
+    let either = ["`0,5` is 0.5", "`0,5` is 0 and 5"];
+    assert_eq!(
+        ways(ask("LookupTable", "points", 0, None, false, "0,5\n1,5\n2,5")),
+        either
+    );
+    assert_eq!(ways(ask("StateSpace", "a", 0, None, false, "0,5\n1,5")), either);
+    // Where only one reading fits, it is used.
     assert_eq!(points(0, "0\t0,5\n1,5\t2\n"), Ok(json!([["0", "0.5"], ["1.5", "2"]])));
     assert_eq!(points(0, "0,5;1k"), Ok(json!([["0.5", "1k"]])));
-    assert_eq!(points(0, "0,1\n2,3"), Ok(json!([["0", "1"], ["2", "3"]])));
+    assert_eq!(points(0, "1,5 2,5"), Ok(json!([["1.5", "2.5"]])));
+    assert_eq!(list("0,5\n1,5"), Ok(json!([["0.5"], ["1.5"]])));
     assert_eq!(list("1,2,3"), Ok(json!([["1"], ["2"], ["3"]])));
-    for doubtful in [list("0,5\n1,5"), points(0, "1,5 2,5")] {
-        let said = doubtful.expect_err("refused");
-        assert!(said.contains("may be one number or two"), "{said}");
+    // A point beside it says what a comma is, and a comma what a point is.
+    assert_eq!(
+        points(0, "0.5\t1,234\n1.5\t2,345"),
+        Ok(json!([["0.5", "1234"], ["1.5", "2345"]]))
+    );
+    assert_eq!(points(0, "0,5\t1.234"), Ok(json!([["0.5", "1234"]])));
+    // A comment has a blank or a word after its mark; an error of a spreadsheet is a fault at its cell.
+    assert_eq!(points(0, "# time, value\n0 1"), Ok(json!([["0", "1"]])));
+    for error in ["#N/A", "#DIV/0!", "###"] {
+        let said = points(0, &format!("0 1\n{error} 2\n2 3")).expect_err("refused");
+        assert!(said.starts_with("pasted line 2, column 1:"), "{said}");
     }
     // Empty cells keep their places.
     assert_eq!(points(0, "1\t\n\t3"), Ok(json!([["1", ""], ["", "3"]])));
@@ -540,14 +587,29 @@ fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed
         json!("0 1, 1 3")
     );
     let rom = |text: &str| Filled::take(&directory, "Rom", "contents", "rom.hex", text);
-    let addresses = rom("0,0A\n1,1F\n").expect_err("refused");
-    assert!(addresses.contains("may be one number or two"), "{addresses}");
     let addresses = rom("0;0A\n1;1F\n").expect_err("refused");
     assert!(addresses.contains("counts up from 0 like addresses"), "{addresses}");
+    for header in ["address,data", "address,word"] {
+        rom(&format!("{header}\n0,10\n1,31\n")).expect("a header");
+    }
     let named = rom("address,word\n0, 0A\n1, 1F\n").expect("taken");
     let arguments = json!({ "directory": directory, "model": "Rom", "param": "contents", "value": named });
     let held = Bench::call(application, "table_file", arguments);
     assert_eq!(held["grid"], json!("10 31"));
+    // A file that reads two ways is asked, and the choice stays with the part.
+    let matrix = |reading: Option<&str>| {
+        let arguments = json!({ "directory": directory, "model": "StateSpace", "param": "a", "name": "a.csv",
+            "text": "0,5\n1,5\n", "reading": reading });
+        Bench::call(application, "take_table_file", arguments)
+    };
+    assert_eq!(matrix(None)["readings"].as_array().map(Vec::len), Some(2));
+    let chosen = matrix(Some("comma"))["value"].as_str().expect("a value").to_string();
+    assert!(chosen.ends_with(":comma"), "{chosen}");
+    let arguments = json!({ "directory": directory, "model": "StateSpace", "param": "a", "value": chosen });
+    assert_eq!(
+        Bench::call(application, "table_file", arguments)["grid"],
+        json!("0.5; 1.5")
+    );
     // The rows of a file that cannot be are told by their lines.
     for (text, said) in [
         (

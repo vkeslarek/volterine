@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::library::Library;
-use crate::number_block::{Line, NumberBlock};
+use crate::number_block::{Content, Convention, Line, NumberBlock, Unread};
 use crate::piperine::ParamKind;
 use crate::refusal::Refusal;
 use crate::table_grid::FILE;
@@ -32,20 +32,46 @@ pub struct Read {
     pub lines: Vec<usize>,
 }
 
-/// What a paste or a typed cell holds.
+/// What a paste or a typed cell holds: its rows, or the readings to choose from.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct Pasted {
+#[serde(rename_all = "camelCase")]
+pub enum Pasted {
     /// Its rows of cells, an empty one empty.
+    Rows(Vec<Vec<String>>),
+    /// Each way it may be read.
+    Readings(Vec<Choice>),
+}
+
+/// One way a text may be read.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Choice {
+    /// Its name, which a file param keeps.
+    pub id: &'static str,
+    /// What it makes of the first cell that may be read more than one way: `` `0,5` is 0.5 ``.
+    pub said: String,
+    /// The rows of a paste read so.
     pub rows: Vec<Vec<String>>,
 }
 
-/// Where in the table a paste begins.
+/// What became of a file a person chose.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Taken {
+    /// It was copied, and its param holds this.
+    Value(String),
+    /// It may be read in these ways, and one is to be chosen.
+    Readings(Vec<Choice>),
+}
+
+/// Where in the table a text goes.
 #[derive(Debug, Clone, Copy)]
 pub struct Target {
     /// The column of its first cell.
     pub column: usize,
     /// The inputs of a truth table.
     pub inputs: Option<usize>,
+    /// Whether it was typed in one cell.
+    pub typed: bool,
 }
 
 /// The files of one project.
@@ -53,7 +79,6 @@ pub struct TableFiles {
     /// The project.
     directory: PathBuf,
 }
-
 impl TableFiles {
     /// Those of the project at `directory`.
     pub fn of(directory: &Path) -> TableFiles {
@@ -64,9 +89,11 @@ impl TableFiles {
 
     /// Copies `text`, read from a file called `name`, into the project, and answers what its param then holds. A file
     /// that does not read is not copied; one of the same name with other contents is kept, the new one numbered.
-    pub fn take(&self, name: &str, text: &str, shape: &Shape<'_>) -> Result<String, Refusal> {
+    pub fn take(&self, name: &str, text: &str, shape: &Shape<'_>, chosen: Option<&str>) -> Result<Taken, Refusal> {
         let name = TableFiles::legal(name);
-        shape.parsed(&name, text)?;
+        if let Parsed::Several(choices) = shape.parsed(&name, text, chosen)? {
+            return Ok(Taken::Readings(choices));
+        }
         let (stem, extension) = name.rsplit_once('.').unwrap_or((name.as_str(), "csv"));
         let failed = |path: &Path, error: std::io::Error| Refusal::file(path, &error);
         let folder = self.directory.join(FOLDER);
@@ -79,7 +106,11 @@ impl TableFiles {
         }
         let path = folder.join(&kept);
         std::fs::write(&path, text).map_err(|error| failed(&path, error))?;
-        Ok(format!("{FILE}{FOLDER}/{kept}#{:016x}", Library::digest(text)))
+        let choice = chosen.map(|chosen| format!(":{chosen}")).unwrap_or_default();
+        Ok(Taken::Value(format!(
+            "{FILE}{FOLDER}/{kept}#{:016x}{choice}",
+            Library::digest(text)
+        )))
     }
 
     /// The table the param value `value` names.
@@ -89,6 +120,9 @@ impl TableFiles {
             .strip_prefix(FILE)
             .and_then(|rest| rest.rsplit_once('#'))
             .ok_or_else(no_file)?;
+        let (digest, chosen) = digest
+            .split_once(':')
+            .map_or((digest, None), |(digest, chosen)| (digest, Some(chosen)));
         let name = path.strip_prefix(FOLDER).and_then(|rest| rest.strip_prefix('/'));
         let name = name
             .filter(|name| TableFiles::legal(name) == *name)
@@ -100,7 +134,10 @@ impl TableFiles {
                 Refusal::new(format!("the file `{path}`: {error}"))
             }
         })?;
-        let (grid, lines) = shape.parsed(path, &text)?;
+        let Parsed::One(grid, lines) = shape.parsed(path, &text, chosen)? else {
+            let said = format!("the file `{path}` may be read in more than one way now: choose it again");
+            return Err(Refusal::new(said));
+        };
         Ok(Read {
             grid,
             lines,
@@ -128,26 +165,63 @@ impl TableFiles {
     }
 }
 
+/// A file as its param reads it.
+enum Parsed {
+    /// The table, as the param writes it, and the line each row is on.
+    One(String, Vec<usize>),
+    /// The ways it may be read.
+    Several(Vec<Choice>),
+}
+
 impl Shape<'_> {
     /// The columns a row has, where the table says.
     fn width(&self) -> Option<usize> {
         Some(self.columns.len()).filter(|width| *width > 0 && self.kind != ParamKind::Matrix)
     }
 
-    /// What a paste or a typed cell beginning at `target` holds: its numbers as typed, one under a header's unit
-    /// scaled. Refused when its cells do not fit the columns.
+    /// Whether the table is a list, one number to a row.
+    fn list(&self) -> bool {
+        matches!(self.kind, ParamKind::Numbers | ParamKind::Words)
+    }
+
+    /// What a paste or a typed cell beginning at `target` holds: its numbers, one under a header's unit scaled, or the
+    /// readings of it that fit the columns when there are several. Refused when none does.
     pub fn pasted(&self, text: &str, target: Target) -> Result<Pasted, Refusal> {
-        let width = self.width().map(|width| width.saturating_sub(target.column));
-        let all = target.inputs.map(|inputs| inputs + 1);
-        let block = NumberBlock::read(text, all.or(self.width()), false)
-            .map_err(|unread| Refusal::new(format!("pasted line {}: {}", unread.line, unread.said)))?;
+        let content = match (self.kind, target.inputs) {
+            (_, Some(_)) => Content::Levels,
+            (ParamKind::Words, None) => Content::Words,
+            _ => Content::Numbers,
+        };
+        let blocks = NumberBlock::readings(text, content, target.typed).map_err(|unread| Shape::unread(&unread))?;
+        let mut fitting: Vec<(NumberBlock, Vec<Vec<String>>)> = Vec::new();
+        let mut refused = None;
+        for block in blocks {
+            match self.fitted(&block, target) {
+                Ok(rows) if fitting.iter().all(|(_, other)| *other != rows) => fitting.push((block, rows)),
+                Ok(_) => {}
+                Err(refusal) => {
+                    refused.get_or_insert(refusal);
+                }
+            }
+        }
+        match fitting.as_slice() {
+            [] => refused.map_or_else(|| Ok(Pasted::Rows(Vec::new())), Err),
+            [(_, rows)] => Ok(Pasted::Rows(rows.clone())),
+            several => {
+                let choices = several.iter().map(|(block, rows)| Shape::choice(block, rows.clone()));
+                Ok(Pasted::Readings(choices.collect()))
+            }
+        }
+    }
+
+    /// The rows of one reading of a paste at `target`, when they fit there.
+    fn fitted(&self, block: &NumberBlock, target: Target) -> Result<Vec<Vec<String>>, Refusal> {
         let columns = self.columns.get(target.column..).unwrap_or_default();
         let scales = match (&block.header, target.inputs) {
             (Some(header), None) => NumberBlock::scales(&header.cells, columns)
                 .map_err(|said| Refusal::new(format!("pasted line {}: {said}", header.number)))?,
             _ => Vec::new(),
         };
-        let list = matches!(self.kind, ParamKind::Numbers | ParamKind::Words);
         let mut rows: Vec<Vec<String>> = Vec::new();
         for (row, line) in block.lines.iter().enumerate() {
             let mut cells = line.cells.clone();
@@ -163,15 +237,56 @@ impl Shape<'_> {
             rows.push(cells);
         }
         let widest = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let headed = block.header.as_ref().map_or(0, |header| header.cells.len());
+        if headed > 1 && !rows.is_empty() && rows.iter().all(|row| row.len() != headed) {
+            return Err(Refusal::new(format!(
+                "the header names {headed} columns, and no row under it has as many"
+            )));
+        }
+        let width = self.width().map(|width| width.saturating_sub(target.column));
         // One line fills a list, one number to a row.
-        if list && rows.len() == 1 {
+        if self.list() && rows.len() == 1 {
             rows = rows.into_iter().flatten().map(|cell| vec![cell]).collect();
         } else if let Some(width) = width.filter(|width| target.inputs.is_none() && widest > *width) {
             return Err(Refusal::new(format!(
                 "the pasted rows have {widest} columns, and the table has room for {width}"
             )));
         }
-        Ok(Pasted { rows })
+        Ok(rows)
+    }
+
+    /// Why nothing reads a pasted or typed text.
+    fn unread(unread: &Unread) -> Refusal {
+        Refusal::new(format!(
+            "pasted line {}, column {}: `{}` is no value",
+            unread.line, unread.column, unread.cell
+        ))
+    }
+
+    /// The reading `block`, said by what it makes of the first word that has a comma.
+    fn choice(block: &NumberBlock, rows: Vec<Vec<String>>) -> Choice {
+        let mut lines = block.lines.iter();
+        let word = lines.find_map(|line| {
+            let mut words = line
+                .written
+                .split(|each: char| match block.apart {
+                    Some(mark) => each == mark,
+                    None => each.is_whitespace(),
+                })
+                .map(str::trim);
+            words.find(|word| word.contains(',') || word.matches('.').count() > 1)
+        });
+        let word = word.unwrap_or_default().trim_end_matches(',');
+        let meaning = match block.convention {
+            Convention::Point => word.replace(',', ""),
+            Convention::Comma => word.replace('.', "").replace(',', "."),
+            Convention::Apart => word.split(',').collect::<Vec<_>>().join(" and "),
+        };
+        Choice {
+            id: block.convention.name(),
+            said: format!("`{word}` is {meaning}"),
+            rows,
+        }
     }
 
     /// Whether a pasted row of a truth table of `inputs` inputs is every input and the output, or an output alone.
@@ -200,11 +315,69 @@ impl Shape<'_> {
         }
     }
 
-    /// The table of the file `path` holding `text`, as the param writes it, and the line each row is on.
-    fn parsed(&self, path: &str, text: &str) -> Result<(String, Vec<usize>), Refusal> {
+    /// The table of the file `path` holding `text`, read as `chosen` where a choice was made.
+    fn parsed(&self, path: &str, text: &str, chosen: Option<&str>) -> Result<Parsed, Refusal> {
         let at = |line: usize, said: String| Refusal::new(format!("`{path}`, line {line}: {said}"));
         let words = self.kind == ParamKind::Words;
-        let block = NumberBlock::read(text, self.width(), words).map_err(|unread| at(unread.line, unread.said))?;
+        let content = if words { Content::Hexadecimal } else { Content::Numbers };
+        let blocks = NumberBlock::readings(text, content, false).map_err(|unread| {
+            let written = &unread.written;
+            at(unread.line, format!("`{written}` is not all numbers"))
+        })?;
+        // Those whose rows are no wider than the table's, a header's columns met; a list takes several on a line.
+        let fits = |block: &NumberBlock| {
+            let width = self.width().filter(|_| !self.list() || words);
+            let headed = block.header.as_ref().map_or(0, |header| header.cells.len());
+            let within = width.is_none_or(|width| {
+                let mut lines = block.lines.iter();
+                let points = self.kind == ParamKind::Points;
+                words
+                    || lines.all(|line| {
+                        let filled = Shape::filled(&line.cells).len();
+                        // A point is a time and a value: a row of one number is none.
+                        filled <= width && !(points && filled < width)
+                    })
+            });
+            let met = headed < 2 || block.lines.iter().any(|line| line.cells.len() >= headed);
+            within && met
+        };
+        let mut fitting: Vec<&NumberBlock> = Vec::new();
+        for block in blocks.iter().filter(|block| fits(block)) {
+            let cells = |block: &NumberBlock| block.lines.iter().map(|line| line.cells.clone()).collect::<Vec<_>>();
+            if fitting.iter().all(|other| cells(other) != cells(block)) {
+                fitting.push(block);
+            }
+        }
+        if let Some(chosen) = chosen {
+            fitting = blocks
+                .iter()
+                .filter(|block| block.convention.name() == chosen)
+                .collect();
+            if fitting.is_empty() {
+                let said = format!("`{path}` no longer reads as was chosen: choose it again");
+                return Err(Refusal::new(said));
+            }
+        }
+        if fitting.len() > 1 {
+            let choices = fitting.iter().map(|block| Shape::choice(block, Vec::new()));
+            return Ok(Parsed::Several(choices.collect()));
+        }
+        match fitting.first().copied().or_else(|| blocks.first()) {
+            Some(block) => self.tabled(path, block),
+            None => Err(Refusal::new(format!("`{path}` holds no numbers"))),
+        }
+    }
+
+    /// `cells` without those left empty past the first.
+    fn filled(cells: &[String]) -> &[String] {
+        let end = cells.iter().rposition(|cell| !cell.is_empty()).map_or(0, |at| at + 1);
+        cells.get(..end).unwrap_or(cells)
+    }
+
+    /// The table of one reading of the file `path`.
+    fn tabled(&self, path: &str, block: &NumberBlock) -> Result<Parsed, Refusal> {
+        let at = |line: usize, said: String| Refusal::new(format!("`{path}`, line {line}: {said}"));
+        let words = self.kind == ParamKind::Words;
         let addressed = block.header.as_ref().filter(|_| words).filter(|header| {
             header.cells.first().is_some_and(|name| {
                 let name = name.to_ascii_lowercase();
@@ -258,15 +431,7 @@ impl Shape<'_> {
                 }
             }
             if self.kind == ParamKind::Points && numbers.len() != 2 {
-                let hint = if block.comma_apart {
-                    "; with decimal commas, set the cells apart with `;` or tabs"
-                } else {
-                    ""
-                };
-                return Err(at(
-                    line.number,
-                    format!("{} numbers, and a row has two{hint}", numbers.len()),
-                ));
+                return Err(at(line.number, format!("{} numbers, and a row has two", numbers.len())));
             }
             lines.extend(std::iter::repeat_n(line.number, if words { numbers.len() } else { 1 }));
             rows.push(numbers);
@@ -274,7 +439,7 @@ impl Shape<'_> {
         if rows.is_empty() {
             return Err(Refusal::new(format!("`{path}` holds no numbers")));
         }
-        Ok((self.written(&rows), lines))
+        Ok(Parsed::One(self.written(&rows), lines))
     }
 
     /// Whether every line has two cells and the first ones are 0, 1, 2 and so on.
