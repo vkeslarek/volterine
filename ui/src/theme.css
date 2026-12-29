@@ -2389,6 +2389,14 @@ rect.mark.terminal {
   gap: var(--s1);
 }
 
+/* The head of a plot takes a line and no more: the plot has the room. */
+.card-head button.tool,
+.card-head input {
+  min-height: 0;
+  padding-block: 0;
+  height: 20px;
+}
+
 .card-head input {
   flex: 1;
   min-width: 0;

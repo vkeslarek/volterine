@@ -43,8 +43,7 @@ export function BoardTools(props: { results: ResultsView }) {
       />
       <BarButton
         icon={Plus}
-        label="Plot"
-        hint="add a plot"
+        label="Add plot"
         on={open}
         act={() => {
           setOpen(!open);

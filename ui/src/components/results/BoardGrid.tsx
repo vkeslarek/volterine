@@ -11,12 +11,14 @@ export function BoardGrid(props: { tab: Tab }) {
   const { board, list, shown } = tab.results;
   const cards = Board.shown(board.cards, full ? undefined : shown);
   const current = Results.plot(tab)?.id;
+  // A plot alone takes what room there is; several keep a height that reads, and the board scrolls.
+  const least = cards.length > 1 ? "40px" : "0px";
   return (
     <div
       className="board"
       aria-label="Board of plots"
       role="group"
-      style={{ gridTemplateRows: `repeat(${String(Board.rows(cards))}, minmax(40px, 1fr))` }}
+      style={{ gridTemplateRows: `repeat(${String(Board.rows(cards))}, minmax(${least}, 1fr))` }}
     >
       {cards.map((card) => (
         <PlotCard
