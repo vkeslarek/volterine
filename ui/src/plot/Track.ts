@@ -20,8 +20,6 @@ export interface Stretch {
 export interface Track {
   readonly name: string;
   readonly bits: number;
-  /** Whether nothing drives it: then it has no value anywhere. */
-  readonly undriven: boolean;
   readonly colour: string;
   readonly trace: Trace | undefined;
   /** A value as it is written. */
@@ -83,10 +81,6 @@ export class Tracks {
 
   /** What is drawn of `track` in `box`: of a bus its values and changes, of a bit only where it has no value. */
   public static bands(track: Track, box: Box, x: AxisScale): Band[] {
-    const right = box.left + box.width;
-    if (track.undriven) {
-      return [{ kind: "none", left: box.left, right, text: "not driven" }];
-    }
     if (track.trace === undefined) {
       return [];
     }

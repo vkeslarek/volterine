@@ -67,9 +67,6 @@ pub struct SignalEntry {
     /// The bits of a digital signal; none for an analog one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bits: Option<u32>,
-    /// Whether it is a digital signal that nothing drives.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub undriven: bool,
 }
 
 /// One value of an operating point.

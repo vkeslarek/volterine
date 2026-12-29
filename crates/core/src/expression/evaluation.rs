@@ -418,6 +418,7 @@ impl Evaluation<'_> {
             "frequency" => Evaluation::periodic(curve.period(), |period| 1.0 / period, Unit::HERTZ),
             "period" => Evaluation::periodic(curve.period(), |period| period, scale_unit),
             "duty" => Evaluation::periodic(curve.duty(), |share| share, Unit::PERCENT),
+            "edges" => number(curve.edges().map(|edges| edges.len() as f64), Unit::NONE),
             "rise_time" => number(curve.transition(false), scale_unit),
             "fall_time" => number(curve.transition(true), scale_unit),
             "overshoot" => number(curve.overshoot(), Unit::PERCENT),

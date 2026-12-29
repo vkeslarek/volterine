@@ -46,7 +46,6 @@ impl Written {
     fn signals() -> Vec<SignalEntry> {
         vec![SignalEntry {
             bits: None,
-            undriven: false,
             name: "out".to_string(),
             unit: "V".to_string(),
             kind: SignalKind::Net,

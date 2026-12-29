@@ -45,9 +45,6 @@ pub struct PlannedSignal {
     /// The bits of a digital signal; none for an analog one.
     #[serde(default)]
     pub bits: Option<u32>,
-    /// Whether it is a digital signal that nothing drives.
-    #[serde(default)]
-    pub undriven: bool,
 }
 
 /// How the answer of a run that gives a table is made into one.
@@ -327,7 +324,6 @@ impl ResultRecorder {
             probe: signal.probe.clone(),
             column,
             bits: signal.bits,
-            undriven: signal.undriven,
             phase: phase.map(|[wrapped, _]| wrapped),
             unwrapped: phase.map(|[_, unwrapped]| unwrapped),
         }
@@ -368,7 +364,6 @@ impl ResultRecorder {
                 print: 0,
                 changes: None,
                 bits: None,
-                undriven: false,
             };
             self.manifest.signals.push(ResultRecorder::entry(&signal, value, phase));
         }

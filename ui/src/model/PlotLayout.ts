@@ -203,11 +203,10 @@ export class PlotLayout {
       if (digital !== undefined) {
         const { signal, curve, name } = digital;
         const bits = signal.bits ?? 1;
-        const trace = signal.undriven === true ? undefined : traces.get(digital.column);
+        const trace = traces.get(digital.column);
         const track = {
           name,
           bits,
-          undriven: signal.undriven === true,
           colour: level,
           trace,
           written: (value: number) => Levels.written(value, bits, curve.form),

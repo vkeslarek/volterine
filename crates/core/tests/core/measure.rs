@@ -60,7 +60,6 @@ impl Written {
             sources.push(ColumnSource::Value(place));
             let mut entry = SignalEntry {
                 bits: None,
-                undriven: false,
                 name: signal.name.to_string(),
                 unit: signal.unit.to_string(),
                 kind: match signal.terminals {
@@ -916,6 +915,8 @@ fn a_level_is_stepped_edge_by_edge_taken_bit_by_bit_measured_and_written_as_its_
     let bit = written.curve("bit(count, 0)");
     assert_eq!(bit["signal"]["bits"], 1, "{bit}");
     assert_eq!(written.number("maximum(count)").0, 40_000.0);
+    // The lowest bit rises at 1 and falls at 2.
+    assert_eq!(written.number("edges(bit(count, 0))").0, 2.0);
     let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
                         "scale": "time", "changes": true,
                         "columns": [{ "title": "count", "column": 0, "whole": true }] });

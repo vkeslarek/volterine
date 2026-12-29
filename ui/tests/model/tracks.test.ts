@@ -28,7 +28,7 @@ class Sample {
 
   public static track(trace: Trace | undefined, bits = 4): Track {
     const written = (value: number) => Levels.written(value, bits);
-    return { name: "count", bits, undriven: trace === undefined, colour: "blue", trace, written };
+    return { name: "count", bits, colour: "blue", trace, written };
   }
 
   public static bands(track: Track): [string, number, number, string | undefined][] {
@@ -64,7 +64,6 @@ describe("tracks", () => {
     expect(Sample.bands(Sample.track(rows)).map(([, , , text]) => text)).toEqual(["0x5", "0x9"]);
     const unknown: Trace = { kind: "samples", x: new Float64Array([0, 1]), y: new Float64Array([NaN, NaN]) };
     expect(Sample.bands(Sample.track(unknown, 1))).toEqual([["none", 0, 1000, "unknown"]]);
-    expect(Sample.bands(Sample.track(undefined, 1))).toEqual([["none", 0, 1000, "not driven"]]);
   });
 
   it("stand under the curves of their plot, or alone", () => {

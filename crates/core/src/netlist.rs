@@ -49,8 +49,6 @@ pub struct Net {
     pub wire_type: String,
     /// The bits its wires carry: those of what drives it, else the most among its terminals.
     pub width: u32,
-    /// Whether a terminal drives it, of a type that one terminal drives.
-    pub driven: bool,
 }
 
 impl Net {
@@ -358,7 +356,6 @@ impl Netlist {
             let net = Net {
                 name,
                 width,
-                driven: driver.is_some(),
                 wire_type,
                 made,
                 terminals: group
