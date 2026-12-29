@@ -27,6 +27,8 @@ pub enum TerminalShape {
     Circle,
     /// A square.
     Square,
+    /// A square stood on a corner.
+    Diamond,
     /// A triangle that points the way the value goes.
     Triangle,
 }
@@ -87,6 +89,61 @@ pub struct Resize {
     pub narrower: Vec<String>,
 }
 
+/// The module that gives what a net holds as a number a run can record, for a type whose value is no number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReadThrough {
+    /// The module: its first port takes the net and its second gives the number.
+    pub module: String,
+    /// What the number is declared as.
+    pub nature: String,
+    /// The one for a wire of several bits, when it is another; `{width}` in its nature stands for twice the bits, so
+    /// that each has two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wide: Option<Box<ReadThrough>>,
+}
+
+/// One of the things a wire of a type can hold, when it holds one of a few.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct State {
+    /// How it is written; its place in the list is the number that says it.
+    pub text: String,
+    /// What it means, for one a person is to be told of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub means: Option<String>,
+}
+
+impl State {
+    /// The number of the state of each of `bits` wires that `value` holds among `count` states, the lowest wire first:
+    /// a value is those numbers as the digits of one number. None when it is not such a value.
+    pub fn digits(count: usize, bits: u32, value: f64) -> Option<Vec<usize>> {
+        let radix = u64::try_from(count).ok().filter(|radix| *radix > 1)?;
+        let top = radix.checked_pow(bits.max(1))?;
+        // At most 2^52, which a value holds exactly.
+        let whole = value.round();
+        if !(0.0..top as f64).contains(&whole) {
+            return None;
+        }
+        let mut left = whole as u64;
+        let digits = (0..bits.max(1)).map(|_| {
+            let digit = left % radix;
+            left /= radix;
+            usize::try_from(digit).ok()
+        });
+        digits.collect()
+    }
+
+    /// The number of a wire of `bits` whose states `value` holds among `count`, the first two of which are 0 and 1; none
+    /// when a wire holds another.
+    pub fn number(count: usize, bits: u32, value: f64) -> Option<u64> {
+        let digits = State::digits(count, bits, value)?;
+        digits.iter().rev().try_fold(0_u64, |number, digit| {
+            (*digit < 2).then(|| number * 2 + u64::from(*digit == 1))
+        })
+    }
+}
+
 /// One type of wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -115,6 +172,9 @@ pub struct WireType {
     pub line: String,
     /// How thick its wires are drawn, in percent of the plain wire.
     pub line_percent: u32,
+    /// Whether its wires are drawn as two lines side by side.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub double: bool,
     /// How much thicker a wire of several bits is, in percent of its own thickness.
     pub wide_percent: u32,
     /// Whether what a wire of it carries is a whole number of its bits, written in full.
@@ -131,6 +191,18 @@ pub struct WireType {
     pub records: Records,
     /// Whether a small-signal analysis gives its nets a curve; else they are held at the operating point.
     pub small_signal: bool,
+    /// How a run reads a net of this type, when not as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_through: Option<ReadThrough>,
+    /// The module that stands on every net of the type and stops a run that leaves what it can hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
+    /// What is said, with `{nets}` for their names, when a run finds no value for nets of the type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsolved: Option<String>,
+    /// What a net of this type holds, when it is one of a few things.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<State>,
     /// The part that holds an undriven net of this type at a value, if there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constant: Option<String>,

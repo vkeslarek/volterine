@@ -283,3 +283,39 @@ window, which is of the speed figures and not of the gate.
 | T35 | Tracks in the plot: their frames, their shapes (bit, bus, unknown), the values in the number forms | vitest `tracks` |
 | T36 | On the screen: painted and exported, stepped, snapped, reordered, the form and the bits of a bus | browser `tracks` |
 | T37 | The whole gate | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Delivery 9: shared and thermal wires
+
+## Behaviours of this delivery
+
+| What the person does | What happens |
+| --- | --- |
+| Puts Tri-state outputs, pulls and a keeper on one wire | The wire is shared (the digital colour, two lines). It holds what one table gives: the stronger drive wins, two equal ones that differ give X, none gives Z. Z and X show on the sheet, in probes and in the result's notes |
+| Reads a shared wire | The Reader says what Z and X read as; a digital terminal drawn onto a shared wire is offered the Reader or the Tri-state output |
+| Draws heat | A thermal wire holds a temperature in °C and carries power in W: thermal resistance, thermal mass, heat sink, ambient, heat source, temperature sensor, heating resistor, thermal switch, a power MOSFET with its junction and case |
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| A net read through a module | A type whose value is no number names a module that gives one (`read_through`), and what each number is (`states`); such a net is recorded whatever is asked |
+| Devices that count from their own ambient | A part's `rise` puts a module between its thermal terminals and the wire, so that a thermal wire is always in °C |
+| Buses | A shared wire of N bits (1 to 26, the most whose states fit one number) is N wires of one bit, each resolved on its own; it is said by its number when all are driven, else bit by bit (`ZZ01`). No splitter: a wire of the std joins no part of another |
+| A result of wires with states | Decoded once, where it is written: one column holds the number, none where a wire holds neither 0 nor 1, and another what each wire holds (`coded`). Curves, cursors, measures and expressions read the first; what is written for a person, and a logic track, the second with the states |
+| A port that is one wire of N | A part's `wires` names the array ports that are one terminal, of as many bits as the generic `N` |
+| What a shared wire is told of | A state is told when it lasts between settled instants, not for 1 ps or less |
+| Which side says the way | Between a type that takes one output and one that takes several, the first says which way the value goes |
+| Watching and guarding | A part's `watch` puts a module on a terminal's wire and offers a param of it; a type's `guard` stands on each of its wires and stops what nothing real does |
+| A solution not found | A type says in its `unsolved` what that means for its wires |
+
+Not there, because Piperine lacks it or the design does not ask: a thermal terminal on the std's resistor (the Heating
+resistor is Volterine's own module), convection and radiation, the self-heating variants of the diode and of the bipolar
+and SOI transistors (in the std, not in the palette), loop starts through a shared wire.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T39 | The shared type and its five parts; the thermal type and its nine parts; reading through a module; states and their notes; the double line, the diamond and the colour | TW-35, TW-45 | core `shared_thermal`: one sheet for each world against the table and closed forms |
+| T40 | A journey in headless Chrome: draw a shared wire and a thermal one, run, read Z and a temperature | TW-35 | browser `shared` |
+| T41 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |

@@ -264,6 +264,8 @@ pub(crate) struct Computed {
     pub(crate) unit: String,
     /// The bits, when they are the levels of a digital signal.
     pub(crate) bits: Option<u32>,
+    /// With states, what a wire can hold; the second column then holds what each does.
+    pub(crate) states: Vec<String>,
 }
 
 /// A result being read.
@@ -331,6 +333,7 @@ impl ResultStore {
         key: String,
         unit: String,
         bits: Option<u32>,
+        states: Vec<String>,
         columns: &[Vec<f64>],
     ) -> Result<Computed, Refusal> {
         let mut numbers = Vec::with_capacity(columns.len());
@@ -351,6 +354,7 @@ impl ResultStore {
             columns: numbers,
             unit,
             bits,
+            states,
         };
         self.derived.insert(key, computed.clone());
         Ok(computed)

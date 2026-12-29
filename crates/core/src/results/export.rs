@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::Manifest;
+use crate::wire_types::State;
 
 /// Rows read at once.
 const CHUNK: usize = 1 << 16;
@@ -25,6 +26,12 @@ pub struct ExportColumn {
     /// Whether its values are whole, the level of a bit or of a bus: written with every digit.
     #[serde(default)]
     pub whole: bool,
+    /// Of a curve worked out from wires with states, which the result does not list: what they can hold.
+    #[serde(default)]
+    pub states: Vec<String>,
+    /// And how many wires.
+    #[serde(default)]
+    pub bits: Option<u32>,
 }
 
 /// What a CSV of a result holds.
@@ -67,12 +74,23 @@ impl Export {
             return Err(Refusal::new("the result was replaced by another run"));
         }
         let failed = |error: std::io::Error| Refusal::new(format!("the file cannot be written: {error}"));
+        // What has states is written from the column of what its wires hold, asked for by that column or by the other.
+        let taken: Vec<(usize, &[String], u32)> = query
+            .columns
+            .iter()
+            .map(|each| {
+                let mut signals = manifest.signals.iter();
+                let signal = signals.find(|signal| [Some(signal.column), signal.coded].contains(&Some(each.column)));
+                let listed = signal.and_then(|signal| Some((signal.coded?, signal.states.as_slice(), signal.bits)));
+                let (column, states, bits) = listed.unwrap_or((each.column, &each.states, each.bits));
+                (column, states, bits.unwrap_or(1))
+            })
+            .collect();
         let mut paths = vec![ResultFolder::scale(&folder)];
         paths.extend(
-            query
-                .columns
+            taken
                 .iter()
-                .map(|each| ResultFolder::column(&folder, each.column)),
+                .map(|(column, _, _)| ResultFolder::column(&folder, *column)),
         );
         let mut files = paths
             .iter()
@@ -107,10 +125,14 @@ impl Export {
                     held = now;
                 }
                 write!(target, "{at:e}").map_err(failed)?;
-                for (column, asked) in chunks[1..].iter().zip(&query.columns) {
+                for (column, ((_, states, bits), asked)) in chunks[1..].iter().zip(taken.iter().zip(&query.columns)) {
                     target.write_all(b",").map_err(failed)?;
                     let value = column[place];
-                    // No number is an empty cell; a number without end stays one.
+                    // No number is an empty cell; a number without end stays one; a state is said as it is named.
+                    if let Some(state) = Export::state(states, *bits, value) {
+                        target.write_all(Export::quoted(&state).as_bytes()).map_err(failed)?;
+                        continue;
+                    }
                     if value.is_nan() {
                         continue;
                     }
@@ -148,6 +170,19 @@ impl Export {
             .map_err(|error| Refusal::new(format!("the result is damaged: {error}")))?;
         let (chunks, _) = bytes.as_chunks::<8>();
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
+    }
+
+    /// What `value` is called among `states`, on a wire of `bits`: the number of a bus whose bits all hold 0 or 1, else
+    /// a state for each bit, the highest first; none for a column of numbers.
+    fn state(states: &[String], bits: u32, value: f64) -> Option<String> {
+        let digits = State::digits(states.len(), bits, value)?;
+        if bits > 1
+            && let Some(number) = State::number(states.len(), bits, value)
+        {
+            return Some(number.to_string());
+        }
+        let mut said = digits.iter().rev().map(|digit| states.get(*digit).map(String::as_str));
+        said.try_fold(String::new(), |text, state| Some(text + state?))
     }
 
     /// A head as a CSV cell: quoted when it holds a comma, a quote or a line end.

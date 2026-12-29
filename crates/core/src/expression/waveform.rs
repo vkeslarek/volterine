@@ -207,7 +207,7 @@ impl Points {
             push(to, between(stop, to));
         }
         if let Some(place) = points.y.iter().position(|value| !value.is_finite()) {
-            return Err(format!("The curve has no finite value at {:e}.", points.x[place]));
+            return Err(format!("The curve has no finite value at {:.3e}.", points.x[place]));
         }
         Ok(points)
     }

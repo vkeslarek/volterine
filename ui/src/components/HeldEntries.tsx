@@ -8,7 +8,7 @@ export function HeldEntries(props: {
   forget: (entry: Held) => void;
 }) {
   return props.held.map(([key, entry]) => (
-    <div key={key} className="held">
+    <div key={key} className="held-entry">
       <em>{`${entry.where}: ${entry.said ?? "may be read in more than one way"}`}</em>
       {entry.readings.map((reading) => (
         <button

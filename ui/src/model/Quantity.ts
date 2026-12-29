@@ -43,11 +43,17 @@ export class Quantity {
     return Number.isFinite(value) ? value : undefined;
   }
 
-  /** `value` with a prefix and its `unit`, to four significant digits, or `digits`. */
+  /**
+   * `value` with a prefix and its `unit`, to four significant digits, or `digits`. A temperature in degrees Celsius
+   * counts from its own zero: it takes no prefix, and five digits at least, so that a change of millikelvins shows.
+   */
   public static written(value: number, unit: string, digits = 4): string {
     // Less than a thousandth of the least prefix is a solver's nought.
     if (Math.abs(value) < 1e-18 || !Number.isFinite(value)) {
       return `${String(Number.isFinite(value) ? 0 : value)} ${unit}`.trim();
+    }
+    if (unit.startsWith("°C")) {
+      return `${String(Number(value.toPrecision(Math.max(digits, 5))))} ${unit}`;
     }
     const [size, prefix] = PREFIXES.find(([size]) => Math.abs(value) >= size * (1 - 0.5 / 10 ** digits)) ?? [
       1e-15,

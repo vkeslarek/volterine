@@ -23,6 +23,7 @@
   --wire-electrical: var(--fg);
   --wire-digital: light-dark(#1a3a9c, #7f9cf5);
   --wire-signal: light-dark(#2f7a34, #86c487);
+  --wire-thermal: light-dark(#8e1f5c, #ef8fc0);
   --on-accent: light-dark(#fbfbf7, #22211e);
   --shade: light-dark(rgb(46 45 41 / 35%), rgb(0 0 0 / 55%));
   --font-title: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -546,6 +547,15 @@ button.part[aria-pressed="true"] {
   stroke-linecap: round;
 }
 
+/* The sheet showing through the middle of a wire makes it two lines: a wire any number may drive. */
+.wire-core {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: calc(var(--weight, 1) * 0.4 * max(0.13px, calc(1px / var(--scale, 16))));
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
 .bus-width {
   fill: var(--wire, var(--fg));
   font-size: 0.9px;
@@ -945,7 +955,7 @@ button.part[aria-pressed="true"] {
   color: var(--muted);
 }
 
-.held {
+.held-entry {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1832,6 +1842,13 @@ progress {
   vertical-align: bottom;
 }
 
+/* What each wire of a wide bus holds takes a second line, so that both cursors stay in the column. */
+.readout tbody td {
+  max-width: 14ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .readout td.held {
   font-weight: 700;
 }
@@ -1986,7 +2003,7 @@ details.more summary {
   text-overflow: ellipsis;
 }
 
-.held {
+span.held {
   color: var(--muted);
   cursor: help;
 }

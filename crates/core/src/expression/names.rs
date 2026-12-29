@@ -4,7 +4,7 @@
 use crate::catalog::Catalog;
 use crate::design::{Design, Measures};
 use crate::expression::unit::Unit;
-use crate::expression::value::{Complex, Data, Steps, Value};
+use crate::expression::value::{Complex, Data, Held, Steps, Value};
 use crate::netlist::{GROUND, Netlist};
 use crate::results::manifest::{Manifest, SignalEntry, SignalKind};
 
@@ -28,6 +28,8 @@ pub struct Names<'result> {
     pub netlist: &'result Netlist,
     /// Its columns.
     pub columns: &'result dyn Columns,
+    /// Whether a signal read so far has stretches without a number, its wires holding neither 0 nor 1.
+    pub gaps: std::cell::Cell<bool>,
 }
 
 impl Names<'_> {
@@ -38,6 +40,16 @@ impl Names<'_> {
             format!("`{name}` is in {unit}, a unit that the arithmetic cannot follow.")
         })?;
         let magnitude = self.columns.column(signal.column)?;
+        let wires = match signal.coded {
+            Some(coded) => Some(Held {
+                states: signal.states.clone(),
+                codes: self.columns.column(coded)?,
+            }),
+            None => None,
+        };
+        if wires.is_some() && magnitude.iter().any(|value| value.is_nan()) {
+            self.gaps.set(true);
+        }
         let data = match signal.phase {
             Some(phase) => {
                 let phase = self.columns.column(phase)?;
@@ -57,6 +69,7 @@ impl Names<'_> {
             bare: false,
             note: None,
             steps: signal.bits.map(Steps::Signal),
+            wires,
         })
     }
 

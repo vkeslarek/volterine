@@ -22,6 +22,7 @@ export class ReadingsOrder {
     return SignalRows.listed(signals, design, subjects).map(({ name, signal }) => ({
       signal: { ...signal, name },
       value: readings.find((reading) => reading.signal === signal)?.value,
+      coded: readings.find((reading) => reading.signal === signal)?.coded,
     }));
   }
 
@@ -42,11 +43,10 @@ export class ReadingsOrder {
 
   /** The value of a reading with its unit; by its type when it is read on a wire of the drawing. */
   public static written(reading: Reading, wire?: Wired): string {
-    if (reading.value === undefined) {
+    const said = reading.coded ?? reading.value;
+    if (said === undefined) {
       return "—";
     }
-    return wire === undefined
-      ? Quantity.written(reading.value, reading.signal.unit)
-      : NetValue.written(wire, reading.value, "panel");
+    return wire === undefined ? Quantity.written(said, reading.signal.unit) : NetValue.written(wire, said, "panel");
   }
 }

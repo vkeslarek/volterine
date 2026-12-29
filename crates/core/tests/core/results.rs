@@ -45,6 +45,7 @@ impl Written {
     /// The one signal of a result of these tests.
     fn signals() -> Vec<SignalEntry> {
         vec![SignalEntry {
+            states: Vec::new(),
             bits: None,
             name: "out".to_string(),
             unit: "V".to_string(),
@@ -52,6 +53,7 @@ impl Written {
             terminals: Vec::new(),
             column: 0,
             probe: None,
+            coded: None,
             phase: None,
             unwrapped: None,
         }]

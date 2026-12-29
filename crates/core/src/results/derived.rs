@@ -130,12 +130,15 @@ impl ResultReader {
             return Ok(Answered::Fault(fault));
         }
         let unit = value.unit.written();
-        let samples = ResultReader::samples(&value);
+        let mut samples = ResultReader::samples(&value);
+        // What the wires hold is kept beside the number, as a recorded signal keeps it.
+        let states = value.wires.as_ref().map_or_else(Vec::new, |held| held.states.clone());
+        samples.extend(value.wires.as_ref().map(|held| held.codes.clone()));
         let bits = match value.steps {
             Some(Steps::Signal(bits)) => Some(bits),
             _ => None,
         };
-        let found = self.with(&columns, |store| store.derive(key, unit, bits, &samples))?;
+        let found = self.with(&columns, |store| store.derive(key, unit, bits, states, &samples))?;
         Ok(Answered::Signal(ResultReader::entry(query, &found)))
     }
 
@@ -229,6 +232,7 @@ impl ResultReader {
             catalog,
             netlist: &netlist,
             columns: &files,
+            gaps: std::cell::Cell::default(),
         };
         let value = Evaluation { names, range }.value(&node)?;
         Ok((node, value))
@@ -245,7 +249,9 @@ impl ResultReader {
             terminals: Vec::new(),
             probe: None,
             column: columns.first().copied().unwrap_or_default(),
-            phase: columns.get(1).copied(),
+            coded: columns.get(1).copied().filter(|_| !computed.states.is_empty()),
+            states: computed.states.clone(),
+            phase: columns.get(1).copied().filter(|_| computed.states.is_empty()),
             unwrapped: columns.get(2).copied(),
         }
     }

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::design::Design;
+use crate::design::{Analysis, Design};
 use crate::generator::GeneratedSource;
 use crate::issue::Issue;
 use crate::loops::Loops;
@@ -22,6 +22,9 @@ const SENTENCES: &[(&str, &str, &str)] = &[(
 
 /// The codes of values that change without end at one instant.
 const RESTLESS: &[&str] = &["E0501", "E0506"];
+
+/// The codes of a solution that was not found.
+const UNSOLVED: &[&str] = &["E0503", "E0505"];
 
 /// The code of values that each give the next at once, through parts that have no delay of their own.
 const UNDELAYED: &str = "E0339";
@@ -133,7 +136,9 @@ impl<'a> Diagnosis<'a> {
         let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
         let restless = Diagnosis::is_restless(fault);
         let undelayed = fault.code.as_deref() == Some(UNDELAYED) || fault.message.contains(UNDELAYED);
+        let unsolved = self.unsolved(fault, &named);
         let (message, detail) = match (sentence, wiring) {
+            _ if unsolved.is_some() => (unsolved.unwrap_or_default(), Some(own)),
             _ if periodic => (self.unsettled(), Some(own)),
             _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
             _ if restless && !named.parts.is_empty() => (self.restless(fault, &mut named.parts), Some(own)),
@@ -155,6 +160,24 @@ impl<'a> Diagnosis<'a> {
             detail,
             ..Issue::sheet(message)
         }
+    }
+
+    /// What the types of the nets that `fault` names say of a solution not found, when one of them says something.
+    fn unsolved(&self, fault: &SimulationFault, named: &Named<'a>) -> Option<String> {
+        let found = |code: &&str| fault.code.as_deref() == Some(*code) || fault.message.contains(code);
+        if !UNSOLVED.iter().any(found) {
+            return None;
+        }
+        let said = |net: &&Net| self.source.unsolved.get(&net.name);
+        let sentence = named.nets.iter().find_map(said)?;
+        let names = named.nets.iter().filter(|net| said(net) == Some(sentence)).map(|net| {
+            if net.made {
+                net.terminals.join(" and ")
+            } else {
+                format!("`{}`", net.name)
+            }
+        });
+        Some(sentence.replace("{nets}", &names.collect::<Vec<_>>().join(", ")))
     }
 
     /// What is said of a loop through `parts` none of which has a delay to give it.
@@ -199,16 +222,50 @@ impl<'a> Diagnosis<'a> {
                 "The simulator gave up before the values settled, {parts} still changing. There is no loop here: at one \
                  instant it follows only so many logic outputs and inputs one after another. Make the chain shorter."
             )
-        } else if reached(&self.loops.gates()) {
+        } else if reached(&self.loops.delayed()) {
             format!(
                 "{parts} {keep} changing without time passing. No part of this loop has a delay: {}.",
                 self.delaying(&named)
             )
         } else {
             format!(
-                "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
-                 transient, which starts it."
+                "{parts} {keep} changing without time passing. This loop was found no resting state: {}.",
+                self.starting(&named)
             )
+        }
+    }
+
+    /// What can be done about a loop with a delay that was found no resting state: a transient starts one that has a
+    /// part able to hold its level through the start; otherwise such a part needs a delay.
+    fn starting(&self, named: &BTreeSet<usize>) -> String {
+        let rounds = self.loops.rounds(&BTreeSet::new());
+        let on_loop = rounds.iter().filter(|round| !round.is_disjoint(named)).flatten();
+        let on_loop: Vec<_> = on_loop.map(|place| self.loops.place(*place)).collect();
+        let started = on_loop.iter().any(|place| place.hold.is_some());
+        if started && self.design.run.analysis != Analysis::Transient {
+            return "run it as a transient, which starts it".to_string();
+        }
+        let holders = on_loop.iter().filter(|place| place.can_hold && place.delay <= 0.0);
+        let mut holders: Vec<&str> = holders.map(|place| place.name.as_str()).collect();
+        holders.sort_by_key(|name| NaturalOrder::key(name));
+        match holders.split_last() {
+            // A Buffer is one bit wide: a loop of buses alone takes a part that works with numbers or buses.
+            None if rounds
+                .iter()
+                .any(|round| !round.is_disjoint(named) && self.loops.has_narrow(round)) =>
+            {
+                "put a Buffer with a delay, such as 10n, in the loop, which can start it".to_string()
+            }
+            None => {
+                "put a Unit delay on one of its signals or a Register on one of its buses, which pass a value on only \
+                     at their time"
+                    .to_string()
+            }
+            Some((only, [])) => format!("type a delay, such as 10n, in {only}, which can start it"),
+            Some((last, others)) => {
+                let others = others.join(", ");
+                format!("type a delay, such as 10n, in {others} or {last}, which can start it")
+            }
         }
     }
 

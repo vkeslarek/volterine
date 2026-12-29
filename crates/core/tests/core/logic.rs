@@ -33,7 +33,7 @@ impl Curves {
     pub fn read(result: &Value) -> Curves {
         let numbers = |list: &Value| -> Vec<f64> {
             let values = list.as_array().expect("a list").iter();
-            values.map(|value| value.as_f64().expect("a number")).collect()
+            values.map(|value| value.as_f64().unwrap_or(f64::NAN)).collect()
         };
         let traces = result["traces"].as_array().expect("traces");
         let notes = result["summary"]["notes"].as_array().expect("notes").iter();

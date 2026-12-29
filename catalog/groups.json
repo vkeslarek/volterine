@@ -17,6 +17,8 @@
   {"file": "continuous", "title": "Continuous"},
   {"file": "discontinuities", "title": "Discontinuities"},
   {"file": "discrete", "title": "Discrete"},
+  {"file": "shared", "title": "Shared wires"},
+  {"file": "thermal", "title": "Thermal"},
   {"file": "switches", "title": "Switches"},
   {"file": "power", "title": "Power electronics"},
   {"file": "measuring", "title": "Measuring"},

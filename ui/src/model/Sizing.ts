@@ -157,6 +157,15 @@ export class Sizing {
     return this.groups()?.[place] ?? 1;
   }
 
+  /** The generic that gives the width of the port `base`, written as `nature`; empty when none does. */
+  public generic(base: string, nature: string): string {
+    if (this.part.wires?.includes(base) === true) {
+      return "N";
+    }
+    const found = /^Bit<(?:UInt<(\w+)>|(\w+))>$/.exec(nature);
+    return found?.[1] ?? found?.[2] ?? "";
+  }
+
   /** The bits the terminal `terminal`, whose module writes its type as `nature`, carries. */
   public width(terminal: string, nature: string): number {
     const [base = "", rest] = terminal.split("[");
@@ -165,8 +174,7 @@ export class Sizing {
     if (repeats?.array === base && repeats.groupsOf !== undefined) {
       return this.elementWidth(place);
     }
-    const generic = /^Bit<(?:UInt<(\w+)>|(\w+))>$/.exec(nature);
-    const size = this.part.sizes?.[generic?.[1] ?? generic?.[2] ?? ""];
+    const size = this.part.sizes?.[this.generic(base, nature)];
     return size === undefined ? 1 : this.value(size, place);
   }
 

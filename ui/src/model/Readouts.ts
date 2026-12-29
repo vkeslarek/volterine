@@ -44,6 +44,8 @@ export class Readouts {
           key: `${Curves.key(drawn.curve)} ${drawn.unit}`,
           name: drawn.name,
           unit: drawn.unit,
+          states: drawn.signal.states,
+          bits: drawn.signal.bits,
           colour: drawn.curve.colour,
           a: value(atA),
           b: value(atB),

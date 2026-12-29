@@ -1,0 +1,21 @@
+[
+ {
+  "modules": [
+   "TriState",
+   "TriStateBus"
+  ],
+  "params": {
+   "delay": "Delay (s)"
+  }
+ },
+ {
+  "modules": [
+   "SharedReader",
+   "SharedReaderBus"
+  ],
+  "params": {
+   "floating_high": "Z reads as high",
+   "conflict_high": "X reads as high"
+  }
+ }
+]

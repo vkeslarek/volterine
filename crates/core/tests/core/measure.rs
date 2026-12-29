@@ -69,6 +69,7 @@ impl Written {
             columns.push(&signal.values);
             sources.push(ColumnSource::Value(place));
             let mut entry = SignalEntry {
+                states: Vec::new(),
                 bits: signal.bits,
                 name: signal.name.to_string(),
                 unit: signal.unit.to_string(),
@@ -80,6 +81,7 @@ impl Written {
                 terminals: signal.terminals.iter().map(ToString::to_string).collect(),
                 probe: None,
                 column: place,
+                coded: None,
                 phase: None,
                 unwrapped: None,
             };
@@ -822,11 +824,15 @@ fn csv_holds_every_point_with_names_and_units() {
                 whole: false,
                 title: "v(a, b) [V]".to_string(),
                 column: 0,
+                states: Vec::new(),
+                bits: None,
             },
             ExportColumn {
                 whole: false,
                 title: "u * 2 [V]".to_string(),
                 column: usize::try_from(derived).expect("small"),
+                states: Vec::new(),
+                bits: None,
             },
         ],
         from: None,

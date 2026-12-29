@@ -30,6 +30,9 @@ pub enum ResultState {
     Failed,
 }
 
+/// The name of the scale of a run in time.
+pub const TIME: &str = "time";
+
 /// What a signal is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -58,13 +61,20 @@ pub struct SignalEntry {
     /// The identity of the probe that reads it; none for a net.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe: Option<String>,
-    /// The column of its values, or of its magnitudes in an AC sweep.
+    /// What it holds, when it is one of a few things, in the order of the numbers that say them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
+    /// The column of its values, or of its magnitudes in an AC sweep. With states, the number its wires hold, and none
+    /// where one of them holds neither 0 nor 1.
     pub column: usize,
+    /// With states, the column of what each wire holds, as [`crate::wire_types::State::digits`] reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coded: Option<usize>,
     /// The column of its phase in degrees, in an AC sweep.
     pub phase: Option<usize>,
     /// The column of its phase without jumps, in an AC sweep.
     pub unwrapped: Option<usize>,
-    /// The bits of a digital signal; none for an analog one.
+    /// The bits of a digital signal; none for an analog one. With states, `coded` holds a state for each.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bits: Option<u32>,
 }
@@ -74,8 +84,11 @@ pub struct SignalEntry {
 pub struct Reading {
     /// The signal.
     pub signal: SignalEntry,
-    /// Its value; absent when it is not finite.
+    /// Its value; absent when it is not finite, and for wires with states when one holds neither 0 nor 1.
     pub value: Option<f64>,
+    /// With states, what each wire holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coded: Option<f64>,
 }
 
 /// The scale the rows stand on.
@@ -155,7 +168,7 @@ impl Manifest {
     pub fn columns(&self) -> usize {
         self.signals
             .iter()
-            .flat_map(|signal| [Some(signal.column), signal.phase, signal.unwrapped])
+            .flat_map(|signal| [Some(signal.column), signal.coded, signal.phase, signal.unwrapped])
             .flatten()
             .map(|column| column + 1)
             .max()
@@ -173,6 +186,21 @@ impl Manifest {
             .map_err(|error| Refusal::new(format!("`{}` is damaged: {error}", path.display())))?;
         if manifest.format != FORMAT || manifest.version > VERSION {
             let message = format!("`{}` was written by another Volterine", path.display());
+            return Err(Refusal::new(message));
+        }
+        // Before a column held the number of wires with states, it held what each wire holds: not to be read as one.
+        let coded = |signal: &SignalEntry, held: bool| signal.states.is_empty() || held;
+        let signals = manifest
+            .signals
+            .iter()
+            .all(|signal| coded(signal, signal.coded.is_some()));
+        // A run stopped before its first row has readings with neither.
+        let readings = &manifest.readings;
+        let readings = readings
+            .iter()
+            .all(|each| coded(&each.signal, each.coded.is_some() || each.value.is_none()));
+        if !(signals && readings) {
+            let message = "an earlier Volterine wrote it, and kept shared wires another way: run it again";
             return Err(Refusal::new(message));
         }
         Ok(Some(manifest))

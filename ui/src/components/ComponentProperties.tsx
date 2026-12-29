@@ -80,6 +80,8 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
             label={setting.title}
             value={component.params[setting.param] ?? part.starts[setting.param] ?? ""}
             taking={undefined}
+            hint={setting.why}
+            fault={Resizing.beyond(setting, component.params[setting.param] ?? part.starts[setting.param] ?? "")}
             commit={(value) => {
               if (part.repeats?.groupsOf === setting.param) {
                 return studio.editing.fields((current) => Resizing.resized(current, component, value, setting.param));

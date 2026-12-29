@@ -1,0 +1,200 @@
+//! Heat. A thermal wire carries a temperature and a flow of heat: its potential is the temperature in degrees Celsius
+//! and what flows into a terminal is power in watts. A thermal resistance to an ambient, or a heat sink, gives the wire
+//! its temperature.
+
+use std::analog::{State, pos, rate};
+use std::spice::temperature::device_kelvin;
+
+/// A thermal resistance between two places.
+pub module ThermalResistance(a: Thermal, b: Thermal) {
+    /// Thermal resistance [K/W].
+    resistance: f64 = 10.0 where resistance > 0.0;
+}
+
+analog for ThermalResistance {
+    let power = temp(a, b) / resistance;
+    pwr(a, b) +> power;
+}
+
+/// The heat that a body holds.
+pub module ThermalMass(a: Thermal) {
+    /// Heat capacity [J/K].
+    capacity: f64 = 1.0 where capacity > 0.0;
+    /// Temperature at the start of a transient [°C].
+    start: f64 = 27.0;
+    /// The heat held, which the flow into `a` is the derivative of.
+    signal held: State;
+}
+
+analog for ThermalMass {
+    pos(held) +> capacity * temp(a);
+    if analysis(Analysis::Transient) && is_static() {
+        temp(a) +> start;
+    } else {
+        pwr(a) +> ddt(held);
+    }
+}
+
+/// A heat sink in air: a thermal resistance to the air and the heat the metal holds.
+pub module HeatSink(a: Thermal) {
+    /// Thermal resistance to the air [K/W].
+    resistance: f64 = 5.0 where resistance > 0.0;
+    /// Heat capacity [J/K].
+    capacity: f64 = 10.0 where capacity >= 0.0;
+    /// Temperature of the air [°C], at which it starts a transient.
+    air: f64 = 27.0;
+    /// The heat held by the metal.
+    signal held: State;
+}
+
+analog for HeatSink {
+    pos(held) +> capacity * temp(a);
+    if analysis(Analysis::Transient) && is_static() && capacity > 0.0 {
+        temp(a) +> air;
+    } else {
+        pwr(a) +> (temp(a) - air) / resistance + ddt(held);
+    }
+}
+
+/// A place held at a temperature whatever heat goes into it.
+pub module Ambient(a: Thermal) {
+    /// Temperature [°C].
+    temperature: f64 = 27.0;
+}
+
+analog for Ambient {
+    temp(a) +> temperature;
+}
+
+/// Puts heat into a place, so many watts for each unit of a signal.
+pub module HeatSource(a: Thermal, u: VSignal) {
+    /// Watts for each unit of the signal.
+    gain: f64 = 1.0;
+}
+
+analog for HeatSource {
+    pwr(a) +> -gain * v(u);
+}
+
+/// Gives the temperature of a place as a signal, in degrees Celsius. It takes no heat.
+pub module TemperatureSensor(a: Thermal, y: VSignal) {}
+
+analog for TemperatureSensor {
+    potential(y) +> temp(a);
+}
+
+/// A resistor that heats: what it takes goes into its thermal terminal, and its resistance follows that temperature.
+pub module HeatingResistor(p: Electrical, n: Electrical, heat: Thermal) {
+    /// Resistance at 27 °C [Ω].
+    resistance: f64 = 100.0 where resistance > 0.0;
+    /// Share of it that each kelvin above 27 °C adds [1/K].
+    temperature_coefficient: f64 = 0.0;
+    /// How far the resistance is below the hundredth of itself that no solver follows it past.
+    signal gone: Tracked;
+    let collapsed = above(gone);
+}
+
+analog for HeatingResistor {
+    potential(gone) +> 0.01 - (1.0 + temperature_coefficient * (temp(heat) - 27.0));
+    let actual = resistance * (1.0 + temperature_coefficient * (temp(heat) - 27.0));
+    let power = v(p, n) * v(p, n) / actual;
+    i(p, n) +> v(p, n) / actual;
+    pwr(heat) +> -power;
+}
+
+digital for HeatingResistor {
+    on collapsed {
+        fatal("the heat runs away: its temperature coefficient takes the resistance to nothing or less");
+    }
+}
+
+/// A switch that heat opens: closed until its sensed temperature goes above one level, closed again below another.
+pub module ThermalSwitch(p: Electrical, n: Electrical, sense: Thermal) {
+    /// Temperature above which it opens [°C].
+    opens_above: f64 = 80.0;
+    /// Temperature below which it closes again [°C].
+    closes_below: f64 = 60.0 where closes_below <= opens_above;
+    /// Resistance while closed [Ω].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance while open [Ω].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    signal hot: Tracked;
+    signal cold: Tracked;
+    let too_hot = above(hot);
+    let cooled = above(cold);
+    signal open: Bit = false;
+}
+
+analog for ThermalSwitch {
+    potential(hot) +> temp(sense) - opens_above;
+    potential(cold) +> closes_below - temp(sense);
+    i(p, n) +> v(p, n) / (if open { off_resistance } else { on_resistance });
+}
+
+digital for ThermalSwitch {
+    on too_hot {
+        open <- true;
+    }
+    on cooled {
+        open <- false;
+    }
+}
+
+/// Holds `outer` the ambient of a device above `inner`: a device of Piperine counts the temperature of its thermal
+/// terminals from its own ambient, a thermal wire from 0 °C.
+pub module AboveAmbient(outer: Thermal, inner: Thermal) {
+    /// Temperature of the device [°C]; left out, that of the run.
+    given: Option<f64>;
+}
+
+analog for AboveAmbient {
+    potential(outer, inner) +> device_kelvin(given, 0.0) - 273.15;
+}
+
+/// Stops a run whose temperature is one that nothing real has: below absolute zero, or where no solid is left. One
+/// stands on every thermal wire.
+pub module TemperatureRange(a: Thermal) {
+    signal high: Tracked;
+    signal low: Tracked;
+    let too_high = above(high);
+    let too_low = above(low);
+}
+
+analog for TemperatureRange {
+    potential(high) +> temp(a) - 3500.0;
+    potential(low) +> -273.15 - temp(a);
+}
+
+digital for TemperatureRange {
+    on too_high {
+        fatal("the heat runs away: the temperature here went above 3500 degC");
+    }
+    on too_low {
+        fatal("the temperature here went below absolute zero: more heat is taken out than there is");
+    }
+}
+
+/// Tells when the junction of a transistor goes above its highest temperature, and stops the run where no semiconductor
+/// is one any more.
+pub module JunctionTemperature(a: Thermal) {
+    /// Highest junction temperature [degC].
+    highest: f64 = 175.0 where highest < 400.0;
+    signal over: Tracked;
+    signal lost: Tracked;
+    let passed = above(over);
+    let destroyed = above(lost);
+}
+
+analog for JunctionTemperature {
+    potential(over) +> temp(a) - highest;
+    potential(lost) +> temp(a) - 400.0;
+}
+
+digital for JunctionTemperature {
+    on passed {
+        log(Severity::Warning, "its junction went above its highest temperature");
+    }
+    on destroyed {
+        fatal("the heat runs away: its junction went above 400 degC, more than any semiconductor takes");
+    }
+}

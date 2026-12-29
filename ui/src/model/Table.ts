@@ -23,6 +23,9 @@ export interface TableColumn {
   readonly own: string;
   /** The wire whose value the column holds, to write it by its type. */
   readonly wire?: Wired | undefined;
+  /** With states, what the column's wires can hold, and how many they are. */
+  readonly states?: readonly string[] | undefined;
+  readonly bits?: number | undefined;
 }
 
 /** Laying out a table. */
@@ -35,8 +38,10 @@ export class Table {
         return [];
       }
       if (signal.phase === undefined) {
-        const own = { title: entry.name, unit: signal.unit, column: signal.column, own: signal.unit };
-        return [{ ...own, kind: "curves", wire: subjects.wire(signal) }];
+        const column = signal.coded ?? signal.column;
+        const own = { title: entry.name, unit: signal.unit, column, own: signal.unit };
+        const held = signal.states === undefined ? {} : { states: signal.states, bits: signal.bits ?? 1 };
+        return [{ ...own, ...held, kind: "curves", wire: subjects.wire(signal) }];
       }
       const phase = (plot.wrapped ? signal.phase : signal.unwrapped) ?? signal.phase;
       return [
@@ -65,8 +70,11 @@ export class Table {
   }
 
   /** A cell as written on the screen. */
-  public static cell(value: number, column: Pick<TableColumn, "unit" | "kind" | "wire">): string {
-    const { unit, kind, wire } = column;
+  public static cell(value: number, column: Pick<TableColumn, "unit" | "kind" | "wire" | "states" | "bits">): string {
+    const { unit, kind, wire, states, bits } = column;
+    if (states !== undefined) {
+      return CursorFacts.written(value, unit, states, bits);
+    }
     return wire !== undefined && Number.isFinite(value)
       ? NetValue.written(wire, value, "panel")
       : CursorFacts.written(PlotLayout.shown(kind, value), unit);
@@ -79,6 +87,10 @@ export class Table {
     const lines = Array.from(x, (at, place) => {
       const cells = columns.map((column, each) => {
         const value = PlotLayout.shown(column.kind, values[each]?.[place] ?? Number.NaN);
+        const held = NetValue.held(column.states, column.bits ?? 1, value);
+        if (held !== undefined) {
+          return String(held);
+        }
         if (value === -Infinity) {
           return "-inf";
         }

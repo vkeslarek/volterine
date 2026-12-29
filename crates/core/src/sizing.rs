@@ -176,11 +176,14 @@ impl<'part> Sizing<'part> {
             return self.element_width(place);
         }
         let inner = nature.strip_prefix("Bit<").and_then(|rest| rest.strip_suffix('>'));
-        let generic = inner.map(|inner| {
-            inner
-                .strip_prefix("UInt<")
-                .and_then(|rest| rest.strip_suffix('>'))
-                .unwrap_or(inner)
+        let wires = self.part.wires.iter().any(|each| each == base).then_some("N");
+        let generic = wires.or_else(|| {
+            inner.map(|inner| {
+                inner
+                    .strip_prefix("UInt<")
+                    .and_then(|rest| rest.strip_suffix('>'))
+                    .unwrap_or(inner)
+            })
         });
         let size = generic.and_then(|generic| self.part.sizes.get(generic));
         let written = || generic.and_then(|fixed| fixed.parse().ok());
@@ -191,8 +194,10 @@ impl<'part> Sizing<'part> {
     pub fn faults(&self) -> Vec<String> {
         let settings = self.part.settings.iter().filter_map(|setting| {
             let fits = |number: &u32| (setting.least..=setting.most).contains(number);
-            (!self.number(&setting.param).is_some_and(|number| fits(&number)))
-                .then(|| format!("{} goes from {} to {}", setting.title, setting.least, setting.most))
+            (!self.number(&setting.param).is_some_and(|number| fits(&number))).then(|| {
+                let why = setting.why.as_ref().map_or_else(String::new, |why| format!(": {why}"));
+                format!("{} goes from {} to {}{why}", setting.title, setting.least, setting.most)
+            })
         });
         let mut faults: Vec<String> = settings.collect();
         faults.extend(self.repeat_fault());

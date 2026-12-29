@@ -1,6 +1,8 @@
 /** Where the marks over a plot stand: cursors, markers, the box being drawn and the values at the pointer. */
 
 import type { PanePicture } from "../plot/Picture";
+import type { Trace } from "../plot/Trace";
+import { Tracks } from "../plot/Track";
 import type { Curve } from "./Curve";
 import { Curves } from "./Curve";
 import type { Point } from "./Geometry";
@@ -94,10 +96,21 @@ export class OverlayMarks {
     };
   }
 
+  /** Where a value stands in its pane: what a bit with states holds, at the height its track draws that. */
+  private static stood(drawn: Pick<Drawn, "signal">, value: number): number {
+    const { states, bits } = drawn.signal;
+    if (states === undefined || bits !== 1) {
+      return value;
+    }
+    const held: Trace = { kind: "samples", x: new Float64Array(1), y: Float64Array.of(value) };
+    const line = Tracks.line(held, states);
+    return line.kind === "samples" ? (line.y[0] ?? value) : value;
+  }
+
   /** Where the value of a curve falls in a pane, when inside it. */
   private static height(
     pane: PanePicture,
-    drawn: Pick<Drawn, "column" | "side" | "shownAs">,
+    drawn: Pick<Drawn, "column" | "side" | "shownAs" | "signal">,
     value: number | undefined,
     frame: Frame | undefined,
   ): number | undefined {
@@ -105,7 +118,7 @@ export class OverlayMarks {
       return undefined;
     }
     const scale = (drawn.side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
-    const share = scale.share(PlotLayout.shown(drawn.shownAs, value));
+    const share = scale.share(OverlayMarks.stood(drawn, PlotLayout.shown(drawn.shownAs, value)));
     return share >= 0 && share <= 1 ? pane.box.top + (1 - share) * pane.box.height : undefined;
   }
 }

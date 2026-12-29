@@ -152,7 +152,7 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 192 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 206 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; switches set by hand, by logic, by time or by a signal,
   ideal diodes, half, full and three-phase bridges with a gate driver and a three-phase PWM, a three-phase source, and DC, synchronous and induction motors; clocks and other sources of levels, gates of 2 to 8 inputs,
@@ -175,6 +175,12 @@ voltage, and a logic input does the reverse.
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant. A bus is drawn thicker with its width on it; where two widths meet, a splitter,
   joiner or bit select set to fit is offered.
+- **Share a wire.** Tri-state outputs, pull-ups, pull-downs and a keeper meet on one wire of 1 to 26 bits, drawn as two lines.
+  Each bit holds 0, 1, Z (nothing drives it) or X (its drives disagree), a bus reads as its number or bit by bit
+  (`ZZ01`), and the result says when a wire was Z or X.
+- **See how hot a part gets.** A thermal wire holds a temperature in °C: thermal resistance and mass, heat sink, ambient,
+  a heating resistor, a thermal switch and a power MOSFET with its junction and case. A junction above its highest
+  temperature is told in the notes, and heat that runs away stops the run in those words.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
 - **Name things.** A label names a net, and the name is the net's name in the code. Ground and the supply symbols
@@ -323,8 +329,7 @@ Volterine is at the start. Today:
 - Expressions and measurements are made when a run has ended; the plots that hold them are kept with the project.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): shared digital nets and thermal wires, and a release
-to download. None of these is in the program yet.
+Planned, in the order of the [roadmap](ROADMAP.md): polish, and a release to download.
 
 ## For developers
 

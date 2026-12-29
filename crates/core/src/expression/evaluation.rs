@@ -7,7 +7,7 @@ use crate::expression::names::Names;
 use crate::expression::response::Response;
 use crate::expression::syntax::{Node, Operator, Span, Term};
 use crate::expression::unit::Unit;
-use crate::expression::value::{Complex, Data, Steps, Value};
+use crate::expression::value::{Complex, Data, Held, Steps, Value};
 use crate::expression::waveform::{Edge, Periodic, Points};
 
 /// Why an expression gave no value.
@@ -220,6 +220,10 @@ impl Evaluation<'_> {
                     let message = format!("asks for a bit that is not there: the signal has {held}.");
                     return Err(arguments.wrong(1, message));
                 }
+                // One wire of those with states keeps what it holds, and has a number only where that is 0 or 1.
+                if let Some(held) = &value.wires {
+                    return Ok(Evaluation::wire(held, which));
+                }
                 let step = which.exp2();
                 let taken = value.mapped(Unit::NONE, false, |number| {
                     Complex::real((number.real / step).floor().rem_euclid(2.0))
@@ -319,6 +323,22 @@ impl Evaluation<'_> {
         Ok((values, unit))
     }
 
+    /// The wire `which`, from 0, of what `held` says.
+    fn wire(held: &Held, which: f64) -> Value {
+        let count = held.states.len() as f64;
+        let step = count.powf(which);
+        let codes: Vec<f64> = held.codes.iter().map(|code| (code / step).floor() % count).collect();
+        let numbers = codes.iter().map(|code| if *code < 2.0 { *code } else { f64::NAN });
+        Value {
+            steps: Some(Steps::Signal(1)),
+            wires: Some(Held {
+                states: held.states.clone(),
+                codes: codes.clone(),
+            }),
+            ..Value::curve(numbers.collect(), Unit::NONE)
+        }
+    }
+
     /// The phase of a value in degrees, without the jumps of a turn.
     fn unwrapped(value: &Value) -> Value {
         let mut phase = value.mapped(Unit::DEGREE, false, |number| Complex::real(number.degrees()));
@@ -410,8 +430,20 @@ impl Evaluation<'_> {
         }
         let points = |place: usize| -> Result<Points, Stop> {
             let value = arguments.real(place)?;
-            let samples: Vec<f64> = (0..scale.len()).map(|row| value.at(row).real).collect();
-            Points::over(scale, &samples, range).map_err(Stop::Missing)
+            // An edge is a change of what the wires hold, which those with states have where they have no number.
+            let held = value.wires.as_ref().filter(|_| name == "edges");
+            let samples: Vec<f64> = match held {
+                Some(held) => held.codes.clone(),
+                None => (0..scale.len()).map(|row| value.at(row).real).collect(),
+            };
+            Points::over(scale, &samples, range).map_err(|reason| {
+                let why = if self.names.gaps.get() {
+                    " A wire with a Z or an unknown bit has no number there: measure a range where it has one."
+                } else {
+                    ""
+                };
+                Stop::Missing(format!("{reason}{why}"))
+            })
         };
         let unit = arguments.value(0)?.unit;
         let curve = points(0)?;
@@ -502,7 +534,7 @@ impl Evaluation<'_> {
         let counts = arguments
             .values
             .get(place)
-            .is_some_and(|value| value.0.steps.is_some_and(Steps::counts));
+            .is_some_and(|value| value.0.wires.is_some() || value.0.steps.is_some_and(Steps::counts));
         if counts { Ok(points.changes()) } else { points.edges() }
     }
 

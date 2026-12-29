@@ -1,0 +1,234 @@
+{
+ "carried": {
+  "TriState": "shared",
+  "PullUp": "shared",
+  "PullDown": "shared",
+  "BusKeeper": "shared",
+  "SharedReader": "shared",
+  "SharedState": "shared",
+  "TriStateBus": "shared",
+  "PullUpBus": "shared",
+  "PullDownBus": "shared",
+  "BusKeeperBus": "shared",
+  "SharedReaderBus": "shared",
+  "SharedBusState": "shared"
+ },
+ "parts": [
+  {
+   "id": "tri-state",
+   "names": [
+    "three state",
+    "buffer",
+    "bus driver"
+   ],
+   "title": "Tri-state output",
+   "letter": "U",
+   "symbol": "tri-state",
+   "models": [
+    "TriStateBus"
+   ],
+   "ports": [
+    "a",
+    "enable",
+    "y"
+   ],
+   "caption": [
+    "{delay:s}"
+   ],
+   "starts": {
+    "bits": "1"
+   },
+   "followed": [
+    "delay"
+   ],
+   "common": [
+    "delay"
+   ],
+   "delay_param": "delay",
+   "help": "Drives the shared wire while enable is high, and lets it go (Z) while it is low.",
+   "one_bit": {
+    "size": "N",
+    "model": "TriState"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "y"
+   ]
+  },
+  {
+   "id": "pull-up",
+   "names": [
+    "pullup",
+    "resistor to high"
+   ],
+   "title": "Pull-up",
+   "letter": "U",
+   "symbol": "pull-up",
+   "models": [
+    "PullUpBus"
+   ],
+   "ports": [
+    "w"
+   ],
+   "starts": {
+    "bits": "1"
+   },
+   "common": [],
+   "help": "A weak high: any output that drives the wire wins over it.",
+   "one_bit": {
+    "size": "N",
+    "model": "PullUp"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
+  },
+  {
+   "id": "pull-down",
+   "names": [
+    "pulldown",
+    "resistor to low"
+   ],
+   "title": "Pull-down",
+   "letter": "U",
+   "symbol": "pull-down",
+   "models": [
+    "PullDownBus"
+   ],
+   "ports": [
+    "w"
+   ],
+   "starts": {
+    "bits": "1"
+   },
+   "common": [],
+   "help": "A weak low: any output that drives the wire wins over it.",
+   "one_bit": {
+    "size": "N",
+    "model": "PullDown"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
+  },
+  {
+   "id": "keeper",
+   "names": [
+    "bus keeper",
+    "holder"
+   ],
+   "title": "Keeper",
+   "letter": "U",
+   "symbol": "keeper",
+   "models": [
+    "BusKeeperBus"
+   ],
+   "ports": [
+    "w"
+   ],
+   "starts": {
+    "bits": "1"
+   },
+   "common": [],
+   "help": "Holds the last 0 or 1 that something else gave the wire, weakly.",
+   "one_bit": {
+    "size": "N",
+    "model": "BusKeeper"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
+  },
+  {
+   "id": "shared-reader",
+   "names": [
+    "bus reader",
+    "read a shared wire"
+   ],
+   "title": "Reader",
+   "letter": "U",
+   "symbol": "shared-reader",
+   "models": [
+    "SharedReaderBus"
+   ],
+   "ports": [
+    "w",
+    "y"
+   ],
+   "starts": {
+    "bits": "1"
+   },
+   "common": [
+    "floating_high",
+    "conflict_high"
+   ],
+   "help": "Reads a shared wire as a level, and says what Z and X read as.",
+   "one_bit": {
+    "size": "N",
+    "model": "SharedReader"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 26,
+     "why": "a result keeps what each wire holds, two bits to a wire, in one number of 52 bits"
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
+  }
+ ]
+}

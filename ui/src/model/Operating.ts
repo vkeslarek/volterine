@@ -106,8 +106,10 @@ export class Operating {
       const [place] = found;
       const reading = found.size === 1 && place !== undefined ? recorded[place] : undefined;
       const whole = reading?.signal.terminals.every((id) => (drawn.get(id) ?? net) === net) === true;
-      if (!nets.isGround(net) && whole && reading.value !== undefined) {
-        values.set(net, reading.value);
+      // A net with states is written from what its wires hold.
+      const said = reading?.coded ?? reading?.value;
+      if (!nets.isGround(net) && whole && said !== undefined) {
+        values.set(net, said);
       }
     }
     return values;

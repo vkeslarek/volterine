@@ -39,7 +39,7 @@ signal, takes its type from the terminal it starts at, and converters join the w
 | 6 | ADC and DAC of N bits, sample and hold, PWM, sensors, meters | Build conversion chains; measure RMS, frequency and duty | On `main` |
 | 7 | Tables: lookup, ROM, truth table, state machine, state space | Fill in a table, or point at a file | On `main` |
 | 8 | Switches and power electronics | A half bridge with its gate driver, a motor and a controller | On `main` |
-| 9 | Shared digital nets and thermal wires | Tri-state buses; how hot a part gets | Next |
+| 9 | Shared digital nets and thermal wires | Tri-state buses; how hot a part gets | On `main` |
 | 10 | Polish: how it feels and how fast it is, see below | Work without reading a manual or waiting | Next |
 | 11 | Releases: see below | Download it and start | Next |
 

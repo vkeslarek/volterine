@@ -76,6 +76,8 @@ export interface Setting {
   readonly title: string;
   readonly least: number;
   readonly most: number;
+  /** Why it may be no more. */
+  readonly why?: string | undefined;
 }
 
 /** What a generic of a module is for a component. */
@@ -123,6 +125,8 @@ export interface Part {
   readonly sets: Readonly<Record<string, readonly string[]>>;
   /** The array port whose length a param of the part sets. */
   readonly repeats: Repeats | undefined;
+  /** The array ports that are one terminal each, a wire of as many bits as the generic `N`. */
+  readonly wires?: readonly string[] | undefined;
   /** The generics of its modules, by name. */
   readonly sizes?: Readonly<Record<string, Size>> | undefined;
   /** The params that are tables. */
@@ -582,6 +586,8 @@ export class CatalogReader {
         terminal: each.field("terminal").choice(TERMINAL_SHAPES),
         line: each.field("line").text(),
         linePercent: each.field("line_percent").number(),
+        double: each.field("double").optional((value) => value.boolean()) ?? false,
+        states: each.field("states").optional((value) => value.list((state) => state.field("text").text())),
         widePercent: each.field("wide_percent").number(),
         whole: each.field("whole").optional((value) => value.boolean()) ?? false,
         terminalPixels: each.field("terminal_pixels").number(),
@@ -642,6 +648,7 @@ export class CatalogReader {
         ofTwo: each.field("of_two").optional((value) => value.boolean()) ?? false,
         groupsOf: each.field("groups_of").optional((value) => value.text()),
       })),
+      wires: json.field("wires").optional((value) => value.list((port) => port.text())) ?? [],
       sizes: json.field("sizes").optional((each) => each.record((value) => CatalogReader.size(value))) ?? {},
       grids: json.field("grids").optional((each) => each.record((value) => CatalogReader.grid(value))) ?? {},
       eachParam: json.field("each").optional((each) => each.field("at").text()),
@@ -652,6 +659,7 @@ export class CatalogReader {
             title: each.field("title").text(),
             least: each.field("least").number(),
             most: each.field("most").number(),
+            why: each.field("why").optional((value) => value.text()),
           })),
         ) ?? [],
       shows: json.field("shows").optional((each) => ({

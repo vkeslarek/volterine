@@ -1,8 +1,10 @@
 /** The bar under a plot: the whole run in small, and a window on it that is what the plot shows. */
 
 import { AxisScale, type Range } from "../plot/AxisScale";
+import { Tracks } from "../plot/Track";
 import { Traces, type Trace } from "../plot/Trace";
 import { Curves } from "./Curve";
+import { NetValue } from "./NetValue";
 import type { Spread } from "./Peaks";
 import type { PlotState } from "./Plot";
 import { PlotLayout, type Frame } from "./PlotLayout";
@@ -137,8 +139,12 @@ export class RangeBar {
         return [];
       }
       const shown = (value: number) => PlotLayout.shown(drawn.shownAs, value);
-      const trace = Traces.mapped(fetched, shown);
-      const spread = spreads.get(drawn.column);
+      const states = drawn.shownAs === "track" ? drawn.signal.states : undefined;
+      const trace =
+        states === undefined
+          ? Traces.mapped(fetched, shown)
+          : RangeBar.numbers(fetched, states, drawn.signal.bits ?? 1);
+      const spread = states === undefined ? spreads.get(drawn.column) : undefined;
       const [low, high] = Traces.reach(trace, whole);
       const body = spread === undefined ? [low, high] : [shown(spread.lower), shown(spread.upper)];
       const [from = low, to = high] = body;
@@ -148,20 +154,33 @@ export class RangeBar {
     });
   }
 
+  /** What the wires of a track hold as its numbers, with none where one holds neither 0 nor 1; of a bit its line. */
+  private static numbers(trace: Trace, states: readonly string[], bits: number): Trace {
+    if (bits === 1) {
+      return Tracks.line(trace, states);
+    }
+    // The states of 0 and 1 keep the order of the numbers, so that least stays least.
+    return Traces.mapped(trace, (value) => {
+      const held = NetValue.held(states, bits, value);
+      return typeof held === "number" ? held : Number.NaN;
+    });
+  }
+
   /**
    * The curve of `trace` in a box `width` by `height` over the run `whole`, its values from `within` over the height:
-   * the path of an SVG, a stroke from the greatest to the least of each place.
+   * the path of an SVG, a stroke from the greatest to the least of each place. A value that is no number breaks it.
    */
   public static path(trace: Trace, whole: AxisScale, within: Range, width: number, height: number): string {
     const scale = AxisScale.around(within.from, within.to);
     const down = (value: number) => ((1 - Math.min(1, Math.max(0, scale.share(value)))) * (height - 2) + 1).toFixed(1);
     const across = (at: number) => (whole.share(at) * width).toFixed(1);
     if (trace.kind === "samples") {
-      const points = [...trace.x].flatMap((at, place) => {
-        const value = trace.y[place] ?? Number.NaN;
-        return Number.isFinite(value) ? [`${across(at)} ${down(value)}`] : [];
-      });
-      return points.length === 0 ? "" : `M${points.join("L")}`;
+      const usable = (place: number) => Number.isFinite(trace.y[place]);
+      return [...trace.x]
+        .map((at, place) =>
+          usable(place) ? `${usable(place - 1) ? "L" : "M"}${across(at)} ${down(trace.y[place] ?? Number.NaN)}` : "",
+        )
+        .join("");
     }
     const { from, to, logarithmic } = trace.span;
     const span = new AxisScale({ from, to }, logarithmic);

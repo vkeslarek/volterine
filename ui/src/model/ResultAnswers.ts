@@ -28,6 +28,8 @@ export interface Signal {
   /** The identity of the probe that reads it; none for a net. */
   readonly probe: string | undefined;
   readonly column: number;
+  /** With states, the column of what each wire holds; `column` has the number they say, and none where they say none. */
+  readonly coded?: number | undefined;
   readonly phase: number | undefined;
   readonly unwrapped: number | undefined;
   /** What it holds, when it is one of a few things, as written. */
@@ -42,6 +44,8 @@ export interface Signal {
 export interface Reading {
   readonly signal: Signal;
   readonly value: number | undefined;
+  /** With states, what each wire holds. */
+  readonly coded?: number | undefined;
 }
 
 /** The scale the rows stand on. */
@@ -211,6 +215,7 @@ export class ResultAnswers {
       readings: json.field("readings").list((reading) => ({
         signal: ResultAnswers.signal(reading.field("signal")),
         value: reading.field("value").optional((value) => value.number()),
+        coded: reading.field("coded").optional((value) => value.number()),
       })),
       notes: json.field("notes").list((note) => note.text()),
       table: json.field("table").optional((table) => ResultAnswers.table(table)),
@@ -246,6 +251,7 @@ export class ResultAnswers {
       probe: json.field("probe").optional((probe) => probe.text()),
       terminals: json.field("terminals").list((terminal) => terminal.text()),
       column: json.field("column").number(),
+      coded: json.field("coded").optional((value) => value.number()),
       phase: json.field("phase").optional((phase) => phase.number()),
       states: json.field("states").optional((value) => value.list((state) => state.text())),
       unwrapped: json.field("unwrapped").optional((unwrapped) => unwrapped.number()),

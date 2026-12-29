@@ -123,7 +123,9 @@ export class PlotLayout {
         width: across,
         height: TRACK.height,
       };
-      const drawn = { curve, name, signal, column: signal.column, side: "left" as const, unit: "" };
+      // A track is drawn and read from what its wires hold, which a signal with states keeps apart from its number.
+      const column = signal.coded ?? signal.column;
+      const drawn = { curve, name, signal, column, side: "left" as const, unit: "" };
       const units = { left: undefined, right: undefined };
       return { kind: "track", box, drawn: [{ ...drawn, shownAs: "track" }], units };
     });

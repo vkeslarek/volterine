@@ -16,6 +16,14 @@ export function TerminalGlyph(props: { at: Point; joined: boolean; look: Connect
       return <circle {...common} cx={x} cy={y} r={joined ? 0.16 : 0.26} />;
     case "square":
       return <rect {...common} x={x - half} y={y - half} width={2 * half} height={2 * half} />;
+    case "diamond":
+      return (
+        <path
+          {...common}
+          d={`M0 ${String(-half * 1.3)} L${String(half * 1.3)} 0 L0 ${String(half * 1.3)} L${String(-half * 1.3)} 0 Z`}
+          transform={`translate(${String(x)} ${String(y)})`}
+        />
+      );
     case "triangle":
       return (
         <path

@@ -270,4 +270,14 @@ describe("the bar of the whole run", () => {
     const applied = RangeBar.applied(Plot.of([]), view, moved, "window", Run.DATA);
     expect(applied.x).toEqual({ from: moved.from, to: moved.to });
   });
+
+  it("draws no line over a stretch without a value", () => {
+    const trace: Samples = {
+      kind: "samples",
+      x: Float64Array.of(0, 2e-4, 5e-4, 6e-4, 1e-3),
+      y: Float64Array.of(1, 1, Number.NaN, 0, 0),
+    };
+    const path = RangeBar.path(trace, new AxisScale(whole), { from: 0, to: 1 }, 100, 20);
+    expect(path.replaceAll(/[\d.]+ [\d.]+/g, "")).toBe("MLML");
+  });
 });

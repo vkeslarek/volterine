@@ -13,9 +13,11 @@ use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
-use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
+use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
 use crate::results::operating::{HeldStart, OperatingFile};
+use crate::results::state_notes::StateNotes;
 use crate::results::table::{ResultTable, TableValue};
+use crate::wire_types::State;
 
 /// The analyses whose last row is what they end at.
 const ENDING: [&str; 2] = ["transient", "dc"];
@@ -45,6 +47,9 @@ pub struct PlannedSignal {
     /// The stream that tells each change of it, for a value that may change between two rows.
     #[serde(default)]
     pub changes: Option<String>,
+    /// What it holds, when it is one of a few things, in the order of the numbers that say them.
+    #[serde(default)]
+    pub states: Vec<State>,
     /// The bits of a digital signal; none for an analog one.
     #[serde(default)]
     pub bits: Option<u32>,
@@ -107,6 +112,8 @@ pub struct ResultRecorder {
     scale: usize,
     /// The changes between rows.
     levels: LevelChanges,
+    /// What the nets that hold one of a few things held.
+    told: StateNotes,
     /// The last row written: what a run in time or a sweep ends at.
     last: Vec<f64>,
     /// The first fault of writing.
@@ -137,6 +144,7 @@ impl ResultRecorder {
             sources: Vec::new(),
             scale: 0,
             levels: LevelChanges::default(),
+            told: StateNotes::default(),
             last: Vec::new(),
             fault: None,
         }
@@ -205,6 +213,7 @@ impl ResultRecorder {
         let Some(writer) = self.writer.as_mut() else {
             return Ok(false);
         };
+        self.told.see(at, values);
         self.last.clear();
         self.last.extend_from_slice(values);
         let written = writer.row(at, values);
@@ -239,8 +248,13 @@ impl ResultRecorder {
             self.manifest.notes.extend(output.notes.iter().cloned());
             let numbers = output.numbers();
             self.manifest.readings = self.readings(&numbers);
+            if self.is_operating_point() {
+                self.watch_at_rest(&numbers);
+            }
             self.write_operating(&numbers)?;
         }
+        let time = self.manifest.scale.as_ref().is_some_and(|scale| scale.name == TIME);
+        self.manifest.notes.extend(self.told.notes(time));
         if let Some(writer) = self.writer.as_mut() {
             let flushed = writer.flush();
             self.manifest.rows = writer.rows();
@@ -298,13 +312,14 @@ impl ResultRecorder {
         if !ENDING.contains(&self.manifest.analysis.as_str()) {
             return Vec::new();
         }
-        let end = |signal: &SignalEntry| match self.sources.get(signal.column) {
-            Some(ColumnSource::Value(place)) => self.last.get(*place).copied().filter(|value| value.is_finite()),
-            Some(ColumnSource::Unwrapped(_)) | None => None,
+        let last = |column: usize| {
+            let source = self.sources.get(column)?;
+            source.of(&self.last).filter(|value| value.is_finite())
         };
         let reading = |signal: &SignalEntry| Reading {
             signal: signal.clone(),
-            value: end(signal),
+            value: last(signal.column),
+            coded: signal.coded.and_then(last),
         };
         self.manifest.signals.iter().map(reading).collect()
     }
@@ -314,14 +329,38 @@ impl ResultRecorder {
         if !self.is_operating_point() {
             return self.ends();
         }
-        self.recording
-            .signals
-            .iter()
-            .map(|signal| Reading {
+        let reading = |signal: &PlannedSignal| {
+            let held = numbers.get(&signal.print).copied();
+            let (value, coded) = if signal.states.is_empty() {
+                (held, None)
+            } else {
+                let number = held.and_then(|held| State::number(signal.states.len(), signal.bits.unwrap_or(1), held));
+                (number.map(|number| number as f64), held)
+            };
+            Reading {
                 signal: ResultRecorder::entry(signal, 0, None),
-                value: numbers.get(&signal.print).copied(),
+                value,
+                coded,
+            }
+        };
+        self.recording.signals.iter().map(reading).collect()
+    }
+
+    /// Watches the one value of each net of an operating point, which gives no rows.
+    fn watch_at_rest(&mut self, numbers: &HashMap<usize, f64>) {
+        let nets = self.recording.signals.iter().filter(|signal| signal.probe.is_none());
+        let (watched, values): (Vec<_>, Vec<f64>) = nets
+            .filter_map(|signal| {
+                let value = *numbers.get(&signal.print)?;
+                Some((
+                    (signal.name.clone(), signal.states.clone(), signal.bits.unwrap_or(1)),
+                    value,
+                ))
             })
-            .collect()
+            .unzip();
+        let columns = watched.into_iter().enumerate();
+        self.told = StateNotes::of(columns.map(|(column, (name, states, bits))| (name, column, states, bits)));
+        self.told.see(0.0, &values);
     }
 
     /// Writes what an operating point gives of the parts.
@@ -348,6 +387,8 @@ impl ResultRecorder {
             terminals: signal.terminals.clone(),
             probe: signal.probe.clone(),
             column,
+            coded: None,
+            states: signal.states.iter().map(|state| state.text.clone()).collect(),
             bits: signal.bits,
             phase: phase.map(|[wrapped, _]| wrapped),
             unwrapped: phase.map(|[_, unwrapped]| unwrapped),
@@ -388,6 +429,7 @@ impl ResultRecorder {
                 probe: None,
                 print: 0,
                 changes: None,
+                states: Vec::new(),
                 bits: None,
             };
             self.manifest.signals.push(ResultRecorder::entry(&signal, value, phase));
@@ -412,19 +454,38 @@ impl RowSink for ResultRecorder {
             self.name_from(columns);
             return;
         }
+        let watched = self.recording.signals.iter().filter(|signal| signal.probe.is_none());
+        self.told = StateNotes::of(watched.filter_map(|signal| {
+            let column = place(signal.print, false)?;
+            Some((
+                signal.name.clone(),
+                column,
+                signal.states.clone(),
+                signal.bits.unwrap_or(1),
+            ))
+        }));
         self.levels = LevelChanges::of(&self.recording.signals, |print| place(print, false), columns.len());
         for signal in &self.recording.signals {
             let Some(value) = place(signal.print, false) else {
                 continue;
             };
-            let column = ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(value));
+            // What has states is kept as its number, which every view reads, and as what each wire holds.
+            let states = (!signal.states.is_empty()).then_some(ColumnSource::Number {
+                place: value,
+                count: signal.states.len(),
+                bits: signal.bits.unwrap_or(1),
+            });
+            let source = states.unwrap_or(ColumnSource::Value(value));
+            let column = ResultRecorder::column_of(&mut self.sources, source);
+            let coded = states.map(|_| ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(value)));
             let phase = place(signal.print, true).map(|phase| {
                 [
                     ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(phase)),
                     ResultRecorder::column_of(&mut self.sources, ColumnSource::Unwrapped(phase)),
                 ]
             });
-            self.manifest.signals.push(ResultRecorder::entry(signal, column, phase));
+            let entry = ResultRecorder::entry(signal, column, phase);
+            self.manifest.signals.push(SignalEntry { coded, ..entry });
         }
     }
 

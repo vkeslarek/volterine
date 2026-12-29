@@ -219,6 +219,8 @@ impl RunPlan {
                 }
             };
             planned.push(PlannedSignal {
+                states: signal.states.clone(),
+                bits: signal.bits,
                 name: signal.label,
                 unit: signal.unit,
                 kind: signal.kind,
@@ -230,7 +232,6 @@ impl RunPlan {
                 probe: signal.probe,
                 print,
                 changes: signal.changes.filter(|_| analysis == Analysis::Transient),
-                bits: signal.bits,
             });
         }
         planned
@@ -338,6 +339,8 @@ impl RunPlan {
         if every || analysis == Analysis::Op {
             asked.extend(source.net_signals.iter().cloned());
         } else {
+            // A net that holds one of a few things is recorded whatever is asked: what it holds is told of.
+            asked.extend(source.net_signals.iter().filter(|net| !net.states.is_empty()).cloned());
             // A voltage probe records its net, so that a click on the net finds it; so does a part that shows it.
             let netlist = Netlist::of(design, catalog);
             let shown = netlist.shown_nets(design, catalog);

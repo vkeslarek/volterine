@@ -142,6 +142,17 @@ pub struct Value {
     pub note: Option<String>,
     /// What it holds in steps, when it comes of a digital signal.
     pub steps: Option<Steps>,
+    /// What each wire holds, when it is a signal with states or one bit of one.
+    pub wires: Option<Held>,
+}
+
+/// What the wires of a signal with states hold, row by row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    /// What a wire can hold, in the order of the digits that say them.
+    pub states: Vec<String>,
+    /// For each row, the states of the wires as digits of one number, the lowest wire first.
+    pub codes: Vec<f64>,
 }
 
 impl Value {
@@ -153,6 +164,7 @@ impl Value {
             bare: true,
             note: None,
             steps: None,
+            wires: None,
         }
     }
 
@@ -164,6 +176,7 @@ impl Value {
             bare: false,
             note: None,
             steps: None,
+            wires: None,
         }
     }
 
@@ -175,6 +188,7 @@ impl Value {
             bare: false,
             note: None,
             steps: None,
+            wires: None,
         }
     }
 
@@ -246,6 +260,7 @@ impl Value {
             bare,
             note,
             steps,
+            wires: None,
         }
     }
 

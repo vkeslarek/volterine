@@ -2,6 +2,7 @@
 
 import type { Answered } from "./Computed";
 import { Levels, type NumberForm } from "./Levels";
+import { NetValue } from "./NetValue";
 import { Quantity } from "./Quantity";
 
 /** The value of one curve at both cursors; `NaN` where a cursor is not. */
@@ -66,7 +67,11 @@ export class CursorFacts {
    * A value of a unit as it is written; decibels and degrees have no prefix. A number without end, as the decibels of
    * zero, is `inf` or `-inf`; where there is no value a dash stands.
    */
-  public static written(value: number, unit: string): string {
+  public static written(value: number, unit: string, states?: readonly string[], bits = 1): string {
+    const held = NetValue.held(states, bits, value);
+    if (held !== undefined) {
+      return String(held);
+    }
     if (value === -Infinity || value === Infinity) {
       return `${value > 0 ? "inf" : "-inf"} ${unit}`.trim();
     }

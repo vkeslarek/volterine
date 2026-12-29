@@ -1,7 +1,7 @@
 /** The types a wire can have, as the catalog describes them. No type is named in the code. */
 
 /** The shapes of a terminal. */
-export const TERMINAL_SHAPES = ["circle", "square", "triangle"] as const;
+export const TERMINAL_SHAPES = ["circle", "square", "triangle", "diamond"] as const;
 
 /** How many of the terminals of a net may drive it. */
 export const DRIVERS = ["any", "one"] as const;
@@ -41,6 +41,10 @@ export interface WireType {
   readonly line: string;
   /** How thick its wires are drawn, in percent of the plain wire. */
   readonly linePercent: number;
+  /** Whether its wires are drawn as two lines side by side. */
+  readonly double?: boolean | undefined;
+  /** What a wire of it holds, when it is one of a few things, as written; the place of each is the number that says it. */
+  readonly states?: readonly string[] | undefined;
   /** How much thicker a wire of several bits is, in percent of its own thickness. */
   readonly widePercent?: number | undefined;
   /** Whether what a wire of it carries is a whole number of its bits, written in full. */
@@ -83,6 +87,15 @@ export class WireTypes {
         return after === undefined ? name === nature : nature.startsWith(before) && nature.endsWith(after);
       }),
     );
+  }
+
+  /**
+   * The two types of a join, the one that says which way the value goes first: a type that takes one output says it,
+   * one that takes several is driven by nothing of its own.
+   */
+  public static leading<Side>(one: Side, other: Side, typeOf: (side: Side) => WireType | undefined): [Side, Side] {
+    const says = typeOf(one)?.drivers !== "one" && typeOf(other)?.drivers === "one";
+    return says ? [other, one] : [one, other];
   }
 
   /** The type of a net whose members have the types `members`: the highest rank among them. */

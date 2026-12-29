@@ -3,7 +3,7 @@
 import type { Backend } from "./Backend";
 import type { PlotState } from "./Plot";
 import type { Projects } from "./Projects";
-import type { ResultSummary, ResultTable } from "./ResultAnswers";
+import type { ResultSummary, ResultTable, Signal } from "./ResultAnswers";
 import { Table } from "./Table";
 import type { Subjects } from "./Subjects";
 
@@ -13,6 +13,9 @@ interface Exported {
   readonly column: number;
   /** Whether it holds levels, written as whole numbers. */
   readonly whole: boolean;
+  /** Of wires with states, what they can hold and how many they are. */
+  readonly states?: readonly string[];
+  readonly bits?: number;
 }
 
 /** Writing files of results. */
@@ -30,12 +33,14 @@ export class Exporting {
 
   /** The columns of the CSV of a plot: each curve, with its phase beside it when it has one. */
   public static columns(plot: PlotState, summary: ResultSummary, subjects: Subjects): Exported[] {
-    return Table.columns(plot, summary, subjects).map(({ title, unit, column, kind, own }) => {
+    return Table.columns(plot, summary, subjects).map(({ title, unit, column, kind, own, states, bits }) => {
       // The file holds what was computed: a magnitude as it is, not in the decibels it is drawn in.
       const [name, said] = kind === "magnitude" ? [`|${title}|`, own] : [title, unit];
       const headed = kind === "phase" ? `phase ${name}` : name;
-      const whole = summary.signals.some((signal) => signal.column === column && signal.bits !== undefined);
-      return { title: said === "" ? headed : `${headed} [${said}]`, column, whole };
+      const holds = (signal: Signal) => signal.column === column || signal.coded === column;
+      const whole = summary.signals.some((signal) => holds(signal) && signal.bits !== undefined);
+      const held = states === undefined || bits === undefined ? {} : { states, bits };
+      return { title: said === "" ? headed : `${headed} [${said}]`, column, whole, ...held };
     });
   }
 

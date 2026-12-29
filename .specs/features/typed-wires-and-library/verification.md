@@ -340,6 +340,197 @@ The operating point from code 9 gives 1.957 V, 3.913 and 3. Measured in the resu
 Tests: the touched core tests (24, in 24 s together), `buses` in the browser (2), `operating` and `results` of the model (52) pass.
 Not checked: the whole gate, the other browser files, the native window, large sheets.
 
+# Delivery 9 (shared and thermal wires): verification 1
+
+Judged at 9375f3e, by someone other than the author, against `tasks.md` (delivery 9), requirement 35 and the design's
+rows. **Verdict: FAIL**, for N1 and N2. Every number is right: what fails is what is offered and what is said.
+
+| Behaviour | Result |
+|---|---|
+| Tri-states, pulls and a keeper on one wire | The table PASS; the notes FAIL (N2) |
+| Reads a shared wire; offered the Reader or the Tri-state output | The Reader PASS; the offer FAIL (N1) |
+| Draws heat | PASS; small findings N3, N4, N6 |
+| Shared buses (design, section 9: "Tri-state buses") | NOT MET as written (N7) |
+| Requirement 35: no change of the canvas, the netlist or the generator | NOT MET as written (N8) |
+
+## Findings, by weight
+
+- **N1. A wire drawn from a shared wire to a digital input is offered the wrong part.** Smallest: a Tri-state output, a
+  Buffer, a wire from `y` to the buffer's `a`. Expected: Reader. Found: Tri-state output, and Tab gives no other;
+  accepted, it stands backwards, driving the shared wire, and the buffer's input still has no driver. The same from a
+  Pull-up. Drawn the other way, from the buffer to the shared wire, the Reader is offered. In `Reachable.between` the
+  way is taken from the shared side, which never counts as driven.
+- **N2. A sound sheet is told of the first picosecond.** Smallest: a Tri-state output, `a` high, `enable` from a Clock.
+  The clock is low for 1 ps, so: "`w` is Z for 1 ps, first at 0 ps: nothing drives it". With a Keeper on the wire:
+  "`w` is X for 1 ps ... its drives disagree, or nothing has set it", though no drives ever disagree. Expected: no note
+  for what lasts only the first instant. It does not come on every run: outputs held by constants, outputs handed over by
+  a clock and its inverse, delays of 10 ns, and a wire with a pull have none.
+- **N3. Thermal runaway is not told, and a run may not end.** The MOSFET with heat, `tcvth` -5m, 2.2 V on the gate, 60 V,
+  case to air 100 K/W, a heat sink of 100 K/W and 1 mJ/K: a transient of 36 ms takes 4 s and ends at about 225 °C; one of
+  1 s had run 8 minutes when stopped. Its operating point (without the sink) fails with Newton's words and names of
+  generated parts. The heating resistor with -0.005 /K at 100 V fails with Newton's words too; its own message, about the
+  coefficient, does not come. Expected: a word that says the heat runs away, or a limit of temperature.
+- **N4. A place with no way for its heat is told in electrical words.** A heating resistor into a Thermal mass alone, at an
+  operating point: "the voltage of `h`. Often a missing ground or a loop of voltage sources." Expected: the temperature
+  of `h`, and an ambient.
+- **N5. A false word on a loop through a shared wire.** Tri-state output of 10 ns, Reader, Inverter, back: refused with
+  "No part of this loop has a delay: type one, such as 10n". One has it. `tasks.md` leaves such loops out, but the
+  message must not deny the delay. With 10 ns on the inverter it runs, right, with a period of 40 ns.
+- **N6. Temperatures with a prefix.** 0.5 °C reads `500 m°C` in the table of an operating point; the function that writes
+  it serves the sheet and the table of a run too. The cursors have it right (`0.50 °C`), but at two decimals they read
+  27.00 °C along a curve that rises 15 m°C.
+- **N7. One bit only.** The design's list of deliveries says "Tri-state buses"; its table of types and its part say one
+  level. `tasks.md` chose one bit. A bus of 8 takes 8 wires and 8 Tri-state outputs. For the user to accept or to ask.
+- **N8. Not by data alone.** The generator grew by about 140 lines, and the wires' component and the results changed. The
+  code names no type or part, which is the sense of the requirement, but its words are not met: amend them, or say so.
+- **N9 (small, read in the code, not run).** A CSV writes Z and X as 2 and 3, and nothing in the file says so.
+
+## What was run
+
+- **Table**: 68 wires at an operating point, three outputs each in Z, 0 or 1, with no pull, up, down and both: all right,
+  X for both pulls and for any two outputs that differ, a pull notwithstanding.
+- **In time**: a delay of 100 ns on level and on release; one of 700 ns longer than the pulse (all pulses pass); the keeper
+  holds the last 0 or 1, holds X if nothing ever set it, and loses to a pull; the Reader into a buffer, into a Logic output
+  and a resistor, and round a D flip-flop; a level from a circuit through a Logic input onto the wire.
+- **Refusals**: digital output to shared offers the Tri-state output; shared to ground, and a label that names two types,
+  are refused by name; thermal to electrical is refused by name, and to ground offers Ambient.
+- **Heat against closed forms**: 1 W into 10 K/W and 10 mJ/K over 60 °C, within 0.003 %; a ladder of three with a heat
+  sink at -20 °C, within 0.05 K of my own integration at five times; operating point 70, 25, 15 and 0 °C; AC of a
+  resistance and a mass to 13 digits; a heating resistor of +0.01 /K over 40 °C in a DC sweep to 40 V (122.036 °C).
+- **Thermal switch**: right at an operating point at 27, 70 and 100 °C; hot at the start; closes at 0.7939 ms (0.7940);
+  a DC sweep opens it above 80 °C and closes it below 60 °C.
+- **MOSFET with heat**: junction and case of the balance at 85 °C by the run's temperature and by its own; the same with a
+  heat sink; with the junction held at 125 °C the drain is that of the plain MOSFET at 125 °C (7.38183 V); rds(on) rises
+  from 0.248 to 0.324 ohm between junctions of 176 and 255 °C.
+- **On the screen**: Z, X and °C on the sheet and in the table of an operating point; °C on the axis, the hover, the
+  table of a run and the head of the CSV.
+
+## Tests
+
+`shared_thermal::a_shared_wire...` 11.7 s, `shared_thermal::heat_flows...` 14.3 s, the browser journey passes: none over
+20 s, none repeats another. 90 core tests of the generator, types, logic, signals, catalog and titles pass, and 8 unit
+tests: no regression seen in earlier sheets. N1 needs one line in the browser journey and N2 one in the core test.
+
+## Not judged
+
+The whole gate; earlier sheets compared text by text with `main`; the plot of a shared wire by eye; noise, poles and
+periodic state with these types; the desktop program; the word the list of problems gives for shared to a digital input.
+# Delivery 9 (shared and thermal wires): verification 2
+
+Judged at 8cf68b2: N1 to N9 and what they touch. **Verdict: FAIL**, for P1, which came with the buses. N1, N2, N3, N4, N6, N8
+and N9 are closed; N7 by the bus, but for P1 to P3; N5 but for a word (P4).
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+|---|---|---|---|---|
+| P1 | grave, silent | A shared bus of 8 bits that holds 165 and then 60, drawn in a transient | A curve at 165 and 60 | The curve is the number that records it, two bits to a wire: at **17.4 k and 1.4 k** on the axis, while the hover and the table say 165 and 60. Between the cursors, 60 and 165, "Δy 16.07 k". Its Maximum is given as **51.16 k**, its Mean likewise |
+| P2 | medium, loud | A Tri-state output of 8 bits joined to a Pull-up of 1 (or of 4), by wire or by label | Refused at once with the two widths, as a digital bus is | "No problems" of it; the run fails with the compiler's words: "E0313 `[Wire; 8]` is connected to a port of `Wire`: the lengths or the shape differ" |
+| P3 | medium | Wires of 24 bits, each with two Tri-state outputs and a Reader, at an operating point | Seconds | 4 wires 6 to 9 s, 8 wires 19 to 27 s, 12 wires 65 s; 20 had not ended after 5 minutes. About the square of the wires, and paid again at each run (19 s, then 16.5 s). The time is in the simulation worker, not in the compiler |
+| P4 | small | Tri-state output of 10 ns, Reader, Inverter of no delay, back, in a transient | It runs, or words that help | Refused: "This loop was found no resting state: **run it as a transient**, which starts it". It is a transient. With the 10 ns in the Inverter it runs |
+| P5 | small | Bits set to 25 | Why 24 is the most | "Bits goes from 1 to 24" in the list of problems. The reason is nowhere a person sees, and the field itself is not marked |
+
+- **P1.** The states are turned into a number for the cursors, the table and the CSV, but not for the curve, its axis, the differences and the measurements.
+  With Z or X bits there is no number: those stretches want a gap or a mark, and a measurement over them a word.
+- **24 bits beside 32.** A digital bus of 32 into the Tri-state output of 24 is told in clear words: "`K.q` is 32 bits wide and `T.a` is 24
+  bits wide: a wire cannot join them; put Bus splitter between them". Straight onto the shared bus: "names a digital net and a shared net".
+
+## What holds
+
+| What | Seen |
+|---|---|
+| Values | Widths 1, 2 and 8: 20 wires each, two Tri-state outputs on or off with constants of their own, and no pull, up, down, both or a Keeper, read by a Reader with every choice for Z and X: 180 values at an operating point and 180 in a transient, all right, bit by bit. At 24 bits the same for 21 wires |
+| In time | Two outputs handing over with 100 ns of overlap, 8 and 24 bits: X only on the bits that differ, for 300 ns in three turns, and the note says so. A Keeper holds the last number |
+| N1 | Every pair of shared, digital, signal, electrical and thermal terminals, both ways: Reader into a digital input, Tri-state output from a digital output, whichever end is drawn first; the rest refused by name. On a bus of 8 the part offered has 8 bits |
+| N2 | Nine sheets of the other deliveries (buck, latches, counter, motors, loops of signals): no note, and source, rows and last values equal to those of the join |
+| N3 | The MOSFET at 30, 60 and 100 V and the falling resistor at 100, 115 and 130 V, 1 s asked for: stopped by name in 1 to 5 s |
+| Sound and hot | A junction at 399.5 °C, a wire at 3499 °C, a pulse that peaks at 3490 °C: never stopped; 401 and 3501 are. Told above 175 °C, or above the one typed. A falling resistor at 20 V (82.28 °C), at 22.3 V, just under its edge (119.64 °C), and fed by a current (219.31 °C): right and never stopped |
+| N4, N6 | The operating point says that there may be no ambient, or a runaway. `0.5 °C`, `-0.02 °C`, `1234.5 °C`; the cursors `27.009` and `27.015 °C` |
+| N9 | The CSV writes `X01XX10X`, and a number where every bit has one |
+
+## Tests
+
+None of the branch's own is slow: 4, 6 and 9 s. The 244 tests of the core pass, in two runs: 227 before the verifier's limit of 7 minutes ended the first, the
+other 17 in a second. They add up to about 865 s of tests, under load. Those over 20 s, none of this branch:
+`small_signal::one_model_of_each_family...` 58 s, `power::every_switch_and_power_part...` 35,
+`steps::a_waveform_of_a_thousand_points...` 33, `steps::a_slow_ramp_is_drawn...` 25,
+`logic_start::a_ring_turns...` 21, `interfaces::every_converter_and_meter...` 21, `signals::every_block...` 21,
+`gate_flip_flops::every_form_of_flip_flop...` 20. P1 needs one line where the bus is run, P2 one refusal.
+
+Not judged: the browser files other than the verifier's own, the native window, noise and periodic state with these types.
+
+# Delivery 9 (shared and thermal wires): verification 3
+
+Judged at `8c44ccf`, 2026-12-29, by another agent than the author, only on what answers P1 to P5. Verdict: **PASS with
+the repairs of this verification**. As delivered it failed on Q1 and Q2; both were a few lines and are repaired in the
+commit before this one, with a test each.
+
+## Found and repaired here
+
+- **Q1 (grave, a wrong value).** The CSV taken from a plot or its menu held the codes, not the numbers: a shared bus of
+  8 bits at 60 and 165 was written `1.36e3` and `1.7425e4`, its X as `5.1155e4`, its Z as `4.369e4`. The page asks for
+  the column `coded`, and the export knew a signal only by `column`; the test asked by `column` and passed. The export
+  now knows both. Read back through the menu at 8 and 26 bits: `60`, `X01XX10X`, `165`, `ZZZZZZZZ`.
+- **Q2 (grave, a silent wrong value).** A result saved by the build before was opened as if its column were the number:
+  the maximum of an 8-bit bus was 51155, that of a one-bit wire 3, and an operating point said 1360 for 60. It is now
+  refused in words, with Run again beside them, and running it again gives the right curve.
+- **Q3 (light).** The bar of the whole run under the plot joined the values on both sides of a gap with a slope.
+- **Q4 (light).** With a cursor on an X or a Z of 26 bits, what cursor B reads left the panel; it now takes more lines.
+- **Q5 (light).** The reason of a refused measurement said the place as `2.0000100000000002e-7`; it says `2.000e-7`.
+
+## Left, light
+
+- **Q6.** A loop of a bus through numbers (Tri-state output 8 bits 10 ns, Reader, Number from bus, Bias, Bus from
+  number) is told to put a Buffer with a delay in it. The Buffer is one bit wide and does not go on that bus.
+
+## Seen right
+
+- P1: handovers with an overlap (X, and bits that agree) and with a gap (Z) at 1, 2, 8 and 26 bits: the number is what
+  the states say on every row, and absent exactly where a bit is X or Z. Curve, cursors, difference (a dash), hover,
+  table, histogram, SVG and PNG read by eye, light and dark; the sheet and the table of an operating point at 8 and 26.
+- Maximum, mean, `at` and `v(w) - v(r)` are exact over a range with numbers and refused with the reason over a gap.
+- 26 bits exact at both ends (0 and 67108863).
+- P2: 8 with 4, 8 with 1 and 1 with 8 are refused with both widths; 32 digital bits to 24, 26 or 8 offer the splitter.
+- P4: 27 is refused with its reason, 26 runs. P5: the loop refused in a transient names the Inverter, and a delay typed
+  there runs.
+- One-bit and 8-bit sheets of the round before (none, one or two drivers, with no pull or a keeper): 24 of 24 values
+  and states each, at rest and in time.
+- Run on the repaired tree: core `shared_thermal` and `results`, clippy of the core, the guards, `plot-scale` and
+  `model` of the page, its lint, and the browser files `buses` and `tristate-heat`. The whole gate was not run.
+- P3 was left out, as asked: it is Piperine's planning time.
+
+# Delivery 9 (shared and thermal wires): verification 4, met with `main`
+
+Judged at `6e525bc`, 2026-12-29, by another agent than the author: only where shared and thermal wires met the tables,
+the logic tracks and the marks of open pins. Verdict: **PASS with the repairs of this verification**.
+
+## Found and repaired here
+
+- **S1 (a wrong value).** `edges` of a one-bit shared wire, or of one bit of a shared bus, measured the codes as a level:
+  over three rounds of 0, X, 1, Z it said 6, and the bus beside it 12. Each change of what a wire holds counts: 12.
+- **S2 (a regression, on `main` too).** In the panel of the cursors, the row of the curve a cursor holds had its two
+  values one under the other, both below A: a style of the tables had the same name. Each has a name of its own now.
+- **S3 (light).** The bar of the whole run drew a shared bus by its codes, an X above every number. It draws the numbers,
+  and nothing where there is none.
+- **S4 (light).** A floating bus with no room for a Z for each wire was an empty value; it says `Z`.
+- **S5 (light).** The README still planned shared and thermal wires and said they were not in the program.
+
+## Seen right
+
+- Tracks of 1, 8 and 26 bits, light and dark: X hatched, Z in the middle, partly driven bits hatched one by one when the
+  bus is opened, the dot of the cursor on X and on Z at one bit, the next edge at the start of the X. PNG and SVG of 1
+  and 8 bits show the same; the CSV says each bit.
+- `delay` to a shared wire is exact to its reader and refused with the reason over a gap.
+- Marks of open pins, light and dark: a shared pin has a ring in the colour of logic and no arrow, a wide one a thicker
+  ring; a thermal pin a ring in its own colour; the inputs beside them keep their arrows.
+- A state machine and two ROMs through Tri-state outputs to one bus: `0xA1 0x22 0xA3 0xF4`, the same after it was saved
+  and opened again, on the page too, its tables unchanged.
+- The advice for a loop of buses was followed both ways, with a Unit delay and with a Register: both run and count.
+- 206 parts and 54 signal blocks are what the palette holds.
+
+Run on the repaired tree: core `shared_thermal`, clippy of the core, the guards, `tests/model` of the page (337), its lint,
+and `tracks`, `tables` and `tristate-heat` in the browser. The whole gate was not repeated.
+
 # Delivery 8 (switches and power electronics): verification 1
 
 Verdict: **FAIL**, for one grave finding: a three-phase motor joined to a three-phase source starts from the currents that the voltages of
