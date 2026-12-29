@@ -2,8 +2,10 @@
 
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
+import type { Answered } from "./Computed";
 import { Connectivity } from "./Connectivity";
-import type { CurveName } from "./Curve";
+import { Curves, type CurveName } from "./Curve";
+import { Json } from "./Json";
 import type { Probe } from "./Design";
 import { Subjects } from "./Subjects";
 import type { Point } from "./Geometry";
@@ -18,6 +20,7 @@ import {
   type OperatingData,
   type ResultAnalysis,
   type ResultSummary,
+  type Signal,
 } from "./ResultAnswers";
 import { Scattering } from "./Scattering";
 import { Sheet } from "./Sheet";
@@ -86,6 +89,52 @@ export class Results {
     if (key !== undefined && sheet !== undefined) {
       this.plotElement(sheet, key);
     }
+  }
+
+  /**
+   * The result `summary` with the signals that the expressions of `plot` gave in `answers`, and, by the key of its curve,
+   * why each of the others has none.
+   */
+  public static derived(
+    summary: ResultSummary | undefined,
+    plot: PlotState | undefined,
+    answers: ReadonlyMap<string, Answered> | undefined,
+  ): { summary: ResultSummary | undefined; lacking: ReadonlyMap<string, string> } {
+    const lacking = new Map<string, string>();
+    const signals: Signal[] = [];
+    for (const curve of plot?.curves ?? []) {
+      if (curve.subject.kind !== "expression") {
+        continue;
+      }
+      const answer = answers?.get(curve.subject.text);
+      if (answer?.kind === "signal") {
+        signals.push(answer.signal);
+      } else {
+        lacking.set(Curves.key(curve), Results.lacked(answer));
+      }
+    }
+    if (summary === undefined || signals.length === 0) {
+      return { summary, lacking };
+    }
+    return { summary: { ...summary, signals: [...summary.signals, ...signals] }, lacking };
+  }
+
+  /** The requests of measurements written as JSON: number, text and range of each. */
+  public static requests(written: string): [number, string, readonly [number, number] | undefined][] {
+    return new Json(JSON.parse(written)).list((each) => {
+      const [id, text, range] = each.list((part) => part);
+      const ends = range?.optional((pair) => pair.list((end) => end.number()));
+      const [from = 0, to = 0] = ends ?? [];
+      return [id?.number() ?? 0, text?.text() ?? "", ends === undefined ? undefined : [from, to]];
+    });
+  }
+
+  /** Why a curve of an expression is not there. */
+  private static lacked(answer: Answered | undefined): string {
+    if (answer?.kind === "fault") {
+      return answer.fault.message;
+    }
+    return answer?.kind === "reason" ? answer.reason : "computing…";
   }
 
   /** The plot of the result in view. */

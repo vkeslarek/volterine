@@ -386,7 +386,7 @@ describe("a table", () => {
   });
 
   it("copies every number at full precision, divided by tabs", () => {
-    const columns: TableColumn[] = [{ title: "out", unit: "V", column: 0, kind: "curves" }];
+    const columns: TableColumn[] = [{ title: "out", unit: "V", column: 0, kind: "curves", own: "V" }];
     const rows = [Float64Array.of(0, 1e-9), Float64Array.of(1 / 3, 2)];
     expect(Table.copied("time (s)", columns, rows)).toBe("time (s)\tout (V)\n0\t0.3333333333333333\n1e-9\t2");
   });

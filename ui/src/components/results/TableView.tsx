@@ -8,9 +8,10 @@ import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { CursorFacts } from "../../model/Readings";
 import { ROW, Table } from "../../model/Table";
+import { ExportMenu } from "../measure/ExportMenu";
 
 /** Every row of a result, fetched as it is scrolled to; a press and a Shift press select rows, Ctrl+C copies them. */
-export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
+export function TableView(props: { summary: ResultSummary; plot: PlotState; directory: string }) {
   const studio = useStudio();
   const { summary, plot } = props;
   const holder = useRef<HTMLDivElement>(null);
@@ -69,6 +70,7 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState }) {
         }
       }}
     >
+      <ExportMenu summary={summary} plot={plot} directory={props.directory} />
       <div className="table-tall" style={{ height: Table.tall(summary.rows) + ROW }}>
         <table className="readings">
           <thead>

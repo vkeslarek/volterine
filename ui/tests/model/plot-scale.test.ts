@@ -44,6 +44,7 @@ class Run {
       column: 0,
       side: "left",
       unit,
+      shownAs: "curves",
     };
   }
 
@@ -243,7 +244,7 @@ describe("peaks that hide the rest", () => {
     expect(data.x).toEqual(beside);
     expect(data.y["A"]).toEqual({ from: everything.from, to: everything.to });
     expect(data.body["A"]).toBeCloseTo(0.018);
-    const bode: Frame = { ...frame, kind: "magnitude", drawn: [Run.drawn("dB")] };
+    const bode: Frame = { ...frame, kind: "magnitude", drawn: [{ ...Run.drawn("dB"), shownAs: "magnitude" }] };
     expect(Peaks.units([bode], spread(0, 10, 0.1, 1))["dB"]).toEqual({
       full: { from: -20, to: 20 },
       body: { from: -20, to: 0 },

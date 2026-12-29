@@ -1,6 +1,8 @@
 /* The one place of colours, fonts and spacing: the palette of Piperine's Book. */
 
-:root {
+/* The colours are written again on a probe of light inks: a built sheet resolves them where they are declared. */
+:root,
+.light-inks {
   color-scheme: light dark;
   --bg: light-dark(#f3f3eb, #22211e);
   --surface: light-dark(#fbfbf7, #2b2a26);
@@ -2184,4 +2186,117 @@ rect.mark.terminal {
 
 .apart section {
   opacity: 0.55;
+}
+
+/* Expressions, measurements and export. */
+.light-inks {
+  color-scheme: light;
+}
+
+.adder {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s2);
+}
+
+.expression {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.expression input {
+  width: 180px;
+  font-family: var(--font-mono);
+}
+
+.expression select {
+  width: 52px;
+}
+
+.expression-fault {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--error);
+  white-space: pre-wrap;
+}
+
+.expression-fault code {
+  display: block;
+  font-family: var(--font-mono);
+}
+
+.expression-fault mark {
+  background: none;
+  color: inherit;
+  text-decoration: underline wavy var(--error);
+}
+
+.measures {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.measures ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.measures li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: 2px 0;
+}
+
+.measure-name {
+  flex-basis: 100%;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.measures li em {
+  flex: 1;
+  color: var(--warn);
+}
+
+.measures li strong {
+  flex: 1;
+}
+
+.measure-new {
+  display: flex;
+  gap: var(--s1);
+  margin: var(--s2) 0;
+}
+
+.measure-new select,
+.legend select {
+  min-width: 0;
+  max-width: 130px;
+}
+
+.export {
+  position: relative;
+  margin-left: auto;
+}
+
+.popover {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  white-space: nowrap;
 }
