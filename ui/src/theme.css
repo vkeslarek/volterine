@@ -1297,22 +1297,17 @@ progress {
 }
 
 .hint-line {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  position: absolute;
-  left: var(--s2);
-  right: var(--s2);
-  bottom: var(--s2);
-  margin: 0;
-  padding: var(--s1) var(--s2);
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
-  pointer-events: none;
-  text-shadow:
-    0 0 3px var(--bg),
-    0 0 3px var(--bg);
+}
+
+.status .zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
 }
 
 /* The results area. */

@@ -9,7 +9,7 @@ import type { Tool } from "./Tool";
 import type { WireType } from "./WireTypes";
 import type { Sheet } from "./Sheet";
 import type { Gesture } from "./Gesture";
-import { States, type State } from "./State";
+import type { State } from "./State";
 
 /** A wire and how it is to be drawn. */
 export interface WireMark {
@@ -123,39 +123,40 @@ export class Readout {
     return { name, ground, labelled: label !== undefined, terminals, type };
   }
 
-  /** What the keys and the pointer do now, short enough for one line of the smallest window. */
+  /**
+   * What is being done to the drawing now, in a few words for the foot of the window: nothing when the drawing at
+   * rest has only keys to tell, which the titles of the buttons do.
+   */
   public static hint(state: State): string {
     const { tool, menu, gesture } = state;
     if (menu !== undefined) {
-      return "Choose in the menu · Esc closes";
+      return "";
     }
     if (gesture?.kind === "move" || gesture?.kind === "slide") {
       return Readout.dragHint(gesture);
     }
     if (gesture?.kind === "reprobe") {
-      return "Release on a terminal to probe it · Esc leaves it";
+      return "Release on a terminal to probe it";
     }
     switch (tool.kind) {
       case "place":
-        return tool.tie === undefined
-          ? "Click to place · R turn · X Y flip · Esc stop"
-          : "Click to place it on the wire";
+        return tool.tie === undefined ? "Click to place" : "Click to place it on the wire";
       case "paste":
-        return "Click to paste · Esc drop";
+        return "Click to paste";
       case "wire":
         return Readout.wireHint(state, tool);
       case "probe":
-        return "Click a terminal (current) or a wire (voltage) · Esc stop";
+        return "Click a terminal (current) or a wire (voltage)";
       case "ground":
       case "supply":
       case "label":
-        return "Click to place · Esc stop";
+        return "Click to place";
       case "select":
-        return Readout.selectionHint(state);
+        return "";
     }
   }
 
-  /** The hint of the wire tool: one thing to do, or the converter in view with its values. */
+  /** The words of the wire tool: one thing to do, or the converter in view with its values. */
   private static wireHint(state: State, tool: Extract<Tool, { kind: "wire" }>): string {
     if (tool.offer !== undefined && state.catalog !== undefined) {
       return Offers.said(state.catalog, tool.offer);
@@ -163,24 +164,11 @@ export class Readout {
     return tool.from === undefined ? "Click where the wire starts" : "Click to end or turn";
   }
 
-  /** The hint of a drag of parts, marks or a wire. */
+  /** The words of a drag of parts, marks or a wire. */
   private static dragHint(gesture: Extract<Gesture, { kind: "move" | "slide" }>): string {
     if (gesture.blocked) {
       return "Not there: it would join or part nets";
     }
-    return gesture.kind === "move" ? "Release to drop · R turn · X Y flip" : "Drag to tidy: the wire stays connected";
-  }
-
-  /** The hint of the select tool. */
-  private static selectionHint(state: State): string {
-    const selection = States.active(state)?.selection ?? new Set<string>();
-    const [first] = selection;
-    if (first === undefined) {
-      return "Click to select · a terminal starts a wire · drag boxes · F fits";
-    }
-    if (selection.size === 1 && Keys.wireOf(first) !== undefined) {
-      return "Drag tidies · click again to wire · Del disconnects";
-    }
-    return "Drag moves · R turn · X Y flip · Ctrl+D copy · Del delete";
+    return gesture.kind === "move" ? "Release to drop" : "Drag to tidy: the wire stays connected";
   }
 }

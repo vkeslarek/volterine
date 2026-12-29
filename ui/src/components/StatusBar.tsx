@@ -1,3 +1,5 @@
+import { HintLine } from "./HintLine";
+import { ZoomControl } from "./ZoomControl";
 import { CircleAlert, CircleCheck } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
@@ -50,6 +52,7 @@ export function StatusBar() {
           {first === undefined ? "No problems" : `${String(count)} problem${count > 1 ? "s" : ""}: ${first.message}`}
         </button>
       )}
+      <HintLine />
       <span className="spring" />
       {running === undefined ? null : (
         <button
@@ -80,7 +83,7 @@ export function StatusBar() {
           x {pointer[0]} y {pointer[1]}
         </span>
       )}
-      {tab === undefined ? null : <span className="mono">{Math.round(tab.viewport.zoom * 100)} %</span>}
+      {tab === undefined ? null : <ZoomControl zoom={tab.viewport.zoom} />}
     </footer>
   );
 }
