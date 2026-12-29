@@ -159,6 +159,24 @@ describe("tables", () => {
     await Hand.shows("States", 2, "Next, x=1", "0");
     expect((await Hand.params("state-machine"))["table"]).toBe("0 1 0; 1 0 1");
     expect(await bench.page.getByRole("img", { name: "Diagram of the states" }).locator("circle").count()).toBe(2);
+    // A paste that a truth table refuses, as of three inputs into one of two, writes nothing: not into the grid nor the
+    // drawing, and Forget leaves both as they were before it.
+    await bench.place("Truth table", 40, 0);
+    await bench.click(40, 0);
+    await bench.enter(Hand.cell("Output of each row", 1, "y"), "1");
+    await expect.poll(async () => (await Hand.params("truth-table"))["outputs"], SAVED).toBe("1001");
+    const three = Array.from({ length: 8 }, (_, place) => [...place.toString(2).padStart(3, "0"), "0"].join("\t"));
+    await Hand.paste("Output of each row", 1, "y", three.join("\n"));
+    await bench.page.getByText("pasted row 1 has 4 columns", { exact: false }).first().waitFor();
+    const cells = async () => {
+      const each = [1, 2, 3, 4].map((row) => Hand.cell("Output of each row", row, "y").inputValue());
+      return (await Promise.all(each)).join("");
+    };
+    // While the refusal stands the drawing counts as not saved: the grid is what is read, and the drawing after Forget.
+    expect(await cells()).toBe("1001");
+    await bench.page.getByRole("button", { name: "Forget" }).click();
+    await bench.click(40, 0);
+    expect([await cells(), (await Hand.params("truth-table"))["outputs"]]).toEqual(["1001", "1001"]);
     await bench.page.screenshot({ path: process.env["SHOTS"] ?? join(bench.folder, "tables.png") });
   });
 });
