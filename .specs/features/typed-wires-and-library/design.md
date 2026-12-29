@@ -167,49 +167,55 @@ The rule of every part of the library, those to come included:
    `logic.msl`, which every such part places. What acts on a level (a reset at once) acts at any time.
 3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a gate's delay is
    written `after timed(delay, looped)`, and a memory part's `after kept(delay)`.
-4. **Everything starts settled.** At time 0 a gate gives the output its inputs call for, and its delay counts from then
-   on, as ngspice begins a digital part: so its start makes no edge. A latch, or a ring of an even number of inverters,
-   has a resting state and starts in it, and what it clocks counts nothing.
-   - **Only when the start does not settle** does the application hold one gate of a loop that does not rest: it keeps
-     its starting level until its delay has passed, and that one change going round is the ring. One gate and not all,
-     for each gate held sends a change of its own round, and the ring would turn faster than its delays allow.
-   - The start is the operating point a transient begins with. If it ends in `E0501` or `E0506` before a row is written,
-     one gate is held in each loop that the fault names and that no other loop at fault feeds, and it is run again; if
-     the fault names no loop, those that lead to what it names are looked at. What is held no longer closes a loop, so
-     the next start looks only at the loops that are left (`loop_start.rs`). The flag is a param of the run
-     (`loop_param` in the palette, `looped` in the module), so nothing is compiled again. The result has a note that
-     names the gates held.
-   - **Which gate:** of those on the loop with a delay, the one without which the fewest parts are left going round, so
-     that loops that share gates are started by a gate they share; of these, by the kind of part, its delay, and the
-     kinds and delays before and after it all along the loop. Neither names nor the order of drawing count, so the same
-     circuit gives the same curves; only gates alike in all of that, such as those of a ring of equal inverters, are
-     told apart by name, and any of them gives the same ring.
-   - A module cannot know whether it is on a loop: `loops.rs` follows each output to the inputs on its net, and from a
-     logic output through the analog circuit to the logic inputs that read it. The ground, the supplies and what a part
-     that holds a voltage (`holds_voltage`, the ideal voltage sources) holds against them join nothing. A part the
-     palette marks `memory` ends a way.
-   - **50 starts at most** (`MOST_STARTS`), and the fault then says so and names what was held. Random sheets of 20 to
-     200 gates took 1 to 5; 40 rings apart from one another take 2; only rings that each let the next one turn ask for
-     one start each, and 40 of them took 32 s with the building of the sheet, of which about 8 s were the starts.
-   - The source holds no gate. Run by `piperine` alone a latch rests, and a ring fails with `E0501` until it is given
-     the flag of one of its gates: `--param U1.looped=true`.
+4. **Everything starts settled, and what has a resting state starts in one.** At time 0 a gate gives the output its
+   inputs call for, and its delay counts from then on, as ngspice begins a digital part: so a start makes no edge, and
+   what a latch or a flip-flop made of gates clocks counts nothing. It is so in every analysis.
+   - The simulator changes all gates at once, so some loops that can rest go round at the start. A start that ends in
+     `E0501` or `E0506` before a row is written is looked for (`rest_search.rs`): of each loop that the fault names, as
+     many gates are held as leave no loop in it (`loop_start.rs`). Then, in each loop, **one gate at a time**, in a
+     fixed order, takes the level its inputs call for. When all of them hold what is called for, the loop rests: the run
+     starts there, nothing moves and nothing is told.
+   - A loop that comes back to a state it had left has no rest on that way: it is a ring. One gate of it alone is then
+     held, at its declared level until its delay has passed, and a note names it: each gate held sends a change of its
+     own round, and more would turn the ring faster than its delays allow. It is held only when no other loop at fault
+     feeds the ring, which may settle once that one turns. The other analyses fail with a fault that asks for a
+     transient.
+   - Every level comes from Piperine's own start (the first row of the transient, or the operating point), so a loop
+     through the analog circuit is searched like any other and no table of the parts is kept. What is held is a param of
+     the run: `loop_param`, `level_param` and `level_signal` of the palette, `looped`, `starts` and `value` of the
+     modules. Nothing is compiled again.
+   - **Which gate, and the order:** the one with a delay without which the fewest parts are left going round, so that
+     loops that share gates are started by a gate they share; then by the kind of part, its delay, and those before and
+     after it along the loop. Neither names nor the order of drawing count; only gates alike in all of that are told
+     apart by name. So of the two states of a latch of two equal gates, the names choose one.
+   - `loops.rs` follows each output to the inputs on its net, and from a logic output through the analog circuit to the
+     logic inputs that read it. The ground, the supplies and what an ideal source holds against them (`holds_voltage`)
+     join nothing. A part the palette marks `memory` ends a way.
+   - **Cost:** one flip-flop of six NAND gates took 4 starts, 24 of them one after another (336 parts) 27, 40 rings
+     apart from one another 4, and random sheets of 20 to 200 gates 1 to 13; a start took 0.3 s with 16 parts and 1.5 s
+     with 336, in a build that is not optimized. Only rings that each let the next one turn ask for one start each (45
+     for 40 of them). At most 50 starts settle the loops (`MOST_STARTS`), or the fault says so and names what was held;
+     50 more look for the rest, and a sheet not done by then is started as one of rings. The stage says which try it is.
+   - The source holds no gate. Run by `piperine` alone, a latch with one side pressed starts right, and a ring, a latch
+     with nothing pressed or a flip-flop of gates may end in `E0501`; the flags of its gates start it:
+     `--param U1.looped=true`, and `--param U1.starts=false` for the other level.
 5. **A logic input sees a level at the steps of the solver**: a signal that goes over and back within one step is not
    seen. The transient's largest step is there for that.
 6. **A part that keeps a value has a delay of its own**, from an edge or a reset to its outputs: 1 ns as it is placed,
    and a typed 0 acts as 1 ps (`kept(delay)` of `logic.msl`). So what takes an edge reads what its data was before that
    instant, however many gates with no delay stand in either clock. In a DC sweep, where no delay acts, it does not
    hold. Every memory part to come declares `delay` with the default 1 ns in its module and its palette entry.
-7. **A loop with no delay has no answer**, and a ring has no resting state for an operating point to find: such a run
-   fails, and the fault names the parts and says so.
-   A fault away from every loop does not speak of one: a long chain through the circuit can use up the rounds the
-   simulator gives one instant (20 between the circuit and the logic), and the fault says that.
+7. **A loop with no delay has no answer**: such a run fails, and the fault names the parts and asks for a delay in one of
+   them, which may be the logic output. A fault away from every loop does not speak of one: a long chain through the
+   circuit can use up the rounds the simulator gives one instant (20 between the circuit and the logic).
 8. **What a result cannot show is said beside it.** A DC sweep of parts that keep a value says that no delay acts there,
    so that one may take a value a step early when a gate stands in its clock. A transient says which of them have a delay
    (`delay_param`) not below half the period of the fastest clock (`rate_param`) that gets to their clock input
    (`clock_port`) through gates; a clock that is a voltage has no period the sheet knows, and nothing is said.
-9. **Names the simulator keeps** are refused as they are typed, and by the check of a drawing that has one: from parts
-   and nets, those the source itself writes (`v`, `i`, `emit`, `settle` and the natures); from parts alone, the constants
-   and bare values of the standard library, such as `PI`, which reflection lists.
+9. **Names the simulator keeps** are refused as they are typed, and by the check of a drawing that has one: from all that
+   is drawn, the words of MSL and what a source may import; from parts and nets, those the source itself writes (`v`,
+   `i`, `emit`, `settle` and the natures); from parts alone, the constants and bare values of the standard library, such
+   as `PI`, which reflection lists.
 
 ## 5. Results
 

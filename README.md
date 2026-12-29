@@ -237,9 +237,10 @@ time         Top.n1      Top.n2        Top.n3
 (The lines that `piperine run` prints before the table, the probe's records among them, are left out here.) `Top.n1` is
 the output: the same 14.7 V. The path goes one way: a drawing becomes code, and code does not become a drawing.
 
-A loop of gates that has no resting state, such as a ring of three inverters, needs a push to start, and Volterine gives
-it: one gate holds its first level until its delay has passed, and the result says which. `piperine` alone gives none and
-ends with a fault that names the loop (`E0501`). Its start is then a param of the gate:
+A flip-flop made of gates starts at rest in Volterine, which looks for that state first. A loop that has none, such as a
+ring of three inverters, needs a push to start, and Volterine gives it: one gate holds its first level until its delay has
+passed, and the result says which. `piperine` alone does neither: such a sheet, and also a latch with nothing pressed,
+may end there with a fault that names the loop (`E0501`). The start is then a param of the gate:
 
 ```console
 $ piperine run main --analysis transient --stop 20u --param U1.looped=true
