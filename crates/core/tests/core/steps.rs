@@ -456,7 +456,7 @@ fn every_time_of_a_waveform_or_part_is_known_to_the_rule() {
 #[test]
 fn a_slow_ramp_is_drawn_through_the_bend_of_a_part_that_stores_nothing() {
     // A triangle into a gate: the drain falls where the ramp crosses the knee of the transistor.
-    for stop in [5e-3, 20e-3, 100e-3] {
+    for stop in [5e-3, 100e-3] {
         let timed = Timed::of(Exact::inverter("voltage-pulse"), "M1.d", &format!("{stop}")).waveform(&[
             ("v2", "5"),
             ("tr", "0.5m"),

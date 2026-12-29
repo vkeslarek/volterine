@@ -1,17 +1,39 @@
 //! What the tests of the core share: the catalog, drawings made in code, and projects in a temporary folder.
 
+use std::collections::BTreeMap;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use volterine_core::application::Application;
 use volterine_core::catalog::Catalog;
-use volterine_core::design::{Component, Design, Label, Waveform};
+use volterine_core::design::{Analysis, Component, Design, Label, Measures, Probe, Waveform};
 use volterine_core::netlist::{Netlist, Terminal};
 
-/// The catalog, read once for a test program.
-static CATALOG: OnceLock<Catalog> = OnceLock::new();
+/// The application the tests share.
+static APPLICATION: OnceLock<Application> = OnceLock::new();
+
+/// The applications no test holds alone.
+static IDLE: Mutex<Vec<&'static Application>> = Mutex::new(Vec::new());
+
+/// An application one test holds alone, given back when the test ends so that the next one has its catalog read.
+pub struct Lease(&'static Application);
+
+impl Deref for Lease {
+    type Target = Application;
+
+    fn deref(&self) -> &Application {
+        self.0
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        IDLE.lock().expect("the idle applications").push(self.0);
+    }
+}
 
 /// The things every test uses.
 pub struct Bench;
@@ -19,11 +41,25 @@ pub struct Bench;
 impl Bench {
     /// The catalog.
     pub fn catalog() -> &'static Catalog {
-        CATALOG.get_or_init(|| Catalog::load().expect("the catalog is read"))
+        Bench::application().catalog().expect("the catalog is read")
     }
 
-    /// An application whose jobs the worker program does.
-    pub fn application() -> Application {
+    /// The application the tests of this process share, so that the catalog is read once: each test has its own project
+    /// folder and jobs are told apart by their numbers.
+    pub fn application() -> &'static Application {
+        APPLICATION.get_or_init(Bench::own_application)
+    }
+
+    /// An application no other test uses meanwhile: reading a model's values waits while any run of the application is
+    /// in course, so the tests that read them hold one each.
+    pub fn alone_application() -> Lease {
+        let idle = IDLE.lock().expect("the idle applications").pop();
+        Lease(idle.unwrap_or_else(|| Box::leak(Box::new(Bench::own_application()))))
+    }
+
+    /// An application of one test's own, whose jobs the worker program does: for a test that changes it, or that reads a
+    /// project as a program just opened would.
+    pub fn own_application() -> Application {
         Application::new(PathBuf::from(env!("CARGO_BIN_EXE_volterine-worker")), Vec::new())
     }
 
@@ -32,6 +68,21 @@ impl Bench {
         application
             .call(command, arguments)
             .expect("the command is carried out")
+    }
+
+    /// The values at rest of the probes of `design`, by name.
+    pub fn at_rest(mut design: Design) -> BTreeMap<String, f64> {
+        design.run.analysis = Analysis::Op;
+        let folder = tempfile::tempdir().expect("a folder");
+        let application = Bench::application();
+        let directory = Bench::project(&application, folder.path(), "rest", &design);
+        let result = Bench::result(&application, &directory);
+        let readings = result["readings"].as_array().expect("readings");
+        let value = |reading: &Value| {
+            let name = reading["name"].as_str().expect("a name").to_string();
+            (name, reading["value"].as_f64().expect("a number"))
+        };
+        readings.iter().map(value).collect()
     }
 
     /// Creates a project called `name` under `parent` and saves `design` in it.
@@ -157,6 +208,19 @@ pub struct Drawing {
 }
 
 impl Drawing {
+    /// Probes the voltage of the point of a terminal.
+    pub fn voltage(mut self, name: &str, id: &str) -> Drawing {
+        let at = self.terminal(id).at;
+        self.design.probes.push(Probe {
+            id: String::new(),
+            name: name.to_string(),
+            measures: Measures::Voltage,
+            terminal: None,
+            at: Some(at),
+        });
+        self
+    }
+
     /// An empty sheet.
     pub fn new() -> Drawing {
         Drawing {

@@ -110,7 +110,7 @@ pub struct Solved {
 impl Solved {
     /// Every readout of the parts `names` of the operating point of `design`, asked until the values are there.
     pub fn of(design: &Design, names: &[String]) -> Solved {
-        let application = Bench::application();
+        let application = Bench::alone_application();
         let folder = tempfile::tempdir().expect("a folder");
         let mut design = design.clone();
         design.run.analysis = Analysis::Op;

@@ -37,7 +37,7 @@ impl RowSink for Kept {
 /// A project made for one test, with the application that runs it.
 struct Project {
     /// The application.
-    application: Application,
+    application: &'static Application,
     /// Holds the folder.
     _parent: tempfile::TempDir,
     /// The project's folder.
@@ -51,9 +51,9 @@ impl Project {
     }
 
     /// A project that holds `design`, run by `application`.
-    fn in_application(application: Application, design: &Design) -> Project {
+    fn in_application(application: &'static Application, design: &Design) -> Project {
         let parent = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&application, parent.path(), "bench", design);
+        let directory = Bench::project(application, parent.path(), "bench", design);
         Project {
             application,
             _parent: parent,
@@ -216,12 +216,12 @@ fn a_check_of_a_saved_design_ends_well() {
 #[test]
 fn cancel_ends_the_compiler_too() {
     let cache = tempfile::tempdir().expect("a folder");
-    let mut application = Bench::application();
+    let mut application = Bench::own_application();
     let cache_path = cache.path().to_str().expect("a path");
     application
         .simulation_mut()
         .set_variable("PIPERINE_CACHE_DIR", cache_path);
-    let project = Project::in_application(application, &Project::low_pass());
+    let project = Project::in_application(Box::leak(Box::new(application)), &Project::low_pass());
     let start = Bench::call(
         &project.application,
         "start_run",
@@ -243,13 +243,7 @@ fn cancel_ends_the_compiler_too() {
 
 #[test]
 fn a_killed_worker_is_a_failure_and_no_more() {
-    let cache = tempfile::tempdir().expect("a folder");
-    let mut application = Bench::application();
-    let cache_path = cache.path().to_str().expect("a path");
-    application
-        .simulation_mut()
-        .set_variable("PIPERINE_CACHE_DIR", cache_path);
-    let project = Project::in_application(application, &Project::low_pass());
+    let project = Project::of(&Project::low_pass());
     let start = Bench::call(
         &project.application,
         "start_run",

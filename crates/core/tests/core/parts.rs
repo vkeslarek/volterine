@@ -100,7 +100,7 @@ impl Windings {
 /// A project of one test, run.
 struct Ran {
     /// The application.
-    application: Application,
+    application: &'static Application,
     /// Holds the folder.
     parent: tempfile::TempDir,
     /// The project.

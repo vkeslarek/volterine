@@ -4,6 +4,7 @@
 
 mod analyses;
 mod catalog_files;
+mod checked;
 mod drawing;
 mod faults;
 mod gate_flip_flops;

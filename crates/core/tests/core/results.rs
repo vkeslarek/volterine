@@ -269,7 +269,7 @@ fn a_result_that_lost_rows_is_named_damaged() {
 /// The project of the low-pass, run once.
 struct LowPass {
     /// The application.
-    application: volterine_core::application::Application,
+    application: &'static volterine_core::application::Application,
     /// Holds the folder.
     _parent: tempfile::TempDir,
     /// The project.
@@ -339,7 +339,7 @@ fn a_project_reopened_has_its_results_and_an_old_one_none() {
     assert_eq!(listed["results"], json!([]), "nothing ran yet");
 
     Bench::result(&project.application, &project.directory);
-    let again = Bench::application();
+    let again = Bench::own_application();
     let listed = Bench::call(&again, "results", arguments);
     assert_eq!(listed["results"][0]["analysis"], "transient");
     assert_eq!(listed["results"][0]["state"], "done");
@@ -441,7 +441,7 @@ fn a_run_cancelled_half_way_keeps_what_came() {
 
 #[test]
 fn a_run_that_would_fill_the_disk_stops_and_says_so() {
-    let mut application = Bench::application();
+    let mut application = Bench::own_application();
     application.set_disk_floor(u64::MAX);
     let parent = tempfile::tempdir().expect("a folder");
     let directory = Bench::project(&application, parent.path(), "filter", &LowPass::design());
@@ -565,17 +565,17 @@ fn a_transient_goes_past_the_two_million_steps_of_the_simulator() {
     let since = Instant::now();
     loop {
         let found = project.told(&design);
-        if found["rows"].as_u64().unwrap_or(0) > 2_100_000 {
+        if found["rows"].as_u64().unwrap_or(0) > 2_000_000 {
             break;
         }
         let answer = Bench::call(&project.application, "poll_job", json!({ "job": start["job"] }));
         assert_eq!(answer["state"], "running", "{answer}");
         assert!(since.elapsed() < Duration::from_secs(600), "too slow: {found}");
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(Duration::from_millis(100));
     }
     Bench::call(&project.application, "cancel_job", json!({ "job": start["job"] }));
     // The run was ended from outside: its files are cut to the rows all of them hold, and it opens as any other.
-    let found = Bench::summary(&Bench::application(), &project.directory, "transient");
+    let found = Bench::summary(&Bench::own_application(), &project.directory, "transient");
     assert_eq!(found["state"], "stopped", "{found}");
     assert!(
         found["gone"].is_null() && found["rows"].as_u64().expect("rows") > 2_000_000,
