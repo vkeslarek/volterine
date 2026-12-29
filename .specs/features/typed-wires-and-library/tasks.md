@@ -128,3 +128,41 @@ there yet (6), digital logic tracks (4).
 | T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
 | T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
 | T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 8: tasks
+
+Bounds: design.md section 9, the delivery "Switches and power electronics". Branch `feature/power-electronics`, on
+`feature/logic-library`. Behaviours are those of spec.md.
+
+## Behaviours of this delivery
+
+In: TW-23 to TW-27, TW-29 for the 7 parts of "Switches", the 13 of "Power electronics" and Three-phase sine (design.md
+section 6), in two groups of their own.
+
+Not in: the PWM of one reference (delivery 6): a clock or a relay gives the levels here. Switching losses: the switches
+change in no time, as design.md gives them only resistances and a diode drop.
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| Ideal switch | An on and an off resistance, both above 0, so that no drawing of switches is singular: a short is a large current and an opened coil a very high voltage, which the help says |
+| Shoot-through | Both switches of a leg on once an instant has settled stops the run, naming the bridge |
+| Gate drive | The switch that turns on waits the dead time; the PWM's carrier is a triangle at 1 when the run starts |
+| Machines at the start | A DC motor starts a transient at its initial speed with no current and shows its steady speed at an operating point. A motor fed by alternating voltages has no such point: the start, an operating point and a DC sweep hold its currents, speed and angle at their own params, 0 unless set |
+| Two switches across a supply | Two switches with diode in series across nets held at a voltage, both on, stop the run, named both; any other pair in series may both be on |
+| A starved constant-power load | Its power taken is one of its readings |
+| A value drawn | A symbol that is one value writes it in its body, which grows with the text |
+| A load | The load terminal of a motor is a signal input like any other: something drives it, a constant 0 for none |
+| Constant-power load | Below its lowest voltage the current falls to nothing at 0 V, so that Newton finds the point from nothing |
+| A port of a fixed width | A number written in a port's type is its width on the sheet |
+| A loop through signals and the circuit | A signal output that a terminal of the circuit reads is on the way of values, so that such a loop is named as one |
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | The two library files, their palette, symbols, titles and help; Three-phase sine; speed and torque of the motors | TW-23 to TW-27, TW-29 | core `power`: every part in one transient against its closed form, a motor's operating point; core `signals` for the sine |
+| T35 | A bus of a fixed width; a loop closed through a signal and the circuit named; what the parts refuse | TW-09, TW-15 | core `power` (refusals) |
+| T36 | A journey in headless Chrome: a half bridge and a DC motor drawn and run, its speed and torque read; README | TW-29 | browser `power` |
+| T37 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |

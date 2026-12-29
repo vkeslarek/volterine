@@ -6,5 +6,6 @@
   {"modules": ["PulseTrain"], "params": {"low": "Low value", "high": "High value", "period": "Period (s)", "duty": "Duty (%)", "delay": "Delay (s)"}},
   {"modules": ["TriangleWave"], "params": {"amplitude": "Amplitude", "frequency": "Frequency (Hz)", "symmetry": "Symmetry (%)"}},
   {"modules": ["Chirp"], "params": {"amplitude": "Amplitude", "start_frequency": "Start frequency (Hz)", "end_frequency": "End frequency (Hz)", "sweep_time": "Sweep time (s)"}},
-  {"modules": ["RandomNumber"], "params": {"deviation": "Standard deviation", "mean": "Mean", "sample_time": "Sample time (s)", "seed": "Seed"}}
+  {"modules": ["RandomNumber"], "params": {"deviation": "Standard deviation", "mean": "Mean", "sample_time": "Sample time (s)", "seed": "Seed"}},
+  {"modules": ["ThreePhaseSine"], "params": {"amplitude": "Amplitude", "frequency": "Frequency (Hz)", "phase": "Phase (°)"}}
 ]

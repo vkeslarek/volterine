@@ -1,0 +1,128 @@
+//! Switches: a resistance that is small or large, set by hand, by logic, by the time or by a signal. A switch jumps at
+//! its instant; it takes no time to change, so it loses nothing while it does.
+
+use crate::logic::Word;
+
+/// Whether a switch that nothing works is closed.
+pub enum SwitchState { Open, Closed }
+
+/// The level that closes a switch set by logic.
+pub enum ClosedWhen { High, Low }
+
+/// The current of a switch with `across` it.
+pub fn switched(across: f64, closed: bool, on_resistance: f64, off_resistance: f64) -> f64 {
+    across / if closed { on_resistance } else { off_resistance }
+}
+
+/// A switch that stays as it is set.
+pub module ManualSwitch(p: Electrical, n: Electrical) {
+    /// Whether it is closed.
+    state: SwitchState = SwitchState::Open;
+    /// Resistance closed [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance open [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+}
+
+analog for ManualSwitch {
+    i(p, n) +> switched(v(p, n), match state { SwitchState::Closed => true, SwitchState::Open => false }, on_resistance, off_resistance);
+}
+
+/// A switch that a level closes.
+pub module LogicSwitch(p: Electrical, n: Electrical, in d: Bit) {
+    /// The level that closes it.
+    closed_when: ClosedWhen = ClosedWhen::High;
+    /// Resistance closed [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance open [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    signal closed: Bit;
+    closed = d == match closed_when { ClosedWhen::High => true, ClosedWhen::Low => false };
+}
+
+analog for LogicSwitch {
+    i(p, n) +> switched(v(p, n), closed, on_resistance, off_resistance);
+}
+
+/// Joins `common` to `a` while the level is low and to `b` while it is high.
+pub module ChangeoverSwitch(common: Electrical, a: Electrical, b: Electrical, in d: Bit) {
+    /// Resistance of the closed side [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance of the open side [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    signal high: Bit;
+    signal low: Bit;
+    high = d;
+    low = !d;
+}
+
+analog for ChangeoverSwitch {
+    i(common, a) +> switched(v(common, a), low, on_resistance, off_resistance);
+    i(common, b) +> switched(v(common, b), high, on_resistance, off_resistance);
+}
+
+/// A switch that closes at one time and opens at another.
+pub module TimedSwitch(p: Electrical, n: Electrical) {
+    /// Time it closes [s].
+    closes_at: f64 = 1m where closes_at >= 0.0;
+    /// Time it opens again [s]; without one it stays closed.
+    opens_at: Option<f64> where opens_at.is_none() || opens_at.unwrap_or(0.0) > closes_at;
+    /// Resistance closed [ohm].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance open [ohm].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    signal closed: Bit = closes_at <= 0.0;
+}
+
+analog for TimedSwitch {
+    i(p, n) +> switched(v(p, n), closed, on_resistance, off_resistance);
+}
+
+digital for TimedSwitch {
+    on at(closes_at) && closes_at > 0.0 {
+        closed <- true;
+    }
+    on at(opens_at.unwrap_or(closes_at)) && opens_at.is_some() {
+        closed <- false;
+    }
+}
+
+/// Gives `b` while the level is high and `a` while it is low.
+pub module SignalSwitch(a: VSignal, b: VSignal, in select: Bit, y: VSignal) {}
+
+analog for SignalSwitch {
+    potential(y) +> if select { v(b) } else { v(a) };
+}
+
+/// Gives the input that `select` numbers; nothing for a number with no input.
+pub module SignalSelector<S: Repr + Word, const N: usize>(u: [VSignal; N], in select: Bit<S>, y: VSignal) {
+    signal chosen: Bit<usize>;
+    chosen = select.index();
+}
+
+analog<S, N> for SignalSelector<S, N> {
+    for k in 0..N {
+        potential(y) +> if chosen == k { v(u[k]) } else { 0.0 };
+    }
+}
+
+/// Gives `a` while `control` is above the threshold and `b` while it is not.
+pub module ThresholdSwitch(a: VSignal, b: VSignal, control: VSignal, y: VSignal) {
+    /// Level of `control` above which `a` is given.
+    threshold: f64 = 0.5;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for ThresholdSwitch {
+    potential(over) +> v(control) - threshold;
+    potential(under) +> threshold - v(control);
+    potential(y) +> if v(control) > threshold { v(a) } else { v(b) };
+}
+
+digital for ThresholdSwitch {
+    on rises {}
+    on falls {}
+}

@@ -16,5 +16,7 @@
   {"file": "maths", "title": "Maths"},
   {"file": "continuous", "title": "Continuous"},
   {"file": "discontinuities", "title": "Discontinuities"},
-  {"file": "discrete", "title": "Discrete"}
+  {"file": "discrete", "title": "Discrete"},
+  {"file": "switches", "title": "Switches"},
+  {"file": "power", "title": "Power electronics"}
 ]

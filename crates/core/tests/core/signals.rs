@@ -199,6 +199,13 @@ impl Forms {
                 &[("y", "rnd")],
             )
             .read("Rn", "Rn.y")
+            .part(
+                "Tp",
+                "three-phase-sine",
+                &[("frequency", "500")],
+                &[("a", "tpa"), ("b", "tpb"), ("c", "tpc")],
+            )
+            .read("Tp", "Tp.c")
             .part("Tm", "signal-time", &[], &[("y", "tim")])
             .read("Tm", "Tm.y")
             .part("Su", "sum", &[], &[("u[0]", "rmp"), ("u[1]", "two"), ("y", "suy")])
@@ -526,6 +533,7 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
             ("Qu", &|t| (r(t) / 0.5 + 0.5).floor() * 0.5),
             ("Fr", &|t| r(t).signum() + 2.0 * r(t)),
             ("Tm", &|t| t),
+            ("Tp", &|t| (2.0 * PI * (500.0 * t - 2.0 / 3.0)).sin()),
             ("Rn", &|t| {
                 Forms::random(
                     7,

@@ -48,6 +48,12 @@ impl Curves {
         curves
     }
 
+    /// The times and values of the rows of `name` inside a span.
+    pub fn rows(&self, name: &str, from: f64, to: f64) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let rows = self.time.iter().copied().zip(self.values(name).iter().copied());
+        rows.filter(move |row| row.0 > from && row.0 < to)
+    }
+
     /// The values of the probe `name`.
     pub fn values(&self, name: &str) -> &[f64] {
         let found = self.traces.iter().find(|trace| trace.0 == name);

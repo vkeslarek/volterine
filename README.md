@@ -25,7 +25,7 @@ The output settles between 14.49 V and 15.77 V: the numbers are read [further do
 
 > [!NOTE]
 > Volterine is young. There is no release to download: you build it from source, on Linux. It runs ten analyses and its
-> parts are the analog parts of SPICE and a library of logic and conversion, and 49 signal blocks. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> parts are the analog parts of SPICE and a library of logic and conversion, 50 signal blocks, ideal switches, power electronics and motors. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
 **Contents:** [Four circuits](#four-circuits) ·
@@ -152,9 +152,10 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 137 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 158 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
-  an ideal operational amplifier, controlled sources, switches and transmission lines; clocks and other sources of levels, gates of 2 to 8 inputs,
+  an ideal operational amplifier, controlled sources, switches and transmission lines; switches set by hand, by logic, by time or by a signal,
+  ideal diodes, half, full and three-phase bridges with a gate driver and a PWM, a three-phase source, and DC, synchronous and induction motors; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
   splitters and joiners, delays, and a logic input and output between logic and the circuit; signal sources, maths,
   continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
@@ -301,7 +302,8 @@ a minute with the large transistor models; after that, runs come from a cache.
 Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
-- Logic has no truth tables, ROM or state machines. Signal blocks have no table source, three-phase source or
+- Ideal switches change in no time, so they have no switching losses; the transistor models do.
+- Logic has no truth tables, ROM or state machines. Signal blocks have no table source or
   state-space block. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
   their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
   point.

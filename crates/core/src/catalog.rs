@@ -100,6 +100,9 @@ pub struct Part {
     /// The signal of its modules that is the level its inputs call for, whatever it holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level_signal: Option<String>,
+    /// The terminals of a switch that two of, in series across a supply, short it when both are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg: Option<Leg>,
     /// The input of its modules that says the first point has settled, which a gate that holds a level waits for. The
     /// drawing joins it, so it is no terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,6 +179,18 @@ impl Repeats {
         }
         written.parse().ok()
     }
+}
+
+/// The ports of a switch that may be one of a leg.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Leg {
+    /// The end toward the supply's higher side.
+    pub upper: String,
+    /// The end toward its lower side.
+    pub lower: String,
+    /// The level that turns it on.
+    pub gate: String,
 }
 
 /// A port that a param of the part makes longer or shorter.
@@ -413,6 +428,9 @@ pub struct Palette {
     /// The module that drives the `settled_port` of every part that has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<String>,
+    /// The module that stops a run when both switches of a leg are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg_guard: Option<String>,
     /// The waveforms.
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.
@@ -443,6 +461,22 @@ pub struct Symbol {
     /// The layout of the pins of a repeated port, whose one pin in `pins` gives their place across.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<PinRepeat>,
+    /// The value it draws in its body, for a part that is one value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<HeldValue>,
+}
+
+/// A value written in the body of a symbol, which is as wide as the text needs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldValue {
+    /// The param that holds it.
+    pub param: String,
+    /// The body with a short value: left, top, right and bottom. It grows to the left.
+    pub frame: [f64; 4],
+    /// What is written for a value that is not written as it is.
+    #[serde(default)]
+    pub written: IndexMap<String, String>,
 }
 
 /// The parts and their models.

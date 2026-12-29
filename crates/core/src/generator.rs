@@ -797,6 +797,12 @@ impl<'catalog> Generator<'catalog> {
         {
             Generator::import(module, &mut imports);
         }
+        let legs = self.legs(design, wiring);
+        if !legs.is_empty()
+            && let Some(module) = self.guard()
+        {
+            Generator::import(module, &mut imports);
+        }
         let edges = self.edges(design, wiring);
         if !edges.is_empty()
             && let Some(module) = self.catalog.module(&self.catalog.palette.edge_step)
@@ -825,7 +831,7 @@ impl<'catalog> Generator<'catalog> {
             writing.element_line(name, line);
         }
         self.write_meters(&mut writing, wiring);
-        for (component, line) in edges {
+        for (component, line) in edges.into_iter().chain(legs) {
             writing.element_line(component, line);
         }
         if let Some(line) = driver {
@@ -868,6 +874,54 @@ impl<'catalog> Generator<'catalog> {
                     edge.start, edge.length, edge.period, edge.count, edge.step
                 );
                 lines.push((component.name.as_str(), line));
+            }
+        }
+        lines
+    }
+
+    /// The module that stops a run when both switches of a leg are on.
+    fn guard(&self) -> Option<&ModuleSpec> {
+        self.catalog.module(self.catalog.palette.leg_guard.as_ref()?)
+    }
+
+    /// One guard for each two switches in series across a supply, named by both and listed under the upper one. A pair
+    /// whose outer ends are not both held at a voltage may both be on, as in a leg of three levels.
+    fn legs<'design>(&self, design: &'design Design, wiring: &Wiring<'_>) -> Vec<(&'design str, String)> {
+        let Some(module) = self.guard() else {
+            return Vec::new();
+        };
+        let mut components: Vec<&Component> = design.components.iter().collect();
+        components.sort_by_key(|component| NaturalOrder::key(&component.name));
+        let switches: Vec<(&str, [&str; 3])> = components
+            .iter()
+            .filter_map(|component| {
+                let leg = self.catalog.part(&component.part)?.leg.as_ref()?;
+                // The nets of the drawing: a meter on a terminal gives it a net of its own, which is the same place.
+                let drawn = &wiring.netlist.terminal_nets;
+                let net = |port: &str| drawn.get(&format!("{}.{port}", component.name)).map(String::as_str);
+                let nets = [net(&leg.upper)?, net(&leg.lower)?, net(&leg.gate)?];
+                Some((component.name.as_str(), nets))
+            })
+            .collect();
+        if switches.len() < 2 {
+            return Vec::new();
+        }
+        let held = Loops::held_nets(design, wiring.netlist, self.catalog);
+        let mut taken: BTreeSet<String> = wiring.netlist.nets.iter().map(|net| net.name.clone()).collect();
+        taken.extend(design.components.iter().map(|component| component.name.clone()));
+        let written = Generator::written_name(module);
+        let mut lines = Vec::new();
+        for (upper, [top, middle, high]) in &switches {
+            for (lower, [joint, bottom, low]) in &switches {
+                let across = held.contains(*top) && held.contains(*bottom) && top != bottom;
+                if upper == lower || middle != joint || held.contains(*middle) || !across {
+                    continue;
+                }
+                let mut name = format!("{upper}_and_{lower}");
+                while !taken.insert(name.clone()) {
+                    name.push('_');
+                }
+                lines.push((*upper, format!("    let {name} = {written}({high}, {low});")));
             }
         }
         lines
