@@ -234,5 +234,7 @@
       {"name": "threshold", "title": "Threshold voltage", "unit": "V"}
     ],
     "region": {"family": "channel", "threshold": "polarity_sign*threshold", "saturation": "saturation_voltage", "across": "vds", "gate": "channel_vgs", "gate_exchanged": "channel_vgs - vds"}
-  }
+  },
+  {"modules": ["DcMotor", "PmMotor", "InductionMotor"], "first": [{"name": "angular_speed", "title": "Speed", "unit": "rad/s"}, {"name": "torque", "title": "Torque", "unit": "N·m"}]},
+  {"modules": ["ConstantPowerLoad"], "first": [{"name": "taken", "title": "Power taken", "unit": "W"}]}
 ]

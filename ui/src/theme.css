@@ -670,7 +670,12 @@ button.part[aria-pressed="true"] {
   fill: var(--dig);
 }
 
+.sheet-value.meter {
+  fill: var(--wire-signal);
+}
+
 .sheet-values.stale text,
+.sheet-values text.stale,
 .value-tip.stale span,
 .device.stale dd {
   fill: var(--muted);

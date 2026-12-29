@@ -252,8 +252,8 @@ describe("what a person types in a hurry", () => {
   it.each([
     ["n channel mosfet", "NMOS"],
     ["p channel mosfet", "PMOS"],
-    ["a/d", "Logic input"],
-    ["d/a", "Logic output"],
+    ["a/d", "ADC"],
+    ["d/a", "DAC"],
   ])("finds for %s first %s", (search, title) => {
     expect(titles(search)[0]).toBe(title);
   });
@@ -268,8 +268,8 @@ describe("what a person types in a hurry", () => {
     ["n mos", "NMOS"],
     ["clk", "Clock"],
     ["ff", "D flip-flop"],
-    ["adc", "Logic input"],
-    ["dac", "Logic output"],
+    ["adc", "ADC"],
+    ["dac", "DAC"],
     ["vs", "DC voltage"],
     ["tline", "Lossless line"],
   ])("finds for %s first %s", (search, title) => {

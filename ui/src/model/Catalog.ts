@@ -17,6 +17,7 @@ export const PARAM_KINDS = [
   "numbers",
   "signs",
   "waveform",
+  "text",
   "unsupported",
 ] as const;
 
@@ -102,6 +103,8 @@ export interface Part {
   /** The generics of its modules, by name. */
   readonly sizes?: Readonly<Record<string, Size>> | undefined;
   readonly settings?: readonly Setting[] | undefined;
+  /** The output the sheet shows beside the part after a transient or a DC sweep. */
+  readonly shows?: Shows | undefined;
   /** For a part written one instance to each output, the param that tells each which it is. */
   readonly eachParam?: string | undefined;
   readonly starts: Params;
@@ -123,6 +126,13 @@ export interface Part {
   readonly signal: string | undefined;
 }
 
+/** The output whose last value a part shows beside itself after a run. */
+export interface Shows {
+  readonly output: string;
+  /** Written after the number; empty for a number of the sheet's own. */
+  readonly unit: string;
+}
+
 /** One stroke or mark of a symbol, in grid steps. */
 export type Stroke =
   | { readonly kind: "line" | "dashed"; readonly ends: readonly [number, number, number, number] }
@@ -136,6 +146,16 @@ export interface SymbolShape {
   readonly pins: readonly Point[];
   readonly bounds: Box;
   readonly draw: readonly Stroke[];
+  /** The value drawn in the body, for a part that is one value. */
+  readonly holds?:
+    | {
+        readonly param: string;
+        /** The body with a short value: left, top, right and the bottom. It grows to the left. */
+        readonly frame: Box;
+        /** What is written for a value that is not written as it is. */
+        readonly written: Readonly<Record<string, string>>;
+      }
+    | undefined;
   /** Where on the body the leads of a repeated port end; its one pin in `pins` gives their place across. */
   readonly repeat:
     | {
@@ -213,6 +233,9 @@ export interface KeptNames {
   readonly parts: readonly string[];
 }
 
+/** The width of a character of a value drawn in a body, and what is left beside it, in grid steps. */
+const HELD = { character: 0.55, margin: 0.8 };
+
 /** The parts and models. */
 export class Catalog {
   /** What it holds. */
@@ -253,17 +276,22 @@ export class Catalog {
   /** The symbol of a component, with the pins, leads and names of its repeated port. */
   public symbolOf(component: Component): SymbolShape | undefined {
     const part = this.part(component.part);
-    return part === undefined ? undefined : this.shapeOf(part, new Sizing(part, component.params));
+    return part === undefined
+      ? undefined
+      : this.shapeOf(part, new Sizing(part, component.params), component.turn % 2 !== 0);
   }
 
   /** The symbol of a part as it is placed, for the palette. */
   public glyphOf(part: Part): SymbolShape | undefined {
-    return this.shapeOf(part, new Sizing(part, part.starts));
+    return this.shapeOf(part, new Sizing(part, part.starts), false);
   }
 
-  /** The symbol of `part` in the shape `sizing` gives it. */
-  private shapeOf(part: Part, sizing: Sizing): SymbolShape | undefined {
+  /** The symbol of `part` in the shape `sizing` gives it; `upright` when it is turned by a quarter. */
+  private shapeOf(part: Part, sizing: Sizing, upright: boolean): SymbolShape | undefined {
     const symbol = this.symbol(part.symbol);
+    if (symbol?.holds !== undefined) {
+      return this.filled(part.symbol, symbol, symbol.holds, sizing.text(symbol.holds.param) ?? "", upright);
+    }
     if (symbol === undefined || part.repeats === undefined || symbol.repeat === undefined) {
       return symbol;
     }
@@ -277,6 +305,58 @@ export class Catalog {
       this.stretched.set(key, found);
     }
     return found;
+  }
+
+  /** `symbol` with `value` written in its body. */
+  private filled(
+    id: string,
+    symbol: SymbolShape,
+    holds: NonNullable<SymbolShape["holds"]>,
+    value: string,
+    upright: boolean,
+  ): SymbolShape {
+    const key = `${id} ${String(upright)} ${value}`;
+    let found = this.stretched.get(key);
+    if (found === undefined) {
+      found = Catalog.hold(symbol, holds, holds.written[value] ?? value, upright);
+      this.stretched.set(key, found);
+    }
+    return found;
+  }
+
+  /**
+   * `symbol` with a body that holds `text` in its middle. The text stays level however the part is turned, so the body
+   * grows along the axis that lies across the sheet: its own width, or its height when it is turned by a quarter.
+   */
+  private static hold(
+    symbol: SymbolShape,
+    holds: NonNullable<SymbolShape["holds"]>,
+    text: string,
+    upright: boolean,
+  ): SymbolShape {
+    const [left, north, east, south] = Catalog.grown(holds.frame, text.length * HELD.character + HELD.margin, upright);
+    const body: Stroke = {
+      kind: "path",
+      data: `M${String(left)} ${String(north)} H${String(east)} V${String(south)} H${String(left)} Z`,
+    };
+    const written: Stroke = { kind: "text", at: [(left + east) / 2, (north + south) / 2], text };
+    const [first, top, last, bottom] = symbol.bounds;
+    return {
+      ...symbol,
+      bounds: [Math.min(first, left), Math.min(top, north), last, Math.max(bottom, south)],
+      draw: [body, ...symbol.draw, written],
+      holds: undefined,
+    };
+  }
+
+  /** `frame` made to take `wide`: longer to the left, or taller about its middle when it is `upright`. */
+  private static grown([west, north, east, south]: Box, wide: number, upright: boolean): Box {
+    if (!upright) {
+      return [Math.min(west, east - wide), north, east, south];
+    }
+    const middle = (north + south) / 2;
+    const half = Math.max(south - north, wide) / 2;
+    return [west, middle - half, east, middle + half];
   }
 
   /** The height of a repeated pin from that of the symbol's one: downwards in order, or -1, 1, -3, 3 and so on. */
@@ -544,6 +624,10 @@ export class CatalogReader {
             most: each.field("most").number(),
           })),
         ) ?? [],
+      shows: json.field("shows").optional((each) => ({
+        output: each.field("output").text(),
+        unit: each.field("unit").text(),
+      })),
       starts: CatalogReader.params(json.field("starts")),
       common: texts("common"),
       caption: json.field("caption").optional((each) => each.list((value) => value.text())) ?? [],
@@ -584,6 +668,11 @@ export class CatalogReader {
       pins: json.field("pins").list((each) => DesignReader.point(each)),
       bounds: [left ?? 0, top ?? 0, (left ?? 0) + (width ?? 0), (top ?? 0) + (height ?? 0)],
       draw: json.field("draw").list((each) => CatalogReader.stroke(each)),
+      holds: json.field("holds").optional((each) => ({
+        param: each.field("param").text(),
+        frame: CatalogReader.frame(each.field("frame")),
+        written: each.field("written").optional((value) => value.record((word) => word.text())) ?? {},
+      })),
       repeat: json.field("repeat").optional((each) => ({
         to: each.field("to").number(),
         down: each.field("down").optional((value) => value.boolean()) ?? false,

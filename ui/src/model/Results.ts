@@ -525,7 +525,21 @@ export class Results {
 
   /** The operating point of a tab, as its values are read from it. */
   public static operatingOf(results: ResultsView | undefined): OperatingResult {
-    return { summary: results?.list.find((each) => each.analysis === "op"), data: results?.operating };
+    const summary = results?.list.find((each) => each.analysis === "op");
+    return { summary, data: results?.operating, ended: Results.ended(results?.list ?? []) };
+  }
+
+  /** The run in time or sweep that was done last: a run is named by the time it began. */
+  private static ended(list: readonly ResultSummary[]): ResultSummary | undefined {
+    const done = list.filter(
+      (each) =>
+        (each.analysis === "transient" || each.analysis === "dc") &&
+        each.state === "done" &&
+        each.gone === undefined &&
+        !each.superseded,
+    );
+    const began = (each: ResultSummary): string => each.run.padStart(32, "0");
+    return done.sort((left, right) => began(left).localeCompare(began(right))).at(-1);
   }
 
   /** Takes in the results of a project: each one without a plot gets one, and one is put in view. */

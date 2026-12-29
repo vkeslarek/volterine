@@ -857,6 +857,12 @@ fn a_sweep_of_parts_that_keep_a_value_says_that_no_delay_acts() {
         .part("V1", "voltage-dc", [0, 0])
         .part("X1", "logic-input", [10, 0])
         .part("Z", "logic-constant", [0, 20])
+        // A sample and hold gives its input at every point of a sweep, so nothing is said of it.
+        .part("H", "sample-hold", [30, 20])
+        .part("U", "signal-constant", [30, 30])
+        .part("Y", "logic-constant", [30, 40])
+        .net("u", &["U.y", "H.u"])
+        .net("hold", &["Y.q", "H.clk"])
         .net("a", &["V1.p", "X1.a"])
         .net("gnd", &["V1.n"])
         .net("clk", &["X1.d"])

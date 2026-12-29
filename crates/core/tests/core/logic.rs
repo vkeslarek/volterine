@@ -14,6 +14,8 @@ pub struct Curves {
     traces: Vec<(String, Vec<f64>)>,
     /// What the result tells besides its values.
     pub notes: Vec<String>,
+    /// The value of each signal at the end, with the terminals of its net.
+    readings: Vec<Value>,
 }
 
 impl Curves {
@@ -33,6 +35,7 @@ impl Curves {
         let notes = result["summary"]["notes"].as_array().expect("notes").iter();
         let curves = Curves {
             notes: notes.map(|note| note.as_str().expect("a note").to_string()).collect(),
+            readings: result["summary"]["readings"].as_array().expect("readings").clone(),
             time: numbers(&result["scale"]["values"]),
             traces: traces
                 .iter()
@@ -46,6 +49,26 @@ impl Curves {
         };
         assert!(curves.time.is_sorted(), "time never goes back");
         curves
+    }
+
+    /// The times and values of the rows of `name` inside a span.
+    pub fn rows(&self, name: &str, from: f64, to: f64) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let rows = self.time.iter().copied().zip(self.values(name).iter().copied());
+        rows.filter(move |row| row.0 > from && row.0 < to)
+    }
+
+    /// The value the run ended at on the net of the terminal `id`.
+    pub fn ended(&self, id: &str) -> Option<f64> {
+        let reads = |reading: &&Value| {
+            let terminals = reading["signal"]["terminals"].as_array();
+            terminals.is_some_and(|terminals| terminals.iter().any(|each| each == id))
+        };
+        self.readings.iter().find(reads)?["value"].as_f64()
+    }
+
+    /// The time of the last row.
+    pub fn last(&self) -> f64 {
+        self.time.last().copied().unwrap_or_default()
     }
 
     /// The values of the probe `name`.
@@ -553,7 +576,23 @@ fn a_gate_with_a_delay_shows_its_settled_output_in_an_operating_point() {
 fn a_gate_with_a_delay_follows_its_input_in_a_dc_sweep() {
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let mut design = Circuits::delayed_gates().design;
+    // Beside them a number written to a bus, read, added to the input and written again, and a sample and hold.
+    let drawing = Circuits::delayed_gates()
+        .part("BF", "bus-from-number", [0, 70])
+        .part("NT", "number-from-bus", [10, 70])
+        .part("SU", "sum", [20, 70])
+        .set("SU", "signs", "++")
+        .part("BG", "bus-from-number", [30, 70])
+        .part("SH", "sample-hold", [40, 70])
+        .part("CK", "logic-constant", [0, 80])
+        .net("swept", &["BF.u", "SU.u[1]", "SH.u"])
+        .net("once", &["BF.q", "NT.bus"])
+        .net("number", &["NT.y", "SU.u[0]"])
+        .net("twice", &["SU.y", "BG.u"])
+        .net("still", &["CK.q", "SH.clk"])
+        .voltage("TWICE", "BG.q")
+        .voltage("HELD", "SH.y");
+    let mut design = drawing.design;
     design.run.analysis = Analysis::Dc;
     design.run.dc.sweep = "V1.dc".to_string();
     design.run.dc.from = "0".to_string();
@@ -562,13 +601,14 @@ fn a_gate_with_a_delay_follows_its_input_in_a_dc_sweep() {
     let directory = Bench::project(application, folder.path(), "sweep", &design);
     let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
-    let found = traces.iter().find(|trace| trace["name"] == "OUT").expect("OUT");
-    let values: Vec<f64> = found["values"]
-        .as_array()
-        .expect("values")
-        .iter()
-        .map(|value| value.as_f64().expect("a number"))
-        .collect();
+    let read = |name: &str| -> Vec<f64> {
+        let found = traces.iter().find(|trace| trace["name"] == name).expect("a curve");
+        let values = found["values"].as_array().expect("values").iter();
+        values.map(|value| value.as_f64().expect("a number")).collect()
+    };
+    assert_eq!(read("TWICE"), [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]);
+    assert_eq!(read("HELD"), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    let values = read("OUT");
     // 50 ohm into 50 ohm: the inverter is high below the threshold and low above it.
     for (place, expected) in [2.5, 2.5, 2.5, 0.0, 0.0, 0.0].into_iter().enumerate() {
         assert!((values[place] - expected).abs() < 1e-6, "{values:?}");
@@ -695,21 +735,51 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         .net("a", &["U1.y", "U2.a"])
         .net("b", &["U2.y", "U3.a"])
         .net("c", &["U3.y", "U1.a"]);
-    for analysis in [Analysis::Transient, Analysis::Op] {
-        let mut design = drawing.design.clone();
-        design.run.analysis = analysis;
-        let folder = tempfile::tempdir().expect("a folder");
-        let application = Bench::application();
-        let directory = Bench::project(application, folder.path(), "ring", &design);
-        let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
-        let answer = Bench::finish(application, &start);
-        let issue = &answer["issues"][0];
-        let message = issue["message"].as_str().expect("a message");
-        assert!(
-            message.contains("keep changing without time passing") && message.contains("a delay"),
-            "{message}"
-        );
-        assert_eq!(issue["parts"].as_array().map(Vec::len), Some(3), "{issue}");
+    // The same through the parts between signals and buses: the number on a bus, taken from 3, written back to it.
+    let turned = Drawing::new()
+        .part("NT", "number-from-bus", [0, 0])
+        .set("NT", "bits", "4")
+        .part("K", "signal-constant", [0, 20])
+        .set("K", "value", "3")
+        .part("SU", "sum", [20, 0])
+        .set("SU", "signs", "+-")
+        .part("BF", "bus-from-number", [40, 0])
+        .set("BF", "bits", "4")
+        .net("three", &["K.y", "SU.u[0]"])
+        .net("number", &["NT.y", "SU.u[1]"])
+        .net("rest", &["SU.y", "BF.u"])
+        .net("back", &["BF.q", "NT.bus"]);
+    // And through a comparator on the circuit, whose own output it reads back.
+    let fed_back = Drawing::new()
+        .part("CP", "comparator", [0, 0])
+        .part("LO", "logic-output", [20, 0])
+        .set("LO", "low", "-5")
+        .part("R1", "resistor", [40, 0])
+        .net("said", &["CP.d", "LO.d"])
+        .net("back", &["LO.y", "CP.minus", "R1.p"])
+        .net("gnd", &["CP.plus", "R1.n"]);
+    let both = [Analysis::Transient, Analysis::Op];
+    for (drawing, named, analyses) in [
+        (drawing, 3, &both[..]),
+        (turned, 3, &both[..1]),
+        (fed_back, 2, &both[..1]),
+    ] {
+        for analysis in analyses.iter().cloned() {
+            let mut design = drawing.design.clone();
+            design.run.analysis = analysis;
+            let folder = tempfile::tempdir().expect("a folder");
+            let application = Bench::application();
+            let directory = Bench::project(application, folder.path(), "ring", &design);
+            let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+            let answer = Bench::finish(application, &start);
+            let issue = &answer["issues"][0];
+            let message = issue["message"].as_str().expect("a message");
+            assert!(
+                message.contains("changing without time passing") && message.contains("a delay"),
+                "{message}"
+            );
+            assert_eq!(issue["parts"].as_array().map(Vec::len), Some(named), "{issue}");
+        }
     }
     // Parts with no delay to type: what has one is put in the loop. A part written as one instance to each element of a
     // port, on itself or with another, is named as any other.

@@ -3,7 +3,7 @@
  * the types of the catalog alone, so that a type added to it needs nothing here.
  */
 
-import type { Part } from "./Catalog";
+import type { Part, Setting } from "./Catalog";
 import { Connectivity } from "./Connectivity";
 import type { Params } from "./Design";
 import type { Point } from "./Geometry";
@@ -159,10 +159,28 @@ export class Reachable {
     const own = wire.type.converters[other.type.id];
     const converters = own ?? other.type.converters[wire.type.id];
     const directed = own === undefined ? other : wire;
-    const choices = (directed.driven ? converters?.from : converters?.to)?.filter(
-      (id) => sheet.catalog.part(id) !== undefined,
-    );
-    return choices === undefined || choices.length === 0 ? { kind: "never" } : { kind: "converts", choices };
+    // A bus takes the converters whose width a setting gives, set to its own; a single bit takes the others.
+    const bits = Math.max(wire.width, other.width);
+    const fitted: Record<string, Params> = {};
+    const choices = (directed.driven ? converters?.from : converters?.to)?.filter((id) => {
+      const part = sheet.catalog.part(id);
+      const setting = part === undefined ? undefined : Reachable.widthOf(part);
+      if (setting === undefined) {
+        return part !== undefined && bits === 1;
+      }
+      fitted[id] = { [setting.param]: String(bits) };
+      return bits >= setting.least && bits <= setting.most;
+    });
+    if (choices === undefined || choices.length === 0) {
+      return { kind: "never" };
+    }
+    return Object.keys(fitted).length === 0 ? { kind: "converts", choices } : { kind: "converts", choices, fitted };
+  }
+
+  /** The setting of a part that gives the width of a port of it; none for a part of single bits. */
+  private static widthOf(part: Part): Setting | undefined {
+    const sized = Object.values(part.sizes ?? {}).flatMap((size) => (size.kind === "param" ? [size.param] : []));
+    return part.settings?.find((setting) => sized.includes(setting.param));
   }
 
   /**

@@ -108,7 +108,7 @@ impl RunPlan {
         if AnalysisRequest::serves(analysis) {
             return RunPlan::of_form(design, analysis, source, catalog, order, issues);
         }
-        let (signals, held) = RunPlan::signals(design, analysis, source);
+        let (signals, held) = RunPlan::signals(design, catalog, analysis, source);
         if signals.is_empty() {
             issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
         }
@@ -158,7 +158,7 @@ impl RunPlan {
         let mut order = request.order;
         let signals = match analysis {
             Analysis::Pss => {
-                let (signals, held) = RunPlan::signals(design, analysis, source);
+                let (signals, held) = RunPlan::signals(design, catalog, analysis, source);
                 if signals.is_empty() {
                     issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
                 }
@@ -325,7 +325,12 @@ impl RunPlan {
 
     /// The nets and probes a run records, an operating point giving them all; and apart those it was asked for that
     /// have no curve in this analysis, which holds their wires at the operating point.
-    fn signals(design: &Design, analysis: Analysis, source: &GeneratedSource) -> (Vec<PrintSignal>, Vec<PrintSignal>) {
+    fn signals(
+        design: &Design,
+        catalog: &Catalog,
+        analysis: Analysis,
+        source: &GeneratedSource,
+    ) -> (Vec<PrintSignal>, Vec<PrintSignal>) {
         let every = design.records_every_net(source.net_signals.len());
         let mut asked = source.probe_signals.clone();
         if every || analysis == Analysis::Op {
@@ -333,10 +338,12 @@ impl RunPlan {
         } else {
             // A net that holds one of a few things is recorded whatever is asked: what it holds is told of.
             asked.extend(source.net_signals.iter().filter(|net| !net.states.is_empty()).cloned());
-            // A voltage probe records its net, so that a click on the net finds it.
+            // A voltage probe records its net, so that a click on the net finds it; so does a part that shows it.
+            let netlist = Netlist::of(design, catalog);
+            let shown = netlist.shown_nets(design, catalog);
             let probed = source.net_signals.iter().filter(|net| {
                 let reads = |probe: &PrintSignal| probe.kind == SignalKind::Voltage && probe.signal == net.signal;
-                asked.iter().any(reads)
+                shown.contains(net.signal.as_str()) || asked.iter().any(reads)
             });
             let probed: Vec<PrintSignal> = probed.cloned().collect();
             asked.extend(probed);
@@ -415,7 +422,10 @@ impl RunPlan {
 
     /// The line that says what a DC sweep does with parts that keep a value.
     fn without_delays(design: &Design, catalog: &Catalog) -> Option<String> {
-        let keeps = |component: &&Component| catalog.part(&component.part).is_some_and(|part| part.memory);
+        let keeps = |component: &&Component| {
+            let part = catalog.part(&component.part);
+            part.is_some_and(|part| part.memory && !part.follows_at_rest)
+        };
         let mut names: Vec<&str> = design
             .components
             .iter()
