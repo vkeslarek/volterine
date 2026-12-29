@@ -291,6 +291,7 @@
     },
     {
       "id": "counter",
+      "below_two_to": {"counts_to": "bits", "start": "bits"},
       "names": ["count", "divider", "up down"],
       "title": "Counter",
       "letter": "U",
@@ -308,6 +309,7 @@
     },
     {
       "id": "counter-load",
+      "below_two_to": {"counts_to": "bits", "start": "bits"},
       "names": ["count", "divider", "preset"],
       "title": "Counter with load",
       "letter": "U",
@@ -495,6 +497,7 @@
     },
     {
       "id": "bus-constant",
+      "below_two_to": {"value": "bits"},
       "names": ["number", "value", "hex"],
       "title": "Bus constant",
       "letter": "U",
@@ -509,6 +512,7 @@
     },
     {
       "id": "one-shot",
+      "help": "One pulse. A change at the very instant of a clock edge is taken with its new level.",
       "names": ["single pulse", "trigger"],
       "title": "Pulse (one shot)",
       "letter": "U",
@@ -521,6 +525,7 @@
     },
     {
       "id": "bit-pattern",
+      "help": "The levels in order, the first from the start. A change at the very instant of a clock edge is taken with its new level.",
       "names": ["sequence", "stimulus", "pattern"],
       "title": "Bit pattern",
       "letter": "U",
@@ -534,6 +539,7 @@
     },
     {
       "id": "pseudo-random",
+      "below_two_to": {"seed": "length"},
       "names": ["prbs", "lfsr", "noise", "random"],
       "title": "Pseudo-random bits",
       "letter": "U",
@@ -564,6 +570,7 @@
     },
     {
       "id": "edge-detector",
+      "help": "Each edge gives its own pulse; where two of them overlap the output stays high through both.",
       "names": ["transition", "one tick"],
       "title": "Edge detector",
       "letter": "U",
@@ -577,6 +584,7 @@
     },
     {
       "id": "monostable",
+      "help": "An edge within the width of the one taken before is ignored; set to start again, it is taken and the output stays high until the width after it.",
       "names": ["pulse stretcher", "timer"],
       "title": "Monostable",
       "letter": "U",

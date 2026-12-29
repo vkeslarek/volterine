@@ -259,6 +259,13 @@ impl Sequential {
             .net("high", &["W.enable"])
             .net("p3", &["W.load"])
             .net("six", &["S.q", "W.data"])
+            // Counts up to 5 and is loaded with 6: above its limit, the next edge goes around.
+            .part("X", "counter-load", &[("bits", "3"), ("counts_to", "5")])
+            .net("tick", &["X.clk"])
+            .net("low", &["X.reset"])
+            .net("high", &["X.enable", "X.up"])
+            .net("p3", &["X.load"])
+            .net("six", &["X.data"])
             .part("G", "register", &three)
             .net("counted", &["C.q", "G.d"])
             .net("tick", &["G.clk"])
@@ -367,6 +374,8 @@ impl Sequential {
             "C.q",
             "C.carry",
             "W.q",
+            "X.q",
+            "X.carry",
             "G.q",
             "SH.q",
             "SH.serial_out",
@@ -401,10 +410,12 @@ fn the_parts_with_a_memory_follow_their_sequences_and_the_start_makes_no_edge() 
     let curves = Curves::of(Sequential::sheet().drawing.design, "8m");
     let at = |time: f64| Moment { curves: &curves, time };
     // After each edge, by the tables: the patterns above say what each input is at it.
-    let columns: [(&str, [u64; 9]); 13] = [
+    let columns: [(&str, [u64; 9]); 15] = [
         ("C.q", [2, 3, 4, 5, 0, 1, 2, 3, 4]),
         ("C.carry", [0, 0, 0, 1, 0, 0, 0, 0, 0]),
         ("W.q", [0, 7, 6, 5, 4, 6, 5, 4, 3]),
+        ("X.q", [0, 1, 2, 3, 4, 6, 0, 1, 2]),
+        ("X.carry", [0, 0, 0, 0, 0, 1, 0, 0, 0]),
         // Enabled at edges 2, 3, 6 and 7, cleared at 7: it takes what the counter showed before the edge.
         ("G.q", [0, 0, 3, 4, 4, 4, 1, 0, 0]),
         ("SH.q", [0, 0, 1, 3, 6, 12, 9, 3, 6]),
@@ -562,6 +573,11 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
         );
         let answer = Bench::finish(application, &start);
         assert_eq!(answer["issues"][0]["element"], "N", "{part}: {answer}");
+        let message = answer["issues"][0]["message"].as_str().expect("a message");
+        assert!(
+            message.ends_with("`counts_to` is 20: with 4 bits it goes up to 15"),
+            "{answer}"
+        );
     }
     let mut point = Sheet::new()
         .part("K", "bus-constant", &[("bits", "8"), ("value", "0x2A")])

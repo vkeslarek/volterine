@@ -3,6 +3,7 @@
 
 use crate::catalog::{Part, Repeats, Size};
 use crate::design::Params;
+use crate::generator::Generator;
 
 /// The most bits a wire of Volterine carries.
 pub const MOST_BITS: u32 = 32;
@@ -156,7 +157,18 @@ impl<'part> Sizing<'part> {
         let mut faults: Vec<String> = settings.collect();
         faults.extend(self.repeat_fault());
         faults.extend(self.span_fault());
+        faults.extend(self.size_faults());
         faults
+    }
+
+    /// The numbers that are too large for their bits, each with the largest that is not.
+    fn size_faults(&self) -> impl Iterator<Item = String> + '_ {
+        self.part.below_two_to.iter().filter_map(|(param, width)| {
+            let value = self.text(param).and_then(Generator::whole)?;
+            let bits = self.number(width).filter(|bits| *bits <= MOST_BITS)?;
+            let most = (1_u64 << bits) - 1;
+            (value > most).then(|| format!("`{param}` is {value}: with {bits} bits it goes up to {most}"))
+        })
     }
 
     /// What is wrong with the param of the repeated port.

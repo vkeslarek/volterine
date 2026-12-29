@@ -482,7 +482,7 @@ pub module Counter<const N: usize>(in clk: Bit, in reset: Bit, in enable: Bit, i
     /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
     delay: f64 = 1n where delay >= 0.0;
     let top = match counts_to { Some(value) => value as UInt<N>, None => !(0 as UInt<N>) };
-    carry = enable && q == if up { top } else { 0 as UInt<N> };
+    carry = enable && if up { q >= top } else { q == 0 as UInt<N> };
     signal count: Bit<UInt<N>> = start as UInt<N>;
     signal started: Bit;
     let began = Started(started);
@@ -515,7 +515,7 @@ pub module CounterWithLoad<const N: usize>(in clk: Bit, in reset: Bit, in enable
     /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
     delay: f64 = 1n where delay >= 0.0;
     let top = match counts_to { Some(value) => value as UInt<N>, None => !(0 as UInt<N>) };
-    carry = enable && q == if up { top } else { 0 as UInt<N> };
+    carry = enable && if up { q >= top } else { q == 0 as UInt<N> };
     signal count: Bit<UInt<N>> = start as UInt<N>;
     signal started: Bit;
     let began = Started(started);

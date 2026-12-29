@@ -58,6 +58,9 @@ pub struct Part {
     /// Whole numbers that shape the part and that its modules take as generics, not as params: a width in bits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings: Vec<Setting>,
+    /// The params that hold a number of some bits, each with the setting or param that says how many.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub below_two_to: IndexMap<String, String>,
     /// An array of outputs that is written one instance of the module to each element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub each: Option<Each>,

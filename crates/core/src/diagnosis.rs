@@ -220,6 +220,18 @@ impl<'a> Diagnosis<'a> {
         found.map(|meter| meter.terminal.as_str())
     }
 
+    /// The element that wrote the instance `name`, for one that is not called as its element is: one of the several
+    /// that a part is written as.
+    fn writer(&self, name: &str) -> Option<&'a str> {
+        let declared = format!("let {name} = ");
+        let line = self
+            .source
+            .text
+            .lines()
+            .position(|line| line.trim_start().starts_with(&declared))?;
+        self.source.line_elements.get(line)?.as_deref()
+    }
+
     /// Adds what `text` names: a part with the net of the terminal named, or a net with its parts.
     fn read(&self, text: &str, named: &mut Named<'a>) {
         for (first, port) in Diagnosis::paths(text) {
@@ -234,6 +246,8 @@ impl<'a> Diagnosis<'a> {
             } else if let Some(net) = self.net(first) {
                 let owners = net.terminals.iter().filter_map(|id| id.split('.').next());
                 (owners.map(str::to_string).collect(), Some(net))
+            } else if let Some(part) = self.writer(first) {
+                (vec![part.to_string()], None)
             } else {
                 continue;
             };

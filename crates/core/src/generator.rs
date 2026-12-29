@@ -589,7 +589,7 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// A whole number, written in decimal, in hexadecimal after `0x` or in binary after `0b`.
-    fn whole(text: &str) -> Option<u64> {
+    pub(crate) fn whole(text: &str) -> Option<u64> {
         let radix = |prefix: &str, radix: u32| {
             let digits = text.strip_prefix(prefix)?;
             Some(u64::from_str_radix(digits, radix).ok())
