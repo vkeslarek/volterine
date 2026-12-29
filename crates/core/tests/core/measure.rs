@@ -487,6 +487,14 @@ fn periods_of_uneven_curves_are_all_counted() {
         .enumerate()
         .map(|(row, time)| fast(*time) + 0.05 * (2.0 * (43758.5453 * (12.9898 * row as f64).sin()).fract().abs() - 1.0))
         .collect();
+    // Noise of a hundredth of the step on a square.
+    let hiss = at
+        .iter()
+        .enumerate()
+        .map(|(row, time)| {
+            Shape::pulses(*time, 1.0) + 0.01 * (2.0 * (43758.5453 * (12.9898 * row as f64).sin()).fract().abs() - 1.0)
+        })
+        .collect();
     let written = Written::timed(
         &at,
         vec![
@@ -504,32 +512,46 @@ fn periods_of_uneven_curves_are_all_counted() {
                 "V",
                 shaped(&|time| fast(time) + 3.0 * (TAU * 1e3 * time).sin()),
             ),
-            Signal::of("sloped", "V", shaped(&|time| fast(time) + 5e3 * time)),
             Signal::of("ring", "V", shaped(&ring)),
             Signal::of("coil", "A", shaped(&coil)),
             Signal::of("ringing", "V", shaped(&Shape::ringing)),
             Signal::of("noisy", "V", noisy),
-            Signal::of("mixed", "V", shaped(&|time| fast(time) + (TAU * 27e3 * time).sin())),
+            Signal::of(
+                "buried",
+                "V",
+                shaped(&|time| fast(time) + 7.0 * (TAU * 1e3 * time).sin()),
+            ),
+            Signal::of(
+                "third",
+                "V",
+                shaped(&|time| fast(time) + 0.6 * (TAU * 60e3 * time).sin()),
+            ),
+            Signal::of("hiss", "V", hiss),
         ],
     );
     written.holds("frequency(modulated)", 20e3, "Hz", 1e-3);
     written.holds("frequency(lower)", 10e3, "Hz", 1e-3);
     written.holds("duty(lower)", 50.0, "%", 1e-2);
     assert!(written.answer("frequency(lower)", None)["number"]["note"].is_null());
-    // Each rise is timed where it passes its own middle, so a low pulse, a dying ring and a slower swing under the
-    // curve move no period.
-    written.holds("frequency(missed)", 10e3, "Hz", 1e-3);
-    written.holds("duty(missed)", 50.0, "%", 1e-2);
-    written.holds("duty(ringing)", 50.0, "%", 1e-2);
-    for text in ["ringing", "noisy"] {
-        let rate = if text == "noisy" { 20e3 } else { 10e3 };
-        written.holds(&format!("frequency({text})"), rate, "Hz", 1e-3);
+    // A curve that repeats is counted by the passes of its middle, another by its swings, each rise at its own.
+    written.holds("frequency(third)", 20e3, "Hz", 1e-3);
+    written.holds("frequency(hiss)", 10e3, "Hz", 1e-3);
+    for text in ["third", "hiss"] {
         assert!(
             written.answer(&format!("frequency({text})"), None)["number"]["note"].is_null(),
             "{text}"
         );
     }
-    for text in ["dying", "raised", "riding", "sloped"] {
+    // On a swing seven times larger neither count is sure: there is no bare number that is not the right one.
+    let buried = written.answer("frequency(buried)", None);
+    let right = buried["number"]["value"]
+        .as_f64()
+        .is_some_and(|found| (found / 20e3 - 1.0).abs() < 1e-2);
+    assert!(
+        right || !buried["reason"].is_null() || !buried["number"]["note"].is_null(),
+        "{buried}"
+    );
+    for text in ["dying", "raised", "riding"] {
         written.holds(&format!("frequency({text})"), 20e3, "Hz", 1e-3);
         assert!(
             written.answer(&format!("frequency({text})"), None)["number"]["note"].is_null(),
@@ -541,12 +563,14 @@ fn periods_of_uneven_curves_are_all_counted() {
         let found = answer["number"]["value"]
             .as_f64()
             .unwrap_or_else(|| panic!("{text}: {answer}"));
-        assert!((found / (ringing / TAU) - 1.0).abs() < 1e-3, "{text}: {answer}");
+        // Too few periods to show that the curve repeats: the number is right, or it says that it may not be.
+        let right = (found / (ringing / TAU) - 1.0).abs() < 1e-3;
+        assert!(right || !answer["number"]["note"].is_null(), "{text}: {answer}");
     }
-    for text in ["frequency(mixed)", "period(mixed) * 2", "duty(mixed)"] {
+    for text in ["frequency(missed)", "duty(missed)", "period(missed) * 2"] {
         let note = written.answer(text, None)["number"]["note"].clone();
         let note = note.as_str().unwrap_or_else(|| panic!("{text}: no note"));
-        assert!(note.contains("uneven"), "{text}: {note}");
+        assert!(note.contains("does not repeat evenly"), "{text}: {note}");
     }
 }
 

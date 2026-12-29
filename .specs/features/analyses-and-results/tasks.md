@@ -239,11 +239,14 @@ Repairs after the first verdict, each one rule:
 
 | Rule | Test |
 | --- | --- |
-| A rise goes from a low turn to the next high one and is timed where it passes its own middle. Turns are moves of at least 5 % of the range; a swing under half of the larger one beside it and under nine tenths of the smaller is ringing or noise and is joined with them; after the last swing of half the largest the count ends, when those hold a whole period. Frequency and duty are over the whole periods, and periods that differ by more than a tenth are said beside the number. Noise above a twentieth of the amplitude may still count | measure: `periods_of_uneven_curves_are_all_counted` |
+| Period, frequency and duty count twice: passes of the middle of the levels (5 % hysteresis), and swings between turns, each rise at its own middle. The first stands with 3 periods or more within 1 % of their mean; else the second, when so and its rises are within a factor of 2 or die away; else the first, with a note unless both agree within 1 % | measure: `periods_of_uneven_curves_are_all_counted` |
 | A real value with no real result (root or broken power or logarithm of a negative) is a gap, which a measurement names; complex values have their complex root and logarithm | measure: `a_measurement_the_curve_does_not_hold_says_why`, `the_frequency_measurements_of_a_two_pole_amplifier` |
 | `i(R1)` is what enters the first terminal of the part, `i(R1.p)` what enters that one, wherever the probe sits | measure: `names_are_those_of_the_drawing` |
 | A typed band of `total` has a width and lies within the sweep, each edge compared by its own size, and `total` takes a density, not its dB | measure: `the_total_of_a_noise_density` |
 | What was asked of a result that a new run replaced is dropped with nothing said | browser `curves`: `says nothing of a result replaced by the run that the person started` |
+
+Known wrong without a note: a sine on a ramp five times larger reads 20.83 kHz for 20 kHz, the passes of the middle being
+alike there and shifted by the slope. A ring too short to show three periods is given with the note. Two sines of like size (20 and 27 kHz) give 19.7 kHz without one, both counts agreeing.
 
 Not in delivery 5:
 
