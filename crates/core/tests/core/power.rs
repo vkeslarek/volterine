@@ -681,10 +681,16 @@ impl Refused {
 fn what_these_parts_cannot_do_is_said() {
     // The stop looks only so far, and each part that has one says how far.
     for (part, limit) in [
-        ("diode-switch", "with a shunt or another part between them the short is not seen"),
+        (
+            "diode-switch",
+            "with a shunt or another part between them the short is not seen",
+        ),
         ("half-bridge", "A short through what is wired outside it is not seen"),
         ("full-bridge", "A short through what is wired outside it is not seen"),
-        ("three-phase-bridge", "A short through what is wired outside it is not seen"),
+        (
+            "three-phase-bridge",
+            "A short through what is wired outside it is not seen",
+        ),
     ] {
         let help = Bench::catalog().part(part).and_then(|part| part.help.as_deref());
         assert!(help.is_some_and(|help| help.contains(limit)), "{part}: {help:?}");
