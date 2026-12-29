@@ -16,6 +16,8 @@ export const PARAM_KINDS = [
   "bits",
   "numbers",
   "signs",
+  "matrix",
+  "words",
   "waveform",
   "unsupported",
 ] as const;
@@ -79,7 +81,28 @@ export interface Setting {
 export type Size =
   | { readonly kind: "param" | "log2" | "length"; readonly param: string }
   | { readonly kind: "span"; readonly low: string; readonly high: string; readonly of: string }
+  | { readonly kind: "pairs" | "rows" | "count" | "row_bits" | "two_to"; readonly param: string }
   | { readonly kind: "element" };
+
+/** What a part says of one of its params that is a table. */
+export interface GridRules {
+  /** The titles of the columns; none where there are as many as another table says. */
+  readonly columns: readonly string[];
+  /** The drawing beside it: `curve` or `states`. */
+  readonly picture?: string | undefined;
+  readonly rising: boolean;
+  readonly fromZero: boolean;
+  readonly least: number;
+  readonly rowsAs?: string | undefined;
+  readonly columnsAs?: string | undefined;
+  /** Whether a table left out is all zeros. */
+  readonly blank: boolean;
+  /** The setting that says how many inputs a truth table has. */
+  readonly truth?: string | undefined;
+  readonly states: boolean;
+  readonly addressBits?: string | undefined;
+  readonly wordBits?: string | undefined;
+}
 
 /** One part of the palette. */
 export interface Part {
@@ -101,6 +124,8 @@ export interface Part {
   readonly repeats: Repeats | undefined;
   /** The generics of its modules, by name. */
   readonly sizes?: Readonly<Record<string, Size>> | undefined;
+  /** The params that are tables. */
+  readonly grids?: Readonly<Record<string, GridRules>> | undefined;
   readonly settings?: readonly Setting[] | undefined;
   /** For a part written one instance to each output, the param that tells each which it is. */
   readonly eachParam?: string | undefined;
@@ -532,6 +557,7 @@ export class CatalogReader {
         groupsOf: each.field("groups_of").optional((value) => value.text()),
       })),
       sizes: json.field("sizes").optional((each) => each.record((value) => CatalogReader.size(value))) ?? {},
+      grids: json.field("grids").optional((each) => each.record((value) => CatalogReader.grid(value))) ?? {},
       eachParam: json.field("each").optional((each) => each.field("at").text()),
       settings:
         json.field("settings").optional((list) =>
@@ -556,6 +582,26 @@ export class CatalogReader {
     };
   }
 
+  /** What a part says of a table. */
+  private static grid(json: Json): GridRules {
+    const text = (name: string) => json.field(name).optional((each) => each.text());
+    const flag = (name: string) => json.field(name).optional((each) => each.boolean()) ?? false;
+    return {
+      columns: json.field("columns").list((each) => each.text()),
+      picture: text("picture"),
+      rising: flag("rising"),
+      fromZero: flag("from_zero"),
+      least: json.field("least").optional((each) => each.number()) ?? 0,
+      rowsAs: text("rows_as"),
+      columnsAs: text("columns_as"),
+      blank: flag("blank"),
+      truth: text("truth"),
+      states: flag("states"),
+      addressBits: text("address_bits"),
+      wordBits: text("word_bits"),
+    };
+  }
+
   /** What a generic is: a name of a param, or an object that says how it is worked out. */
   private static size(json: Json): Size {
     const form = json.optional((value) => value.either());
@@ -566,7 +612,7 @@ export class CatalogReader {
     if (span !== undefined) {
       return { kind: "span", low: span[0] ?? "", high: span[1] ?? "", of: json.field("of").text() };
     }
-    for (const kind of ["log2", "length"] as const) {
+    for (const kind of ["log2", "length", "pairs", "rows", "count", "row_bits", "two_to"] as const) {
       const param = json.field(kind).optional((value) => value.text());
       if (param !== undefined) {
         return { kind, param };

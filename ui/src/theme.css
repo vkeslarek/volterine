@@ -890,6 +890,83 @@ button.part[aria-pressed="true"] {
   color: var(--muted);
 }
 
+.grid-scroll {
+  max-height: 260px;
+  overflow: auto;
+}
+
+.grid-field table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 12px var(--font-mono);
+}
+
+.grid-field th {
+  color: var(--muted);
+  font-weight: normal;
+  padding: 0 var(--s1);
+  white-space: nowrap;
+}
+
+.grid-field td input {
+  width: 100%;
+  min-width: 2.6em;
+  padding: 1px var(--s1);
+}
+
+.grid-field .drop-row {
+  padding: 1px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.grid-tools {
+  display: flex;
+  gap: var(--s1);
+}
+
+.file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.table-picture {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.table-picture polyline,
+.table-picture path,
+.table-picture circle {
+  fill: none;
+  stroke: var(--fg);
+}
+
+.table-picture marker path {
+  fill: var(--fg);
+  stroke: none;
+}
+
+.table-picture text {
+  fill: var(--fg);
+  font: 9px var(--font-mono);
+  text-anchor: middle;
+}
+
 button.item {
   display: flex;
   width: 100%;

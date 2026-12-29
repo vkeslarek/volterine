@@ -21,6 +21,10 @@ export class ParamValue {
         return ParamValue.isPoints(text) ? undefined : "pairs of time and value: 0 0, 1u 5";
       case "numbers":
         return ParamValue.isNumbers(text) ? undefined : "numbers, from the highest power: 1m 1";
+      case "matrix":
+        return ParamValue.isMatrix(text) ? undefined : "rows of numbers: 0 1; 2 3";
+      case "words":
+        return ParamValue.isNumbers(text) || /^[\s,\da-fA-FxXbB]+$/.test(text) ? undefined : "whole numbers: 0 1 0x2";
       case "signs":
         return /^[+-]+$/.test(text) ? undefined : "a + or a - for each input";
       case "boolean":
@@ -35,6 +39,11 @@ export class ParamValue {
   private static isNumbers(text: string): boolean {
     const words = text.split(/[\s,]+/).filter((word) => word !== "");
     return words.length > 0 && words.every((word) => Quantity.read(word) !== undefined);
+  }
+
+  /** Whether `text` is rows of numbers set apart by `;`. */
+  private static isMatrix(text: string): boolean {
+    return text.split(";").every((row) => ParamValue.isNumbers(row));
   }
 
   /** Whether `text` is `t v, t v, ...`. */

@@ -1,5 +1,6 @@
 /** The studio: the state and everything that changes it. */
 
+import { TableFiles } from "./TableFiles";
 import type { Backend } from "./Backend";
 import { Computing } from "./Computing";
 import { Editing } from "./Editing";
@@ -38,6 +39,8 @@ export class Studio {
   public readonly exporting: Exporting;
   /** The pointer over the plot, for the keys that act there. */
   public readonly hover: PlotHover;
+  /** The files of tables. */
+  public readonly tables: TableFiles;
 
   /** A studio over `backend`. */
   public constructor(backend: Backend, theme: Theme = "system", parent?: string, shelf?: Shelf) {
@@ -49,6 +52,7 @@ export class Studio {
     this.computing = new Computing(backend);
     this.exporting = new Exporting(backend, this.projects);
     this.hover = new PlotHover(this.store, this.results);
+    this.tables = new TableFiles(this.store, backend);
     this.pointing = new Pointing(this.store, this.editing, this.results);
     this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing);
     this.keyboard = new Keyboard(this.store, this.editing, this.pointing, {

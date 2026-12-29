@@ -1,6 +1,9 @@
 import type { ParamSpec } from "../model/Catalog";
 import { ParamList } from "../model/ParamList";
+import { ParamGrid } from "../model/ParamGrid";
 import { ParamValue } from "../model/ParamValue";
+import type { Tabled } from "../model/Tabled";
+import { GridField } from "./GridField";
 import { SelectField } from "./SelectField";
 import { TextField } from "./TextField";
 
@@ -10,9 +13,15 @@ export function ParamField(props: {
   value: string;
   commit: (value: string) => void;
   taking?: object | undefined;
+  /** For a param edited as a grid. */
+  table?: Tabled | undefined;
 }) {
   const { param, value, commit } = props;
   const hint = [param.description, param.writtenType, param.condition].filter(Boolean).join(" · ");
+  const kind = ParamGrid.kindOf(param);
+  if (props.table !== undefined && kind !== undefined) {
+    return <GridField param={param} kind={kind} table={props.table} value={value} commit={commit} />;
+  }
   if (param.kind === "boolean" || param.kind === "choice") {
     const variants = param.kind === "boolean" ? ["true", "false"] : param.variants;
     const fallback: [string, string] = ["", `default ${param.default ?? ""}`.trim()];

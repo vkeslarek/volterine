@@ -197,7 +197,7 @@ export class Projects {
       return;
     }
     await this.attempt(async () => {
-      const answer = await this.backend.call("analyze", { design: tab.design });
+      const answer = await this.backend.call("analyze", { design: tab.design, directory: tab.directory });
       this.store.update({ issues: Answers.issues(answer) }, tab.directory);
     });
   }
