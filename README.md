@@ -116,8 +116,8 @@ Vin.dc (V)	vout (V)
 1.34	2.747199972427999
 ```
 
-**Asked:** an operating point with `Vin` at 1 V. **Answered,** on the drawing: 4.505 V on the drain and 49.5 µA through
-the transistor, which is in saturation with a transconductance of 330 µS.
+**Asked:** an operating point with `Vin` at 1 V. **Answered,** on the drawing: 4.5 V on the drain and 49.5 µA through
+the transistor; in its properties: saturation, with a transconductance of 330 µS.
 
 The model of the transistor is a choice in its properties. With BSIM4 in place of level 1, the same sheet ran with no
 other change. The first run of a large model compiles it and took 40 seconds here; later runs come from a cache.
