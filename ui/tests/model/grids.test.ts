@@ -75,13 +75,19 @@ describe("a table's grid", () => {
     expect(Saying.faults(ParamGrid.read("matrix", "0 2 2; 1 1 0"), { states: true })).toEqual([
       "0 1 there is no such state",
       "0 2 the output is 0 or 1",
-      "1 - no way out: both next states are itself",
     ]);
     const words = { addressBits: "a", wordBits: "d" };
     expect(Saying.faults(ParamGrid.read("words", "3 4 1"), words, { a: 1, d: 2 })).toEqual([
       "- - 3 words, and the address reaches 2",
       "1 0 2 data bits go up to 3",
     ]);
+  });
+
+  it("tells the states nothing reaches, and draws a final one as such", () => {
+    const grid = ParamGrid.read("matrix", "1 0 0; 1 1 1; 0 1 0");
+    expect(grid.remarks({ ...RULES, states: true })).toEqual(["Nothing reaches state 2 from state 0."]);
+    expect(Saying.faults(grid, { states: true })).toEqual([]);
+    expect(TablePicture.states(grid.rows).nodes.map((node) => node.final)).toEqual([false, true, false]);
   });
 
   it("draws the curve and the states", () => {

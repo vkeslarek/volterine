@@ -620,7 +620,8 @@ impl Application {
                     .generate_quiet(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
-            match RunPlan::of(&design, analysis, &source, catalog) {
+            let generator = Generator::new(catalog).reading(&folder.directory);
+            match RunPlan::of(&design, analysis, &source, &generator) {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));

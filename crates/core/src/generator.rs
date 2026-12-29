@@ -318,6 +318,11 @@ impl<'catalog> Generator<'catalog> {
         Generator { catalog, project: None }
     }
 
+    /// The parts and models it writes from.
+    pub fn catalog(&self) -> &'catalog Catalog {
+        self.catalog
+    }
+
     /// This generator, reading the table files of the project at `directory`.
     pub fn reading(self, directory: &Path) -> Generator<'catalog> {
         Generator {

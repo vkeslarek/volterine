@@ -145,7 +145,9 @@ ROM, Truth table, State machine. The grid and file editors of Properties.
 | A file gone, or that does not read | A fault of the part, with the file and the line; the project opens |
 | A file changed since it was chosen | Told under the field; the run takes what it holds |
 | Unsorted rows, equal abscissas | Refused: abscissas must grow. A jump is two points a little apart |
-| A state with no way out | Refused: both its next states are itself |
+| A state that goes only to itself | A final state, drawn as one. A next state that does not exist is refused; a state nothing reaches from state 0 is remarked under the grid |
+| Between points of a table of two inputs | Straight lines or the nearest point: Piperine's `table_model` has one dimension, so no smooth one is offered |
+| A clock edge together with its input | The new level is taken, as in the logic library |
 | Where a part stands | All in groups of their own, `tables` and `logic-tables` |
 
 ## Tasks

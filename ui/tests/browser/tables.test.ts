@@ -67,8 +67,11 @@ describe("tables", () => {
 
     await bench.place("State machine", 20, 0);
     await bench.click(20, 0);
+    await bench.enter(Hand.cell("States", 2, "Next, x=1"), "2");
+    expect(await Hand.cell("States", 2, "Next, x=1").getAttribute("title")).toBe("there is no such state");
+    // State 1 going only to itself is a final state.
     await bench.enter(Hand.cell("States", 2, "Next, x=1"), "1");
-    expect(await bench.page.locator(".grid-field em").innerText()).toContain("no way out");
+    expect(await bench.page.getByLabel("final state").count()).toBe(1);
     await bench.enter(Hand.cell("States", 2, "Next, x=1"), "0");
     expect(await bench.page.getByRole("img", { name: "Diagram of the states" }).locator("circle").count()).toBe(2);
     expect((await Hand.params("state-machine"))["table"]).toBe("0 1 0; 1 0 1");

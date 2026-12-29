@@ -163,6 +163,20 @@ impl Sheet {
                     ("state", "stt"),
                 ],
             )
+            // Its x rises at the very instant of its clock, from a second clock set to meet it; state 1 is final.
+            .part(
+                "Ct",
+                "clock",
+                &[("frequency", "1k"), ("delay", "0.5m")],
+                &[("q", "met")],
+            )
+            .part(
+                "Sb",
+                "state-machine",
+                &[("table", "0 1 0; 1 1 1")],
+                &[("clk", "clk"), ("reset", "low"), ("x", "met"), ("state", "stb")],
+            )
+            .read("stb", "Sb.state")
             .read("lit", "Sa.y")
             .read("stt", "Sa.state")
     }
@@ -189,7 +203,14 @@ impl Filled {
             json!({ "directory": directory, "design": design }),
         );
         assert_eq!(saved["issues"], json!([]));
-        Curves::read(&Bench::result(application, &directory))
+        let curves = Curves::read(&Bench::result(application, &directory));
+        // A file edited by hand leaves the result told as old, as a changed drawing does.
+        let stale = || Bench::summary(application, &directory, "transient")["stale"].clone();
+        assert_eq!(stale(), json!(false));
+        let copied = std::path::Path::new(&directory).join("tables/drive.csv");
+        std::fs::write(copied, "0 1\n1 2\n").expect("written");
+        assert_eq!(stale(), json!(true));
+        curves
     }
 
     /// The value a param holds once `text` is taken into the project.
@@ -297,6 +318,8 @@ fn every_table_part_keeps_its_closed_form() {
         let forms = [
             ("word", [7.0, 32.0, 5.0, 0.0, 0.0][rises as usize]),
             ("tru", not_clock),
+            // The new level of x takes it to state 1 at the first rise; the old one would leave it at 0 for ever.
+            ("stb", if rises == 0 { 0.0 } else { 1.0 }),
             ("stt", state),
             ("lit", f64::from(u8::from(rises % 3 == 1))),
         ];
@@ -343,12 +366,6 @@ fn a_table_that_cannot_be_is_refused_at_its_part() {
             "values",
             "0 1 2; 3 4 5",
             "`values`: row 1 has 3 numbers and needs 2, one for each row of `columns`",
-        ),
-        (
-            "state-machine",
-            "table",
-            "1 1 0; 1 1 1",
-            "state 1 has no way out: both its next states are itself",
         ),
         (
             "state-machine",

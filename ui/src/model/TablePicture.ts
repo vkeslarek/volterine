@@ -13,6 +13,8 @@ export interface Arrow {
 export interface Node {
   readonly at: readonly [number, number];
   readonly text: string;
+  /** Whether it goes only to itself. */
+  readonly final: boolean;
 }
 
 /** The drawings, in a box of `WIDTH` by `HEIGHT`. */
@@ -53,7 +55,10 @@ export class TablePicture {
       const angle = (2 * Math.PI * state) / Math.max(rows.length, 1) - Math.PI;
       return [TablePicture.WIDTH / 2 + 75 * Math.cos(angle), TablePicture.HEIGHT / 2 + 34 * Math.sin(angle)];
     };
-    const nodes = rows.map((row, state) => ({ at: place(state), text: `${String(state)}/${row[2] ?? "?"}` }));
+    const nodes = rows.map((row, state) => {
+      const final = Number(row[0]) === state && Number(row[1]) === state;
+      return { at: place(state), text: `${String(state)}/${row[2] ?? "?"}`, final };
+    });
     const arrows = rows.flatMap((row, state) => {
       const next = [Number(row[0]), Number(row[1])] as const;
       const both = next[0] === next[1];

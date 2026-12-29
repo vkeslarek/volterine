@@ -54,6 +54,11 @@ export function GridField(props: {
             {fault.row === undefined ? fault.said : `row ${String(fault.row + 1)}: ${fault.said}`}
           </em>
         ))}
+      {grid.remarks(table.rules).map((remark) => (
+        <small key={remark} className="note">
+          {remark}
+        </small>
+      ))}
       <div className="grid-tools">
         {filed || kind === "bits" ? null : (
           <button

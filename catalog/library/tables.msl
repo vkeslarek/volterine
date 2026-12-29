@@ -6,6 +6,9 @@ use crate::sources::{paced};
 /// How a table is read between two of its points.
 pub enum TableBetween { Linear, Smooth, Nearest }
 
+/// How a table of two inputs is read between its points.
+pub enum TableAxesBetween { Linear, Nearest }
+
 /// What a table gives beyond its first and last point.
 pub enum TableOutside { Hold, Extend, Stop }
 
@@ -104,7 +107,7 @@ digital<N> for LookupTable<N> {
 }
 
 /// How far along the axis `axis` the value `x` lies, as the segment and the fraction of it.
-fn along<const N: usize>(axis: [f64; N], x: f64, between: TableBetween, extends: bool) -> (usize, f64) {
+fn along<const N: usize>(axis: [f64; N], x: f64, between: TableAxesBetween, extends: bool) -> (usize, f64) {
     let segment = 0;
     for k in 1..N - 1 {
         if x >= axis[k] {
@@ -114,8 +117,8 @@ fn along<const N: usize>(axis: [f64; N], x: f64, between: TableBetween, extends:
     let raw = (x - axis[segment]) / (axis[segment + 1] - axis[segment]);
     let within = if extends { raw } else { raw.clamp(0.0, 1.0) };
     let fraction = match between {
-        TableBetween::Nearest => if within < 0.5 { 0.0 } else { 1.0 },
-        _ => within,
+        TableAxesBetween::Nearest => if within < 0.5 { 0.0 } else { 1.0 },
+        TableAxesBetween::Linear => within,
     };
     (segment, fraction)
 }
@@ -129,7 +132,7 @@ pub module LookupTableTwo<const R: usize, const C: usize>(u1: VSignal, u2: VSign
     /// The outputs, one row for each value of the first input.
     values: [[f64; C]; R];
     /// How the table is read between its points: in straight lines along both inputs, or the nearest point.
-    between: TableBetween = TableBetween::Linear;
+    between: TableAxesBetween = TableAxesBetween::Linear;
     /// What it gives beyond the ends.
     outside: TableOutside = TableOutside::Hold;
 }

@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
+use crate::generator::Generator;
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOutput};
 use crate::project_folder::ProjectFolder;
 use crate::refusal::Refusal;
@@ -37,7 +38,8 @@ impl SampleResult {
         let design: Design = serde_json::from_str(DESIGN).map_err(|error| Refusal::new(error.to_string()))?;
         let folder = ProjectFolder::create(parent, "speed")?;
         let source = folder.save(&design, catalog)?;
-        let plan = RunPlan::of(&design, Analysis::Transient, &source, catalog)
+        let generator = Generator::new(catalog).reading(&folder.directory);
+        let plan = RunPlan::of(&design, Analysis::Transient, &source, &generator)
             .map_err(|issues| Refusal::new(format!("the sample cannot be planned: {issues:?}")))?;
         let mut recording = plan.recording;
         recording.signals = (0..SIGNALS).map(SampleResult::signal).collect();

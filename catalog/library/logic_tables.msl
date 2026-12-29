@@ -1,6 +1,6 @@
 //! Logic parts that are filled in as a table: a ROM, a truth table and a state machine. A truth table and a ROM answer
-//! at once; a state machine keeps a state and takes its input at the edge of the clock as it is just before anything
-//! else that edge moves.
+//! at once; a state machine keeps a state, and an input that changes at the very instant of a clock edge is taken with
+//! its new level.
 
 use crate::logic::{Started, timed};
 

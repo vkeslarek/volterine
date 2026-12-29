@@ -30,6 +30,7 @@ export function GridPicture(props: { picture: string; rows: readonly (readonly s
       {nodes.map((node) => (
         <g key={node.text}>
           <circle cx={node.at[0]} cy={node.at[1]} r="11" />
+          {node.final ? <circle cx={node.at[0]} cy={node.at[1]} r="14" aria-label="final state" /> : null}
           <text x={node.at[0]} y={node.at[1] + 3}>
             {node.text}
           </text>

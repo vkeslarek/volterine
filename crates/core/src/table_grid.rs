@@ -177,7 +177,7 @@ impl Table<'_> {
         })
     }
 
-    /// A state whose row is no state, goes to none, or cannot be left.
+    /// A state whose row is no state or that goes to none. One that goes only to itself is final, which is allowed.
     fn state_fault(&self) -> Option<String> {
         if !self.grid.states {
             return None;
@@ -196,8 +196,6 @@ impl Table<'_> {
                 ))
             } else if *output > 1 {
                 Some(format!("state {state} gives {output}: the output is 0 or 1"))
-            } else if *low == state as u64 && *high == state as u64 {
-                Some(format!("state {state} has no way out: both its next states are itself"))
             } else {
                 None
             }

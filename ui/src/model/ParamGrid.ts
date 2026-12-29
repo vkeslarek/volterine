@@ -306,7 +306,7 @@ export class ParamGrid {
     });
   }
 
-  /** A next state that is none, an output that is no level, and a state that cannot be left. */
+  /** A next state that is none and an output that is no level. */
   private stateFaults(rules: GridRules): GridFault[] {
     if (!rules.states) {
       return [];
@@ -319,11 +319,28 @@ export class ParamGrid {
       if (output !== undefined && output > 1) {
         found.push({ row, column: 2, said: "the output is 0 or 1" });
       }
-      if (low === row && high === row) {
-        found.push({ row, said: "no way out: both next states are itself" });
-      }
       return found;
     });
+  }
+
+  /** What is worth knowing of a table that is not wrong: the states that nothing reaches from state 0. */
+  public remarks(rules: GridRules): string[] {
+    if (!rules.states) {
+      return [];
+    }
+    const reached = new Set([0]);
+    // A set is walked through what is added to it while it is walked.
+    for (const state of reached) {
+      for (const cell of this.rows[state]?.slice(0, 2) ?? []) {
+        const next = ParamGrid.whole(cell);
+        if (next !== undefined && next < this.rows.length) {
+          reached.add(next);
+        }
+      }
+    }
+    return this.rows.flatMap((_, state) =>
+      reached.has(state) ? [] : [`Nothing reaches state ${String(state)} from state 0.`],
+    );
   }
 
   /** More words than the address reaches, and words that do not fit. */
