@@ -698,3 +698,25 @@ Judged: `c9b5510`, on sheets of the verifier's own, at 2 GB.
 
 Tests asked for: a reference of 0.95 in the test of the three-phase PWM that exists, and a DC motor in the one of the periodic run.
 Not checked: the whole gate (green by its author), the native window, the undo button of the board.
+
+# The join of power electronics, converters and the board: verification 2
+
+Verdict: **PASS**. X1 and X2 are closed. Judged: `174169f`, on these two and what they touch.
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| X1 | PASS | Fifteen constant references from -1.1 to 1.1, 0.999 and 0.99 among them, with no dead time and with 1 us: the time each switch is on is as worked out to 5 decimals, and never both at once. The inverter of verification 1 gives 281.6 V RMS between lines where 281.8 is due, and a fundamental of 311.2 V where 311.8 is ideal |
+| X1, sines | PASS | Amplitudes 0.9 and 1.1 at 50 Hz with 5 kHz, and 0.9 at 1 kHz with 10 kHz: fundamental and phase, of a leg and between lines, equal those of a model of the verifier's own to 4 figures |
+| X2 | PASS | A DC motor, a Sum with a lag, one with an integrator, and one beside the circuit run, and agree with 40 ms of transient within 0.5 mV (DC motor: 0.0002 of 0.126 rad/s). A latch of two NOR gates, and an inverter fed back through a resistor and a capacitor, are refused and named. An SR latch, a T flip-flop and the three-phase PWM fail and name what switches by itself. No run passes 375 MB |
+
+**The reference is taken at the start of the period**, and the help says so. A sine keeps its size: 0.8999 for 0.9 at 100 periods to a turn,
+0.887 at 10. It comes half a period of the carrier late: 1.8 degrees at 50 Hz with 5 kHz, 18 degrees at 1 kHz with 10 kHz. That is how a
+sampled modulator behaves, and right.
+
+## Light
+
+- The help does not say that the output is half a period late, which matters to who closes a current loop on it.
+- The induction motor and the motor with magnets on a three-phase source of 1 kHz run the periodic analysis and end in 20 to 32 s with "did not settle into a periodic state",
+  which is true but does not name the motor.
+
+Not checked: the whole gate, which its author runs; the browser.
