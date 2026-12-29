@@ -256,6 +256,10 @@ pub struct RunOrder {
     pub input_unit: Option<String>,
     /// The signals to print.
     pub print: Vec<String>,
+    /// The steps a transient may take, `MOST_STEPS` when not given: a test gives a few to see that the limit is the
+    /// one Piperine holds.
+    #[serde(default)]
+    pub max_steps: Option<u32>,
     /// Whether to keep what the design emits, to compare with the table.
     pub keep_emitted: bool,
     /// Flags of the source, such as `U1.looped`, that this run sets true; what is compiled is the same.
@@ -494,6 +498,10 @@ impl Watch<'_, '_> {
 /// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
+const _: () = assert!(
+    MOST_STEPS > 2_000_000,
+    "a run goes past the limit Piperine has by itself"
+);
 
 /// The steps of the finest an edge of a source asks for, to a run or a period.
 const FINEST_EDGE_PARTS: f64 = 1e6;
@@ -1072,7 +1080,7 @@ impl Piperine {
             simparam: ports.into_iter().chain(edges).collect(),
             params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
-            max_steps: Some(MOST_STEPS),
+            max_steps: Some(order.max_steps.unwrap_or(MOST_STEPS)),
             ..RequestOverrides::default()
         }
     }

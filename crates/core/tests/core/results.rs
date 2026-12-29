@@ -1,6 +1,7 @@
 //! The files of a result and what is read of them: windows held to the plain computation, a peak of one sample in ten
 //! million, damaged files, the mark of a changed drawing, and the runs that record less, stop or run out of disk.
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use volterine_core::sample_result::SampleResult;
@@ -8,7 +9,7 @@ use volterine_core::sample_result::SampleResult;
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design, RecordChoice};
 use volterine_core::design_file::DesignFile;
-use volterine_core::piperine::RunOrder;
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
@@ -552,35 +553,44 @@ fn the_analysis_asked_for_runs_whatever_the_settings_are_on() {
     assert_eq!(answer["state"], "done", "{answer}");
 }
 
-#[test]
-fn a_transient_goes_past_the_two_million_steps_of_the_simulator() {
-    let mut design = LowPass::design();
-    design.run.transient.stop = "1000".to_string();
-    let project = LowPass::of(&design);
-    let start = Bench::call(
-        project.application,
-        "start_run",
-        json!({ "directory": project.directory }),
-    );
-    let since = Instant::now();
-    loop {
-        let found = project.told(&design);
-        if found["rows"].as_u64().unwrap_or(0) > 2_000_000 {
-            break;
-        }
-        let answer = Bench::call(project.application, "poll_job", json!({ "job": start["job"] }));
-        assert_eq!(answer["state"], "running", "{answer}");
-        assert!(since.elapsed() < Duration::from_secs(600), "too slow: {found}");
-        std::thread::sleep(Duration::from_millis(100));
+/// Counts the rows of a run.
+#[derive(Default)]
+struct Counted(usize);
+
+impl RowSink for Counted {
+    fn columns(&mut self, _columns: &[OutputColumn]) {}
+
+    fn row(&mut self, _values: &[f64]) -> ControlFlow<()> {
+        self.0 += 1;
+        ControlFlow::Continue(())
     }
-    Bench::call(project.application, "cancel_job", json!({ "job": start["job"] }));
-    // The run was ended from outside: its files are cut to the rows all of them hold, and it opens as any other.
-    let found = Bench::summary(&Bench::own_application(), &project.directory, "transient");
-    assert_eq!(found["state"], "stopped", "{found}");
-    assert!(
-        found["gone"].is_null() && found["rows"].as_u64().expect("rows") > 2_000_000,
-        "{found}"
-    );
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+}
+
+#[test]
+fn a_transient_stops_at_the_steps_the_application_allows_and_not_before() {
+    let project = LowPass::of(&LowPass::design());
+    let run = |max_steps| {
+        let order = RunOrder {
+            analysis: "transient".to_string(),
+            stop: Some(2e-3),
+            max_steps: Some(max_steps),
+            ..RunOrder::default()
+        };
+        let mut rows = Counted::default();
+        let ran = Piperine::run(Path::new(&project.directory), &order, &mut |_| {}, &mut rows);
+        (ran.map(|_| ()).map_err(|faults| faults[0].message.clone()), rows.0)
+    };
+    // 200 periods of the pulse: thousands of steps.
+    let (ran, rows) = run(500);
+    let said = ran.expect_err("the limit ends the run");
+    assert!(said.contains("step") && rows <= 501, "{rows} rows: {said}");
+    let (ran, rows) = run(100_000);
+    assert_eq!(ran, Ok(()));
+    assert!(rows > 500, "{rows} rows");
 }
 
 #[test]
