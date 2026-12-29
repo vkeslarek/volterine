@@ -1,5 +1,6 @@
 /** What the two cursors read, and what lies between them. */
 
+import type { Answered } from "./Computed";
 import { Quantity } from "./Quantity";
 
 /** The value of one curve at both cursors; `NaN` where a cursor is not. */
@@ -24,9 +25,17 @@ export interface Fact {
 
 /** Writing what the cursors read. */
 export class CursorFacts {
+  /** What stands where a measurement has no number. */
+  public static lack(answer: Answered | undefined): string {
+    if (answer?.kind === "fault") {
+      return answer.fault.message;
+    }
+    return answer?.kind === "reason" ? answer.reason : "…";
+  }
+
   /** Whether a unit is written without a prefix. */
   private static isBare(unit: string): boolean {
-    return unit === "dB" || unit === "°";
+    return unit === "dB" || unit === "°" || unit === "%";
   }
 
   /**

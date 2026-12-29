@@ -1,7 +1,7 @@
 //! The shape of a part for one component: how many terminals it has, how many bits each carries and what its modules
 //! take as generics. All of it is data of the palette read with the component's params.
 
-use crate::catalog::{Part, Size};
+use crate::catalog::{Part, Repeats, Size};
 use crate::design::Params;
 
 /// The most bits a wire of Volterine carries.
@@ -31,6 +31,11 @@ impl<'part> Sizing<'part> {
     /// The whole number `name` says.
     fn number(&self, name: &str) -> Option<u32> {
         self.text(name)?.parse().ok()
+    }
+
+    /// The elements the text of `name` asks for.
+    fn elements(&self, name: &str) -> Option<u32> {
+        self.text(name).and_then(Repeats::counted)
     }
 
     /// The widths of the groups that `text` lists, low bits first; none when one is no whole number above nought.
@@ -66,7 +71,7 @@ impl<'part> Sizing<'part> {
         let fits = |number: &u32| (repeats.least..=repeats.most).contains(number);
         let allowed = |number: &u32| repeats.among.is_empty() || repeats.among.contains(number);
         let number = self
-            .number(&repeats.param)
+            .elements(&repeats.param)
             .filter(|number| fits(number) && allowed(number));
         let number = number.unwrap_or(repeats.least);
         if repeats.power { 1 << number } else { number }
@@ -168,7 +173,7 @@ impl<'part> Sizing<'part> {
             let (sum, bits) = (groups.iter().copied().map(u64::from).sum::<u64>(), self.number(total)?);
             return (sum != u64::from(bits)).then(|| format!("the groups add up to {sum} of {bits} bits"));
         }
-        let number = self.number(&repeats.param);
+        let number = self.elements(&repeats.param);
         let fits = |number: u32| (repeats.least..=repeats.most).contains(&number);
         if !repeats.among.is_empty() {
             let listed: Vec<String> = repeats.among.iter().map(ToString::to_string).collect();

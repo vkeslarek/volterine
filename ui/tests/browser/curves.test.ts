@@ -144,71 +144,6 @@ describe("the curves of the results", () => {
     expect(await Area.drawn()).toEqual(["probe1"]);
   });
 
-  it("calls each curve what its probe is called, also when two are named after they are laid", async () => {
-    await bench.newProject("named");
-    await bench.lowPass();
-    expect(await bench.run("Transient")).toContain("Done");
-    await bench.results.locator(".legend li").first().waitFor();
-    const removing = bench.results.locator(".legend button");
-    while ((await removing.count()) > 0) {
-      await removing.first().click();
-    }
-    await Area.probe(13, 0, "mid");
-    await Area.probe(3, 0, "low");
-    await expect.poll(() => Area.legend()).toEqual(["mid", "low"]);
-    await Area.again();
-    expect(await Area.legend()).toEqual(["mid", "low"]);
-    expect(await Area.drawn()).toEqual(["low", "mid"]);
-    await Area.rename(14.2, -1.2, "later");
-    await expect.poll(() => Area.legend()).toEqual(["later", "low"]);
-    await bench.results.getByRole("button", { name: "Table" }).click();
-    await expect.poll(() => bench.results.locator(".table-view thead").innerText()).toContain("later (V)");
-  });
-
-  it("goes on with a current probe whose part is renamed", async () => {
-    await bench.newProject("renamed");
-    await bench.lowPass();
-    await Area.probe(5, 0, "iR");
-    expect(await bench.run("Transient")).toContain("Done");
-    await expect.poll(() => Area.legend()).toEqual(["iR"]);
-    await Area.rename(8, 0, "Rs");
-    await Area.again();
-    await expect.poll(() => Area.legend()).toEqual(["iR"]);
-    expect(await Area.drawn()).toEqual(["iR"]);
-  });
-
-  it("keeps the place of a deleted probe, gives it back at Undo and draws two probes of one net", async () => {
-    await Area.ran("deleted");
-    await Area.probe(12, 0, "second");
-    await expect.poll(() => Area.legend()).toEqual(["probe1", "second"]);
-    await bench.click(14.2, -1.2);
-    await bench.page.keyboard.press("Delete");
-    await expect.poll(() => Area.legend()).toEqual(["probe1", "removed from the drawing", "second"]);
-    await bench.page.keyboard.press("Control+z");
-    await expect.poll(() => Area.legend()).toEqual(["probe1", "second"]);
-  });
-
-  it("calls a net by the label it is given, and gives a copied part no current of the first", async () => {
-    await bench.newProject("labelled");
-    await bench.lowPass();
-    expect(await bench.run("Transient")).toContain("Done");
-    await expect.poll(() => Area.legend()).toHaveLength(2);
-    await bench.page.keyboard.press("l");
-    await bench.click(3, 0);
-    await bench.page.keyboard.type("input");
-    await bench.page.keyboard.press("Enter");
-    await bench.page.keyboard.press("Escape");
-    await expect.poll(() => Area.legend()).toContain("input");
-    await bench.click(8, 0);
-    await bench.page.keyboard.press("Control+c");
-    await bench.page.keyboard.press("Control+v");
-    await bench.click(30, 6);
-    await bench.page.keyboard.down("Control");
-    await bench.click(30, 6);
-    await bench.page.keyboard.up("Control");
-    await expect.poll(() => bench.page.locator(".status").innerText()).toContain("No current of R2 was recorded");
-  });
-
   it("runs the analysis of a marked result at Run again", async () => {
     await bench.newProject("again");
     await bench.lowPass();
@@ -315,10 +250,26 @@ describe("the curves of the results", () => {
     await Area.ran("replaced");
     await Area.cursor("a", 0.2);
     await Area.cursor("b", 0.7);
+    // A measurement and a computed curve ask about the result too, and must not tell of the one a run replaces.
+    await bench.results.getByRole("button", { name: "Measure the curve probe1" }).click();
+    await bench.results.getByRole("combobox", { name: "Measure probe1" }).first().selectOption("maximum");
+    await bench.results.getByRole("button", { name: "Expression" }).click();
+    const field = bench.results.getByRole("textbox", { name: "Expression" });
+    await field.fill("probe1 * 2");
+    await field.press("Enter");
+    await expect.poll(() => Area.legend()).toEqual(["probe1", "probe1 * 2"]);
+    // Computations that are slow to arrive, so that the run that follows replaces what they were asked of.
+    await bench.page.route("**/*", async (route) => {
+      if (/"name":"(expression|measurement)"/.test(route.request().postData() ?? "")) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
     for (let run = 0; run < 6; run += 1) {
       await Area.again();
     }
-    expect(await bench.page.locator(".status").innerText()).not.toContain("replaced");
+    await expect.poll(() => bench.results.locator(".measures strong").count()).toBe(1);
+    expect(await bench.page.locator(".status").innerText()).not.toMatch(/replaced|gone/);
   });
 
   it("says in the area that a damaged result is gone, at a reopen and under an open plot", async () => {

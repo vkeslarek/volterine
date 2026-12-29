@@ -89,6 +89,9 @@ export class Subjects {
     if (subject.kind === "quantity") {
       return subject.name;
     }
+    if (subject.kind === "expression") {
+      return subject.text;
+    }
     if (subject.kind === "terminal") {
       const shown = this.names.get(subject.terminal);
       const probe = this.sheet?.design.probes.find((each) => each.measures === "current" && each.terminal === shown);
@@ -103,7 +106,7 @@ export class Subjects {
     if (subject.kind === "probe") {
       return this.probeOf(subject.id) !== undefined;
     }
-    if (subject.kind === "quantity") {
+    if (subject.kind === "quantity" || subject.kind === "expression") {
       return true;
     }
     return subject.kind === "terminal" ? this.names.has(subject.terminal) : this.found(subject) !== undefined;
@@ -111,7 +114,7 @@ export class Subjects {
 
   /** The quantity the choice reads on the drawing now: two choices of one quantity give one curve on top of another. */
   public quantity({ subject }: CurveName): string | undefined {
-    if (subject.kind === "quantity") {
+    if (subject.kind === "quantity" || subject.kind === "expression") {
       return undefined;
     }
     if (subject.kind === "terminal") {
@@ -131,8 +134,9 @@ export class Subjects {
 
   /** The signal of `signals` that shows the choice as the drawing is now; none when the result lacks it. */
   public signal({ subject }: CurveName, signals: readonly Signal[]): Signal | undefined {
-    if (subject.kind === "quantity") {
-      return signals.find((signal) => signal.kind === "quantity" && signal.name === subject.name);
+    if (subject.kind === "quantity" || subject.kind === "expression") {
+      const name = subject.kind === "quantity" ? subject.name : subject.text;
+      return signals.find((signal) => signal.kind === "quantity" && signal.name === name);
     }
     if (subject.kind === "terminal") {
       return this.names.has(subject.terminal) ? Subjects.current(subject.terminal, signals) : undefined;
@@ -148,6 +152,20 @@ export class Subjects {
     }
     const net = this.probed(probe);
     return net === undefined ? undefined : Subjects.voltage(net.terminals, signals, probe?.id);
+  }
+
+  /** How an expression names the choice, with the names the drawing has now. */
+  public written(curve: CurveName): string {
+    const { subject } = curve;
+    const name = this.name(curve);
+    if (subject.kind === "net") {
+      const found = this.found(subject);
+      return found === undefined ? name : `v(${this.netName(found) ?? name})`;
+    }
+    if (subject.kind === "terminal") {
+      return `i(${this.names.get(subject.terminal) ?? subject.terminal})`;
+    }
+    return subject.kind === "expression" ? `(${name})` : name;
   }
 
   /** What a recorded signal that no probe reads any more is called: by its net or its terminal as they are now. */

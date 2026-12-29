@@ -18,6 +18,8 @@ export interface TableColumn {
   readonly unit: string;
   readonly column: number;
   readonly kind: PaneKind;
+  /** The unit of the signal itself. */
+  readonly own: string;
 }
 
 /** Laying out a table. */
@@ -30,12 +32,12 @@ export class Table {
         return [];
       }
       if (signal.phase === undefined) {
-        return [{ title: entry.name, unit: signal.unit, column: signal.column, kind: "curves" }];
+        return [{ title: entry.name, unit: signal.unit, column: signal.column, kind: "curves", own: signal.unit }];
       }
       const phase = (plot.wrapped ? signal.phase : signal.unwrapped) ?? signal.phase;
       return [
-        { title: entry.name, unit: "dB", column: signal.column, kind: "magnitude" as const },
-        { title: entry.name, unit: "°", column: phase, kind: "phase" as const },
+        { title: entry.name, unit: "dB", column: signal.column, kind: "magnitude" as const, own: signal.unit },
+        { title: entry.name, unit: "°", column: phase, kind: "phase" as const, own: signal.unit },
       ];
     });
   }

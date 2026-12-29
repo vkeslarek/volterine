@@ -519,8 +519,8 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
     );
     let application = Bench::application();
     let folder = tempfile::tempdir().expect("a folder");
-    let directory = Bench::project(&application, folder.path(), "kept", &design);
-    let kept = Bench::design(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "kept", &design);
+    let kept = Bench::design(application, &directory);
     // Saving names and orders the parts; what each was given is what it was.
     let opened = kept["components"].as_array().expect("components");
     for component in &design.components {
@@ -533,7 +533,7 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
             component.name
         );
     }
-    let checked = Bench::call(&application, "analyze", serde_json::json!({ "design": design }));
+    let checked = Bench::call(application, "analyze", serde_json::json!({ "design": design }));
     let told = checked.to_string();
     for wanted in [
         "P: the groups add up to 7 of 8 bits",
@@ -554,13 +554,13 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
                 .part("D", "bus-constant", &[("bits", "4")])
                 .net("data", &["D.q", "N.data"]);
         }
-        let directory = Bench::project(&application, folder.path(), part, &over.drawing.design);
+        let directory = Bench::project(application, folder.path(), part, &over.drawing.design);
         let start = Bench::call(
-            &application,
+            application,
             "start_check",
             serde_json::json!({ "directory": directory }),
         );
-        let answer = Bench::finish(&application, &start);
+        let answer = Bench::finish(application, &start);
         assert_eq!(answer["issues"][0]["element"], "N", "{part}: {answer}");
     }
     let mut point = Sheet::new()
@@ -569,7 +569,7 @@ fn joins_of_two_widths_and_shapes_that_do_not_add_up_are_told_and_a_sheet_of_bus
         .drawing
         .design;
     point.run.analysis = Analysis::Op;
-    let directory = Bench::project(&application, folder.path(), "point", &point);
-    let read = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "point", &point);
+    let read = Bench::result(application, &directory);
     assert_eq!(read["readings"][0]["value"], 42.0, "{read}");
 }

@@ -20,7 +20,7 @@ export class Sizing {
   }
 
   /** The text of `name`: as set, else as the part starts. */
-  private text(name: string): string | undefined {
+  public text(name: string): string | undefined {
     return (this.params[name] ?? this.part.starts[name])?.trim();
   }
 
@@ -29,6 +29,11 @@ export class Sizing {
     const text = this.text(name);
     const found = text === undefined || !/^\d+$/.test(text) ? undefined : Number(text);
     return found;
+  }
+
+  /** The number of elements a text asks for: a number, or one for each sign of a text such as `+-`. */
+  public static counted(written: string): number {
+    return /^[+-]+$/.test(written.trim()) ? written.trim().length : Number(written);
   }
 
   /** The widths that `text` lists, low bits first; nothing when one is no whole number above nought. */
@@ -94,7 +99,8 @@ export class Sizing {
     if (repeats.groupsOf !== undefined) {
       return this.groups()?.length ?? 0;
     }
-    const written = this.number(repeats.param);
+    const text = this.text(repeats.param);
+    const written = text === undefined ? undefined : Sizing.counted(text);
     const fits =
       written !== undefined &&
       written >= repeats.least &&

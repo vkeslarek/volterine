@@ -113,7 +113,7 @@ export class PlotHover {
     const values = await this.results.values(tab.directory, summary, columns, x);
     const distances = frame.drawn.map((drawn, place) => {
       const scale = (drawn.side === "right" ? (view.right ?? view.left) : view.left).scale;
-      const value = PlotLayout.shown(frame.kind, values[place] ?? Number.NaN);
+      const value = PlotLayout.shown(drawn.shownAs, values[place] ?? Number.NaN);
       const down = view.box.top + (1 - scale.share(value)) * view.box.height;
       return Number.isFinite(down) ? Math.abs(down - at[1]) : Infinity;
     });

@@ -14,6 +14,8 @@ export const PARAM_KINDS = [
   "choice",
   "points",
   "bits",
+  "numbers",
+  "signs",
   "waveform",
   "unsupported",
 ] as const;
@@ -90,6 +92,8 @@ export interface Part {
   readonly symbol: string;
   readonly models: readonly string[];
   readonly ports: readonly string[];
+  /** The list params that may be left empty. */
+  readonly empty?: readonly string[] | undefined;
   /** A param that numbers the parts that share it. */
   readonly numbered: string | undefined;
   readonly sets: Readonly<Record<string, readonly string[]>>;
@@ -142,6 +146,8 @@ export interface SymbolShape {
         readonly frame?: Box | undefined;
         /** Where the name of each element is written: across, and above its lead. */
         readonly labelAt?: Point | undefined;
+        /** The param whose characters are written one beside each pin, such as the signs of a sum. */
+        readonly marks?: string | undefined;
       }
     | undefined;
 }
@@ -262,10 +268,12 @@ export class Catalog {
       return symbol;
     }
     const names = Array.from({ length: sizing.count() }, (_, place) => sizing.label(place));
-    const key = `${part.symbol} ${names.join(" ")}`;
+    const { marks: named } = symbol.repeat;
+    const marks = named === undefined ? "" : (sizing.text(named) ?? "");
+    const key = `${part.symbol} ${names.join(" ")} ${marks}`;
     let found = this.stretched.get(key);
     if (found === undefined) {
-      found = Catalog.stretch(symbol, part.ports.indexOf(part.repeats.array), symbol.repeat, names);
+      found = Catalog.stretch(symbol, part.ports.indexOf(part.repeats.array), symbol.repeat, names, marks);
       this.stretched.set(key, found);
     }
     return found;
@@ -286,6 +294,7 @@ export class Catalog {
     place: number,
     repeat: NonNullable<SymbolShape["repeat"]>,
     names: readonly string[],
+    marks: string,
   ): SymbolShape {
     const [x, y] = symbol.pins[place] ?? [0, 0];
     const { to, frame, labelAt } = repeat;
@@ -297,10 +306,14 @@ export class Catalog {
     const pins = [...symbol.pins.slice(0, place), ...added, ...symbol.pins.slice(place + 1)];
     if (frame === undefined) {
       const bar: Stroke = { kind: "line", ends: [to, top, to, bottom] };
+      const signs = added.slice(0, marks.length).map((pin, each): Stroke => {
+        const text = marks[each] === "-" ? "\u2212" : "+";
+        return { kind: "text", at: [to - 0.45, pin[1] - 0.45], text };
+      });
       return {
         pins,
         bounds: [left, Math.min(lowest, top - 0.5), right, Math.max(highest, bottom + 0.5)],
-        draw: [...symbol.draw, ...leads, bar],
+        draw: [...symbol.draw, ...leads, bar, ...signs],
         repeat: undefined,
       };
     }
@@ -504,6 +517,7 @@ export class CatalogReader {
       symbol: json.field("symbol").text(),
       models: texts("models"),
       ports: texts("ports"),
+      empty: texts("empty"),
       numbered: json.field("numbered").optional((each) => each.text()),
       sets: json.field("sets").record((each) => each.list((value) => value.text())),
       repeats: json.field("repeats").optional((each) => ({
@@ -572,6 +586,7 @@ export class CatalogReader {
         down: each.field("down").optional((value) => value.boolean()) ?? false,
         frame: each.field("frame").optional((value) => CatalogReader.frame(value)),
         labelAt: each.field("label_at").optional((value) => DesignReader.point(value)),
+        marks: each.field("marks").optional((value) => value.text()),
       })),
     };
   }

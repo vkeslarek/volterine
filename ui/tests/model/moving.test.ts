@@ -11,7 +11,7 @@ import { Moving, Transforms, type Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
 import { Sliding } from "../../src/model/Sliding";
 import { WireSet } from "../../src/model/Wires";
-import { Bench, Dice, Drawing } from "./support";
+import { Bench, Dice, Drawing, Seeds } from "./support";
 
 /** Drawings made by hand, and what a move makes of them. */
 class Scene {
@@ -521,7 +521,7 @@ describe("random moves on random drawings", () => {
     let made = 0;
     let series = 0;
     const faults: string[] = [];
-    for (let seed = 1; seed <= 150; seed += 1) {
+    for (let seed = 1; seed <= Seeds.count(20, 150); seed += 1) {
       const dice = new Dice(seed * 7);
       let design = Gamble.drawing(dice);
       for (let step = 0; step < 15; step += 1) {

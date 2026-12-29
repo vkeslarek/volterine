@@ -6,7 +6,7 @@
       "title": "Electrical",
       "natures": ["Electrical"],
       "rank": 2,
-      "joins": ["electrical"],
+      "joins": ["electrical", "signal"],
       "drivers": "any",
       "needs_ground": true,
       "terminal": "circle",
@@ -39,7 +39,32 @@
       "constant": "logic-constant",
       "wide_constant": { "part": "bus-constant", "bits": "bits" },
       "resize": { "wider": ["bus-splitter", "bit-select"], "narrower": ["bus-joiner"] },
-      "converters": { "electrical": { "from": ["logic-output"], "to": ["logic-input"] } }
+      "converters": {
+        "electrical": { "from": ["logic-output"], "to": ["logic-input"] },
+        "signal": { "from": ["logic-output"], "to": ["logic-input"] }
+      }
+    },
+    {
+      "id": "signal",
+      "title": "Signal",
+      "natures": ["VSignal"],
+      "direction_by_part": true,
+      "rank": 1,
+      "joins": ["signal"],
+      "drivers": "one",
+      "needs_ground": false,
+      "terminal": "triangle",
+      "line": "wire-signal",
+      "line_percent": 100,
+      "wide_percent": 100,
+      "terminal_pixels": 5,
+      "label": "wire-signal",
+      "probe": { "letter": "S", "token": "wire-signal", "unit": "", "current": false, "read": "v({net})" },
+      "records": "steps",
+      "small_signal": true,
+      "constant": "signal-constant",
+      "reader": "signal-gain",
+      "converters": { "digital": { "from": ["logic-input"], "to": ["logic-output"] } }
     }
   ]
 }

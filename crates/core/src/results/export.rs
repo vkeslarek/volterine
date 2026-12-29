@@ -1,0 +1,141 @@
+//! A result taken out as text: every row of the curves asked for, at full precision, with names and units in the head.
+//! Comma separated, the point as the decimal sign: what a spreadsheet opens.
+
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::refusal::Refusal;
+use crate::results::ResultFolder;
+use crate::results::manifest::Manifest;
+
+/// Rows read at once.
+const CHUNK: usize = 1 << 16;
+
+/// One column of the file.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportColumn {
+    /// What heads it, unit included.
+    pub title: String,
+    /// The column of the result.
+    pub column: usize,
+}
+
+/// What a CSV of a result holds.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportQuery {
+    /// The project.
+    pub directory: PathBuf,
+    /// The analysis.
+    pub analysis: String,
+    /// The run the page knows.
+    pub run: String,
+    /// What heads the first column, the scale.
+    pub scale: String,
+    /// The columns after it.
+    pub columns: Vec<ExportColumn>,
+    /// The least value of the scale taken; all of it without.
+    #[serde(default)]
+    pub from: Option<f64>,
+    /// The greatest.
+    #[serde(default)]
+    pub to: Option<f64>,
+    /// The file to write; the text is answered without one.
+    #[serde(default)]
+    pub path: Option<PathBuf>,
+}
+
+/// Writing results as text.
+pub struct Export;
+
+impl Export {
+    /// Writes the CSV of `query` to `target`; answers the rows written.
+    pub fn csv(query: &ExportQuery, target: &mut impl Write) -> Result<usize, Refusal> {
+        let folder = ResultFolder::of(&query.directory, &query.analysis);
+        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
+        if manifest.run != query.run {
+            return Err(Refusal::new("the result was replaced by another run"));
+        }
+        let failed = |error: std::io::Error| Refusal::new(format!("the file cannot be written: {error}"));
+        let mut paths = vec![ResultFolder::scale(&folder)];
+        paths.extend(
+            query
+                .columns
+                .iter()
+                .map(|each| ResultFolder::column(&folder, each.column)),
+        );
+        let mut files = paths
+            .iter()
+            .map(|path| Export::open(path))
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        let heads = std::iter::once(&query.scale).chain(query.columns.iter().map(|each| &each.title));
+        let heads: Vec<String> = heads.map(|head| Export::quoted(head)).collect();
+        writeln!(target, "{}", heads.join(",")).map_err(failed)?;
+        let [from, to] = [
+            query.from.unwrap_or(f64::NEG_INFINITY),
+            query.to.unwrap_or(f64::INFINITY),
+        ];
+        let mut written = 0;
+        let mut row = 0;
+        while row < manifest.rows {
+            let count = CHUNK.min(manifest.rows - row);
+            let chunks = files
+                .iter_mut()
+                .map(|file| Export::read(file, count))
+                .collect::<Result<Vec<_>, Refusal>>()?;
+            for place in 0..count {
+                let at = chunks[0][place];
+                if at < from || at > to {
+                    continue;
+                }
+                write!(target, "{at:e}").map_err(failed)?;
+                for column in &chunks[1..] {
+                    target.write_all(b",").map_err(failed)?;
+                    // No number is an empty cell; a number without end stays one.
+                    if !column[place].is_nan() {
+                        write!(target, "{:e}", column[place]).map_err(failed)?;
+                    }
+                }
+                target.write_all(b"\n").map_err(failed)?;
+                written += 1;
+            }
+            row += count;
+        }
+        target.flush().map_err(failed)?;
+        Ok(written)
+    }
+
+    /// Writes the CSV of `query` into the file at `path`.
+    pub fn csv_file(query: &ExportQuery, path: &Path) -> Result<usize, Refusal> {
+        let file = File::create(path).map_err(|error| Refusal::file(path, &error))?;
+        Export::csv(query, &mut BufWriter::new(file))
+    }
+
+    /// The file at `path` to be read from its start.
+    fn open(path: &Path) -> Result<std::io::BufReader<File>, Refusal> {
+        let file = File::open(path).map_err(|error| Refusal::file(path, &error))?;
+        Ok(std::io::BufReader::new(file))
+    }
+
+    /// The next `count` numbers of `file`.
+    fn read(file: &mut impl std::io::Read, count: usize) -> Result<Vec<f64>, Refusal> {
+        let mut bytes = vec![0; count * 8];
+        file.read_exact(&mut bytes)
+            .map_err(|error| Refusal::new(format!("the result is damaged: {error}")))?;
+        let (chunks, _) = bytes.as_chunks::<8>();
+        Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
+    }
+
+    /// A head as a CSV cell: quoted when it holds a comma, a quote or a line end.
+    fn quoted(head: &str) -> String {
+        if head.contains([',', '"', '\n']) {
+            format!("\"{}\"", head.replace('"', "\"\""))
+        } else {
+            head.to_string()
+        }
+    }
+}

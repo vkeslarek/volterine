@@ -9,7 +9,7 @@ use crate::catalog_files::CatalogFiles;
 use crate::design::{Component, Params};
 use crate::kept_names::KeptNames;
 use crate::param_title::ParamTitle;
-use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
+use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, PortDirection, Reflection};
 use crate::refusal::Refusal;
 use crate::sizing::Sizing;
 use crate::wire_types::{Drivers, WireTypes};
@@ -36,6 +36,13 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// The ports that drive their nets, among those whose type cannot say it in the module (`direction_by_part`);
+    /// the others of such a type read theirs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<String>,
+    /// The list params that may be left empty: `[]` is then written, as MSL takes no length from a default.
+    #[serde(default)]
+    pub empty: Vec<String>,
     /// -1 for the part whose voltages and currents conduct the other way, such as a P-type transistor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<i8>,
@@ -157,6 +164,17 @@ impl Part {
     }
 }
 
+impl Repeats {
+    /// The number of elements `written` asks for: a number, or one for each sign of a text such as `+-`.
+    pub fn counted(written: &str) -> Option<u32> {
+        let written = written.trim();
+        if !written.is_empty() && written.chars().all(|each| matches!(each, '+' | '-')) {
+            return u32::try_from(written.len()).ok();
+        }
+        written.parse().ok()
+    }
+}
+
 /// A port that a param of the part makes longer or shorter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -263,6 +281,9 @@ pub struct PinRepeat {
     /// Where the name of each element is written: across, and above its lead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_at: Option<[f64; 2]>,
+    /// The param whose characters are written one beside each pin, such as the signs of a sum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
 }
 
 impl PinRepeat {
@@ -487,6 +508,7 @@ impl Catalog {
         }
         let enums = enums.into_iter().map(|choice| (choice.name.clone(), choice)).collect();
         let wire_types = WireTypes::written()?;
+        Catalog::direct(&palette, &wire_types, &mut modules);
         let mut catalog = Catalog {
             palette,
             symbols,
@@ -501,6 +523,26 @@ impl Catalog {
         let imported = names.filter(|name| catalog.is_taken(name)).cloned().collect();
         catalog.kept_names = KeptNames::of(values, &catalog.wire_types, imported);
         Ok(catalog)
+    }
+
+    /// Gives each port whose type says no direction in MSL the one its part says.
+    fn direct(palette: &Palette, types: &WireTypes, modules: &mut BTreeMap<String, ModuleSpec>) {
+        for part in &palette.parts {
+            for model in &part.models {
+                let Some(module) = modules.get_mut(model) else {
+                    continue;
+                };
+                for port in &mut module.ports {
+                    if types
+                        .named_by(&port.nature)
+                        .is_some_and(|found| found.direction_by_part)
+                    {
+                        let drives = part.outputs.contains(&port.name);
+                        port.direction = Some(if drives { PortDirection::Out } else { PortDirection::In });
+                    }
+                }
+            }
+        }
     }
 
     /// Takes from `modules` the params that a run sets, with the defaults they have.

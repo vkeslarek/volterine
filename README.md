@@ -25,7 +25,7 @@ The output settles between 14.49 V and 15.77 V: the numbers are read [further do
 
 > [!NOTE]
 > Volterine is young. There is no release to download: you build it from source, on Linux. It runs ten analyses and its
-> parts are the analog parts of SPICE and a library of logic and conversion. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> parts are the analog parts of SPICE and a library of logic and conversion, and 49 signal blocks. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
 **Contents:** [Four circuits](#four-circuits) ·
@@ -156,11 +156,15 @@ voltage, and a logic input does the reverse.
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
-  splitters and joiners, delays, and a logic input and output between logic and the circuit. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+  splitters and joiners, delays, and a logic input and output between logic and the circuit; signal sources, maths,
+  continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
 - **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
   names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
   and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
-- **Mix logic and analog on one sheet.** A wire is electrical or digital and takes its type from the terminal it starts
+- **Draw block diagrams.** A signal is a third kind of wire, with triangle terminals: one output drives it and any
+  number of inputs read it. The signs of a sum are buttons. A loop with no delay is solved with the circuit, and one
+  with no answer, like a division by zero, fails with the name of the part.
+- **Mix logic and analog on one sheet.** A wire is electrical, signal or digital and takes its type from the terminal it starts
   at; each has its own line and terminal shape, so it is read without colour. End a wire of one on the other and the
   converter between them is offered where the wire ends, with buttons to place it or go back. While a wire is in hand the
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
@@ -181,6 +185,13 @@ voltage, and a logic input does the reverse.
   difference and slope, named markers, Bode for AC, a table of every row. Each analysis keeps its own tab. After you
   change the drawing, the old result stays, marked as older than the drawing, with a button to run again. Results are
   still there when you open the project again.
+- **Compute and measure** on the curves. `+ Expression` draws a curve made of others (`v(out) - v(in)`,
+  `v(out) * i(R1)`, `db20(v(out) / v(in))`), with the unit that follows from the arithmetic. The ruler on a curve, or the
+  list beside the cursors, measures it: RMS, mean, peak to peak, frequency, duty, rise and fall, overshoot, settling,
+  delay between two curves, bandwidth, unity-gain frequency, phase and gain margin, total noise, over the whole run or
+  between the cursors. A measurement the curve does not hold says why in place of a number.
+- **Take results out:** `Export` saves the plot as PNG or SVG, in light colours or as shown, and the numbers as CSV, of
+  the range in view or of the whole run; a table of an analysis is saved as CSV too.
 - **See the operating point on the sheet:** `Values` in the top bar writes the voltages and currents beside the parts,
   and the properties of a selected part list what its model reports.
 - **See what a curve does not say:** S parameters on a Smith chart or a polar plot, poles and zeros on the complex plane,
@@ -290,9 +301,10 @@ a minute with the large transistor models; after that, runs come from a cache.
 Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
-- Logic has no truth tables, ROM or state machines, and there are no control blocks. Levels, and buses as numbers, are
-  drawn in the same plot as the voltages; there are no tracks of their own. AC, noise, S parameters, poles and zeros,
-  the transfer function and sensitivity hold logic at its operating point.
+- Logic has no truth tables, ROM or state machines. Signal blocks have no table source, three-phase source or
+  state-space block. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
+  their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
+  point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
   switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the
@@ -300,11 +312,11 @@ Volterine is at the start. Today:
 - The operating point is read off the drawing: `Values` in the top bar writes voltages and currents on the sheet, and
   Properties lists those of a part, with its gm, output conductance, region and every value its model reports.
 - No subcircuits, no symbols of your own, no library of real parts by number.
-- Results are not exported to a file: rows are copied from the table.
+- Expressions and measurements are kept while the project is open, not after; they are made when a run has ended.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): measurements and export of results; a third type of wire, the
-signal, and the rest of the library of logic, control and conversion blocks; and a release to download. None of these
+Planned, in the order of the [roadmap](ROADMAP.md): the rest of the library of logic and conversion blocks; a board of
+plots that is kept with the project; and a release to download. None of these
 is in the program yet.
 
 ## For developers
@@ -314,7 +326,7 @@ feature is under `.specs/features/`.
 
 ```sh
 cargo test --workspace                   # the core, the server and the repository's rules
-cargo test --release -p volterine-core --test proofs -- --nocapture   # every model against its circuit, by name: `quick` minutes, `heavy` hours
+cargo test --release -p volterine-core --test proofs -- --nocapture   # every model and random sheets, by name: `quick` minutes, `heavy` hours
 (cd ui && npm run lint && npm test)      # the front end's rules and model
 (cd ui && npm run test:browser)          # the application in an installed Chrome
 ```

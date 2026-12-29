@@ -1,0 +1,10 @@
+[
+  {"modules": ["Sum"], "params": {"signs": "Signs"}},
+  {"modules": ["Scale"], "params": {"gain": "Gain"}},
+  {"modules": ["Raise"], "params": {"exponent": "Exponent"}},
+  {"modules": ["Exponential"], "params": {"base": "Base"}},
+  {"modules": ["Logarithm"], "params": {"base": "Base"}},
+  {"modules": ["Trigonometric"], "params": {"shape": "Function"}},
+  {"modules": ["Rounding"], "params": {"size": "Step", "toward": "To"}},
+  {"modules": ["Bias"], "params": {"bias": "Bias"}}
+]

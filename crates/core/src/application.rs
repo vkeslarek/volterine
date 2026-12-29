@@ -13,6 +13,7 @@ use crate::analysis::form::Forms;
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
+use crate::expression::function::FUNCTIONS;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
 use crate::loops::Loops;
@@ -23,6 +24,8 @@ use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
+use crate::results::derived::ExpressionQuery;
+use crate::results::export::{Export, ExportQuery};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
@@ -86,6 +89,16 @@ impl Arguments {
             None => PathBuf::from(text),
         })
     }
+}
+
+/// A file the page made, to be written where the person chose.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedFile {
+    /// Where.
+    path: PathBuf,
+    /// Its bytes.
+    data: Vec<u8>,
 }
 
 /// The readings of models' values, by project and run.
@@ -172,6 +185,9 @@ impl Application {
             let values = self.results.values(&Application::query(name, arguments)?)?;
             return Application::answer(&values);
         }
+        if let Some(answer) = self.analysis_of_results(name, &arguments)? {
+            return Ok(answer);
+        }
         let arguments: Arguments =
             serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))?;
         match name {
@@ -199,6 +215,44 @@ impl Application {
             "list_folders" => Application::list_folders(arguments.directory),
             _ => Err(Refusal::new(format!("no command `{name}`"))),
         }
+    }
+
+    /// The commands of expressions, measurements and export; none for any other command.
+    fn analysis_of_results(&self, name: &str, arguments: &Value) -> Result<Option<Value>, Refusal> {
+        let answered = match name {
+            "expression" => {
+                let query: ExpressionQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.curve(&query, self.catalog()?)?)?
+            }
+            "measurement" => {
+                let query: ExpressionQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.measurement(&query, self.catalog()?)?)?
+            }
+            "functions" => Application::answer(&FUNCTIONS)?,
+            "export_csv" => {
+                let query: ExportQuery = Application::read(name, arguments.clone())?;
+                match &query.path {
+                    Some(path) => json!({ "rows": Export::csv_file(&query, path)? }),
+                    None => {
+                        let mut text = Vec::new();
+                        Export::csv(&query, &mut text)?;
+                        json!({ "text": String::from_utf8_lossy(&text) })
+                    }
+                }
+            }
+            "save_file" => {
+                let file: SavedFile = Application::read(name, arguments.clone())?;
+                std::fs::write(&file.path, &file.data).map_err(|error| Refusal::file(&file.path, &error))?;
+                json!({})
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(answered))
+    }
+
+    /// The arguments of the command `name` as `Read`.
+    fn read<Read: serde::de::DeserializeOwned>(name: &str, arguments: Value) -> Result<Read, Refusal> {
+        serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))
     }
 
     /// `value` as JSON.
@@ -260,7 +314,7 @@ impl Application {
 
     /// The arguments of a command about columns.
     fn query(name: &str, arguments: Value) -> Result<ColumnQuery, Refusal> {
-        serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))
+        Application::read(name, arguments)
     }
 
     /// Carries out a command whose answer is numbers: little-endian, eight bytes each.

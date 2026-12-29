@@ -1,7 +1,9 @@
 /** The studio: the state and everything that changes it. */
 
 import type { Backend } from "./Backend";
+import { Computing } from "./Computing";
 import { Editing } from "./Editing";
+import { Exporting } from "./Exporting";
 import { Keyboard } from "./Keyboard";
 import { Pointing } from "./Pointing";
 import { Projects } from "./Projects";
@@ -30,6 +32,10 @@ export class Studio {
   public readonly runner: Runner;
   /** The results. */
   public readonly results: Results;
+  /** Expressions and measurements over the results. */
+  public readonly computing: Computing;
+  /** Results taken out to files. */
+  public readonly exporting: Exporting;
   /** The pointer over the plot, for the keys that act there. */
   public readonly hover: PlotHover;
 
@@ -40,6 +46,8 @@ export class Studio {
     this.editing = new Editing(this.store);
     this.projects = new Projects(this.store, backend, this.editing);
     this.results = new Results(this.store, backend, this.projects);
+    this.computing = new Computing(backend);
+    this.exporting = new Exporting(backend, this.projects);
     this.hover = new PlotHover(this.store, this.results);
     this.pointing = new Pointing(this.store, this.editing, this.results);
     this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing);

@@ -1,19 +1,33 @@
-//! Every model's small-signal values and regions against the circuit, on whole grids: those that compile in seconds
-//! (`quick`) and BSIM, HiSIM and SOI, which take up to a minute each (`heavy`). `quick` takes minutes and `heavy` hours, so it is run by
-//! name, not by `cargo test`: `cargo test --release -p volterine-core --test proofs -- --nocapture`, with `quick` or `heavy` after
+//! The proofs over many models and random sheets: every part with each model passes the check, every name an entry
+//! reads is reported, random sheets of logic start at their operating point, and every model's small-signal values and
+//! regions agree with the circuit on whole grids: those that compile in seconds (`quick`) and BSIM, HiSIM and SOI, which
+//! take up to a minute each (`heavy`). `quick` takes minutes and `heavy` hours, so it is run by name, not by
+//! `cargo test`: `cargo test --release -p volterine-core --test proofs -- --nocapture`, with `quick` or `heavy` after
 //! `--` for one half.
 #![cfg(test)]
 
+#[path = "core/checked.rs"]
+mod checked;
+#[path = "proofs/entry_names.rs"]
+mod entry_names;
 #[path = "core/proof.rs"]
 mod proof;
+#[path = "proofs/random_sheets.rs"]
+mod random_sheets;
 #[path = "core/series.rs"]
 mod series;
 #[path = "core/support.rs"]
 mod support;
 
+use checked::Checked;
 use proof::{Proofs, Solved};
 use series::Series;
 use support::{Bench, Drawing};
+
+#[test]
+fn quick_every_part_with_each_model_passes_the_check() {
+    Checked::every_part(usize::MAX);
+}
 
 impl Series {
     /// The models that compile in seconds, one of each family that has a region.

@@ -97,6 +97,10 @@ pub struct WireType {
     pub title: String,
     /// The types Piperine gives its ports; the first is what a net is declared as.
     pub natures: Vec<String>,
+    /// Whether a port of this type is written with neither `in` nor `out`, so that the part says which of its ports
+    /// drive: its `outputs` in the palette.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direction_by_part: bool,
     /// A net takes the highest rank among its terminals.
     pub rank: u8,
     /// The types a net of this type may hold.
@@ -133,6 +137,9 @@ pub struct WireType {
     /// The parts that join wires of this type of two widths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resize: Option<Resize>,
+    /// The part of one input and one output through which a terminal of a list reads a net of another type.
+    #[serde(default)]
+    pub reader: Option<String>,
     /// The converters between this type and others, by the id of the other.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub converters: IndexMap<String, Converters>,

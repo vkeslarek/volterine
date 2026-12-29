@@ -67,7 +67,7 @@ export class Resizing {
       return { fault: "This part has a fixed number of terminals." };
     }
     const param = name ?? repeats.param;
-    let params = Fields.withParam(component.params, param, value);
+    let params = Fields.withParam(component.params, param, value.trim());
     if (param === repeats.groupsOf) {
       const bits = Number(value);
       const setting = part.settings?.find((each) => each.param === param);
@@ -102,7 +102,7 @@ export class Resizing {
     if (repeats.groupsOf !== undefined) {
       return Sizing.listed(value) === undefined ? sizing.groupsFault() : undefined;
     }
-    const count = Number(value);
+    const count = Sizing.counted(value);
     const whole = Number.isInteger(count) && count >= repeats.least && count <= repeats.most;
     const allowed = repeats.among ?? [];
     const among = allowed.length === 0 || allowed.includes(count);

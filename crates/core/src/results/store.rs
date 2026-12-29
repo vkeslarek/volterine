@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::column_writer::ColumnWriter;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent, Sample};
 use crate::results::spread::{PASSES, SpreadSearch};
@@ -254,6 +255,15 @@ impl Measure {
     }
 }
 
+/// The columns computed from others, and the unit of the first.
+#[derive(Debug, Clone)]
+pub(crate) struct Computed {
+    /// Their numbers.
+    pub(crate) columns: Vec<usize>,
+    /// The unit.
+    pub(crate) unit: String,
+}
+
 /// A result being read.
 pub struct ResultStore {
     /// Where it is.
@@ -268,6 +278,8 @@ pub struct ResultStore {
     index: Vec<f64>,
     /// The columns.
     series: Vec<Series>,
+    /// The columns computed from others, by what computed them.
+    derived: HashMap<String, Computed>,
     /// The spreads answered so far, by column and measure of the scale, with the rows they were made of.
     spreads: HashMap<(usize, bool), (usize, [f64; 4])>,
     /// Rows every column holds.
@@ -296,12 +308,40 @@ impl ResultStore {
             sixteenth: Numbers::open(ResultFolder::index(folder))?,
             index: Vec::new(),
             series,
+            derived: HashMap::new(),
             spreads: HashMap::new(),
             rows: 0,
             direction: 1.0,
         };
         store.grow()?;
         Ok(store)
+    }
+
+    /// What `key` computed, when it did.
+    pub(crate) fn derived(&self, key: &str) -> Option<Computed> {
+        self.derived.get(key).cloned()
+    }
+
+    /// Writes `columns`, computed from others, as columns of their own with their pyramids, and keeps them under `key`;
+    /// answers their numbers, with the `unit` of the first.
+    pub(crate) fn derive(&mut self, key: String, unit: String, columns: &[Vec<f64>]) -> Result<Computed, Refusal> {
+        let mut numbers = Vec::with_capacity(columns.len());
+        for samples in columns {
+            let number = self.series.len();
+            ColumnWriter::whole(&self.folder, number, samples).map_err(|error| Refusal::file(&self.folder, &error))?;
+            let mut series = Series {
+                values: Numbers::open(ResultFolder::column(&self.folder, number))?,
+                blocks: Numbers::open(ResultFolder::pyramid(&self.folder, number))?,
+                pyramid: Vec::new(),
+                cached: None,
+            };
+            series.grow(self.rows)?;
+            self.series.push(series);
+            numbers.push(number);
+        }
+        let computed = Computed { columns: numbers, unit };
+        self.derived.insert(key, computed.clone());
+        Ok(computed)
     }
 
     /// Whether the files are still in the folder: an open file is read even after it was removed.

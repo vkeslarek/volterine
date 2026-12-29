@@ -1,0 +1,8 @@
+[
+  {"modules": ["Saturation"], "params": {"lower": "Lower limit", "upper": "Upper limit"}},
+  {"modules": ["DeadZone"], "params": {"lower": "Start", "upper": "End"}},
+  {"modules": ["Relay"], "params": {"on_level": "Switch-on level", "off_level": "Switch-off level", "on_value": "Output when on", "off_value": "Output when off"}},
+  {"modules": ["RateLimiter"], "params": {"rising": "Rising rate (1/s)", "falling": "Falling rate (1/s)"}},
+  {"modules": ["Backlash"], "params": {"width": "Width", "initial": "Initial output"}},
+  {"modules": ["Friction"], "params": {"offset": "Offset", "gain": "Gain"}}
+]

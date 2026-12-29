@@ -1,0 +1,183 @@
+/**
+ * A plot as it is seen, written as SVG: the legend, the frames with their ticks, the curves as drawn (dense ones as the
+ * least and the greatest of each column), the cursors and markers, and the measurements under it. A PNG is this
+ * picture painted by the browser.
+ */
+
+import type { AxisScale } from "./AxisScale";
+import type { Box, CurvePicture, PanePicture, Picture, SidePicture } from "./Picture";
+import { Polyline, type Dot } from "./Polyline";
+import type { Columns } from "./Trace";
+
+/** A line of a cursor or a marker. */
+export interface PaintedMark {
+  readonly name: string;
+  readonly x: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** What a picture holds beyond the plot. */
+export interface Scene {
+  readonly picture: Picture;
+  readonly background: string;
+  readonly legend: readonly { readonly name: string; readonly colour: string }[];
+  readonly marks: readonly PaintedMark[];
+  /** Lines of text under the plot: the measurements. */
+  readonly notes: readonly string[];
+}
+
+/** The height of a line of text. */
+const LINE = 16;
+/** Pixels of the PNG to one of the picture. */
+const SHARP = 2;
+
+/** Writing SVG and PNG. */
+export class VectorPainter {
+  /** The size of the picture of `scene`. */
+  public static size({ picture, notes }: Scene): { width: number; height: number } {
+    return { width: picture.width, height: picture.height + LINE * (notes.length + 1) + 4 };
+  }
+
+  /** `scene` as an SVG document. */
+  public static svg(scene: Scene): string {
+    const { picture, background } = scene;
+    const { width, height } = VectorPainter.size(scene);
+    const { text, font } = picture.ink;
+    const panes = picture.panes.map((pane, place) => VectorPainter.pane(picture, pane, place));
+    const notes = scene.notes.map((note, place) =>
+      VectorPainter.text(note, 8, picture.height + LINE * (place + 1) + LINE, "start", text),
+    );
+    const size = font.split(" ")[0] ?? "11px";
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" `,
+      `viewBox="0 0 ${String(width)} ${String(height)}" font-family="monospace" font-size="${size}">`,
+      `<rect width="100%" height="100%" fill="${background}"/>`,
+      `<g transform="translate(0 ${String(LINE)})">`,
+      ...panes,
+      ...VectorPainter.marks(scene),
+      `</g>`,
+      ...VectorPainter.legend(scene),
+      ...notes,
+      `</svg>`,
+    ].join("");
+  }
+
+  /** The PNG of `scene`, painted from its SVG. */
+  public static async png(scene: Scene): Promise<Blob> {
+    const url = URL.createObjectURL(new Blob([VectorPainter.svg(scene)], { type: "image/svg+xml" }));
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const { width, height } = VectorPainter.size(scene);
+      const canvas = new OffscreenCanvas(width * SHARP, height * SHARP);
+      canvas.getContext("2d")?.drawImage(image, 0, 0, width * SHARP, height * SHARP);
+      return await canvas.convertToBlob({ type: "image/png" });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /** The names of the curves over the plot, each with its colour. */
+  private static legend({ legend, picture }: Scene): string[] {
+    let left = 8;
+    return legend.flatMap(({ name, colour }) => {
+      const at = left;
+      left += 24 + name.length * 7;
+      return [
+        `<rect x="${String(at)}" y="4" width="10" height="10" fill="${colour}"/>`,
+        VectorPainter.text(name, at + 14, 13, "start", picture.ink.text),
+      ];
+    });
+  }
+
+  /** The cursors and markers. */
+  private static marks({ marks, picture }: Scene): string[] {
+    return marks.flatMap(({ name, x, top, bottom }) => [
+      `<line x1="${String(x)}" x2="${String(x)}" y1="${String(top)}" y2="${String(bottom)}" `,
+      `stroke="${picture.ink.text}" stroke-dasharray="4 3"/>`,
+      VectorPainter.text(name, x + 4, top + 12, "start", picture.ink.text),
+    ]);
+  }
+
+  /** One frame with its grid, ticks, titles and curves. */
+  private static pane(picture: Picture, pane: PanePicture, place: number): string {
+    const { box } = pane;
+    const { text, line } = picture.ink;
+    const bottom = box.top + box.height;
+    const across = pane.ticks.map((tick) => box.left + tick.share * box.width);
+    const down = pane.left.ticks.map((tick) => box.top + (1 - tick.share) * box.height);
+    const grid = [
+      ...across.map((x) => `M${String(x)} ${String(box.top)}V${String(bottom)}`),
+      ...down.map((y) => `M${String(box.left)} ${String(y)}h${String(box.width)}`),
+    ].join("");
+    const labels = pane.labelled
+      ? pane.ticks.map((tick, each) => VectorPainter.text(tick.label, across[each] ?? 0, bottom + 15, "middle", text))
+      : [];
+    const clip = `clip${String(place)}`;
+    const rectangle = `x="${String(box.left)}" y="${String(box.top)}" width="${String(box.width)}" height="${String(box.height)}"`;
+    return [
+      `<path d="${grid}" stroke="${line}" fill="none"/>`,
+      `<rect ${rectangle} stroke="${line}" fill="none"/>`,
+      ...labels,
+      ...VectorPainter.side(box, pane.left, "left", text),
+      ...(pane.right === undefined ? [] : VectorPainter.side(box, pane.right, "right", text)),
+      `<clipPath id="${clip}"><rect ${rectangle}/></clipPath>`,
+      `<g clip-path="url(#${clip})" fill="none" stroke-width="1.6" stroke-linejoin="round">`,
+      ...pane.curves.map((curve) => VectorPainter.curve(pane, curve)),
+      `</g>`,
+    ].join("");
+  }
+
+  /** The numbers and title of one vertical axis. */
+  private static side(box: Box, axis: SidePicture, side: "left" | "right", colour: string): string[] {
+    const edge = side === "left" ? box.left - 6 : box.left + box.width + 6;
+    const anchor = side === "left" ? "end" : "start";
+    const ticks = axis.ticks.map((tick) =>
+      VectorPainter.text(tick.label, edge, box.top + (1 - tick.share) * box.height + 4, anchor, colour),
+    );
+    return [...ticks, VectorPainter.text(axis.title, edge, box.top - 8, anchor, colour)];
+  }
+
+  /** One curve as a path. */
+  private static curve(pane: PanePicture, { trace, side, colour }: CurvePicture): string {
+    const scale = (side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
+    const dots =
+      trace.kind === "samples"
+        ? Array.from(trace.y, (value, place): Dot => VectorPainter.dot(pane, scale, trace.x[place] ?? NaN, value))
+        : VectorPainter.columns(pane, scale, trace);
+    const runs = Polyline.runs(dots, pane.box);
+    const path = runs
+      .map((run) => run.map(([x, y], place) => `${place === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`).join(""))
+      .join("");
+    // A lone row is a dot: a path of one point draws nothing.
+    const lone = runs
+      .filter((run) => run.length === 1)
+      .map((run) => `<circle cx="${String(run[0]?.[0])}" cy="${String(run[0]?.[1])}" r="2.5" fill="${colour}"/>`);
+    return `<path d="${path}" stroke="${colour}"/>${lone.join("")}`;
+  }
+
+  /** The place of a value of a curve. */
+  private static dot(pane: PanePicture, y: AxisScale, at: number, value: number): Dot {
+    const { box, x } = pane;
+    return [box.left + x.share(at) * box.width, box.top + (1 - y.share(value)) * box.height];
+  }
+
+  /** The least and the greatest of each column of a dense curve, one after the other. */
+  private static columns(pane: PanePicture, y: AxisScale, trace: Columns): Dot[] {
+    const { from, to, logarithmic } = trace.span;
+    const count = trace.least.length;
+    return Array.from(trace.least, (least, place) => {
+      const share = (place + 0.5) / count;
+      const at = logarithmic ? from * (to / from) ** share : from + (to - from) * share;
+      return [VectorPainter.dot(pane, y, at, least), VectorPainter.dot(pane, y, at, trace.greatest[place] ?? NaN)];
+    }).flat();
+  }
+
+  /** A line of text. */
+  private static text(content: string, x: number, y: number, anchor: string, colour: string): string {
+    const escaped = content.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return `<text x="${String(x)}" y="${String(y)}" text-anchor="${anchor}" fill="${colour}">${escaped}</text>`;
+  }
+}

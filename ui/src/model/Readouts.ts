@@ -14,7 +14,7 @@ export class Readouts {
     if (frame === undefined || drawn === undefined) {
       return "—";
     }
-    return CursorFacts.written(PlotLayout.shown(frame.kind, values.get(drawn.column) ?? Number.NaN), drawn.unit);
+    return CursorFacts.written(PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN), drawn.unit);
   }
 
   /** A reading for each curve of each pane, from the values by column at cursor A and at cursor B. */
@@ -27,7 +27,7 @@ export class Readouts {
     return frames.flatMap((frame, place) =>
       frame.drawn.map((drawn) => {
         const value = (values: ReadonlyMap<number, number>) =>
-          PlotLayout.shown(frame.kind, values.get(drawn.column) ?? Number.NaN);
+          PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
         const holds = (which: "a" | "b") => {
           const cursor = plot[which];
           // A cursor of a Bode plot stands on the magnitude: its pane is the first.

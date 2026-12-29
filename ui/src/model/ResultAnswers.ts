@@ -228,7 +228,7 @@ export class ResultAnswers {
   }
 
   /** One signal. */
-  private static signal(json: Json): Signal {
+  public static signal(json: Json): Signal {
     return {
       name: json.field("name").text(),
       unit: json.field("unit").text(),

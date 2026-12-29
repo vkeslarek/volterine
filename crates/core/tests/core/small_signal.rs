@@ -14,43 +14,35 @@ fn one_model_of_each_family_agrees_with_the_difference_of_the_current() {
 
 #[test]
 fn a_transistor_that_is_linear_inside_is_not_told_saturated() {
-    let cases = [
+    let mut drawing = Drawing::new()
+        .part("X1", "nmos4", [0, 0])
+        .part("X2", "nmos-power", [0, 40]);
+    for (name, params) in [
+        ("X1", &[("w", "50u"), ("l", "1u"), ("kp", "110u"), ("rd", "300")][..]),
         (
-            "nmos4",
-            "Mos1",
-            &[("w", "50u"), ("l", "1u"), ("kp", "110u"), ("rd", "300")][..],
-            1.5,
-            2.0,
-        ),
-        (
-            "nmos-power",
-            "Vdmos",
+            "X2",
             &[("vto", "3.5"), ("kp", "20"), ("rd", "0.05"), ("rs", "0.01")][..],
-            5.0,
-            8.0,
         ),
-    ];
-    for (part, model, params, drain, gate) in cases {
-        let mut drawing = Drawing::new().part_of("X", part, model, [0, 0]);
+    ] {
         for (param, value) in params {
-            drawing = drawing.set("X", param, value);
+            drawing = drawing.set(name, param, value);
         }
-        let mut ground = vec!["D.n".to_string(), "G.n".to_string(), "X.s".to_string()];
-        if part == "nmos4" {
-            ground.push("X.b".to_string());
-        }
-        for (place, (source, volts)) in (1..).zip([("D", drain), ("G", gate)]) {
-            drawing = drawing
-                .part(source, "voltage-dc", [20 * place, 20])
-                .set(source, "dc", &format!("{volts}"));
-        }
-        let ground: Vec<&str> = ground.iter().map(String::as_str).collect();
-        let design = drawing
-            .net("d", &["D.p", "X.d"])
-            .net("g", &["G.p", "X.g"])
-            .net("gnd", &ground)
-            .design;
-        let solved = Solved::of(&design, &["X".to_string()]);
-        assert_eq!(solved.readout(0)["region"]["say"], "linear", "{model}");
+    }
+    for (place, (source, volts)) in (1..).zip([("D1", 1.5), ("G1", 2.0), ("D2", 5.0), ("G2", 8.0)]) {
+        drawing = drawing
+            .part(source, "voltage-dc", [20 * place, 80])
+            .set(source, "dc", &format!("{volts}"));
+    }
+    let design = drawing
+        .net("d1", &["D1.p", "X1.d"])
+        .net("g1", &["G1.p", "X1.g"])
+        .net("d2", &["D2.p", "X2.d"])
+        .net("g2", &["G2.p", "X2.g"])
+        .net("gnd", &["D1.n", "G1.n", "X1.s", "X1.b", "D2.n", "G2.n", "X2.s"])
+        .design;
+    let names = ["X1".to_string(), "X2".to_string()];
+    let solved = Solved::of(&design, &names);
+    for (place, name) in names.iter().enumerate() {
+        assert_eq!(solved.readout(place)["region"]["say"], "linear", "{name}");
     }
 }

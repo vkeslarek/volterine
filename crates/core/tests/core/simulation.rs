@@ -37,7 +37,7 @@ impl RowSink for Kept {
 /// A project made for one test, with the application that runs it.
 struct Project {
     /// The application.
-    application: Application,
+    application: &'static Application,
     /// Holds the folder.
     _parent: tempfile::TempDir,
     /// The project's folder.
@@ -51,9 +51,9 @@ impl Project {
     }
 
     /// A project that holds `design`, run by `application`.
-    fn in_application(application: Application, design: &Design) -> Project {
+    fn in_application(application: &'static Application, design: &Design) -> Project {
         let parent = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&application, parent.path(), "bench", design);
+        let directory = Bench::project(application, parent.path(), "bench", design);
         Project {
             application,
             _parent: parent,
@@ -63,13 +63,13 @@ impl Project {
 
     /// The result of a run.
     fn result(&self) -> Value {
-        Bench::result(&self.application, &self.directory)
+        Bench::result(self.application, &self.directory)
     }
 
     /// The last answer of a run that may fail.
     fn ran(&self) -> Value {
-        let start = Bench::call(&self.application, "start_run", json!({ "directory": self.directory }));
-        Bench::finish(&self.application, &start)
+        let start = Bench::call(self.application, "start_run", json!({ "directory": self.directory }));
+        Bench::finish(self.application, &start)
     }
 
     /// The reading of an operating point called `name`.
@@ -152,7 +152,7 @@ fn the_low_pass_meets_its_formula() {
 fn the_emitted_probes_equal_the_shown_ones() {
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "low_pass", &Project::low_pass());
+    let directory = Bench::project(application, folder.path(), "low_pass", &Project::low_pass());
     let source = Generator::new(Bench::catalog()).generate(&Project::low_pass(), "low_pass");
     let order = RunOrder {
         analysis: "transient".to_string(),
@@ -205,25 +205,25 @@ fn a_fault_found_by_piperine_is_on_its_element() {
 fn a_check_of_a_saved_design_ends_well() {
     let project = Project::of(&Project::low_pass());
     let start = Bench::call(
-        &project.application,
+        project.application,
         "start_check",
         json!({ "directory": project.directory }),
     );
-    let answer = Bench::finish(&project.application, &start);
+    let answer = Bench::finish(project.application, &start);
     assert_eq!(answer["state"], "done", "{answer}");
 }
 
 #[test]
 fn cancel_ends_the_compiler_too() {
     let cache = tempfile::tempdir().expect("a folder");
-    let mut application = Bench::application();
+    let mut application = Bench::own_application();
     let cache_path = cache.path().to_str().expect("a path");
     application
         .simulation_mut()
         .set_variable("PIPERINE_CACHE_DIR", cache_path);
-    let project = Project::in_application(application, &Project::low_pass());
+    let project = Project::in_application(Box::leak(Box::new(application)), &Project::low_pass());
     let start = Bench::call(
-        &project.application,
+        project.application,
         "start_run",
         json!({ "directory": project.directory }),
     );
@@ -234,24 +234,18 @@ fn cancel_ends_the_compiler_too() {
         assert!(since.elapsed() < Duration::from_secs(120), "rustc never started");
         std::thread::sleep(Duration::from_millis(20));
     }
-    Bench::call(&project.application, "cancel_job", json!({ "job": job }));
+    Bench::call(project.application, "cancel_job", json!({ "job": job }));
     std::thread::sleep(Duration::from_secs(1));
     assert_eq!(Group::members(group), Vec::<String>::new());
-    let answer = Bench::call(&project.application, "poll_job", json!({ "job": job }));
+    let answer = Bench::call(project.application, "poll_job", json!({ "job": job }));
     assert_eq!(answer["state"], "cancelled", "{answer}");
 }
 
 #[test]
 fn a_killed_worker_is_a_failure_and_no_more() {
-    let cache = tempfile::tempdir().expect("a folder");
-    let mut application = Bench::application();
-    let cache_path = cache.path().to_str().expect("a path");
-    application
-        .simulation_mut()
-        .set_variable("PIPERINE_CACHE_DIR", cache_path);
-    let project = Project::in_application(application, &Project::low_pass());
+    let project = Project::of(&Project::low_pass());
     let start = Bench::call(
-        &project.application,
+        project.application,
         "start_run",
         json!({ "directory": project.directory }),
     );
@@ -265,7 +259,7 @@ fn a_killed_worker_is_a_failure_and_no_more() {
         .status()
         .expect("kill runs");
     assert!(killed.success());
-    let answer = Bench::finish(&project.application, &start);
+    let answer = Bench::finish(project.application, &start);
     assert_eq!(answer["state"], "failed", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a message");
     assert!(message.contains("stopped without an answer"), "{message}");

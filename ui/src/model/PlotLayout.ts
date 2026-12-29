@@ -21,6 +21,8 @@ export interface Drawn {
   readonly column: number;
   readonly side: Side;
   readonly unit: string;
+  /** How its values are shown: as magnitudes turned into decibels, or as they are. */
+  readonly shownAs: PaneKind;
 }
 
 /** What a pane holds before anything is fetched. */
@@ -69,8 +71,8 @@ export class PlotLayout {
     const bode = summary.signals.some((signal) => signal.phase !== undefined);
     const panes: { kind: PaneKind; drawn: Drawn[] }[] = bode
       ? [
-          { kind: "magnitude", drawn: shown.map((each) => PlotLayout.magnitude(each)) },
-          { kind: "phase", drawn: shown.map((each) => PlotLayout.phase(each, plot.wrapped)) },
+          { kind: "magnitude", drawn: shown.flatMap((each) => PlotLayout.magnitude(each)) },
+          { kind: "phase", drawn: shown.flatMap((each) => PlotLayout.phase(each, plot.wrapped)) },
         ]
       : [{ kind: "curves", drawn: PlotLayout.sided(shown) }];
     const two = panes.some((pane) => pane.drawn.some((drawn) => drawn.side === "right"));
@@ -159,7 +161,7 @@ export class PlotLayout {
         if (trace === undefined) {
           return [];
         }
-        const mapped = Traces.mapped(trace, (value) => PlotLayout.shown(frame.kind, value));
+        const mapped = Traces.mapped(trace, (value) => PlotLayout.shown(drawn.shownAs, value));
         const colour = colours[drawn.curve.colour % colours.length] ?? "gray";
         return [{ trace: mapped, side: drawn.side, colour }];
       });
@@ -214,15 +216,24 @@ export class PlotLayout {
     return AxisScale.around(least, greatest, logarithmic);
   }
 
-  /** The magnitude of a curve of an AC sweep. */
-  private static magnitude(each: Shown): Drawn {
-    return { ...each, column: each.signal.column, side: "left", unit: DECIBELS };
+  /**
+   * The magnitude of a curve of an AC sweep, in decibels. A real curve computed from others is shown as it is: in
+   * decibels on their axis, in another unit on the right one; degrees belong with the phases.
+   */
+  private static magnitude(each: Shown): Drawn[] {
+    const { phase, column, unit } = each.signal;
+    if (phase !== undefined) {
+      return [{ ...each, column, side: "left", unit: DECIBELS, shownAs: "magnitude" }];
+    }
+    const side = unit === DECIBELS ? "left" : "right";
+    return unit === DEGREES ? [] : [{ ...each, column, side, unit, shownAs: "curves" }];
   }
 
   /** The phase of a curve of an AC sweep. */
-  private static phase(each: Shown, wrapped: boolean): Drawn {
+  private static phase(each: Shown, wrapped: boolean): Drawn[] {
     const column = (wrapped ? each.signal.phase : each.signal.unwrapped) ?? each.signal.column;
-    return { ...each, column, side: "left", unit: DEGREES };
+    const real = each.signal.phase === undefined && each.signal.unit !== DEGREES;
+    return real ? [] : [{ ...each, column, side: "left", unit: DEGREES, shownAs: "curves" }];
   }
 
   /** Curves of one pane: the first unit on the left, volts before amperes, any other on the right. */
@@ -234,6 +245,7 @@ export class PlotLayout {
       column: each.signal.column,
       side: each.signal.unit === first ? "left" : "right",
       unit: each.signal.unit,
+      shownAs: "curves",
     }));
   }
 }

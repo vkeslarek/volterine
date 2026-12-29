@@ -1,0 +1,9 @@
+[
+  {"modules": ["ZeroOrderHold"], "params": {"period": "Sample time (s)"}},
+  {"modules": ["UnitDelay"], "params": {"period": "Sample time (s)", "initial": "Initial value"}},
+  {"modules": ["DiscreteIntegrator"], "params": {"period": "Sample time (s)", "method": "Method", "initial": "Initial value"}},
+  {"modules": ["DiscreteTransferFunction"], "params": {"numerator": "Numerator", "denominator": "Denominator", "period": "Sample time (s)", "initial": "Initial value"}},
+  {"modules": ["MovingAverage"], "params": {"samples": "Samples", "period": "Sample time (s)"}},
+  {"modules": ["DiscretePid"], "params": {"proportional": "Proportional", "integral": "Integral (1/s)", "derivative": "Derivative (s)", "filter": "Derivative filter (1/s)", "initial": "Initial integral", "lower": "Lower limit", "upper": "Upper limit", "anti_windup": "Anti-windup", "back_gain": "Back-calculation gain (1/s)", "period": "Sample time (s)"}},
+  {"modules": ["DiscreteDerivative"], "params": {"period": "Sample time (s)", "gain": "Gain"}}
+]
