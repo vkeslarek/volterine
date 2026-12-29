@@ -78,3 +78,55 @@ delivery 6, and did so before this branch. The README says it. It stays owed by 
 Run: clippy of the core; the 13 tests of `measure` in 16 s; 74 model tests in 2 s; the 15 browser tests of `measure` and `curves` in 133 s, all green. The
 slowest is `measure on a curve`, 14 s on a loaded machine. None is over 20 s and none repeats another. Not run: the rest of the gate, and the
 figures for 10 million points, which are the author's.
+
+## Delivery 5, second time (d7442a6, joined with main)
+
+Verdict: **FAIL**, by two findings. D5-2, D5-3 and D5-5 are repaired, D5-1 and D5-4 in part. The join is sound.
+
+### Findings
+
+**D5-6. `frequency` of a ring that dies, or of a sine on a slower swing, is wrong and says nothing** (rest of D5-1; AR-20, 5.7). The periods are now the
+passes of the middle between the extremes. Where the curve does not swing about that middle, few periods pass it and those are stretched or
+shortened. The note comes only when they differ by a tenth, so two or three that are wrong alike pass in silence. Before the repair the first two
+rows gave a reason and no number.
+
+| Curve | True | Seen, without a note |
+| --- | --- | --- |
+| Sine of 20 kHz dying in 0.1 ms, 1 ms | 20 kHz | 18.74 kHz |
+| The same as `5 - ...cos`, a ring about 5 V | 20 kHz | 21.59 kHz |
+| Run: 0 to 5 V at 10 µs into 30 Ω, 1 mH, 63.3 nF, between 10 and 160 µs, the voltage of the capacitor | 19.86 kHz | 20.54 kHz |
+| Same run, the current of the coil | 19.86 kHz | 19.37 kHz |
+| Sine of 1 V, 20 kHz, on one of 3 V, 1 kHz | 20 kHz | **23.08 kHz**, from one period in 1 ms, with a duty of 50 % |
+| Sine of 1 V, 20 kHz, on a ramp of 5 V | 20 kHz | 20.83 kHz |
+
+It should at least say how many periods the number rests on and that they cover a part of the range.
+
+**D5-7. `total` still answers -0 V for a band outside a wide sweep** (rest of D5-4). The slack is 1e-9 of the greatest frequency, so with a sweep up to 10 GHz it is
+10 Hz: on a sweep from 10 Hz to 10 GHz `total(onoise, 1, 10)` is **-0 V**, and `total(onoise, 1, 20)` answers for 10 to 20 Hz. The slack belongs to the
+frequency compared. A band of no width, `total(onoise, 10, 10)`, is -0 V on any sweep.
+
+### The five, on their own cases and one more
+
+| Finding | Seen |
+| --- | --- |
+| D5-1 | Carrier with 15 % and 80 % of modulation: 20 kHz, 50 %. One low pulse in ten: 8.75 kHz, now with the note of uneven periods. A burst and a chirp: the mean, with the note. Noise of 5 % of the amplitude, also on a step at the middle: right. Pulses of 0.5 to 97 %: as before. Rest: D5-6 |
+| D5-2 | `sqrt`, `^0.5`, `^(1/3)`, `^1.5` and `ln` of a negative curve are gaps, and any measurement over one says so. In AC `a^0.5`, `g^1.7`, `g^-0.5`, `ln` and `log10` agree with complex arithmetic to 2e-15 |
+| D5-3 | Eight kinds of parts of two terminals, the probe on the first or on the second: `i(R1)` is the same, and `i(R1.n)` its opposite. A MOSFET and a BJT ask for a terminal, in the order of the part, and each terminal is right |
+| D5-4 | Bands on the edges, turned round, half given, in decibels, wholly or partly outside on a sweep to 100 MHz: right. Rest: D5-7 |
+| D5-5 | Six pairs of quick reruns and four single ones with an expression and three measurements: the status line said only "No problems" and that it runs |
+
+### After the join
+
+- `i(part)` and the current that the operating point gives the sheet are the same, in sign and in size, for a source of voltage (alone and loaded), a source of current, resistors,
+  a diode, a coil and a capacitor.
+- Values on the sheet, the operating point in Properties, an expression and measurements stand together, through ten reruns of the transient.
+
+### Smaller things
+
+- Noise of 12 % of the amplitude makes 115 kHz of 20 kHz. The note is there, but the number is of no use.
+- A step that rings, measured over the whole run, gives "less than one period", though it rings for several.
+
+### Tests
+
+Clippy of the core and the 14 tests of `measure` pass (10 s). The 354 model tests pass in 39 s, but in two runs of five one failed on this loaded machine; the one caught
+was `turns`, "keeps every net at each of eight steps", at its limit of 5 s. It is not of this branch. The browser tests were not run again.
