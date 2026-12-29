@@ -1,5 +1,11 @@
 [
   {
+    "modules": ["Potentiometer"],
+    "params": {
+      "resistance": "Resistance (Ω)", "position": "Wiper position", "end_resistance": "Least resistance of a side (Ω)"
+    }
+  },
+  {
     "modules": ["Resistor", "SemiconductorResistor"],
     "params": {
       "r": "Resistance (Ω)", "l": "Length (m)", "w": "Width (m)", "m": "Parallel copies", "rsh": "Sheet resistance (Ω/□)",
