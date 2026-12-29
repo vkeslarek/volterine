@@ -80,7 +80,7 @@ export class Projects {
     this.store.set({ recent: session.recent });
   }
 
-  /** Reads the catalog, and opens again what was open. */
+  /** Reads the catalog, and opens again what was open; what cannot be opened any more is said when the rest is. */
   public async boot(): Promise<void> {
     await this.attempt(async () => {
       const catalog = CatalogReader.read(await this.backend.call("catalog", {}));
@@ -88,11 +88,17 @@ export class Projects {
     });
     const { open, active } = this.recalled;
     this.recalled = Sessions.empty();
+    const lost: string[] = [];
     for (const directory of open) {
-      await this.open(directory);
+      if (!(await this.open(directory))) {
+        lost.push(this.store.get().notice ?? directory);
+      }
     }
     if (this.store.get().tabs.some((tab) => tab.directory === active)) {
       this.activate(active);
+    }
+    if (lost.length > 0) {
+      this.store.set({ notice: lost.join(" ") });
     }
   }
 

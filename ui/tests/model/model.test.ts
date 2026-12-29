@@ -243,4 +243,22 @@ describe("the last projects", () => {
     expect(Sessions.read(Sessions.written(session))).toEqual(session);
     expect(Sessions.read("[]")).toEqual(Sessions.empty());
   });
+
+  it("open again but for one that moved, which is said", async () => {
+    const design: unknown = JSON.parse(JSON.stringify(DesignReader.empty()));
+    const studio = new Studio({
+      call: (_, { directory }) =>
+        directory === "/here" || directory === "/last"
+          ? Promise.resolve(new Json({ directory, design, board: null, boardFault: null, boardNewer: false }))
+          : Promise.reject(new Error("`/moved`: no such file")),
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    studio.projects.recall({ recent: [], open: ["/here", "/moved", "/last"], active: "/here" });
+    await studio.projects.boot();
+    const { tabs, active, notice } = studio.store.get();
+    expect([tabs.map((tab) => tab.directory), active]).toEqual([["/here", "/last"], "/here"]);
+    expect(notice).toBe("`/moved`: no such file");
+  });
 });
