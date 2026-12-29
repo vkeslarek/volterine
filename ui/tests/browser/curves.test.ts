@@ -202,8 +202,12 @@ describe("the curves of the results", () => {
     await Area.cursor("m", 0.9);
     await expect.poll(() => bench.results.locator(".marker-row").innerText()).toMatch(/V/);
     await Area.stopAt("0.3m");
-    await expect.poll(() => Area.readout()).toMatch(/probe1 -?[\d.]+ \S?V — Δx [\d.]+ µs Δy — Δy\/Δx —/);
-    await expect.poll(() => bench.results.locator(".marker-row").innerText()).toContain("—");
+    // What lies beyond the shorter run is let go, and the plot says which.
+    await expect
+      .poll(() => bench.results.getByRole("status").filter({ hasText: "let go" }).innerText())
+      .toContain("let go: cursor B, M1");
+    expect(await Area.readout()).toMatch(/A [\d.]+ µs B probe1 -?[\d.]+ \S?V —/);
+    expect(await bench.results.locator(".marker-row").count()).toBe(0);
     await Area.shot("shorter");
     expect(await bench.results.locator('[data-mark="B"] circle').count()).toBe(0);
   });

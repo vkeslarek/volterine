@@ -8,6 +8,7 @@ import { Plot, type PlotState } from "../../src/model/Plot";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout, type Frame } from "../../src/model/PlotLayout";
 import { PlotLimits, type Extents } from "../../src/model/PlotLimits";
+import { Curves } from "../../src/model/Curve";
 import { PlotViews } from "../../src/model/PlotViews";
 import { AxisForm } from "../../src/model/AxisForm";
 import { RangeBar } from "../../src/model/RangeBar";
@@ -208,6 +209,17 @@ describe("a view over new data", () => {
     const near = PlotViews.settled({ ...seen, x: { from: 9e-5, to: 11e-5 } }, shorter, spans("2"), offers);
     expect(near.x?.to).toBeCloseTo(shorter.x?.to ?? 0, 9);
     expect((near.x?.to ?? 0) - (near.x?.from ?? 0)).toBeCloseTo(2e-5, 9);
+  });
+
+  it("lets go of a view and a cursor outside a shorter run, and says which", () => {
+    const at = (place: number) => ({ at: place, curve: Curves.computed("i") });
+    const before = { ...Plot.of([]), x: { from: 3.5e-3, to: 4.8e-3 }, a: at(2.2e-3), b: at(5e-4) };
+    const first = PlotViews.settled(before, View.data(units, 5e-3), spans("1"), offers);
+    expect([first.x, first.a, first.letGo]).toEqual([before.x, before.a, undefined]);
+    const after = PlotViews.settled(first, data, spans("2"), offers);
+    expect([after.x, after.a, after.b]).toEqual([undefined, undefined, before.b]);
+    expect(after.letGo).toEqual(["the view", "cursor A"]);
+    expect(PlotViews.settled(after, data, spans("2"), offers)).toBe(after);
   });
 
   it("works a cut out again for the new run, or lifts it and gives the range back", () => {

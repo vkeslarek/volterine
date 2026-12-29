@@ -40,7 +40,8 @@ export class PlotViews {
 
   /**
    * `plot` held against the data `spans` names: what belonged to other data is brought inside the limits of `data`, and
-   * a cut takes the range `offers` now or is lifted. The same plot when nothing changed.
+   * a cut takes the range `offers` now or is lifted. On a new run a range, a cursor or a marker that lies outside it
+   * is let go, and `letGo` names it. The same plot when nothing changed.
    */
   public static settled(
     plot: PlotState,
@@ -59,7 +60,8 @@ export class PlotViews {
       }
       next = key === "x" ? PlotViews.across(next, data) : PlotViews.upright(next, key, data, offers[key]);
     }
-    return next;
+    const anew = plot.belongs["x"] !== undefined && changed.some(([key]) => key === "x");
+    return anew ? PlotViews.within(plot, next, data.x) : next;
   }
 
   /** Whether the range of `key` is still the one the person typed: a zoom, a drag or a cut sets another. */
@@ -84,9 +86,32 @@ export class PlotViews {
     });
   }
 
+  /**
+   * `next`, what `before` becomes on a new result that reaches over `reach`: without the cursors and markers beyond it,
+   * and naming what was let go.
+   */
+  private static within(before: PlotState, next: PlotState, reach: Range | undefined): PlotState {
+    const outside = (at: number) => reach !== undefined && (at < reach.from || at > reach.to);
+    const gone = (["a", "b"] as const).filter((which) => next[which] !== undefined && outside(next[which].at));
+    const markers = next.markers.filter((marker) => !outside(marker.at));
+    const letGo = [
+      ...(before.x !== undefined && next.x === undefined ? ["the view"] : []),
+      ...gone.map((which) => `cursor ${which.toUpperCase()}`),
+      ...next.markers.filter((marker) => outside(marker.at)).map((marker) => marker.name),
+    ];
+    const kept = { ...next, markers, letGo: letGo.length === 0 ? undefined : letGo };
+    return gone.reduce((plot, which) => ({ ...plot, [which]: undefined }), kept);
+  }
+
   /** `plot` with its scale inside the data. */
   private static across(plot: PlotState, data: Extents): PlotState {
-    return { ...plot, x: PlotLimits.inside(plot.x, data.x, data.logarithmic?.x ?? false) };
+    return { ...plot, x: PlotViews.brought(plot.x, data.x, data.logarithmic?.x ?? false) };
+  }
+
+  /** `range` brought inside `limits`; none when it shows nothing of them. */
+  private static brought(range: Range | undefined, limits: Range | undefined, logarithmic: boolean): Range | undefined {
+    const apart = range !== undefined && limits !== undefined && (range.to < limits.from || range.from > limits.to);
+    return apart ? undefined : PlotLimits.inside(range, limits, logarithmic);
   }
 
   /** `held` with `value` under `key`, or without the key when there is none. */
@@ -104,7 +129,7 @@ export class PlotViews {
     const held = plot.cut[unit];
     if (held === undefined) {
       const logarithmic = data.logarithmic?.y.includes(unit) ?? false;
-      const inside = PlotLimits.inside(plot.y[unit], data.y[unit], logarithmic);
+      const inside = PlotViews.brought(plot.y[unit], data.y[unit], logarithmic);
       return { ...plot, y: PlotViews.placed(plot.y, unit, inside) };
     }
     const cut = offer === undefined ? PlotViews.placed(plot.cut, unit, undefined) : plot.cut;

@@ -21,6 +21,7 @@ import { Legend } from "../../model/Legend";
 import { OverlayMarks } from "../../model/Overlay";
 import { Scenes } from "../../model/Scenes";
 import { Theme } from "../../plot/Inks";
+import { LetGoNote } from "./LetGoNote";
 import { ExportOfView } from "./ExportOfView";
 import { ExpressionAdder } from "../measure/ExpressionAdder";
 import { PlotLegend } from "./PlotLegend";
@@ -101,6 +102,7 @@ export function PlotView(props: {
       <div className="plot-head drawn">
         <PlotLegend summary={summary} plot={plot} lacking={props.lacking} sides={sides} />
         <ExpressionAdder summary={summary} />
+        <LetGoNote plot={plot} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
         <ExportOfView summary={summary} plot={plot} directory={props.directory} scene={scene} />
       </div>
