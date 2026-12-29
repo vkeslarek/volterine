@@ -1,9 +1,9 @@
 import { Minus, MoveHorizontal, MoveVertical, Plus } from "lucide-react";
 
-import { useStudio } from "../../hooks/useStudio";
 import { PlotGestures, type Zone } from "../../model/PlotGestures";
 import type { Extents } from "../../model/PlotLimits";
 import type { PanePicture } from "../../plot/Picture";
+import { useChange } from "../../hooks/useCard";
 
 /** How much one press of a button magnifies. */
 const MORE = 1.6;
@@ -18,10 +18,10 @@ export function AxisTools(props: {
   data: Extents;
   place: { left: number; top?: number };
 }) {
-  const studio = useStudio();
+  const change = useChange();
   const { view, side, name, data } = props;
   const step = (factor: number) => {
-    studio.results.change((plot) => PlotGestures.stepped(plot, view, side, factor, data));
+    change((plot) => PlotGestures.stepped(plot, view, side, factor, data));
   };
   const Fit = side === "x" ? MoveHorizontal : MoveVertical;
   return (
@@ -35,7 +35,7 @@ export function AxisTools(props: {
         if (share !== undefined) {
           event.preventDefault();
           event.stopPropagation();
-          studio.results.change((plot) => PlotGestures.nudged(plot, view, side, share, data));
+          change((plot) => PlotGestures.nudged(plot, view, side, share, data));
         }
       }}
     >
@@ -64,7 +64,7 @@ export function AxisTools(props: {
         title="Fit this axis (double-click the axis to type it)"
         aria-label={`Fit ${name}`}
         onClick={() => {
-          studio.results.change((plot) => PlotGestures.fittedAxis(plot, view, side));
+          change((plot) => PlotGestures.fittedAxis(plot, view, side));
         }}
       >
         <Fit size={12} />

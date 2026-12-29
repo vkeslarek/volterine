@@ -90,7 +90,16 @@ export class Plot {
     };
   }
 
-  /** `plot` with the curve `name`, unless it has it. */
+  /** `plot` with each curve of a probe called as the probe is now. */
+  public static named(plot: PlotState, subjects: Subjects): PlotState {
+    const curves = plot.curves.map((curve) => {
+      const called = curve.subject.kind === "probe" ? subjects.name(curve) : curve.called;
+      return called === curve.called ? curve : { ...curve, called };
+    });
+    return curves.every((curve, place) => curve === plot.curves[place]) ? plot : { ...plot, curves };
+  }
+
+  /** `plot` with the curve `name`, where it has none. */
   public static added(plot: PlotState, name: CurveName): PlotState {
     if (plot.curves.some((curve) => Curves.same(curve, name))) {
       return plot;
@@ -132,16 +141,16 @@ export class Plot {
   }
 
   /**
-   * `plot` with the curve of a probe just placed. A curve of the same quantity that is no probe's gives it its place,
-   * colour and cursors: the person has now named it.
+   * `plot` with a curve of the quantity of a probe just placed, that is no probe's, given the probe's name: its place,
+   * colour and cursors stay, for the person has now named it. The same plot when there is none.
    */
-  public static probed(plot: PlotState, name: CurveName, subjects: Subjects): PlotState {
+  public static renamedBy(plot: PlotState, name: CurveName, subjects: Subjects): PlotState {
     const quantity = subjects.quantity(name);
     const replaced = plot.curves.find(
       (curve) => curve.subject.kind !== "probe" && quantity !== undefined && subjects.quantity(curve) === quantity,
     );
     if (replaced === undefined) {
-      return Plot.added(plot, name);
+      return plot;
     }
     const retargeted = <Held extends Cursor>(cursor: Held): Held =>
       Curves.same(cursor.curve, replaced) ? { ...cursor, curve: name } : cursor;
@@ -152,6 +161,15 @@ export class Plot {
       b: plot.b === undefined ? undefined : retargeted(plot.b),
       markers: plot.markers.map((marker) => retargeted(marker)),
     };
+  }
+
+  /**
+   * `plot` with the curve of a probe just placed. A curve of the same quantity that is no probe's gives it its place,
+   * colour and cursors: the person has now named it.
+   */
+  public static probed(plot: PlotState, name: CurveName, subjects: Subjects): PlotState {
+    const renamed = Plot.renamedBy(plot, name, subjects);
+    return renamed === plot ? Plot.added(plot, name) : renamed;
   }
 
   /** `plot` with the curve `next` where `old` stood, its colour and what stands on it kept. */

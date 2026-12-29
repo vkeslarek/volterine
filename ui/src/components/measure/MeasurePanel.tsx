@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { useFunctions, useMeasured, useTarget } from "../../hooks/useComputed";
-import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
 import { Computed } from "../../model/Computed";
 import { Curves } from "../../model/Curve";
@@ -11,10 +10,11 @@ import type { ResultSummary } from "../../model/ResultAnswers";
 import { ExpressionField } from "./ExpressionField";
 import { MeasurePicker } from "./MeasurePicker";
 import { MeasureRow } from "./MeasureRow";
+import { useChange } from "../../hooks/useCard";
 
 /** The measurements of a plot, beside the cursors: each with its value, or why the curve does not hold one. */
 export function MeasurePanel(props: { summary: ResultSummary; plot: PlotState }) {
-  const studio = useStudio();
+  const change = useChange();
   const subjects = useSubjects();
   const { summary, plot } = props;
   const answers = useMeasured(summary, plot);
@@ -53,7 +53,7 @@ export function MeasurePanel(props: { summary: ResultSummary; plot: PlotState })
         functions={functions}
         target={target}
         accept={(text) => {
-          studio.results.change((current) => Measures.added(current, { kind: "typed", text }));
+          change((current) => Measures.added(current, { kind: "typed", text }));
         }}
       />
     </section>

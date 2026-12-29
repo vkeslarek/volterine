@@ -13,45 +13,37 @@ import { Bench } from "./Bench";
 
 const bench = new Bench();
 
-/** A clock of 10 kHz at 12 V straight on the base of a transistor that switches 220 Ω from 9 V. */
+/** A clock of 10 kHz at 9 V into 220 Ω and, to ground beside it, a capacitor that each edge fills through 10 Ω. */
 class Switch {
-  private static part(name: string, part: string, model: string, at: [number, number], more: object) {
-    return { id: name, name, part, model, at, turn: 1, mirror: false, params: {}, ...more };
-  }
-
   public static design(): Design {
-    const clock = { v1: "0", v2: "12", td: "0", tr: "1n", tf: "1n", pw: "50u", per: "100u" };
+    const clock = { v1: "0", v2: "9", td: "0", tr: "1n", tf: "1n", pw: "50u", per: "100u" };
+    const part = (name: string, part: string, model: string, at: [number, number], turn: number, more: object) => {
+      return { id: name, name, part, model, at, turn, mirror: false, params: {}, ...more };
+    };
     return DesignReader.read(
       new Json({
         format: "volterine-design",
         version: 1,
         components: [
-          Switch.part("Q1", "npn", "Bjt", [20, 0], {
-            turn: 0,
-            params: { polarity: "Npn", cjc: "200p", tf: "1n", rc: "4" },
-          }),
-          Switch.part("R1", "resistor", "Resistor", [22, -8], { params: { r: "220" } }),
-          Switch.part("V1", "voltage-dc", "VoltageSource", [40, -8], { params: { dc: "9" } }),
-          // What the collector carries to ground, which the transistor empties at each turn on: the peaks.
-          Switch.part("C1", "capacitor", "Capacitor", [30, 0], { params: { c: "2n" } }),
-          Switch.part("V2", "voltage-pulse", "VoltageSource", [10, 3], {
+          part("V1", "voltage-pulse", "VoltageSource", [0, 3], 1, {
             waveform: { model: "pulse", params: clock },
           }),
+          part("R2", "resistor", "Resistor", [8, 0], 0, { params: { r: "10" } }),
+          // What fills it at each edge is a peak many times the square wave of the other resistor.
+          part("C1", "capacitor", "Capacitor", [14, 3], 1, { params: { c: "2n" } }),
+          part("R1", "resistor", "Resistor", [22, 3], 1, { params: { r: "220" } }),
         ],
         wires: [
-          [22, -5, 22, -3],
-          [22, -11, 40, -11],
-          [10, 0, 18, 0],
-          [22, -3, 30, -3],
+          [0, 0, 5, 0],
+          [11, 0, 22, 0],
         ],
         grounds: [
-          [40, -5],
-          [10, 6],
-          [22, 3],
-          [30, 3],
+          [0, 6],
+          [14, 6],
+          [22, 6],
         ],
         labels: [],
-        probes: [{ id: "probe1", name: "probe1", measures: "current", terminal: "Q1.c" }],
+        probes: [{ id: "probe1", name: "probe1", measures: "current", terminal: "R2.p" }],
         run: {
           analysis: "transient",
           temperature: "27",
@@ -72,8 +64,7 @@ class Switch {
     await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/${name}`);
     await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
     await bench.page.getByRole("tab", { name }).waitFor();
-    // A run of a hundred thousand points takes its time on a busy machine.
-    bench.page.setDefaultTimeout(240_000);
+    bench.page.setDefaultTimeout(30_000);
     expect(await bench.run("Transient")).toContain("Done");
     await bench.results.locator(".legend li").first().waitFor();
     await expect.poll(() => Plot.frame()).toBeDefined();
@@ -84,7 +75,8 @@ class Switch {
 class Plot {
   /** The frame of the plot in the page: the room left of it and under it belongs to its axes. */
   public static async frame() {
-    const box = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
+    // By its attributes: asked at every move of the pointer, where a search by role costs many times as much.
+    const box = await bench.page.locator('.results [role="application"][aria-label="Plot"]').boundingBox();
     return box === null
       ? undefined
       : { left: box.x + 58, top: box.y + 18, width: box.width - 72, height: box.height - 42 };
@@ -112,9 +104,12 @@ class Plot {
     const at = axis === "x" ? await Plot.point(0.5, 1) : await Plot.point(0, 0.5);
     await bench.page.mouse.dblclick(at[0] - (axis === "y" ? 25 : 0), at[1] + (axis === "x" ? 12 : 0));
     const form = bench.page.getByRole("form", { name: "Axis range" });
-    const read = async (name: string) => Number(await form.getByLabel(name).inputValue());
-    const range: [number, number] = [await read("from"), await read("to")];
-    await form.getByRole("button", { name: "Cancel" }).click();
+    // Both ends in one asking, and the form left by its key: each asking costs on a loaded machine.
+    const [from = "", to = ""] = await form.evaluate((asked) =>
+      [...asked.querySelectorAll("input")].map((input) => input.value),
+    );
+    await bench.page.keyboard.press("Escape");
+    const range: [number, number] = [Number(from), Number(to)];
     return range;
   }
 
@@ -197,7 +192,7 @@ class Pulse {
     bench.write(name, design);
     await bench.open();
     await Plot.opened(name);
-    bench.page.setDefaultTimeout(240_000);
+    bench.page.setDefaultTimeout(30_000);
     expect(await bench.run("Transient")).toContain("Done");
     await bench.results.locator(".legend li").first().waitFor();
     await expect.poll(() => Plot.frame()).toBeDefined();
@@ -250,6 +245,8 @@ class Said {
 describe("the scale of a plot", () => {
   beforeAll(async () => {
     await bench.start();
+    // The server reads the catalog at its first page, some seconds that are of the program's start and of no test.
+    await bench.open();
   });
   afterAll(async () => {
     await bench.stop();
@@ -381,12 +378,12 @@ describe("the scale of a plot", () => {
     await bench.page.keyboard.press("F5");
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
-    // The rows of this run, past all of the one before, are in the area.
+    // The rows of this run, past all of the one before, which reached 1 ms, are in the area.
     await expect
-      .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
-      .toMatch(/^[\d.]+ s, [1-9][\d,]* points/);
+      .poll(() => bench.results.locator(".results-about").innerText())
+      .toMatch(/^(([2-9]|[1-9]\d+)(\.\d+)? ms|[\d.]+ s), [1-9][\d,]* points/);
     await bench.results.getByRole("button", { name: "Cancel" }).click();
-    await expect.poll(() => bench.results.innerText(), { timeout: 200_000 }).toContain("Cancelled");
+    await expect.poll(() => bench.results.innerText(), { timeout: 30_000 }).toContain("Cancelled");
     await bench.click(0, 3);
     await bench.enter(bench.page.locator(".properties").getByLabel(/^Initial value/), "2");
     await bench.page.keyboard.press("Escape");

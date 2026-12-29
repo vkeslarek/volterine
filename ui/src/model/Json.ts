@@ -15,13 +15,13 @@ export class ShapeError extends Error {
 /** One value of an answer, with where it was found. */
 export class Json {
   /** The value. */
-  private readonly value: unknown;
+  private readonly raw: unknown;
   /** Where it was found. */
   private readonly path: string;
 
   /** Wraps `value`, found at `path`. */
   public constructor(value: unknown, path = "answer") {
-    this.value = value;
+    this.raw = value;
     this.path = path;
   }
 
@@ -35,9 +35,14 @@ export class Json {
     return new Json(this.object()[name], `${this.path}.${name}`);
   }
 
+  /** This value as it came. */
+  public value(): unknown {
+    return this.raw;
+  }
+
   /** Whether this value is null or missing. */
   public isEmpty(): boolean {
-    return this.value === null || this.value === undefined;
+    return this.raw === null || this.raw === undefined;
   }
 
   /** This value read by `read`, or nothing when it is null or missing. */
@@ -47,52 +52,52 @@ export class Json {
 
   /** This value as an object. */
   public object(): JsonObject {
-    if (!Json.isObject(this.value)) {
+    if (!Json.isObject(this.raw)) {
       throw new ShapeError(this.path, "an object");
     }
-    return this.value;
+    return this.raw;
   }
 
   /** This value as text. */
   public text(): string {
-    if (typeof this.value !== "string") {
+    if (typeof this.raw !== "string") {
       throw new ShapeError(this.path, "text");
     }
-    return this.value;
+    return this.raw;
   }
 
   /** This value as text, or nothing for any other shape. */
   public either(): string | undefined {
-    return typeof this.value === "string" ? this.value : undefined;
+    return typeof this.raw === "string" ? this.raw : undefined;
   }
 
   /** This value as a number. */
   public number(): number {
-    if (typeof this.value !== "number") {
+    if (typeof this.raw !== "number") {
       throw new ShapeError(this.path, "a number");
     }
-    return this.value;
+    return this.raw;
   }
 
   /** This value as it is when it is a number, else as text. */
   public numberOrText(): number | string {
-    return typeof this.value === "number" ? this.value : this.text();
+    return typeof this.raw === "number" ? this.raw : this.text();
   }
 
   /** This value as true or false. */
   public boolean(): boolean {
-    if (typeof this.value !== "boolean") {
+    if (typeof this.raw !== "boolean") {
       throw new ShapeError(this.path, "true or false");
     }
-    return this.value;
+    return this.raw;
   }
 
   /** The elements of this list, each read by `read`. */
   public list<Read>(read: (json: Json) => Read): Read[] {
-    if (!Array.isArray(this.value)) {
+    if (!Array.isArray(this.raw)) {
       throw new ShapeError(this.path, "a list");
     }
-    return this.value.map((element: unknown, place) => read(new Json(element, `${this.path}[${String(place)}]`)));
+    return this.raw.map((element: unknown, place) => read(new Json(element, `${this.path}[${String(place)}]`)));
   }
 
   /** The fields of this object, each read by `read`, in their order. */

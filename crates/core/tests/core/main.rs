@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod analyses;
+mod board;
 mod catalog_files;
 mod checked;
 mod drawing;

@@ -1,5 +1,6 @@
 /** Where the panes, axes and curves of a plot are: what is drawn, computed from what was fetched. */
 
+import { Family } from "./Family";
 import { AxisScale } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
@@ -65,7 +66,7 @@ export class PlotLayout {
     subjects: Subjects,
   ): Frame[] {
     // Each curve is named as the legend names it: the readout and the values at the pointer read it from here.
-    const shown = Legend.entries(plot.curves, summary.signals, subjects).flatMap(({ curve, name, signal }) =>
+    const shown = Legend.each(plot.curves, summary.signals, subjects).flatMap(({ curve, name, signal }) =>
       signal === undefined ? [] : [{ curve, name, signal }],
     );
     const bode = summary.signals.some((signal) => signal.phase !== undefined);
@@ -155,6 +156,9 @@ export class PlotLayout {
     colours: readonly string[],
   ): PanePicture[] {
     const x = PlotLayout.across(plot, summary);
+    const varied = new Map(summary.signals.map((signal) => [signal.column, signal.varied]));
+    const shown = frames.flatMap((frame) => frame.drawn.map((drawn) => drawn.column));
+    const ends = Family.ends(summary.signals.filter((signal) => shown.includes(signal.column)));
     return frames.map((frame, place) => {
       const curves = frame.drawn.flatMap((drawn): CurvePicture[] => {
         const trace = traces.get(drawn.column);
@@ -162,7 +166,12 @@ export class PlotLayout {
           return [];
         }
         const mapped = Traces.mapped(trace, (value) => PlotLayout.shown(drawn.shownAs, value));
-        const colour = colours[drawn.curve.colour % colours.length] ?? "gray";
+        const value = varied.get(drawn.column);
+        // A family is told by its scale, from the first colour to the second; any other curve by its own.
+        const colour =
+          value === undefined || ends === undefined
+            ? (colours[drawn.curve.colour % colours.length] ?? "gray")
+            : Family.colour(value, ends, colours[1] ?? "gray", colours[0] ?? "gray");
         return [{ trace: mapped, side: drawn.side, colour }];
       });
       const axis = (side: Side): SidePicture | undefined => {

@@ -95,6 +95,9 @@ pub struct ColumnQuery {
     /// The rows of a table.
     #[serde(default)]
     pub count: usize,
+    /// The plot that asks, so that its newer request ends its own older one alone.
+    #[serde(default)]
+    pub plot: u64,
 }
 
 /// The results being read.
@@ -102,8 +105,8 @@ pub struct ColumnQuery {
 pub struct ResultReader {
     /// Those opened, by their folder.
     stores: Mutex<HashMap<PathBuf, ResultStore>>,
-    /// How many times the spread of each project's analysis was asked: a newer request ends an older one.
-    spreads_asked: Mutex<HashMap<(PathBuf, String), Arc<AtomicU64>>>,
+    /// How many times each plot asked its spreads: a newer request of a plot ends its older one.
+    spreads_asked: Mutex<HashMap<(PathBuf, String, u64), Arc<AtomicU64>>>,
 }
 
 impl ResultReader {
@@ -234,12 +237,12 @@ impl ResultReader {
         self.with(query, |store| store.window(&query.columns, span))
     }
 
-    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it; nothing when a newer request for the same
-    /// analysis came. The rows are read while the stores are free for others.
+    /// Where the columns spend the scale, as [`ResultStore::spread`] gives it; nothing when a newer request of the same
+    /// plot came. The rows are read while the stores are free for others.
     pub fn spread(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
         let asked = {
             let mut all = self.spreads_asked.lock().unwrap_or_else(PoisonError::into_inner);
-            let key = (query.directory.clone(), query.analysis.clone());
+            let key = (query.directory.clone(), query.analysis.clone(), query.plot);
             Arc::clone(all.entry(key).or_default())
         };
         let turn = asked.fetch_add(1, Ordering::SeqCst) + 1;

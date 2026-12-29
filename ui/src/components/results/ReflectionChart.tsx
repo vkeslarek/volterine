@@ -30,11 +30,10 @@ interface Spot {
 const EDGE = 1.12;
 
 /** The reflections of an S-parameter result on a Smith chart or a polar plot, with a cursor that reads them. */
-export function ReflectionChart(props: { summary: ResultSummary }) {
+export function ReflectionChart(props: { summary: ResultSummary; kind: Kind; choose: (kind: Kind) => void }) {
   const studio = useStudio();
-  const { summary } = props;
+  const { summary, kind } = props;
   const directory = useView((state) => state.active);
-  const [kind, setKind] = useState<Kind>("smith");
   const [held, setHeld] = useState<readonly Trajectory[]>([]);
   const [pointed, setPointed] = useState<Spot | undefined>(undefined);
   const [pinned, setPinned] = useState<Spot | undefined>(undefined);
@@ -100,7 +99,7 @@ export function ReflectionChart(props: { summary: ResultSummary }) {
             role="radio"
             aria-checked={kind === each}
             onClick={() => {
-              setKind(each);
+              props.choose(each);
             }}
           >
             {each === "smith" ? "Smith" : "Polar"}

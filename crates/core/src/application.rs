@@ -19,6 +19,7 @@ use crate::issue::Issue;
 use crate::loops::Loops;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
+use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
@@ -29,6 +30,7 @@ use crate::results::export::{Export, ExportQuery};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
+use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
@@ -71,6 +73,14 @@ struct Arguments {
     run: Option<String>,
     /// The identity of a part.
     part: Option<String>,
+    /// The board, when the save is to write it.
+    board: Option<SavedBoard>,
+    /// Whether the person changed the board, so that a file that cannot be read is written over.
+    #[serde(default, rename = "boardChanged")]
+    board_changed: bool,
+    /// Whether the person chose to write over a board of a newer Volterine.
+    #[serde(default, rename = "replaceBoard")]
+    replace_board: bool,
 }
 
 impl Arguments {
@@ -195,6 +205,7 @@ impl Application {
             "create_project" => self.create_project(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
+            "save_board" => Application::save_board(arguments),
             "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?),
             "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
             "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
@@ -217,7 +228,7 @@ impl Application {
         }
     }
 
-    /// The commands of expressions, measurements and export; none for any other command.
+    /// The commands of expressions, measurements, statistics and export; none for any other command.
     fn analysis_of_results(&self, name: &str, arguments: &Value) -> Result<Option<Value>, Refusal> {
         let answered = match name {
             "expression" => {
@@ -229,6 +240,10 @@ impl Application {
                 Application::answer(&self.results.measurement(&query, self.catalog()?)?)?
             }
             "functions" => Application::answer(&FUNCTIONS)?,
+            "statistics" => {
+                let query: StatisticsQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.statistics(&query)?)?
+            }
             "export_csv" => {
                 let query: ExportQuery = Application::read(name, arguments.clone())?;
                 match &query.path {
@@ -281,17 +296,40 @@ impl Application {
             )));
         }
         let design = folder.read()?;
-        Ok(json!({ "directory": folder.directory, "design": design }))
+        // A board that cannot be read is said, and the project opens without it.
+        let (board, fault, newer) = match folder.board() {
+            Ok(board) => (board, None, false),
+            Err(fault) => (None, Some(fault.refusal.message), fault.newer),
+        };
+        Ok(json!({
+            "directory": folder.directory,
+            "design": design,
+            "board": board,
+            "boardFault": fault,
+            "boardNewer": newer,
+        }))
     }
 
-    /// Writes the design and its source.
+    /// Writes the board alone: what a person looked at, kept as the project closes.
+    fn save_board(arguments: Arguments) -> Result<Value, Refusal> {
+        let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
+        let board = Arguments::need(arguments.board, "board")?;
+        let kept = folder.save_board(&board, arguments.board_changed, arguments.replace_board)?;
+        Ok(json!({ "boardKept": kept }))
+    }
+
+    /// Writes the design and its source, and the board when the page gives one.
     fn save_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
         let design = Arguments::need(arguments.design, "design")?;
         let catalog = self.catalog()?;
         let source = folder.save(&design, catalog)?;
+        let kept = match &arguments.board {
+            Some(board) => folder.save_board(board, arguments.board_changed, arguments.replace_board)?,
+            None => false,
+        };
         let drawn = Generator::new(catalog).generate(&design, "design");
-        Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way }))
+        Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way, "boardKept": kept }))
     }
 
     /// The form of each analysis of the catalog, filled from the drawing.

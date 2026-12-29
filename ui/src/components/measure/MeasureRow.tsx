@@ -1,15 +1,15 @@
 import { Ruler, X } from "lucide-react";
 
-import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
 import type { Answered } from "../../model/Computed";
 import { Measures, type Measure } from "../../model/Measures";
 import type { PlotState } from "../../model/Plot";
 import { CursorFacts } from "../../model/Readings";
+import { useChange } from "../../hooks/useCard";
 
 /** One measurement: what it asks, its value or why there is none, and its range. */
 export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: Answered | undefined }) {
-  const studio = useStudio();
+  const change = useChange();
   const subjects = useSubjects();
   const { measure, answer, plot } = props;
   const text = Measures.text(measure, subjects);
@@ -33,7 +33,7 @@ export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: A
         title={cursors ? "Over what lies between A and B" : "Put A and B on the curve to measure between them"}
         disabled={!cursors}
         onClick={() => {
-          studio.results.change((current) => Measures.switched(current, measure.id));
+          change((current) => Measures.switched(current, measure.id));
         }}
       >
         <Ruler size={12} />
@@ -44,7 +44,7 @@ export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: A
         className="tool"
         aria-label={`Remove measurement ${text}`}
         onClick={() => {
-          studio.results.change((current) => Measures.removed(current, measure.id));
+          change((current) => Measures.removed(current, measure.id));
         }}
       >
         <X size={12} />

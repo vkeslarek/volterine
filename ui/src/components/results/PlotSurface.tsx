@@ -15,6 +15,7 @@ import type { PanePicture } from "../../plot/Picture";
 import type { EditedAxis } from "./AxisEditor";
 import { EdgeMarks } from "./EdgeMarks";
 import { PlotMarks } from "./PlotMarks";
+import { useCard, useChange } from "../../hooks/useCard";
 
 /** The pointer over a plot: its gestures, the cursors and markers, and the values under it. */
 export function PlotSurface(props: {
@@ -27,6 +28,8 @@ export function PlotSurface(props: {
   edit: (axis: EditedAxis | undefined) => void;
   data: Extents;
 }) {
+  const change = useChange();
+  const card = useCard();
   const studio = useStudio();
   const { summary, plot, frames, panes, data } = props;
   const scale = summary.scale ?? { name: "x", unit: "" };
@@ -48,18 +51,18 @@ export function PlotSurface(props: {
   );
   const moveTo = (next: Point) => {
     setPointer(next);
-    studio.hover.at(next);
+    studio.hover.at(next, card);
     if (gesture?.kind === "pan") {
-      studio.results.change((current) => PlotGestures.panned(current, gesture, next, data));
+      change((current) => PlotGestures.panned(current, gesture, next, data));
     } else if (gesture?.kind === "stretch") {
-      studio.results.change((current) => PlotGestures.stretched(current, gesture, next, data));
+      change((current) => PlotGestures.stretched(current, gesture, next, data));
     } else if (gesture?.kind === "box") {
       setGesture({ ...gesture, to: next });
     } else if (gesture?.kind === "cursor") {
       const pane = panes[gesture.pane];
       if (pane !== undefined) {
         const x = pane.x.value(Math.min(1, Math.max(0, (next[0] - pane.box.left) / pane.box.width)));
-        studio.results.change((current) => {
+        change((current) => {
           const cursor = current[gesture.which];
           return cursor === undefined ? current : { ...current, [gesture.which]: { ...cursor, at: x } };
         });
@@ -67,7 +70,7 @@ export function PlotSurface(props: {
     }
   };
   useWheel(holder, (where, factor, vertical) => {
-    studio.results.change((current) => PlotGestures.wheeled(current, panes, where, { factor, vertical }, data));
+    change((current) => PlotGestures.wheeled(current, panes, where, { factor, vertical }, data));
   });
   return (
     <div className="plot-surface" ref={holder}>
@@ -94,14 +97,14 @@ export function PlotSurface(props: {
           if (gesture?.kind === "box") {
             const pane = panes[gesture.pane];
             if (pane !== undefined) {
-              studio.results.change((current) => PlotGestures.boxed(current, pane, gesture.from, to, data));
+              change((current) => PlotGestures.boxed(current, pane, gesture.from, to, data));
             }
           }
           setGesture(undefined);
         }}
         onPointerLeave={() => {
           setPointer(undefined);
-          studio.hover.at(undefined);
+          studio.hover.at(undefined, card);
         }}
         onDoubleClick={(event) => {
           const found = PlotGestures.spot(panes, Screen.point(event));

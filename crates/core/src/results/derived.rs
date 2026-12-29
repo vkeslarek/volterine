@@ -186,6 +186,7 @@ impl ResultReader {
             logarithmic: false,
             first: 0,
             count: 0,
+            plot: 0,
         }
     }
 
