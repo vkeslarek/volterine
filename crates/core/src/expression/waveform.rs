@@ -14,7 +14,7 @@ const DWELL: f64 = 0.05;
 /// The least swing that counts as one, as a share of the distance between the least and the greatest value, so that
 /// noise makes none.
 const SWING: f64 = 0.05;
-/// What is said of a duty whose swings pass their middle at times far apart.
+/// What is said of a duty whose swings pass their middle at times further apart than periods that are alike.
 const TORN: &str = "The curve rings through the middle of its swings: the duty may be of the ring, not of the wave.";
 /// A swing inside two others is ringing or noise on them when it is under this share of the larger one,
 const INNER: f64 = 0.5;
@@ -85,8 +85,9 @@ struct Passes {
     rises: Vec<f64>,
     /// How far each fall goes.
     falls: Vec<f64>,
-    /// Whether a swing passed its middle at times so far apart that where it is half way cannot be told.
-    torn: bool,
+    /// The longest that a swing took from its first pass of its middle to its last: within it, where the swing is half
+    /// way cannot be told.
+    loose: f64,
 }
 
 /// The whole periods of one way of counting them.
@@ -99,15 +100,15 @@ struct Periods {
     sizes: Vec<f64>,
     /// Whether they are counted from one fall to the next.
     falling: bool,
-    /// Whether one of their passes could not be told.
-    torn: bool,
+    /// The longest time within which one of their passes could not be told.
+    loose: f64,
 }
 
 impl Periods {
     /// The periods of `passes`, from rise to rise when there are two rises, else from fall to fall; none without a
     /// whole one.
     fn of(passes: Passes) -> Option<Periods> {
-        let (falling, torn) = (passes.up.len() < 2, passes.torn);
+        let (falling, loose) = (passes.up.len() < 2, passes.loose);
         let (starts, back, sizes) = if falling {
             (passes.down, passes.up, passes.falls)
         } else {
@@ -118,7 +119,7 @@ impl Periods {
             back,
             sizes,
             falling,
-            torn,
+            loose,
         })
     }
 
@@ -131,6 +132,19 @@ impl Periods {
     /// The length of each.
     fn lengths(&self) -> impl Iterator<Item = f64> + '_ {
         self.starts.windows(2).map(|pair| pair[1] - pair[0])
+    }
+
+    /// The share of them that the curve is high.
+    fn share(&self) -> Result<f64, String> {
+        let (mut first, mut whole) = (0.0, 0.0);
+        for pair in self.starts.windows(2) {
+            let turn = self.back.get(self.back.partition_point(|at| *at <= pair[0]));
+            let turn = turn.ok_or_else(|| "A period has no pass back.".to_string())?;
+            first += turn - pair[0];
+            whole += pair[1] - pair[0];
+        }
+        let share = first / whole;
+        Ok(if self.falling { 1.0 - share } else { share })
     }
 
     /// Whether there are enough of them, all alike, for the curve to repeat.
@@ -313,10 +327,8 @@ impl Points {
         Ok((least, span))
     }
 
-    /// The levels the curve dwells at.
-    pub fn levels(&self) -> Result<Levels, String> {
-        let (least, span) = self.span()?;
-        let greatest = self.maximum();
+    /// The time the curve spends in each band of its values, and that time by the value.
+    fn bands(&self, least: f64, span: f64) -> ([f64; BANDS], [f64; BANDS]) {
         let mut time = [0.0; BANDS];
         let mut held = [0.0; BANDS];
         let band = |value: f64| (((value - least) / span * BANDS as f64) as usize).min(BANDS - 1);
@@ -330,6 +342,33 @@ impl Points {
                     share * (least + span * (place as f64 + 0.5) / BANDS as f64).clamp(one.min(two), one.max(two));
             }
         }
+        (time, held)
+    }
+
+    /// The values the curve rests about: it is above each for half the time it spends in that half of its range.
+    fn rests(&self) -> Result<Levels, String> {
+        let (least, span) = self.span()?;
+        let (time, _) = self.bands(least, span);
+        let rest = |from: usize, to: usize| {
+            let half = time[from..to].iter().sum::<f64>() / 2.0;
+            let mut sum = 0.0;
+            let under = time[from..to].iter().take_while(|time| {
+                sum += **time;
+                sum < half
+            });
+            least + span * ((from + under.count()) as f64 + 0.5) / BANDS as f64
+        };
+        Ok(Levels {
+            low: rest(0, BANDS / 2),
+            high: rest(BANDS / 2, BANDS),
+        })
+    }
+
+    /// The levels the curve dwells at.
+    pub fn levels(&self) -> Result<Levels, String> {
+        let (least, span) = self.span()?;
+        let greatest = self.maximum();
+        let (time, held) = self.bands(least, span);
         let level = |from: usize, to: usize, extreme: f64| {
             let fullest = (from..to)
                 .max_by(|one, two| time[*one].total_cmp(&time[*two]))
@@ -484,9 +523,8 @@ impl Points {
     }
 
     /// When the curve is half way from the turn `from` to the turn `to`: the middle of the first and the last time it
-    /// passes there, and whether those lie more than half the way between the turns apart, as where a ring of one level
-    /// goes through the middle of the next swing.
-    fn halfway(&self, from: Turn, to: Turn) -> Option<(f64, bool)> {
+    /// passes there, and how far apart those lie, as where a ring of one level goes through the middle of the swing.
+    fn halfway(&self, from: Turn, to: Turn) -> Option<(f64, f64)> {
         let middle = (self.y[from.row] + self.y[to.row]) / 2.0;
         let passes = |row: &usize| (self.y[*row] <= middle) != (self.y[row + 1] <= middle);
         let place = |row: usize| {
@@ -495,8 +533,7 @@ impl Points {
         };
         let first = place((from.row..to.row).find(passes)?);
         let last = place((from.row..to.row).rfind(passes)?);
-        let torn = last - first > (self.x[to.row] - self.x[from.row]) / 2.0;
-        Some(((first + last) / 2.0, torn))
+        Some(((first + last) / 2.0, last - first))
     }
 
     /// Each rise and each fall between two turns, timed where it is half way.
@@ -505,10 +542,10 @@ impl Points {
         let mut passes = Passes::default();
         let turns = self.outer(&self.turns(SWING * span));
         for pair in turns.windows(2).filter(|pair| pair[0].real && pair[1].real) {
-            let Some((at, torn)) = self.halfway(pair[0], pair[1]) else {
+            let Some((at, loose)) = self.halfway(pair[0], pair[1]) else {
                 continue;
             };
-            passes.torn |= torn;
+            passes.loose = passes.loose.max(loose);
             let (way, sizes) = if pair[1].top {
                 (&mut passes.up, &mut passes.rises)
             } else {
@@ -520,10 +557,9 @@ impl Points {
         Ok(passes)
     }
 
-    /// Where the curve passes the middle of its levels: a pass counts once the curve has gone a little beyond, so that
+    /// Where the curve passes the middle of `levels`: a pass counts once the curve has gone a little beyond, so that
     /// noise on the middle makes none.
-    fn middle(&self) -> Result<Passes, String> {
-        let levels = self.levels()?;
+    fn passes(&self, levels: Levels) -> Passes {
         let middle = (levels.low + levels.high) / 2.0;
         let beyond = HYSTERESIS * (levels.high - levels.low);
         let mut passes = Passes::default();
@@ -545,7 +581,7 @@ impl Points {
                 high = Some(false);
             }
         }
-        Ok(passes)
+        passes
     }
 
     /// Whether the curve is near itself one `period` later: evenly spaced passes alone do not show it, a ripple on a
@@ -570,7 +606,7 @@ impl Points {
     /// count half as many again, which are cycles inside the period. Where neither does, the passes of the middle are
     /// given with a note.
     fn periods(&self) -> Result<(Periods, Option<String>), String> {
-        let middle = Periods::of(self.middle()?);
+        let middle = Periods::of(self.passes(self.levels()?));
         let repeats = |found: &Periods| found.repeat() && self.comes_back(found.mean());
         let swings = Periods::of(self.swings()?).filter(|found| found.steady() && repeats(found));
         let found = match (middle, swings) {
@@ -605,19 +641,23 @@ impl Points {
     /// The share of the whole periods that the curve is high, in percent.
     pub fn duty(&self) -> Result<Periodic, String> {
         let (periods, note) = self.periods()?;
-        let (mut first, mut whole) = (0.0, 0.0);
-        for pair in periods.starts.windows(2) {
-            let turn = periods.back.get(periods.back.partition_point(|at| *at <= pair[0]));
-            let turn = turn.ok_or_else(|| "A period has no pass back.".to_string())?;
-            first += turn - pair[0];
-            whole += pair[1] - pair[0];
-        }
-        let note = note.or_else(|| periods.torn.then(|| TORN.to_string()));
-        let share = 100.0 * first / whole;
+        let share = periods.share()?;
+        let rings = periods.loose > ALIKE * periods.mean() || self.rings_through(&periods, share)?;
         Ok(Periodic {
-            number: if periods.falling { 100.0 - share } else { share },
-            note,
+            number: 100.0 * share,
+            note: note.or_else(|| rings.then(|| TORN.to_string())),
         })
+    }
+
+    /// Whether a curve that rings, turning more than twice a period, is high for another share of its `periods` than
+    /// `share` when that is told from the values it rests about, which how far the ring goes does not move.
+    fn rings_through(&self, periods: &Periods, share: f64) -> Result<bool, String> {
+        let (_, span) = self.span()?;
+        if self.turns(SWING * span).len() <= 2 * (periods.starts.len() + 1) {
+            return Ok(false);
+        }
+        let rest = Periods::of(self.passes(self.rests()?)).map(|found| found.share());
+        Ok(!matches!(rest, Some(Ok(rest)) if (rest - share).abs() <= ALIKE))
     }
 
     /// The value the curve ends at, the mean of its last tenth, with the step from where it began; refused unless that
