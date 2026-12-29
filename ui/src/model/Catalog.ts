@@ -150,6 +150,14 @@ export interface CatalogData {
   readonly supplies: readonly Supply[];
   readonly modelStarts: Readonly<Record<string, Params>>;
   readonly wireTypes: WireTypes;
+  readonly keptNames: KeptNames;
+}
+
+/** The names the simulator keeps for itself: from all that is drawn, from parts and nets, and from parts alone. */
+export interface KeptNames {
+  readonly words: readonly string[];
+  readonly everywhere: readonly string[];
+  readonly parts: readonly string[];
 }
 
 /** The parts and models. */
@@ -351,7 +359,14 @@ export class CatalogReader {
       })),
       modelStarts: json.field("model_starts").record((each) => each.record((value) => value.text())),
       wireTypes: CatalogReader.wireTypes(json.field("wire_types")),
+      keptNames: CatalogReader.keptNames(json.field("kept_names")),
     });
+  }
+
+  /** The names the simulator keeps. */
+  private static keptNames(json: Json): KeptNames {
+    const names = (field: string): string[] => json.field(field).list((value) => value.text());
+    return { words: names("words"), everywhere: names("everywhere"), parts: names("parts") };
   }
 
   /** The types of wire. */

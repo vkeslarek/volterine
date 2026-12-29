@@ -10,7 +10,7 @@
   },
   "parts": [
     {
-      "id": "clock",
+      "id": "clock", "rate_param": "frequency",
       "names": ["oscillator", "square wave", "clk"],
       "title": "Clock",
       "letter": "U",
@@ -33,7 +33,7 @@
       "common": ["level"]
     },
     {
-      "id": "buffer", "loop_param": "looped",
+      "id": "buffer", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["gate", "logic gate"],
       "title": "Buffer",
       "letter": "U",
@@ -44,7 +44,7 @@
       "common": ["delay"]
     },
     {
-      "id": "inverter", "loop_param": "looped",
+      "id": "inverter", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["not gate", "logic gate"],
       "title": "Inverter (NOT)",
       "letter": "U",
@@ -55,7 +55,7 @@
       "common": ["delay"]
     },
     {
-      "id": "and", "loop_param": "looped",
+      "id": "and", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["gate", "and gate", "logic gate"],
       "title": "AND",
       "letter": "U",
@@ -67,7 +67,7 @@
       "common": ["delay"]
     },
     {
-      "id": "or", "loop_param": "looped",
+      "id": "or", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["gate", "or gate", "logic gate"],
       "title": "OR",
       "letter": "U",
@@ -79,7 +79,7 @@
       "common": ["delay"]
     },
     {
-      "id": "d-flip-flop", "memory": true,
+      "id": "d-flip-flop", "memory": true, "delay_param": "delay", "clock_port": "clk",
       "names": ["flip-flop", "latch", "dff", "divider", "ff"],
       "title": "D flip-flop",
       "letter": "U",

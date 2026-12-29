@@ -10,12 +10,17 @@ pub enum ClockEdge { Rising, Falling }
 pub enum ResetTiming { AtOnce, AtClock }
 
 /// The delay a digital part waits now. A gate reads it where it schedules its output, for the time is not known where an
-/// output is only defined.
-/// It acts in a transient only: an operating point and a sweep show the settled
-/// output. At time 0 a transient shows it too, and the delay counts from then on. Only a part on a closed loop of parts
-/// with no memory, which `looped` says, waits it from the start, for nothing there is settled.
-fn timed(delay: f64, looped: bool) -> f64 {
+/// output is only defined. It acts in a transient only: an operating point and a sweep show the settled output. At time
+/// 0 a transient shows it too, and the delay counts from then on. Only a gate with `looped` waits it from the start.
+pub fn timed(delay: f64, looped: bool) -> f64 {
     if analysis(Analysis::Transient) && (looped || now() > 0.0) { delay } else { 0.0 }
+}
+
+/// Whether a gate gives what its inputs call for: one with `looped` does so where no time passes only once `free`, after
+/// the first point has settled. Its level then stands for the loop it is on: a run finds there a state the loop rests in,
+/// and a ring starts from it.
+pub fn acts(looped: bool, free: bool) -> bool {
+    free || !looped || analysis(Analysis::Transient)
 }
 
 /// The delay a part that keeps a value waits from an edge or a reset. It is never nought: what takes an edge at the
@@ -31,7 +36,7 @@ fn kept(delay: f64) -> f64 {
 pub module Started(out over: Bit = false) {}
 
 digital for Started {
-    on settle() {
+    on settle() && !over {
         over <- true;
     }
 }
@@ -73,15 +78,26 @@ pub module LogicConstant(out q: Bit) {
 pub module Buffer(in a: Bit, out y: Bit = false) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal free: Bit = false;
     signal value: Bit;
     value = a;
 }
 
 digital for Buffer {
+    on settle() && looped {
+        free <- true;
+    }
+    on init() && looped {
+        y <- starts;
+    }
     on value.changed() || init() {
-        y <- value after timed(delay, looped);
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
     }
 }
 
@@ -89,15 +105,26 @@ digital for Buffer {
 pub module Inverter(in a: Bit, out y: Bit = true) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
+    /// The level it holds.
+    starts: bool = true;
+    signal free: Bit = false;
     signal value: Bit;
     value = !a;
 }
 
 digital for Inverter {
+    on settle() && looped {
+        free <- true;
+    }
+    on init() && looped {
+        y <- starts;
+    }
     on value.changed() || init() {
-        y <- value after timed(delay, looped);
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
     }
 }
 
@@ -105,8 +132,11 @@ digital for Inverter {
 pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal free: Bit = false;
     signal upto: [Bit; N + 1];
     upto[0] = true;
     for k in 0..N {
@@ -117,8 +147,16 @@ pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
 }
 
 digital<N> for AndGate<N> {
+    on settle() && looped {
+        free <- true;
+    }
+    on init() && looped {
+        y <- starts;
+    }
     on value.changed() || init() {
-        y <- value after timed(delay, looped);
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
     }
 }
 
@@ -126,8 +164,11 @@ digital<N> for AndGate<N> {
 pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
-    /// Whether the drawing has it on a closed loop of parts with no memory.
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal free: Bit = false;
     signal upto: [Bit; N + 1];
     upto[0] = false;
     for k in 0..N {
@@ -138,8 +179,16 @@ pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
 }
 
 digital<N> for OrGate<N> {
+    on settle() && looped {
+        free <- true;
+    }
+    on init() && looped {
+        y <- starts;
+    }
     on value.changed() || init() {
-        y <- value after timed(delay, looped);
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
     }
 }
 

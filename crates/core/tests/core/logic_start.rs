@@ -1,12 +1,14 @@
-//! How a run of logic starts, by simulation: a gate with a delay gives its settled output at time 0 unless it is on a
-//! closed loop, which the drawing tells it; rings, latches and a relaxation oscillator still start; clocks set to meet
-//! do meet; and on random sheets with no loop a transient starts at the operating point.
+//! How a run of logic starts, by simulation: every gate with a delay starts settled, and only on a loop that does not
+//! settle one gate is held, so that rings turn at their own period and latches rest; clocks set to meet do meet; and on
+//! random sheets a transient starts at the operating point.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::ControlFlow;
 
 use serde_json::Value;
 use volterine_core::design::{Analysis, Design};
-use volterine_core::piperine::PortDirection;
+use volterine_core::netlist::Netlist;
+use volterine_core::piperine::{OutputColumn, Piperine, PortDirection, RowSink, RunOrder};
 
 use crate::logic::Curves;
 use crate::support::{Bench, Drawing};
@@ -69,14 +71,15 @@ impl Sheets {
         drawing
     }
 
-    /// `count` inverters of 1 us in a ring, their outputs on `r0`, `r1`...
-    fn ring(count: usize) -> Drawing {
+    /// Inverters in a ring, one for each of `delays`, their outputs on `r0`, `r1`...
+    fn ring(delays: &[&str]) -> Drawing {
+        let count = delays.len();
         let mut drawing = Drawing::new();
-        for place in 0..count {
+        for (place, delay) in delays.iter().enumerate() {
             let name = format!("U{}", place + 1);
             drawing = drawing
                 .part(&name, "inverter", [10 * place as i32, 0])
-                .set(&name, "delay", "1u");
+                .set(&name, "delay", delay);
         }
         for place in 0..count {
             let from = format!("U{}.y", place + 1);
@@ -84,6 +87,25 @@ impl Sheets {
             drawing = drawing.net(&format!("r{place}"), &[&from, &to]);
         }
         drawing.voltage("R", "U1.y")
+    }
+
+    /// Whether some gate `U1`, `U2`... of `design` can be reached from its own output.
+    fn closes(design: &Design) -> bool {
+        let nets = Netlist::of(design, Bench::catalog()).terminal_nets;
+        let gates: Vec<&str> = design.components.iter().map(|each| each.name.as_str()).collect();
+        let gates: Vec<&str> = gates.into_iter().filter(|name| name.starts_with('U')).collect();
+        let reads = |gate: &str, net: &String| {
+            let inputs = format!("{gate}.a");
+            nets.iter().any(|(id, found)| id.starts_with(&inputs) && found == net)
+        };
+        gates.iter().any(|start| {
+            let (mut seen, mut open) = (BTreeSet::new(), vec![*start]);
+            while let Some(gate) = open.pop() {
+                let net = &nets[&format!("{gate}.y")];
+                open.extend(gates.iter().filter(|next| reads(next, net) && seen.insert(**next)));
+            }
+            seen.contains(start)
+        })
     }
 
     /// A sheet with no loop: constants, then `gates` gates of one or two inputs, each fed by what is before it, with
@@ -200,16 +222,140 @@ fn a_delayed_inverter_starts_a_load_at_its_operating_point() {
 }
 
 #[test]
-fn rings_of_delayed_inverters_still_turn() {
-    for count in [3, 5] {
-        let design = Sheets::ring(count).design;
-        assert_eq!(Sheets::source(&design).matches("looped: true").count(), count);
-        let curves = Curves::of(design, "40u");
-        let edges = curves.edges("R");
-        assert!(edges.len() >= 40 / count - 2, "{count}: {edges:?}");
-        let names: Vec<String> = (1..=count).map(|place| format!("U{place}")).collect();
-        assert_eq!(curves.notes, Loops::held(&names.join(", ")));
+fn a_ring_turns_in_twice_the_sum_of_its_delays() {
+    let equal = ["1u"; 7];
+    let unequal = ["1u", "1.1u", "1.2u", "0.7u", "2u", "0.3u", "1.9u"];
+    for (delays, half) in [
+        (&equal[..3], 3e-6),
+        (&equal[..5], 5e-6),
+        (&equal[..7], 7e-6),
+        (&unequal[..3], 3.3e-6),
+        (&unequal[..5], 6e-6),
+        (&unequal[..7], 8.2e-6),
+    ] {
+        let curves = Curves::of(Sheets::ring(delays).design, "100u");
+        curves.assert_turns("R", half);
+        assert_eq!(curves.notes.len(), 1, "{delays:?}");
+        assert!(curves.notes[0].contains(": on a loop that does not settle by itself, so it holds its"));
     }
+}
+
+#[test]
+fn a_ring_of_an_even_number_of_inverters_rests() {
+    for count in [2, 4] {
+        let curves = Curves::of(Sheets::ring(&["1u"; 4][..count]).design, "40u");
+        assert!(curves.edges("R").is_empty(), "{count}: {:?}", curves.edges("R"));
+    }
+}
+
+#[test]
+fn the_same_ring_under_other_names_and_drawn_in_another_order_gives_the_same_curve() {
+    let drawing = Sheets::ring(&["1u", "1.1u", "1.2u"]);
+    let expected = Curves::of(drawing.design.clone(), "40u").edges("R");
+    let mut other = drawing.design;
+    for (component, name) in other.components.iter_mut().zip(["Z9", "M1", "A4"]) {
+        component.name = name.to_string();
+    }
+    other.components.reverse();
+    assert_eq!(Curves::of(other, "40u").edges("R"), expected);
+}
+
+#[test]
+fn loops_that_share_gates_are_started_by_one_of_them() {
+    // y = !y after 2 us AND !y after 3 us: up for 2 us, down for 3.
+    let shared = Drawing::new()
+        .part("A", "and", [0, 0])
+        .set("A", "delay", "1u")
+        .part("I1", "inverter", [10, 0])
+        .set("I1", "delay", "1u")
+        .part("I2", "inverter", [10, 10])
+        .set("I2", "delay", "2u")
+        .net("both", &["A.y", "I1.a", "I2.a"])
+        .net("one", &["I1.y", "A.a[0]"])
+        .net("two", &["I2.y", "A.a[1]"])
+        .voltage("Q", "A.y");
+    let curves = Curves::of(shared.design, "50u");
+    assert_eq!(curves.notes, Loops::held("A"));
+    let rises: Vec<f64> = curves
+        .edges("Q")
+        .iter()
+        .filter(|edge| edge.1)
+        .map(|edge| edge.0)
+        .collect();
+    assert!(rises.len() > 8, "{rises:?}");
+    for pair in rises.windows(2) {
+        assert!((pair[1] - pair[0] - 5e-6).abs() < 1e-10, "{rises:?}");
+    }
+}
+
+#[test]
+fn a_ring_inside_a_ring_has_one_gate_held() {
+    // The short way round is U1, U2, U3; the long one goes on through I1 and I2.
+    let mut drawing = Drawing::new().part("U1", "and", [0, 0]).set("U1", "delay", "1u");
+    for (name, part, x) in [
+        ("U2", "buffer", 10),
+        ("U3", "inverter", 20),
+        ("I1", "inverter", 30),
+        ("I2", "inverter", 40),
+    ] {
+        drawing = drawing.part(name, part, [x, 0]).set(name, "delay", "1u");
+    }
+    let drawing = drawing
+        .net("a", &["U1.y", "U2.a"])
+        .net("b", &["U2.y", "U3.a"])
+        .net("c", &["U3.y", "U1.a[0]", "I1.a"])
+        .net("d", &["I1.y", "I2.a"])
+        .net("e", &["I2.y", "U1.a[1]"])
+        .voltage("Q", "U1.y");
+    let curves = Curves::of(drawing.design, "80u");
+    assert_eq!(curves.notes, Loops::held("U1"));
+    // Both ways open the AND 5 us after its fall, the long one being the later; the short one closes it after 3.
+    let edges = curves.edges("Q");
+    assert!(edges.len() > 15, "{edges:?}");
+    for pair in edges.windows(2) {
+        let lasts = if pair[0].1 { 3e-6 } else { 5e-6 };
+        assert!((pair[1].0 - pair[0].0 - lasts).abs() < 1e-10, "{edges:?}");
+    }
+}
+
+#[test]
+fn a_latch_with_nothing_pressed_rests_and_clocks_nothing() {
+    let mut design = Loops::latched_button(Drawing::new()).design;
+    for source in design.components.iter_mut().filter(|each| each.name.starts_with('V')) {
+        let params = &mut source.waveform.as_mut().expect("a pulse").params;
+        params.insert("v1".to_string(), "0".to_string());
+        // The first presses at 1 ms and the second at 2 ms, for 0.2 ms.
+        params.insert("v2".to_string(), "5".to_string());
+        params.insert(
+            "td".to_string(),
+            if source.name == "V1" { "2m" } else { "1m" }.to_string(),
+        );
+        params.insert("pw".to_string(), "0.2m".to_string());
+        params.insert("per".to_string(), "10m".to_string());
+    }
+    let curves = Curves::of(design, "4m");
+    assert_eq!(curves.at("Q0", 0.9e-3), 0.0, "{:?}", curves.edges("Q0"));
+    assert!(curves.edges("Q0").len() <= 2, "{:?}", curves.edges("Q0"));
+    assert_eq!(curves.notes, Vec::<String>::new(), "it rests, so nothing is told");
+}
+
+#[test]
+fn the_saved_project_alone_rests_a_latch_and_refuses_a_ring_until_it_is_told() {
+    // The latch is let go at 1.5 ms, once in each 2 ms.
+    let latch = Loops::latched_button(Drawing::new()).design;
+    let edges = Alone::edges(&latch, "latched", 4e-3, &[]).expect("the latch settles");
+    let rises: Vec<f64> = edges.iter().filter(|edge| edge.1).map(|edge| edge.0).collect();
+    assert_eq!(rises.len(), 2, "{edges:?}");
+    let ring = Sheets::ring(&["1u"; 3]).design;
+    assert!(!Sheets::source(&ring).contains("looped"));
+    let fault = Alone::edges(&ring, "r0", 20e-6, &[]).expect_err("a ring has no rest");
+    assert!(fault.contains("E0501"), "{fault}");
+    let edges = Alone::edges(&ring, "r0", 20e-6, &["U1.looped"]).expect("the ring starts");
+    let spans: Vec<f64> = edges.windows(2).map(|pair| pair[1].0 - pair[0].0).collect();
+    assert!(
+        spans.len() > 3 && spans.iter().all(|span| (span - 3e-6).abs() < 1e-10),
+        "{edges:?}"
+    );
 }
 
 #[test]
@@ -230,7 +376,6 @@ fn a_latch_of_two_delayed_gates_sets_and_keeps() {
         .net("either", &["U1.y", "U2.a[0]"])
         .net("hold", &["H.q", "U2.a[1]"])
         .voltage("Q", "U2.y");
-    assert_eq!(Sheets::source(&drawing.design).matches("looped: true").count(), 2);
     let curves = Curves::of(drawing.design, "5m");
     assert_eq!(curves.at("Q", 0.5e-3), 0.0);
     assert_eq!(curves.at("Q", 4e-3), 1.0, "{:?}", curves.edges("Q"));
@@ -254,7 +399,6 @@ fn a_loop_through_the_circuit_is_a_loop_and_starts() {
         .net("push", &["X2.y", "R.p"])
         .net("gnd", &["C.n"])
         .voltage("Q", "I.y");
-    assert_eq!(Sheets::source(&drawing.design).matches("looped: true").count(), 1);
     let curves = Curves::of(drawing.design, "1m");
     assert!(curves.edges("Q").len() > 10, "{:?}", curves.edges("Q"));
     assert_eq!(curves.notes.len(), 1);
@@ -266,9 +410,9 @@ fn a_loop_through_the_circuit_is_a_loop_and_starts() {
 }
 
 #[test]
-fn only_the_gates_on_a_loop_are_told_so() {
+fn gates_beside_a_ring_and_behind_it_are_not_held() {
     // A ring of three, a buffer that reads it and an inverter of a constant: neither is on the loop.
-    let drawing = Sheets::ring(3)
+    let drawing = Sheets::ring(&["1u"; 3])
         .part("B", "buffer", [0, 20])
         .set("B", "delay", "1u")
         .part("H", "logic-constant", [0, 30])
@@ -278,13 +422,9 @@ fn only_the_gates_on_a_loop_are_told_so() {
         .net("r0", &["B.a"])
         .net("high", &["H.q", "I.a"])
         .voltage("Y", "I.y");
-    let source = Sheets::source(&drawing.design);
-    for line in source.lines().filter(|line| line.trim_start().starts_with("let ")) {
-        let ring = ["let U1 ", "let U2 ", "let U3 "].iter().any(|name| line.contains(name));
-        assert_eq!(line.contains("looped: true"), ring, "{line}");
-    }
     let curves = Curves::of(drawing.design, "3u");
     assert!(curves.values("Y").iter().all(|each| *each == 0.0));
+    assert_eq!(curves.notes, Loops::held("U1"));
 }
 
 #[test]
@@ -311,7 +451,7 @@ fn clocks_set_to_meet_do_meet() {
 fn on_random_sheets_with_no_loop_a_transient_starts_at_the_operating_point() {
     for seed in 1..=8 {
         let design = Sheets::acyclic(seed, 7).design;
-        assert!(!Sheets::source(&design).contains("looped: true"), "seed {seed}");
+        assert!(!Sheets::closes(&design), "seed {seed}");
         let rest = Sheets::at_rest(design.clone());
         let curves = Curves::of(design, "20u");
         for place in 0..7 {
@@ -370,6 +510,51 @@ fn a_largest_step_above_a_fiftieth_of_the_run_is_told() {
     }
 }
 
+/// A saved project run by Piperine with none of this application's care for its start.
+#[derive(Default)]
+struct Alone {
+    /// The changes after time 0: the net, the time, and whether it rises.
+    changes: Vec<(String, f64, bool)>,
+}
+
+impl RowSink for Alone {
+    fn columns(&mut self, _columns: &[OutputColumn]) {}
+
+    fn row(&mut self, _values: &[f64]) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()> {
+        if time > 0.0 {
+            self.changes.push((stream.to_string(), time, value >= 0.5));
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+impl Alone {
+    /// The changes of `net` in a transient of the saved `design` up to `stop` with the flags `held` set, or the text
+    /// of the first fault.
+    fn edges(design: &Design, net: &str, stop: f64, held: &[&str]) -> Result<Vec<(f64, bool)>, String> {
+        let folder = tempfile::tempdir().expect("a folder");
+        let directory = Bench::project(&Bench::application(), folder.path(), "alone", design);
+        let order = RunOrder {
+            analysis: "transient".to_string(),
+            stop: Some(stop),
+            held: held.iter().map(ToString::to_string).collect(),
+            ..RunOrder::default()
+        };
+        let mut found = Alone::default();
+        match Piperine::run(directory.as_ref(), &order, &mut |_| {}, &mut found) {
+            Ok(_) => {
+                let of_net = found.changes.into_iter().filter(|change| change.0.ends_with(net));
+                Ok(of_net.map(|(_, time, rises)| (time, rises)).collect())
+            }
+            Err(faults) => Err(faults[0].message.clone()),
+        }
+    }
+}
+
 /// Sheets that close a loop or clock a flip-flop through gates.
 struct Loops;
 
@@ -386,8 +571,9 @@ impl Loops {
 
     /// The note of a run whose gates `names` were held.
     fn held(names: &str) -> Vec<String> {
+        let holds = if names.contains(',') { "each holds" } else { "it holds" };
         vec![format!(
-            "{names}: on a loop that does not settle by itself, so each holds its starting level until its delay has \
+            "{names}: on a loop that does not settle by itself, so {holds} its starting level until its delay has \
              passed."
         )]
     }
@@ -575,6 +761,16 @@ impl Loops {
         drawing
     }
 
+    /// What is told with the result of `design`.
+    fn notes(design: &Design) -> Vec<String> {
+        let folder = tempfile::tempdir().expect("a folder");
+        let application = Bench::application();
+        let directory = Bench::project(&application, folder.path(), "told", design);
+        let result = Bench::result(&application, &directory);
+        let notes = result["summary"]["notes"].as_array().expect("notes").iter();
+        notes.map(|note| note.as_str().expect("a note").to_string()).collect()
+    }
+
     /// The values at rest of `design`, when it has them.
     fn settled(mut design: Design) -> Option<BTreeMap<String, f64>> {
         design.run.analysis = Analysis::Op;
@@ -607,7 +803,6 @@ fn a_supply_wire_behind_a_resistor_makes_a_loop_that_settles_and_holds_nothing()
     let drawing = Drawing { design }
         .net("source", &["V1.p", "R3.p"])
         .net("rail", &["R3.n"]);
-    assert!(Sheets::source(&drawing.design).contains("looped: true"));
     let curves = Curves::of(drawing.design, "6m");
     let first = curves.edges("Q").first().copied().expect("an edge");
     assert!(first.1 && (first.0 - 1.5015e-3).abs() < 2e-6, "{first:?}");
@@ -623,10 +818,10 @@ fn a_latch_with_a_resting_state_counts_no_start() {
 
 #[test]
 fn beside_a_ring_only_the_ring_is_held() {
-    let curves = Curves::of(Loops::latched_button(Sheets::ring(3)).design, "7.9m");
+    let curves = Curves::of(Loops::latched_button(Sheets::ring(&["1u"; 3])).design, "7.9m");
     assert_eq!(Loops::count(&curves), [0.0, 1.0, 2.0, 3.0, 0.0]);
-    assert!(curves.edges("R").len() > 100);
-    assert_eq!(curves.notes, Loops::held("U1, U2, U3"));
+    curves.assert_turns("R", 3e-6);
+    assert_eq!(curves.notes, Loops::held("U1"));
 }
 
 #[test]
@@ -654,7 +849,7 @@ fn a_ring_that_waits_for_its_enable_is_not_held() {
 fn a_ring_that_another_ring_clocks_is_held_as_well() {
     // The second ring is an AND and an inverter, the AND open while the first ring's output starts high: it is held
     // at the second start, the first already being so.
-    let drawing = Sheets::ring(3)
+    let drawing = Sheets::ring(&["1u"; 3])
         .part("I", "inverter", [0, 20])
         .set("I", "delay", "1u")
         .part("A", "and", [10, 20])
@@ -664,9 +859,9 @@ fn a_ring_that_another_ring_clocks_is_held_as_well() {
         .net("r0", &["A.a[1]"])
         .voltage("S", "I.y");
     let curves = Curves::of(drawing.design, "40u");
-    assert!(curves.edges("R").len() > 10);
+    curves.assert_turns("R", 3e-6);
     assert!(!curves.edges("S").is_empty());
-    assert_eq!(curves.notes, Loops::held("A, I, U1, U2, U3"));
+    assert_eq!(curves.notes, Loops::held("A, U1"));
 }
 
 #[test]
@@ -760,7 +955,7 @@ fn on_random_sheets_with_loops_that_settle_nothing_moves_from_the_operating_poin
             continue;
         };
         judged += 1;
-        closed += usize::from(Sheets::source(&design).contains("looped: true"));
+        closed += usize::from(Sheets::closes(&design));
         let curves = Curves::of(design, "20u");
         assert_eq!(curves.notes, Vec::<String>::new(), "seed {seed}");
         for place in 0..6 {
@@ -782,4 +977,112 @@ fn on_random_sheets_with_loops_that_settle_nothing_moves_from_the_operating_poin
         }
     }
     assert!(judged >= 12 && closed >= 8, "{judged} settle, {closed} with a loop");
+}
+
+#[test]
+fn random_knots_that_do_not_settle_start_with_few_gates_held() {
+    let (mut started, mut most) = (0, 0);
+    for seed in 1..=10 {
+        let mut design = Loops::knotted(seed, 6).design;
+        if Loops::settled(design.clone()).is_some() {
+            continue;
+        }
+        for gate in design.components.iter_mut().filter(|each| each.name.starts_with('U')) {
+            gate.params.insert("delay".to_string(), "1u".to_string());
+        }
+        let curves = Curves::of(design, "20u");
+        let held = curves.notes.first().map_or(0, |note| note.matches(',').count());
+        started += 1;
+        most = most.max(held);
+    }
+    assert!(started >= 3 && most <= 3, "{started} started, at most {most} held");
+}
+
+#[test]
+fn a_long_chain_with_no_loop_is_not_called_one() {
+    let mut drawing = Drawing::new().part("H", "logic-constant", [0, 0]);
+    let mut from = "H.q".to_string();
+    for place in 0..24 {
+        let (out, input, load) = (format!("Y{place}"), format!("X{place}"), format!("R{place}"));
+        let y = 20 * (place + 1);
+        drawing = drawing
+            .part(&out, "logic-output", [0, y])
+            .part(&load, "resistor", [20, y])
+            .part(&input, "logic-input", [40, y])
+            .net(&format!("d{place}"), &[&from, &format!("{out}.d")])
+            .net(
+                &format!("a{place}"),
+                &[&format!("{out}.y"), &format!("{load}.p"), &format!("{input}.a")],
+            )
+            .net("gnd", &[&format!("{load}.n")]);
+        from = format!("{input}.d");
+    }
+    let mut design = drawing.voltage("Q", &from).set("H", "level", "High").design;
+    design.run.analysis = Analysis::Op;
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let directory = Bench::project(&application, folder.path(), "chain", &design);
+    let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
+    let answer = Bench::finish(&application, &start);
+    let message = answer["issues"][0]["message"].as_str().expect("a fault");
+    assert!(
+        message.starts_with("The simulator gave up before the values settled"),
+        "{message}"
+    );
+    assert!(message.contains("There is no loop here"), "{message}");
+    assert!(answer["issues"][0]["element"].is_string(), "{answer}");
+}
+
+#[test]
+fn a_sweep_of_parts_that_keep_a_value_says_that_no_delay_acts() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("X1", "logic-input", [10, 0])
+        .part("Z", "logic-constant", [0, 20])
+        .net("a", &["V1.p", "X1.a"])
+        .net("gnd", &["V1.n"])
+        .net("clk", &["X1.d"])
+        .voltage("Q", "X1.d");
+    let clocked = Drawing {
+        design: drawing.design.clone(),
+    }
+    .part("F", "d-flip-flop", [20, 0])
+    .net("clk", &["F.clk"])
+    .net("fd", &["F.q_bar", "F.d"])
+    .net("low", &["Z.q", "F.reset"]);
+    for (mut design, told) in [(drawing.design, false), (clocked.design, true)] {
+        design.run.analysis = Analysis::Dc;
+        design.run.dc.sweep = "V1.dc".to_string();
+        design.run.dc.step = "1".to_string();
+        let notes = Loops::notes(&design);
+        let said = "No delay acts in a DC sweep: F may take a new value a step early when a gate stands in its clock.";
+        assert_eq!(notes, if told { vec![said.to_string()] } else { Vec::new() });
+    }
+}
+
+#[test]
+fn a_flip_flop_too_slow_for_its_clock_is_told() {
+    let said = "F: its delay is not below half the period of its clock, so it may miss edges. Make the delay smaller.";
+    for (frequency, delay, told) in [
+        ("1G", "1n", true),
+        ("500M", "1n", true),
+        ("400M", "1n", false),
+        ("1G", "0.1n", false),
+    ] {
+        let drawing = Drawing::new()
+            .part("K", "clock", [0, 0])
+            .set("K", "frequency", frequency)
+            .part("B", "buffer", [10, 0])
+            .part("F", "d-flip-flop", [20, 0])
+            .set("F", "delay", delay)
+            .part("Z", "logic-constant", [0, 20])
+            .net("k", &["K.q", "B.a"])
+            .net("clk", &["B.y", "F.clk"])
+            .net("fd", &["F.q_bar", "F.d"])
+            .net("low", &["Z.q", "F.reset"])
+            .voltage("Q", "F.q");
+        let curves = Curves::of(drawing.design, "10n");
+        let expected = if told { vec![said.to_string()] } else { Vec::new() };
+        assert_eq!(curves.notes, expected, "{frequency} {delay}");
+    }
 }

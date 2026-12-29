@@ -208,3 +208,72 @@ fn each_fault_is_on_its_element() {
     let source = generator.generate(&missing.design, "faulty");
     assert_eq!(source.issues[0].message, "R1: `r` is required");
 }
+
+#[test]
+fn a_name_the_simulator_keeps_is_refused_where_it_would_not_run() {
+    let generator = Generator::new(Bench::catalog());
+    let faults = |drawing: &Drawing| -> Vec<String> {
+        let source = generator.generate(&drawing.design, "kept");
+        source.issues.into_iter().map(|issue| issue.message).collect()
+    };
+    let part = |name: &str| {
+        let ids = [format!("{name}.p"), format!("{name}.n")];
+        Drawing::new()
+            .part(name, "resistor", [0, 0])
+            .net("gnd", &[&ids[0], &ids[1]])
+    };
+    let net = |name: &str| {
+        Drawing::new()
+            .part("R1", "resistor", [0, 0])
+            .part("R2", "resistor", [0, 10])
+            .net(name, &["R1.p", "R2.p"])
+            .net("gnd", &["R1.n", "R2.n"])
+    };
+    let kept =
+        |name: &str| format!("`{name}` is a name the simulator keeps for itself: choose another, such as `{name}1`");
+    assert_eq!(
+        faults(&part("H")),
+        Vec::<String>::new(),
+        "a constant of a type is no name of its own"
+    );
+    for name in [
+        "PI",
+        "BOLTZMANN_CONSTANT",
+        "inf",
+        "None",
+        "Current",
+        "bool",
+        "UInt",
+        "Power",
+        "Electrical",
+        "Bit",
+        "v",
+        "i",
+        "emit",
+        "settle",
+    ] {
+        assert_eq!(faults(&part(name)), [kept(name)], "a part");
+    }
+    for name in ["Electrical", "Bit", "v", "i", "emit", "settle"] {
+        assert_eq!(
+            faults(&net(name)),
+            [kept(name), kept(name)],
+            "a net, at each of its labels"
+        );
+    }
+    // A net may take the name of a constant or of a unit: the source never reads them.
+    for name in ["PI", "Power", "Current", "analysis"] {
+        assert_eq!(faults(&net(name)), Vec::<String>::new(), "a net {name}");
+    }
+}
+
+#[test]
+fn a_word_of_the_language_names_nothing_drawn() {
+    let kept = &Bench::catalog().kept_names;
+    for name in ["_", "if", "let", "out", "Top", "gnd", "Resistor", "Analysis"] {
+        assert!(kept.words.contains(name), "{name} is refused as it is typed");
+    }
+    for name in ["Clock", "AndGate", "R1", "v"] {
+        assert!(!kept.words.contains(name), "{name}");
+    }
+}

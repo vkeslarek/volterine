@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 mod catalog_files;
+mod gate_flip_flops;
 mod generator;
 mod logic;
 mod logic_start;

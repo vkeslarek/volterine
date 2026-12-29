@@ -16,7 +16,7 @@
       "common": ["threshold", "hysteresis"]
     },
     {
-      "id": "logic-output",
+      "id": "logic-output", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["digital to analog", "driver", "d to a", "d/a", "led driver", "dac"],
       "title": "Logic output",
       "letter": "U",
