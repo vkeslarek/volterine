@@ -261,7 +261,9 @@ export class Runner {
       if (run?.job !== job) {
         return undefined;
       }
-      this.store.set({ run: { ...run, status } });
+      const { elapsed, share } = status;
+      const since = run.since ?? (share === undefined ? undefined : { elapsed, share });
+      this.store.set({ run: { ...run, status, since } });
       // A run refused before it began has no analysis, and still marks the operating point as followed by a failure.
       if (run.analysis !== undefined || status.state === "failed") {
         await this.results.refresh(directory);

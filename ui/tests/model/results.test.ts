@@ -26,6 +26,7 @@ import { Keys } from "../../src/model/Keys";
 import { States } from "../../src/model/State";
 import { Studio } from "../../src/model/Studio";
 import { Results as Shown } from "../../src/model/Results";
+import { RunWords } from "../../src/model/RunWords";
 import { Raster } from "../../src/plot/Raster";
 import { Traces, type Columns } from "../../src/plot/Trace";
 import { Bench as ModelBench } from "./support";
@@ -545,5 +546,25 @@ describe("an operating point", () => {
     expect(names("value", false)).toEqual(["n10", "n2"]);
     expect(names("value", true)).toEqual(["n2", "n10"]);
     expect(ReadingsOrder.pressed({ by: "name", falling: false }, "name")).toEqual({ by: "name", falling: true });
+  });
+});
+
+describe("a run under way", () => {
+  it("says its share and the time left, and that it compiles only while it does", () => {
+    const at = (share: number | undefined, elapsed: number, stage = "running") => ({
+      directory: "/p",
+      checking: false,
+      analysis: undefined,
+      job: 1,
+      status: { state: "running" as const, stage, elapsed, share, issues: [] },
+      since: { elapsed: 30, share: 0 },
+    });
+    const runs = [at(undefined, 9, "compiling"), at(0, 30), at(0.1, 40), at(0.9, 120)];
+    expect(runs.map((run) => [RunWords.progress(run), RunWords.compiling(run)])).toEqual([
+      [undefined, true],
+      ["0 %", false],
+      ["10 %, 2 min left", false],
+      ["90 %, 10 s left", false],
+    ]);
   });
 });

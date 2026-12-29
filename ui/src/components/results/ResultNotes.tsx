@@ -18,15 +18,17 @@ function Note(props: { sign: LucideIcon; words: string; kind?: string; role?: "a
 
 /**
  * What has to be said before a result is read, in the top line: that it is older than the drawing, how it ended or that
- * it is gone; and while a run goes, why it may take long.
+ * it is gone; and while its parts are compiled, why it may take long.
  */
 export function ResultNotes(props: { summary: ResultSummary | undefined }) {
-  const busy = useView((state) => state.run?.directory === state.active && States.busy(state.run));
+  const compiling = useView(
+    (state) => state.run?.directory === state.active && States.busy(state.run) && RunWords.compiling(state.run),
+  );
   const { summary } = props;
   const ending = summary === undefined || summary.gone !== undefined ? undefined : RunWords.ending(summary);
   return (
     <div className="result-sayings">
-      {busy ? (
+      {compiling ? (
         <Note sign={Info} words="The first run of a new set of parts compiles them; this can take a minute." />
       ) : null}
       {summary?.gone === undefined ? null : (

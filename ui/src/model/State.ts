@@ -85,6 +85,8 @@ export interface Run {
   readonly analysis: ResultAnalysis | undefined;
   readonly job: number | undefined;
   readonly status: JobStatus | undefined;
+  /** The first share it told and when, from which what is left is worked out. */
+  readonly since?: { readonly elapsed: number; readonly share: number } | undefined;
   /** The analyses asked for with a cancelled one and not run. */
   readonly left?: readonly ResultAnalysis[];
 }
