@@ -229,12 +229,15 @@ describe("the curves of the results", () => {
   it("keeps the width of the plot at the first cursor and tells the value of a marker", async () => {
     await Area.ran("width");
     const width = async () => (await bench.results.getByRole("application", { name: "Plot" }).boundingBox())?.width;
-    const before = await width();
+    // With nothing to read the panel is a strip; the first cursor opens it, and no later one moves the plot.
+    const before = (await width()) ?? 0;
     await Area.cursor("a", 0.3);
     await expect.poll(() => Area.readout()).toContain("probe1");
-    expect(await width()).toBe(before);
+    const open = (await width()) ?? 0;
+    expect(before - open).toBeGreaterThan(200);
     await Area.cursor("m", 0.6);
     await expect.poll(() => bench.results.locator(".marker-row").innerText()).toMatch(/µs\s+-?[\d.]+ \S?V/);
+    expect(await width()).toBe(open);
   });
 
   it("gives a probe laid while the area is closed its curve after the next run", async () => {

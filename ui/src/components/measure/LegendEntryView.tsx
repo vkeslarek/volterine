@@ -61,9 +61,9 @@ export function LegendEntryView(props: {
       <span className={entry.family === undefined ? `swatch trace-${String(curve.colour % 6)}` : "swatch family"} />
       <span>{name}</span>
       {props.side === undefined ? null : (
-        <span className="side" title={`Read on the ${props.side} axis`}>
+        <i className="side" title={`Read on the ${props.side} axis`}>
           {props.side === "left" ? <PanelLeft size={12} /> : <PanelRight size={12} />}
-        </span>
+        </i>
       )}
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}
       {entry.signal?.bits === undefined ? null : <LevelTools curve={curve} name={name} signal={entry.signal} />}

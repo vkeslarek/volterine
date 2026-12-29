@@ -28,7 +28,7 @@ class Area {
 
   /** The value written for the measurement `text`. */
   public static value(text: string): Promise<string> {
-    const row = bench.results.locator(".measures li").filter({ hasText: text });
+    const row = bench.results.locator(".measures li").filter({ has: bench.page.getByTitle(text, { exact: true }) });
     return row.locator("strong, em").innerText();
   }
 

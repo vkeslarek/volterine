@@ -1874,6 +1874,29 @@ progress {
   user-select: text;
 }
 
+.readout.folded {
+  width: 24px;
+  padding: var(--s1) 0;
+  text-align: center;
+  overflow: hidden;
+}
+
+.readout header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.readout h3 {
+  margin: 0;
+  font: 600 12px var(--font-ui, inherit);
+}
+
+.readout .fold {
+  min-height: 0;
+  padding: 2px;
+}
+
 .readout table {
   border-collapse: collapse;
 }
@@ -2692,6 +2715,10 @@ rect.mark.terminal {
   padding-right: calc(var(--s2) + 18px);
 }
 
+.card .readout.folded {
+  padding-right: 0;
+}
+
 .card.lifted {
   border-style: dashed;
   border-color: var(--accent);
@@ -2707,6 +2734,12 @@ rect.mark.terminal {
 @container card (max-width: 640px) {
   .plot-row {
     flex-direction: column;
+  }
+
+  .readout.folded {
+    width: auto;
+    padding: 0;
+    text-align: right;
   }
 
   .readout {
