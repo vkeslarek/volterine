@@ -218,6 +218,7 @@ mod tests {
                     "name": name,
                     "kind": "gate",
                     "delay": delay,
+                    "takes_delay": *delay > 0.0,
                     "hold": (*delay > 0.0).then(|| json!({
                         "flag": format!("{name}.looped"),
                         "level": format!("{name}.starts"),
@@ -229,7 +230,15 @@ mod tests {
                 })
             };
             let places: Vec<Value> = gates.iter().map(place).collect();
-            serde_json::from_value(json!({ "places": places })).expect("the ways")
+            let reads = |place: usize| {
+                let readers = gates
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, gate)| gate.2 == gates[place].3);
+                readers.map(move |(reader, _)| (place, reader))
+            };
+            let logic: Vec<(usize, usize)> = (0..gates.len()).flat_map(reads).collect();
+            serde_json::from_value(json!({ "places": places, "logic": logic })).expect("the ways")
         }
 
         /// The fault of an instant that does not go quiet, on `nets`.

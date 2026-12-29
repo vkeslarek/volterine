@@ -1,10 +1,19 @@
 [
   {"modules": ["LogicInput"], "params": {"threshold": "Threshold (V)", "hysteresis": "Hysteresis (V)"}},
-  {
-    "modules": ["LogicOutput"],
-    "params": {
-      "low": "Low level (V)", "high": "High level (V)", "output_resistance": "Output resistance (Ω)", "delay": "Delay (s)",
-      "edge_time": "Rise and fall time (s)"
-    }
-  }
+  {"modules": ["LogicOutput"], "params": {"low": "Low level (V)", "high": "High level (V)", "output_resistance": "Output resistance (Ω)", "delay": "Delay (s)", "edge_time": "Rise and fall time (s)"}},
+  {"modules": ["Comparator"], "params": {"hysteresis": "Hysteresis", "delay": "Delay (s)"}},
+  {"modules": ["LevelShifter"], "params": {"threshold": "Threshold (V)", "hysteresis": "Hysteresis (V)", "low": "Low level out (V)", "high": "High level out (V)", "output_resistance": "Output resistance (Ω)", "delay": "Delay (s)", "edge_time": "Rise and fall time (s)"}},
+  {"modules": ["Adc"], "params": {"low": "Lowest input (V)", "high": "Highest input (V)", "coding": "Code", "delay": "Conversion delay (s)"}},
+  {"modules": ["AdcReference"], "params": {"coding": "Code", "delay": "Conversion delay (s)"}},
+  {"modules": ["Dac"], "params": {"low": "Lowest output", "high": "Highest output", "coding": "Code", "settling": "Settling time (s)"}},
+  {"modules": ["DacReference"], "params": {"coding": "Code", "settling": "Settling time (s)"}},
+  {"modules": ["SampleHold"], "params": {"samples": "Samples at", "delay": "Delay (s)"}},
+  {"modules": ["Pwm"], "params": {"frequency": "Frequency (Hz)", "carrier": "Carrier", "full": "Duty of 1 is", "dead_time": "Dead time (s)"}},
+  {"modules": ["PwmBus"], "params": {"frequency": "Frequency (Hz)", "carrier": "Carrier", "dead_time": "Dead time (s)"}},
+  {"modules": ["Vco"], "params": {"centre": "Centre frequency (Hz)", "gain": "Gain (Hz per unit)"}},
+  {"modules": ["VoltageSensor"], "params": {"gain": "Gain (per volt)"}},
+  {"modules": ["CurrentSensor"], "params": {"gain": "Gain (per ampere)"}},
+  {"modules": ["VoltageFromSignal"], "params": {"gain": "Gain (V per unit)"}},
+  {"modules": ["CurrentFromSignal"], "params": {"gain": "Gain (A per unit)"}},
+  {"modules": ["NumberFromBus", "BusFromNumber"], "params": {"signed": "Signed (two's complement)"}}
 ]

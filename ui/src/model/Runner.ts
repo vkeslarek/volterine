@@ -193,6 +193,9 @@ export class Runner {
         return;
       }
       this.store.set({ run: { directory, checking, analysis, job, status: undefined } });
+      if (analysis !== undefined) {
+        this.results.expect(analysis, directory);
+      }
       // The one time the run changes what is in view: in its own project, at its start.
       if (analysis !== undefined && first) {
         this.results.show(analysis, directory);

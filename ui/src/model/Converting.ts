@@ -94,19 +94,30 @@ export class Converting {
   }
 
   /**
-   * The terminal of a converter on the wire's side and the one on the other: by their types, or for two widths of one
-   * type by their widths, a source taken by an input and given by an output.
+   * The terminal of a converter on the wire's side and the one on the other: each joins the type on its side with the
+   * same bits, a terminal of that very type first; for two widths of one type, a source taken by an input and given by
+   * an output.
    */
   private sides(terminals: readonly Terminal[], wire: WireType): [Terminal, Terminal] | undefined {
     const [from, to] = [Reachable.sideAt(this.sheet, this.from), Reachable.sideAt(this.sheet, this.to)];
     if (from === undefined || to === undefined || to.type.id !== wire.id) {
-      const own = terminals.find((terminal) => terminal.wireType === wire.id);
-      const other = terminals.find((terminal) => terminal !== own && terminal.wireType !== wire.id);
+      const own = this.side(terminals, wire, from?.width);
+      const rest = terminals.filter((terminal) => terminal !== own && terminal.wireType !== wire.id);
+      const other = to === undefined ? rest[0] : this.side(rest, to.type, to.width);
       return own === undefined || other === undefined ? undefined : [own, other];
     }
     const own = terminals.find((each) => each.width === from.width && each.drives !== from.driven);
     const other = terminals.find((each) => each !== own && each.width === to.width && each.drives !== to.driven);
     return own === undefined || other === undefined ? undefined : [own, other];
+  }
+
+  /** The terminal of `terminals` for a side of type `type` and, when known, of `width` bits. */
+  private side(terminals: readonly Terminal[], type: WireType, width: number | undefined): Terminal | undefined {
+    const { wireTypes } = this.sheet.catalog.data;
+    const wide = terminals.filter((terminal) => width === undefined || terminal.width === width);
+    const joins = (terminal: Terminal): boolean =>
+      wireTypes.ofNet([type.id, terminal.wireType])?.joins.includes(type.id) === true;
+    return wide.find((terminal) => terminal.wireType === type.id) ?? wide.find(joins);
   }
 
   /** The points around the end where a converter may have its middle: back towards the start, and to either side. */

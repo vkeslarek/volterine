@@ -1,10 +1,10 @@
 import { useState } from "react";
 
-import { useStudio } from "../../hooks/useStudio";
 import type { Extents } from "../../model/PlotLimits";
 import { RangeBar, type Grip, type Small } from "../../model/RangeBar";
 import { Screen } from "../../model/Screen";
 import type { AxisScale } from "../../plot/AxisScale";
+import { useChange } from "../../hooks/useCard";
 
 /** The height of the bar in CSS pixels. */
 const HEIGHT = 20;
@@ -25,14 +25,14 @@ export function RunBar(props: {
   curves: readonly Small[];
   data: Extents;
 }) {
-  const studio = useStudio();
+  const change = useChange();
   const { x, whole, width, data } = props;
   const [held, setHeld] = useState<Held | undefined>(undefined);
   const [left, right] = RangeBar.window(x, whole);
   const beyond = RangeBar.beyond(x, data.x);
   const drag = (taken: Held, at: number) => {
     const next = RangeBar.dragged(taken.grip, taken.start, whole, (at - taken.from) / width);
-    studio.results.change((plot) => RangeBar.applied(plot, taken.start, next, taken.grip, data));
+    change((plot) => RangeBar.applied(plot, taken.start, next, taken.grip, data));
   };
   return (
     <svg
@@ -47,7 +47,7 @@ export function RunBar(props: {
         if (RangeBar.takes(event.key)) {
           event.preventDefault();
           event.stopPropagation();
-          studio.results.change((plot) => RangeBar.keyed(plot, x, event.key, data));
+          change((plot) => RangeBar.keyed(plot, x, event.key, data));
         }
       }}
       onPointerDown={(event) => {
@@ -62,7 +62,7 @@ export function RunBar(props: {
           event.target instanceof Element ? RangeBar.grip(event.target.getAttribute("data-grip")) : undefined;
         const start = grip === undefined ? RangeBar.centred(x, whole, at / width) : x;
         if (grip === undefined) {
-          studio.results.change((plot) => RangeBar.applied(plot, x, start, "window", data));
+          change((plot) => RangeBar.applied(plot, x, start, "window", data));
         }
         setHeld({ grip: grip ?? "window", from: at, start });
       }}
@@ -75,7 +75,7 @@ export function RunBar(props: {
         setHeld(undefined);
       }}
       onDoubleClick={() => {
-        studio.results.change((plot) => ({ ...plot, x: undefined }));
+        change((plot) => ({ ...plot, x: undefined }));
       }}
     >
       <title>Drag the window to move, an end of it to magnify; double-click for the whole run</title>

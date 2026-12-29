@@ -86,6 +86,12 @@ pub struct Part {
     /// Whether what the part gives waits for an edge and not only for what is on its inputs: no loop goes through it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub memory: bool,
+    /// Whether a part that keeps a value gives its input at every point of a DC sweep, as a sample and hold does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows_at_rest: bool,
+    /// The output whose value the sheet shows beside the part after a transient or a DC sweep: a meter's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<Shows>,
     /// Whether the part holds the voltage between its terminals whatever is on them, as an ideal source does: a net
     /// it holds against a ground or a supply joins nothing that is on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -100,6 +106,9 @@ pub struct Part {
     /// The signal of its modules that is the level its inputs call for, whatever it holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level_signal: Option<String>,
+    /// The terminals of a switch that two of, in series across a supply, short it when both are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg: Option<Leg>,
     /// The input of its modules that says the first point has settled, which a gate that holds a level waits for. The
     /// drawing joins it, so it is no terminal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,6 +187,18 @@ impl Repeats {
     }
 }
 
+/// The ports of a switch that may be one of a leg.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Leg {
+    /// The end toward the supply's higher side.
+    pub upper: String,
+    /// The end toward its lower side.
+    pub lower: String,
+    /// The level that turns it on.
+    pub gate: String,
+}
+
 /// A port that a param of the part makes longer or shorter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -201,6 +222,16 @@ pub struct Repeats {
     /// The setting whose bits the elements share: the param then lists the width of each, low bits first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups_of: Option<String>,
+}
+
+/// The output whose last value a part shows beside itself after a run.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    /// The port that gives it.
+    pub output: String,
+    /// The unit written after the number, empty for a number of the sheet's own.
+    pub unit: String,
 }
 
 /// A whole number of a part that no module takes as a param.
@@ -413,6 +444,9 @@ pub struct Palette {
     /// The module that drives the `settled_port` of every part that has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<String>,
+    /// The module that stops a run when both switches of a leg are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leg_guard: Option<String>,
     /// The waveforms.
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.
@@ -443,6 +477,22 @@ pub struct Symbol {
     /// The layout of the pins of a repeated port, whose one pin in `pins` gives their place across.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<PinRepeat>,
+    /// The value it draws in its body, for a part that is one value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<HeldValue>,
+}
+
+/// A value written in the body of a symbol, which is as wide as the text needs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeldValue {
+    /// The param that holds it.
+    pub param: String,
+    /// The body with a short value: left, top, right and bottom. It grows to the left.
+    pub frame: [f64; 4],
+    /// What is written for a value that is not written as it is.
+    #[serde(default)]
+    pub written: IndexMap<String, String>,
 }
 
 /// The parts and their models.

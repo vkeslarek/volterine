@@ -2,6 +2,7 @@ import { useView } from "../hooks/useStudio";
 import { CloseDialog } from "./CloseDialog";
 import { NewDialog } from "./NewDialog";
 import { OpenDialog } from "./OpenDialog";
+import { ReplaceBoardDialog } from "./ReplaceBoardDialog";
 import { RunDialog } from "./RunDialog";
 
 /** The dialog that is open, if one is. */
@@ -18,5 +19,7 @@ export function Dialogs() {
       return <RunDialog />;
     case "close":
       return <CloseDialog directory={dialog.directory} />;
+    case "replace-board":
+      return <ReplaceBoardDialog directory={dialog.directory} />;
   }
 }

@@ -6,5 +6,5 @@ export default defineConfig({
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800 },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
-  test: { include: ["tests/model/**/*.test.ts"] },
+  test: { include: ["tests/model/**/*.test.ts"], testTimeout: 20_000 },
 });

@@ -128,3 +128,71 @@ there yet (6), digital logic tracks (4).
 | T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
 | T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
 | T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 8: tasks
+
+Bounds: design.md section 9, the delivery "Switches and power electronics". Branch `feature/power-electronics`, on
+`feature/logic-library`. Behaviours are those of spec.md.
+
+## Behaviours of this delivery
+
+In: TW-23 to TW-27, TW-29 for the 7 parts of "Switches", the 13 of "Power electronics" and Three-phase sine (design.md
+section 6), in two groups of their own.
+
+Not in: the PWM of one reference (delivery 6): a clock or a relay gives the levels here. Switching losses: the switches
+change in no time, as design.md gives them only resistances and a diode drop.
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| Ideal switch | An on and an off resistance, both above 0, so that no drawing of switches is singular: a short is a large current and an opened coil a very high voltage, which the help says |
+| Shoot-through | Both switches of a leg on once an instant has settled stops the run, naming the bridge |
+| Gate drive | The switch that turns on waits the dead time; the PWM's carrier is a triangle at 1 when the run starts |
+| Machines at the start | A DC motor starts a transient at its initial speed with no current and shows its steady speed at an operating point. A motor fed by alternating voltages has no such point: the start, an operating point and a DC sweep hold its currents, speed and angle at their own params, 0 unless set |
+| Two switches across a supply | Two switches with diode in series across nets held at a voltage, both on, stop the run, named both; any other pair in series may both be on |
+| A starved constant-power load | Its power taken is one of its readings |
+| A value drawn | A symbol that is one value writes it in its body, which grows with the text |
+| A load | The load terminal of a motor is a signal input like any other: something drives it, a constant 0 for none |
+| Constant-power load | Below its lowest voltage the current falls to nothing at 0 V, so that Newton finds the point from nothing |
+| A port of a fixed width | A number written in a port's type is its width on the sheet |
+| A loop through signals and the circuit | A signal output that a terminal of the circuit reads is on the way of values, so that such a loop is named as one |
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | The two library files, their palette, symbols, titles and help; Three-phase sine; speed and torque of the motors | TW-23 to TW-27, TW-29 | core `power`: every part in one transient against its closed form, a motor's operating point; core `signals` for the sine |
+| T35 | A bus of a fixed width; a loop closed through a signal and the circuit named; what the parts refuse | TW-09, TW-15 | core `power` (refusals) |
+| T36 | A journey in headless Chrome: a half bridge and a DC motor drawn and run, its speed and torque read; README | TW-29 | browser `power` |
+| T37 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 6: tasks
+
+The converters of N bits, sample and hold, PWM, the sensors and the meters (design, sections 6 and 9). The new parts
+are in `interfaces.msl` and `measuring.msl`: `converters.msl` stays as it was, so that a project of before generates
+the same text.
+
+## Behaviours of this delivery
+
+- Comparator, level shifter, ADC and DAC of N bits (each also with a reference), sample and hold, oscillator set by a
+  signal, voltage and current sensors and sources, number and bus both ways.
+- PWM of a signal or of a bus: sawtooth or triangle, dead time between the outputs, 0 and all of a period; the duty
+  is taken at the start of each period, by the mechanism the sampled blocks share.
+- Mean and RMS over a window, peak and minimum hold, power, frequency, phase, duty, edge count, stop the run. A meter
+  gives a signal or a bus, which probes, plots and the values on the sheet read as any other.
+- What the operating point gives, and what a value at an edge does, is said in the part's help.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | The two library files, their palettes, symbols, titles and the group Measuring | all | core `interfaces`: every part on one sheet against closed forms, a buck converter under a sampled controller among them |
+| T35 | On the sheet: a buck drawn with the palette, run and read | PWM, meters | browser `converters` |
+| T37 | A meter shows beside itself what a transient or a DC sweep ends at (`shows` of the palette), grey after a change | the meters | core `interfaces`, browser `converters` |
+| T38 | A voltage met with a bus is offered the ADC or the DAC of its width; "Stop the run" says its message; a loop with no delay through the number of a bus is named | converters | browser `converters`, core `logic` |
+| T36 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+## Not in
+
+- The comparator among the converters offered on the spot: its second input would be left open.

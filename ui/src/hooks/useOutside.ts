@@ -87,7 +87,10 @@ export function useStartUp(): void {
     void studio.projects.boot().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
     return studio.backend.guardClosing(
       () => studio.projects.unsaved(),
-      () => studio.projects.settled(),
+      () => {
+        studio.projects.keepViews();
+        return studio.projects.settled();
+      },
     );
   }, [studio]);
 }

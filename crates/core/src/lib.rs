@@ -25,6 +25,7 @@ pub mod model_readings;
 pub mod netlist;
 pub mod param_title;
 pub mod piperine;
+pub mod plots_file;
 pub mod project_folder;
 pub mod quantity;
 pub mod refusal;

@@ -1,5 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
+import { Board, type BoardState } from "./Board";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
@@ -8,7 +9,6 @@ import type { Design } from "./Design";
 import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
 import { History } from "./History";
-import type { PlotState } from "./Plot";
 import type { OperatingData, ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Selection } from "./Keys";
 import type { ValuesShown } from "./SheetValues";
@@ -22,11 +22,12 @@ export interface Found {
   readonly issues: readonly Issue[];
 }
 
-/** What a project's results area holds: the results, the one in view and the plot of each analysis. */
+/** What a project's results area holds: the results, the one in view and the board of plots. */
 export interface ResultsView {
   readonly list: readonly ResultSummary[];
   readonly shown: ResultAnalysis | undefined;
-  readonly plots: Readonly<Partial<Record<ResultAnalysis, PlotState>>>;
+  /** The plots of the project, of every analysis. */
+  readonly board: BoardState;
   /** The parts of the operating point, of the run they were read from. */
   readonly operating: OperatingData | undefined;
 }
@@ -62,7 +63,8 @@ export type Dialog =
   | { readonly kind: "new" }
   | { readonly kind: "open" }
   | { readonly kind: "run" }
-  | { readonly kind: "close"; readonly directory: string };
+  | { readonly kind: "close"; readonly directory: string }
+  | { readonly kind: "replace-board"; readonly directory: string };
 
 /** The run of one project. */
 export interface Run {
@@ -157,7 +159,7 @@ export class States {
   }
 
   /** A tab of a project just opened. */
-  public static tab(directory: string, design: Design, viewport = new Viewport()): Tab {
+  public static tab(directory: string, design: Design, viewport = new Viewport(), board = Board.of([], "none")): Tab {
     return {
       directory,
       design,
@@ -168,7 +170,7 @@ export class States {
       issues: [],
       inTheWay: [],
       found: undefined,
-      results: { list: [], shown: undefined, plots: {}, operating: undefined },
+      results: { list: [], shown: undefined, board, operating: undefined },
     };
   }
 
@@ -189,7 +191,8 @@ export class States {
 
   /** Whether a tab has changes that are not on disk. */
   public static dirty(tab: Tab): boolean {
-    return tab.design !== tab.saved && JSON.stringify(tab.design) !== JSON.stringify(tab.saved);
+    const drawn = tab.design !== tab.saved && JSON.stringify(tab.design) !== JSON.stringify(tab.saved);
+    return drawn || Board.dirty(tab.results.board);
   }
 
   /** The name of a project: its folder's. */

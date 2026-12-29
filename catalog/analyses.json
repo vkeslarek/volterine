@@ -64,7 +64,7 @@
         {"waveforms": ["pulse", "piecewise_linear"], "why": "it keeps the time of its next corner, so no period is found: use a sine, or a long transient"},
         {"models": ["Bjt", "Vbic", "Jfet2", "Hfet1"], "why": "it keeps the time of its last step, so no period repeats"},
         {"models": ["LossyTransmissionLine", "Hisim2"], "why": "it takes far too long: hours where the others take seconds"},
-        {"models": ["Clock", "LogicInput"], "why": "it cannot follow logic that switches, so no period is found"},
+        {"phase_grows": true, "why": "its phase never comes back, and a periodic run of it takes memory without end: use a long transient"},
         {"models": ["DFlipFlop"], "closed_loops": true, "why": "it keeps a value, and no periodic state is found with one: use a long transient"}
       ],
       "warns": [

@@ -16,6 +16,7 @@ mod pyramid;
 pub mod reader;
 pub mod recording;
 mod spread;
+pub mod statistics;
 pub mod store;
 pub mod table;
 

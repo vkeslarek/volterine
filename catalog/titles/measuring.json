@@ -1,0 +1,6 @@
+[
+  {"modules": ["WindowMean", "WindowRms"], "params": {"window": "Window (s)"}},
+  {"modules": ["FrequencyMeter"], "params": {"level": "Level crossed", "hysteresis": "Hysteresis"}},
+  {"modules": ["PhaseMeter"], "params": {"level": "Level crossed"}},
+  {"modules": ["EdgeCounter"], "params": {"edge": "Edges", "delay": "Delay (s)"}}
+]

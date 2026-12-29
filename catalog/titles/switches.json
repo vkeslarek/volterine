@@ -1,0 +1,7 @@
+[
+  {"modules": ["ManualSwitch"], "params": {"on_resistance": "On resistance (Ω)", "off_resistance": "Off resistance (Ω)", "state": "State"}},
+  {"modules": ["LogicSwitch"], "params": {"on_resistance": "On resistance (Ω)", "off_resistance": "Off resistance (Ω)", "closed_when": "Closed when"}},
+  {"modules": ["ChangeoverSwitch"], "params": {"on_resistance": "On resistance (Ω)", "off_resistance": "Off resistance (Ω)"}},
+  {"modules": ["TimedSwitch"], "params": {"on_resistance": "On resistance (Ω)", "off_resistance": "Off resistance (Ω)", "closes_at": "Closes at (s)", "opens_at": "Opens at (s)"}},
+  {"modules": ["ThresholdSwitch"], "params": {"threshold": "Threshold"}}
+]

@@ -55,7 +55,8 @@ export function useDerived(summary: ResultSummary | undefined, plot: PlotState |
       const answers = new Map<string, Answered>();
       for (const text of Array.isArray(written) ? written.map(String) : []) {
         const { directory, summary: asked } = target;
-        const answer = await studio.results.read(directory, asked, () => studio.computing.curve(target, text));
+        const request = ["expression", text, target.design];
+        const answer = await studio.results.read(directory, asked, request, () => studio.computing.curve(target, text));
         // None of a result that a run has replaced meanwhile: the next one is asked in its turn.
         if (answer === undefined) {
           return;
@@ -93,7 +94,8 @@ export function useMeasured(summary: ResultSummary, plot: PlotState) {
       for (const [id, text, range] of Results.requests(requests)) {
         const { directory, summary: asked } = target;
         const ask = () => studio.computing.measure(target, text, range);
-        const answer = await studio.results.read(directory, asked, ask);
+        const request = ["measurement", text, range, target.design];
+        const answer = await studio.results.read(directory, asked, request, ask);
         if (answer === undefined) {
           return;
         }
