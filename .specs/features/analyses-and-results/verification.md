@@ -173,6 +173,7 @@ than half would say it in all of them.
   60 000 points; with 2 000 points 29 and 76 kHz at 5 and 10 %). On a square wave 1 % already gives 131 kHz. The duty stays within 1.2 % throughout. The rule before gave 20 kHz at 2.5 %.
 - A dip in the middle of each level, from 10 % of the step, or a third harmonic of 25 to 50 %: 60 kHz, with the note.
 - Second harmonic of 40 % or more: 40 kHz, with the note.
+- Ringing past what was asked, 68 % at 400 kHz: at 5 and 50 % the note comes; at 95 % the duty reads 50 % **without** it, of D5-8's kind.
 
 ### Tests
 
