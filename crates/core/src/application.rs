@@ -29,6 +29,7 @@ use crate::results::export::{Export, ExportQuery};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
+use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
@@ -71,6 +72,8 @@ struct Arguments {
     run: Option<String>,
     /// The identity of a part.
     part: Option<String>,
+    /// The plots of the board, when the save is to write them.
+    board: Option<Vec<Value>>,
 }
 
 impl Arguments {
@@ -217,7 +220,7 @@ impl Application {
         }
     }
 
-    /// The commands of expressions, measurements and export; none for any other command.
+    /// The commands of expressions, measurements, statistics and export; none for any other command.
     fn analysis_of_results(&self, name: &str, arguments: &Value) -> Result<Option<Value>, Refusal> {
         let answered = match name {
             "expression" => {
@@ -229,6 +232,10 @@ impl Application {
                 Application::answer(&self.results.measurement(&query, self.catalog()?)?)?
             }
             "functions" => Application::answer(&FUNCTIONS)?,
+            "statistics" => {
+                let query: StatisticsQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.statistics(&query)?)?
+            }
             "export_csv" => {
                 let query: ExportQuery = Application::read(name, arguments.clone())?;
                 match &query.path {
@@ -281,15 +288,23 @@ impl Application {
             )));
         }
         let design = folder.read()?;
-        Ok(json!({ "directory": folder.directory, "design": design }))
+        // A board that cannot be read is said, and the project opens without it.
+        let (board, fault) = match folder.board() {
+            Ok(board) => (board, None),
+            Err(refusal) => (None, Some(refusal.message)),
+        };
+        Ok(json!({ "directory": folder.directory, "design": design, "board": board, "boardFault": fault }))
     }
 
-    /// Writes the design and its source.
+    /// Writes the design and its source, and the board when the page gives one.
     fn save_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
         let design = Arguments::need(arguments.design, "design")?;
         let catalog = self.catalog()?;
         let source = folder.save(&design, catalog)?;
+        if let Some(plots) = &arguments.board {
+            folder.save_board(plots)?;
+        }
         let drawn = Generator::new(catalog).generate(&design, "design");
         Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way }))
     }

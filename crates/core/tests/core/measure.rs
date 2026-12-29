@@ -16,7 +16,7 @@ use volterine_core::results::reader::ResultReader;
 use crate::support::{Bench, Drawing};
 
 /// A signal of the test: what it is called, its unit, its terminals and its samples, with a phase over frequency.
-struct Signal {
+pub(crate) struct Signal {
     name: &'static str,
     unit: &'static str,
     terminals: &'static [&'static str],
@@ -26,7 +26,7 @@ struct Signal {
 
 impl Signal {
     /// A real quantity.
-    fn of(name: &'static str, unit: &'static str, values: Vec<f64>) -> Signal {
+    pub(crate) fn of(name: &'static str, unit: &'static str, values: Vec<f64>) -> Signal {
         Signal {
             name,
             unit,
@@ -38,16 +38,16 @@ impl Signal {
 }
 
 /// A result written by the test, and the drawing its names are read on.
-struct Written {
-    folder: tempfile::TempDir,
-    reader: ResultReader,
-    run: String,
+pub(crate) struct Written {
+    pub(crate) folder: tempfile::TempDir,
+    pub(crate) reader: ResultReader,
+    pub(crate) run: String,
     design: Design,
 }
 
 impl Written {
     /// A finished result of `signals` on `scale`, called `name` in `unit`, logarithmic when `logarithmic`.
-    fn of(design: Design, scale: (&str, &str, bool), at: &[f64], signals: Vec<Signal>) -> Written {
+    pub(crate) fn of(design: Design, scale: (&str, &str, bool), at: &[f64], signals: Vec<Signal>) -> Written {
         let folder = tempfile::tempdir().expect("a folder");
         let results = ResultFolder::of(folder.path(), "transient");
         std::fs::create_dir_all(&results).expect("the folder");
@@ -107,7 +107,7 @@ impl Written {
     }
 
     /// Signals over time.
-    fn timed(at: &[f64], signals: Vec<Signal>) -> Written {
+    pub(crate) fn timed(at: &[f64], signals: Vec<Signal>) -> Written {
         Written::of(Design::empty(), ("time", "s", false), at, signals)
     }
 
@@ -176,11 +176,11 @@ impl Written {
 }
 
 /// Shapes of the test.
-struct Shape;
+pub(crate) struct Shape;
 
 impl Shape {
     /// Times from 0 to `end`, uneven.
-    fn uneven(end: f64, count: usize) -> Vec<f64> {
+    pub(crate) fn uneven(end: f64, count: usize) -> Vec<f64> {
         let step = end / (count - 1) as f64;
         (0..count)
             .map(|place| {

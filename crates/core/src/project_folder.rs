@@ -8,6 +8,7 @@ use crate::design_file::DesignFile;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
 use crate::library::{CarriedFile, Library};
+use crate::plots_file::PlotsFile;
 use crate::refusal::Refusal;
 
 /// The source of a project whose design is empty.
@@ -90,6 +91,21 @@ impl ProjectFolder {
         let path = self.directory.join("design.json");
         let text = std::fs::read_to_string(&path).map_err(|error| Refusal::file(&path, &error))?;
         DesignFile::read(&text)
+    }
+
+    /// The plots of the board; none where the project has no `plots.json`.
+    pub fn board(&self) -> Result<Option<Vec<serde_json::Value>>, Refusal> {
+        let path = self.directory.join(PlotsFile::NAME);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => PlotsFile::read(&text).map(Some),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(Refusal::file(&path, &error)),
+        }
+    }
+
+    /// Writes the board of `plots`.
+    pub fn save_board(&self, plots: &[serde_json::Value]) -> Result<(), Refusal> {
+        self.write(PlotsFile::NAME, &PlotsFile::write(plots)?)
     }
 
     /// The package name in `Piperine.toml`.
