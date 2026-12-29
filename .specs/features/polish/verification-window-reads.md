@@ -2,7 +2,7 @@
 
 Judged 2026-12-29 at c083161, with the repair below.
 
-- Same numbers: 2 400 windows with their ends at and beside places of 16 to 65 536 rows, of 3, 97 and 858 pixels, linear
+- Same numbers: up to 2 400 windows (those of few rows left out) with their ends at and beside places of 16 to 65 536 rows, of 3, 97 and 858 pixels, linear
   and logarithmic, over a result that grew in 60 steps, each equal to the plain computation.
 - A run that replaces another while a window is read: the run is named at each look, and another is refused. Kept as a
   test, 1 s.
