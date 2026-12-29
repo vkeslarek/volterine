@@ -33,10 +33,14 @@ export class Keyboard {
   /** Actions by stroke, written `control+shift+key`. */
   private readonly actions: ReadonlyMap<string, () => void>;
 
+  /** The pointer, which holds the offer of a converter. */
+  private readonly pointing: Pointing;
+
   /** The keys of the editor. */
   public constructor(store: Store, editing: Editing, pointing: Pointing, commands: Commands) {
     const { save, run, runAgain, results } = commands;
     this.store = store;
+    this.pointing = pointing;
     this.commands = commands;
     this.actions = new Map<string, () => void>([
       [
@@ -113,25 +117,25 @@ export class Keyboard {
       [
         "w",
         () => {
-          store.set({ tool: TOOLS.wire });
+          pointing.hold(TOOLS.wire);
         },
       ],
       [
         "g",
         () => {
-          store.set({ tool: TOOLS.ground });
+          pointing.hold(TOOLS.ground);
         },
       ],
       [
         "l",
         () => {
-          store.set({ tool: TOOLS.label });
+          pointing.hold(TOOLS.label);
         },
       ],
       [
         "p",
         () => {
-          store.set({ tool: TOOLS.probe });
+          pointing.hold(TOOLS.probe);
         },
       ],
       [
@@ -201,6 +205,9 @@ export class Keyboard {
     const name = `${modifiers}${stroke.key.toLowerCase()}`;
     const action = this.actions.get(name);
     if (this.store.get().dialog.kind === "none") {
+      if (this.offer(name)) {
+        return true;
+      }
       if (this.commands.plot.press(name)) {
         return true;
       }
@@ -212,6 +219,14 @@ export class Keyboard {
     }
     // The browser's own reload and save must not take these from under a dialog.
     return name === "f5" || name === "control+s";
+  }
+
+  /** The keys of a converter in view; without one, Enter and Tab keep what they do elsewhere. */
+  private offer(name: string): boolean {
+    if (name === "enter") {
+      return this.pointing.accept();
+    }
+    return name === "tab" && this.pointing.another();
   }
 
   /** Changes which leg of a route comes first. */

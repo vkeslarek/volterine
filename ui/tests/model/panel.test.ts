@@ -17,7 +17,7 @@ class Params {
 
 describe("the panel", () => {
   const offset = Params.of("vo", "Offset", "V or A");
-  const module: ModuleSpec = { name: "Wave", params: [offset, Params.of("vto", "Threshold voltage", "V")] };
+  const module: ModuleSpec = { name: "Wave", ports: [], params: [offset, Params.of("vto", "Threshold voltage", "V")] };
 
   it("labels a param by title and unit, with the simulator's name beside", () => {
     const [first] = ParamList.all(module, "A").common;

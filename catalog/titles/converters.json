@@ -1,0 +1,10 @@
+[
+  {"modules": ["LogicInput"], "params": {"threshold": "Threshold (V)", "hysteresis": "Hysteresis (V)"}},
+  {
+    "modules": ["LogicOutput"],
+    "params": {
+      "low": "Low level (V)", "high": "High level (V)", "output_resistance": "Output resistance (Ω)", "delay": "Delay (s)",
+      "edge_time": "Rise and fall time (s)"
+    }
+  }
+]

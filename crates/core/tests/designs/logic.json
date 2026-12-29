@@ -1,0 +1,134 @@
+{
+ "format": "volterine-design",
+ "version": 1,
+ "components": [
+  {
+   "id": "K",
+   "name": "K",
+   "part": "clock",
+   "model": "Clock",
+   "at": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "mirror": false,
+   "params": {
+    "frequency": "1k",
+    "duty": "50",
+    "delay": "0",
+    "starts": "Low"
+   }
+  },
+  {
+   "id": "F",
+   "name": "F",
+   "part": "d-flip-flop",
+   "model": "DFlipFlop",
+   "at": [
+    14,
+    2
+   ],
+   "turn": 0,
+   "mirror": false,
+   "params": {
+    "edge": "Rising",
+    "reset_at": "AtOnce",
+    "delay": "0"
+   }
+  },
+  {
+   "id": "H",
+   "name": "H",
+   "part": "logic-constant",
+   "model": "LogicConstant",
+   "at": [
+    0,
+    12
+   ],
+   "turn": 0,
+   "mirror": false,
+   "params": {
+    "level": "Low"
+   }
+  }
+ ],
+ "wires": [
+  [
+   3,
+   0,
+   7,
+   0
+  ],
+  [
+   7,
+   0,
+   7,
+   3
+  ],
+  [
+   7,
+   3,
+   11,
+   3
+  ],
+  [
+   3,
+   12,
+   14,
+   12
+  ],
+  [
+   14,
+   6,
+   14,
+   12
+  ]
+ ],
+ "grounds": [],
+ "labels": [
+  {
+   "name": "back",
+   "at": [
+    17,
+    4
+   ]
+  },
+  {
+   "name": "back",
+   "at": [
+    11,
+    0
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "id": "Q",
+   "name": "Q",
+   "measures": "voltage",
+   "at": [
+    17,
+    0
+   ]
+  }
+ ],
+ "run": {
+  "analysis": "transient",
+  "temperature": "27",
+  "transient": {
+   "stop": "20u"
+  },
+  "ac": {
+   "from": "1k",
+   "to": "10M",
+   "per_decade": "10"
+  },
+  "dc": {
+   "sweep": "V1.dc",
+   "from": "0",
+   "to": "1",
+   "step": "0.1"
+  }
+ }
+}

@@ -1,10 +1,11 @@
 import type { Catalog } from "../model/Catalog";
 import type { Label } from "../model/Design";
+import { Ink } from "../model/Ink";
 import { SymbolStrokes } from "./SymbolStrokes";
 
 /** A net label: its name, or the bar of a supply when the name is one. */
-export function NetLabel(props: { catalog: Catalog; label: Label; state: string }) {
-  const { catalog, label, state } = props;
+export function NetLabel(props: { catalog: Catalog; label: Label; state: string; token?: string | undefined }) {
+  const { catalog, label, state, token } = props;
   const [x, y] = label.at;
   const supply = catalog.data.supplies.find((candidate) => candidate.label === label.name);
   const shape = supply === undefined ? undefined : catalog.symbol(supply.symbol);
@@ -20,7 +21,7 @@ export function NetLabel(props: { catalog: Catalog; label: Label; state: string 
     );
   }
   return (
-    <g className={`label ${state}`}>
+    <g className={`label ${state}`} style={Ink.of("--ink", token)}>
       <circle cx={x} cy={y} r={0.18} />
       <text x={x + 0.3} y={y - 0.4}>
         {label.name}

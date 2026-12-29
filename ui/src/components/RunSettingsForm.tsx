@@ -38,13 +38,24 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
       </div>
       <div className="run-fields">
         {settings.analysis === "transient" ? (
-          <TextField
-            label="stop time (s)"
-            value={transient.stop}
-            commit={(stop) => {
-              change({ transient: { stop } });
-            }}
-          />
+          <>
+            <TextField
+              label="stop time (s)"
+              value={transient.stop}
+              commit={(stop) => {
+                change({ transient: { ...transient, stop } });
+              }}
+            />
+            <TextField
+              label="largest step (s)"
+              value={transient.max_step ?? ""}
+              placeholder="chosen by the simulator"
+              hint="Set it when a fast signal is missed: a logic input counts no edge that comes and goes within one step."
+              commit={(max_step) => {
+                change({ transient: { ...transient, max_step } });
+              }}
+            />
+          </>
         ) : null}
         {settings.analysis === "ac" ? (
           <>

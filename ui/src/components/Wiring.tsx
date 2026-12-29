@@ -1,11 +1,14 @@
 import { memo } from "react";
 
 import { Geometry } from "../model/Geometry";
+import { Ink } from "../model/Ink";
 import { Keys, type Selection } from "../model/Keys";
+import { NetTypes } from "../model/NetTypes";
 import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
 import { WireSet } from "../model/Wires";
 import { SymbolStrokes } from "./SymbolStrokes";
+import { TerminalGlyph } from "./TerminalGlyph";
 
 /** The wires, a dot at every connection, an open ring where nothing is joined, and the grounds. */
 export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Selection }) {
@@ -14,11 +17,17 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
   const dots = sheet.joints();
   const crossings = sheet.crossings();
   const ends = sheet.connections();
+  const types = NetTypes.of(sheet);
   const ground = catalog.symbol("ground");
   return (
     <>
-      {Readout.wires(sheet, selection).map(({ wire, state }) => (
-        <path key={wire.join()} className={`wire ${state}`} d={WireSet.stroke(wire, crossings)} />
+      {Readout.wires(sheet, selection).map(({ wire, state, type }) => (
+        <path
+          key={wire.join()}
+          className={`wire ${state}`}
+          style={Ink.wire(type)}
+          d={WireSet.stroke(wire, crossings)}
+        />
       ))}
       {ground === undefined
         ? null
@@ -28,16 +37,17 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
             </g>
           ))}
       {ends.map(({ at, joined }) => (
-        <circle
-          key={Geometry.key(at)}
-          className={joined ? "connected" : "terminal"}
-          cx={at[0]}
-          cy={at[1]}
-          r={joined ? 0.16 : 0.26}
-        />
+        <TerminalGlyph key={Geometry.key(at)} at={at} joined={joined} look={types.look(at)} />
       ))}
       {dots.map((at) => (
-        <circle key={Geometry.key(at)} className="joint" cx={at[0]} cy={at[1]} r={0.32} />
+        <circle
+          key={Geometry.key(at)}
+          className="joint"
+          style={Ink.wire(types.at(at))}
+          cx={at[0]}
+          cy={at[1]}
+          r={0.32}
+        />
       ))}
     </>
   );

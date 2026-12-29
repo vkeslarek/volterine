@@ -4,6 +4,7 @@ use crate::support::{Bench, Drawing};
 use volterine_core::catalog::Catalog;
 use volterine_core::design_file::DesignFile;
 use volterine_core::generator::{GeneratedSource, Generator};
+use volterine_core::netlist::Netlist;
 use volterine_core::piperine::{ParamKind, Piperine};
 
 /// A source written to a project and checked by Piperine.
@@ -47,13 +48,16 @@ fn the_palette_names_what_piperine_has() {
             let module = catalog.module(model).expect("the model exists");
             for port in &module.ports {
                 assert!(
-                    part.ports.contains(port) || part.ties.contains_key(port),
-                    "{}: port `{port}` of {model} has no pin and no tie",
-                    part.id
+                    part.ports.contains(&port.name)
+                        || part.ties.contains_key(&port.name)
+                        || part.settled_port.as_ref() == Some(&port.name),
+                    "{}: port `{}` of {model} has no pin and no tie",
+                    part.id,
+                    port.name
                 );
             }
             for port in part.ports.iter().chain(part.ties.keys()) {
-                assert!(module.ports.contains(port), "{}: {model} has no port `{port}`", part.id);
+                assert!(module.port(port).is_some(), "{}: {model} has no port `{port}`", part.id);
             }
             for name in part.sets.keys() {
                 assert!(
@@ -68,8 +72,13 @@ fn the_palette_names_what_piperine_has() {
                 .iter()
                 .any(|model| catalog.module(model).is_some_and(|module| module.param(name).is_some()))
         };
+        let counted = part.repeats.as_ref().map(|repeats| &repeats.param);
         for name in part.starts.keys().chain(&part.common) {
-            assert!(known(name), "{}: no model has a param `{name}`", part.id);
+            assert!(
+                known(name) || counted == Some(name),
+                "{}: no model has a param `{name}`",
+                part.id
+            );
         }
     }
     for (name, params) in &catalog.palette.waveforms.starts {
@@ -96,8 +105,8 @@ fn the_palette_names_what_piperine_has() {
 }
 
 #[test]
-fn the_three_designs_give_their_sources() {
-    for name in ["low_pass", "amplifier", "inverter"] {
+fn the_designs_give_their_sources() {
+    for name in ["low_pass", "amplifier", "inverter", "logic", "mixed"] {
         let design = DesignFile::read(&Bench::fixture(&format!("{name}.json"))).expect("a design");
         let source = Generator::new(Bench::catalog()).generate(&design, name);
         assert_eq!(source.issues, [], "{name}");
@@ -109,16 +118,26 @@ fn the_three_designs_give_their_sources() {
 #[test]
 fn every_part_with_each_model_passes_the_check() {
     let catalog = Bench::catalog();
-    let mut drawing = Drawing::new();
+    // One constant drives every input that carries no current; every output keeps a net of its own.
+    let mut drawing = Drawing::new()
+        .part("H1", "logic-constant", [0, -40])
+        .net("level", &["H1.q"]);
     let mut number = 0;
     for part in &catalog.palette.parts {
         for model in &part.models {
             number += 1;
             let name = format!("X{number}");
             drawing = drawing.part_of(&name, &part.id, model, [number * 20, 0]);
-            let ids: Vec<String> = part.ports.iter().map(|port| format!("{name}.{port}")).collect();
-            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            drawing = drawing.net("gnd", &ids);
+            let placed = drawing.design.component(&name).expect("placed");
+            for terminal in Netlist::terminals(placed, catalog) {
+                let own = format!("{name}_{}", terminal.port.replace(['[', ']'], ""));
+                let net = match terminal.wire_type.as_str() {
+                    "electrical" => "gnd",
+                    _ if terminal.drives => own.as_str(),
+                    _ => "level",
+                };
+                drawing = drawing.net(net, &[&terminal.id]);
+            }
         }
     }
     for (place, waveform) in catalog.palette.waveforms.models.iter().enumerate() {
@@ -190,4 +209,141 @@ fn each_fault_is_on_its_element() {
     missing.design.components[0].params.clear();
     let source = generator.generate(&missing.design, "faulty");
     assert_eq!(source.issues[0].message, "R1: `r` is required");
+}
+
+#[test]
+fn a_name_the_simulator_keeps_is_refused_where_it_would_not_run() {
+    let generator = Generator::new(Bench::catalog());
+    let faults = |drawing: &Drawing| -> Vec<String> {
+        let source = generator.generate(&drawing.design, "kept");
+        source.issues.into_iter().map(|issue| issue.message).collect()
+    };
+    let part = |name: &str| {
+        let ids = [format!("{name}.p"), format!("{name}.n")];
+        Drawing::new()
+            .part(name, "resistor", [0, 0])
+            .net("gnd", &[&ids[0], &ids[1]])
+    };
+    let net = |name: &str| {
+        Drawing::new()
+            .part("R1", "resistor", [0, 0])
+            .part("R2", "resistor", [0, 10])
+            .net(name, &["R1.p", "R2.p"])
+            .net("gnd", &["R1.n", "R2.n"])
+    };
+    let kept =
+        |name: &str| format!("`{name}` is a name the simulator keeps for itself: choose another, such as `{name}1`");
+    assert_eq!(
+        faults(&part("H")),
+        Vec::<String>::new(),
+        "a constant of a type is no name of its own"
+    );
+    for name in [
+        "PI",
+        "BOLTZMANN_CONSTANT",
+        "inf",
+        "None",
+        "Current",
+        "bool",
+        "UInt",
+        "Power",
+        "Electrical",
+        "Bit",
+        "v",
+        "i",
+        "emit",
+        "settle",
+    ] {
+        assert_eq!(faults(&part(name)), [kept(name)], "a part");
+    }
+    for name in ["Electrical", "Bit", "v", "i", "emit", "settle"] {
+        assert_eq!(
+            faults(&net(name)),
+            [kept(name), kept(name)],
+            "a net, at each of its labels"
+        );
+    }
+    // A net may take the name of a constant or of a unit: the source never reads them.
+    for name in ["PI", "Power", "Current", "analysis"] {
+        assert_eq!(faults(&net(name)), Vec::<String>::new(), "a net {name}");
+    }
+}
+
+#[test]
+fn a_word_of_the_language_names_nothing_drawn() {
+    let kept = &Bench::catalog().kept_names;
+    for name in ["_", "if", "let", "out", "Top", "gnd", "Resistor", "Analysis"] {
+        assert!(kept.words.contains(name), "{name} is refused as it is typed");
+    }
+    for name in ["Clock", "AndGate", "R1", "v"] {
+        assert!(!kept.words.contains(name), "{name}");
+    }
+}
+
+#[test]
+fn only_a_sheet_with_a_closed_loop_of_gates_carries_the_event_of_the_start() {
+    let write = |drawing: Drawing| Generator::new(Bench::catalog()).generate(&drawing.design, "gates");
+    let gates = || {
+        Drawing::new()
+            .part("A", "inverter", [0, 0])
+            .part("B", "inverter", [20, 0])
+            .net("one", &["A.y", "B.a"])
+    };
+    let chain = write(
+        gates()
+            .part("H", "logic-constant", [0, 20])
+            .net("first", &["H.q", "A.a"])
+            .net("last", &["B.y"]),
+    );
+    assert_eq!(chain.issues, []);
+    assert_eq!(
+        chain.text,
+        "//! Generated by Volterine from `design.json`. A change made here is lost at the next save.
+
+mod logic;
+
+/// The design `gates`.
+pub module Top() {
+    signal first: Bit;
+    signal last: Bit;
+    signal one: Bit;
+    signal settled: Bit = false;
+    let A = crate::logic::Inverter(first, one, settled) { delay: 0.0 };
+    let B = crate::logic::Inverter(one, last, settled) { delay: 0.0 };
+    let H = crate::logic::LogicConstant(first) { level: crate::logic::LogicLevel::Low };
+}
+
+digital for Top {
+    on first.changed() { emit(\"level_first\", value: first); }
+    on last.changed() { emit(\"level_last\", value: last); }
+    on one.changed() { emit(\"level_one\", value: one); }
+}
+"
+    );
+    let latch = write(gates().net("two", &["B.y", "A.a"]));
+    assert_eq!(latch.issues, []);
+    assert_eq!(
+        latch.text,
+        "//! Generated by Volterine from `design.json`. A change made here is lost at the next save.
+
+mod logic;
+
+/// The design `gates`.
+pub module Top() {
+    signal one: Bit;
+    signal two: Bit;
+    signal settled: Bit;
+    let A = crate::logic::Inverter(two, one, settled) { delay: 0.0 };
+    let B = crate::logic::Inverter(one, two, settled) { delay: 0.0 };
+    let settled_start = crate::logic::Settled(settled);
+}
+
+digital for Top {
+    on one.changed() { emit(\"level_one\", value: one); }
+    on two.changed() { emit(\"level_two\", value: two); }
+}
+"
+    );
+    assert_eq!(Checked::faults(&chain, "gates"), Vec::<String>::new());
+    assert_eq!(Checked::faults(&latch, "gates"), Vec::<String>::new());
 }

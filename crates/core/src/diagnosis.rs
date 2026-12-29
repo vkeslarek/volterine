@@ -1,9 +1,12 @@
 //! A fault Piperine reports, said of the drawing: which parts and wires it names, a plain sentence for the codes that
 //! have one, and Piperine's own text without the net names this application made up.
 
+use std::collections::BTreeSet;
+
 use crate::design::Design;
 use crate::issue::Issue;
-use crate::netlist::{Net, Netlist};
+use crate::loops::Loops;
+use crate::netlist::{NaturalOrder, Net, Netlist};
 use crate::piperine::SimulationFault;
 
 /// What a path of the generated top starts with.
@@ -16,6 +19,25 @@ const SENTENCES: &[(&str, &str, &str)] = &[(
     ". Often a missing ground or a loop of voltage sources.",
 )];
 
+/// The codes of values that change without end at one instant.
+const RESTLESS: &[&str] = &["E0501", "E0506"];
+
+/// The plain sentence of each code of a join or a drive: the drawing is checked for these before a run, so one that
+/// comes from a run is said whole, on the element of its line.
+const WIRING: &[(&str, &str)] = &[
+    (
+        "E0187",
+        "A digital net here has no starting value: check that an output drives it.",
+    ),
+    ("E0220", "Two outputs drive one net: only one may."),
+    ("E0242", "Two outputs drive one signal net: only one may."),
+    (
+        "E0250",
+        "Terminals of different types are joined: a converter has to stand between them.",
+    ),
+    ("E0251", "Terminals of kinds that do not fit are joined."),
+];
+
 /// The faults of a run of one drawing.
 pub(crate) struct Diagnosis<'a> {
     /// The drawing that ran.
@@ -24,6 +46,8 @@ pub(crate) struct Diagnosis<'a> {
     netlist: &'a Netlist,
     /// The element that wrote each line of the source.
     lines: &'a [Option<String>],
+    /// The ways of its values.
+    loops: Loops,
 }
 
 /// What a text names on the drawing.
@@ -38,7 +62,17 @@ struct Named<'a> {
 impl<'a> Diagnosis<'a> {
     /// The faults of a run of `design`, whose nets are `netlist` and whose source lines were written by `lines`.
     pub(crate) fn new(design: &'a Design, netlist: &'a Netlist, lines: &'a [Option<String>]) -> Diagnosis<'a> {
-        Diagnosis { design, netlist, lines }
+        Diagnosis {
+            design,
+            netlist,
+            lines,
+            loops: Loops::default(),
+        }
+    }
+
+    /// The same, told the closed loops of the drawing by `loops`.
+    pub(crate) fn with_loops(self, loops: Loops) -> Diagnosis<'a> {
+        Diagnosis { loops, ..self }
     }
 
     /// `fault` as it is shown.
@@ -57,9 +91,13 @@ impl<'a> Diagnosis<'a> {
             .find(|(code, ..)| fault.code.as_deref() == Some(*code))
             .filter(|_| !what.is_empty());
         let own = self.unnamed(&fault.message);
-        let (message, detail) = match sentence {
-            Some((_, before, after)) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
-            None => (own, None),
+        let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
+        let restless = Diagnosis::is_restless(fault);
+        let (message, detail) = match (sentence, wiring) {
+            _ if restless && !named.parts.is_empty() => (self.restless(fault, named.parts.clone()), Some(own)),
+            (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
+            (None, Some((_, said))) => (said.to_string(), Some(own)),
+            (None, None) => (own, None),
         };
         let mut wires: Vec<usize> = named.nets.iter().flat_map(|net| net.wires.iter().copied()).collect();
         wires.sort_unstable();
@@ -75,6 +113,56 @@ impl<'a> Diagnosis<'a> {
             detail,
             ..Issue::sheet(message)
         }
+    }
+
+    /// What is said of `fault`, of values that change without end at one instant, on `parts`: that they are on a loop,
+    /// or fed by one, only when they are.
+    fn restless(&self, fault: &SimulationFault, mut parts: Vec<String>) -> String {
+        parts.sort_by_key(|name| NaturalOrder::key(name));
+        let keep = if parts.len() == 1 { "keeps" } else { "keep" };
+        let parts = parts.join(", ");
+        let named = Diagnosis::places(&self.loops, &[fault]);
+        let reached = |held: &BTreeSet<usize>| {
+            let rounds = self.loops.rounds(held);
+            let mut beyond = rounds.iter().map(|round| self.loops.beyond(round, held));
+            beyond.any(|beyond| !beyond.is_disjoint(&named))
+        };
+        if !reached(&BTreeSet::new()) {
+            format!(
+                "The simulator gave up before the values settled, {parts} still changing. There is no loop here: at one \
+                 instant it follows only so many logic outputs and inputs one after another. Make the chain shorter."
+            )
+        } else if reached(&self.loops.gates()) {
+            format!(
+                "{parts} {keep} changing without time passing. No part of this loop has a delay: type one, such as \
+                 10n, in one of them."
+            )
+        } else {
+            format!(
+                "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
+                 transient, which starts it."
+            )
+        }
+    }
+
+    /// The places of `loops` that `faults` name.
+    pub(crate) fn places(loops: &Loops, faults: &[&SimulationFault]) -> BTreeSet<usize> {
+        let texts = faults
+            .iter()
+            .flat_map(|fault| fault.names.iter().chain([&fault.message]));
+        loops.named(
+            &texts
+                .flat_map(|text| Diagnosis::paths(text))
+                .map(|(first, _)| first)
+                .collect(),
+        )
+    }
+
+    /// Whether `fault` is of values that change without end at one instant.
+    pub(crate) fn is_restless(fault: &SimulationFault) -> bool {
+        RESTLESS
+            .iter()
+            .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code))
     }
 
     /// The paths under the top that `text` holds, each as its first name and what follows.
@@ -164,5 +252,68 @@ impl<'a> Diagnosis<'a> {
         }
         said.push_str(rest);
         said
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Diagnosis, WIRING};
+    use crate::design::Design;
+    use crate::netlist::Netlist;
+    use crate::piperine::Piperine;
+
+    /// Sources Piperine refuses for a join or a drive, each with its code. The drawing is checked for these before a
+    /// run, so they are written here by hand.
+    struct Refused;
+
+    impl Refused {
+        /// The modules every source has.
+        const PARTS: &str = "use std::spice::passive::Resistor;\n\
+            module Gives(out q: Bit) { q = true; }\n\
+            module Takes(in a: Bit) {}\n\
+            module Wide(in a: Bit<UInt<4>>) {}\n\
+            module Level(y: VSignal) {}\n\
+            analog for Level { v(y) +> 1.0; }\n";
+
+        /// Each code with the body of a top that earns it.
+        const BODIES: &[(&str, &str)] = &[
+            ("E0187", "signal n: Bit; let u = Takes(n);"),
+            ("E0220", "signal n: Bit; let a = Gives(n); let b = Gives(n);"),
+            ("E0242", "signal n: VSignal; let a = Level(n); let b = Level(n);"),
+            (
+                "E0250",
+                "signal n: Bit; let a = Gives(n); let r = Resistor(n, gnd) { r: 1k };",
+            ),
+            ("E0251", "signal n: Bit; let a = Gives(n); let w = Wide(n);"),
+        ];
+
+        /// The faults Piperine finds in a project whose top is `body`.
+        fn faults(body: &str) -> Vec<crate::piperine::SimulationFault> {
+            let folder = tempfile::tempdir().expect("a folder");
+            std::fs::create_dir(folder.path().join("src")).expect("a folder");
+            let manifest = "[package]\nname = \"wiring\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\n\
+                            analysis = \"op\"\n";
+            std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
+            let source = format!("{}pub module Top() {{ {body} }}\n", Refused::PARTS);
+            std::fs::write(folder.path().join("src/lib.msl"), source).expect("written");
+            Piperine::check(folder.path()).err().unwrap_or_default()
+        }
+    }
+
+    #[test]
+    fn a_fault_of_wiring_from_the_simulator_is_said_in_plain_words() {
+        assert_eq!(Refused::BODIES.len(), WIRING.len());
+        let (design, netlist) = (Design::empty(), Netlist::default());
+        for (code, body) in Refused::BODIES {
+            let faults = Refused::faults(body);
+            let fault = faults
+                .iter()
+                .find(|fault| fault.code.as_deref() == Some(*code))
+                .unwrap_or_else(|| panic!("{code}: {faults:?}"));
+            let issue = Diagnosis::new(&design, &netlist, &[]).issue(fault);
+            let (_, said) = WIRING.iter().find(|(known, _)| known == code).expect("a sentence");
+            assert_eq!(issue.message, *said, "{code}");
+            assert!(issue.detail.is_some_and(|detail| !detail.is_empty()), "{code}");
+        }
     }
 }

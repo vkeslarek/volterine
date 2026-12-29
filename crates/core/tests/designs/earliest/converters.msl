@@ -1,0 +1,46 @@
+//! The converters between the circuit and logic.
+
+/// Reads a node as a level: high above the threshold and low below it, the hysteresis apart. It draws no current.
+pub module LogicInput(a: Electrical, out d: Bit = false) {
+    /// Threshold [V].
+    threshold: f64 = 2.5;
+    /// Width of the hysteresis [V].
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for LogicInput {
+    potential(over) +> v(a) - threshold - hysteresis / 2.0;
+    potential(under) +> threshold - hysteresis / 2.0 - v(a);
+}
+
+digital for LogicInput {
+    on rises {
+        d <- true;
+    }
+    on falls {
+        d <- false;
+    }
+}
+
+/// Drives a node to a low or a high voltage through a resistance, a delay after its level changes.
+pub module LogicOutput(in d: Bit, y: Electrical) {
+    /// Voltage of a low level [V].
+    low: f64 = 0.0;
+    /// Voltage of a high level [V].
+    high: f64 = 5.0;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Delay from the level to the voltage [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Rise and fall time of the voltage [s].
+    edge_time: f64 = 1n where edge_time > 0.0;
+    let ramp = transition(if d { high } else { low }, delay, edge_time, edge_time);
+}
+
+analog for LogicOutput {
+    i(y) +> (v(y) - ramp) / output_resistance;
+}

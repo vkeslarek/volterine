@@ -4,11 +4,12 @@ import { DesignReader, type Component, type Design } from "../../src/model/Desig
 import { Geometry, type Box, type Point, type Segment } from "../../src/model/Geometry";
 import type { Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
+import { WireTypes, type WireType } from "../../src/model/WireTypes";
 
 /** A small catalog of two-terminal parts and one three-terminal part, enough for the geometry of the model. */
 export class Bench {
   private static shape(pins: [number, number][], bounds: Box = [-3, -1, 3, 1]): SymbolShape {
-    return { pins, bounds, draw: [] };
+    return { pins, bounds, draw: [], repeat: undefined };
   }
 
   private static entry(id: string, letter: string, ports: string[], common: string[]): Part {
@@ -24,6 +25,7 @@ export class Bench {
       stacked: false,
       help: undefined,
       sets: {},
+      repeats: undefined,
       starts: {},
       common,
       waveform: undefined,
@@ -33,6 +35,25 @@ export class Bench {
       constant: false,
       turn: 0,
       signal: undefined,
+    };
+  }
+
+  private static electrical(): WireType {
+    return {
+      id: "electrical",
+      title: "Electrical",
+      natures: ["Electrical"],
+      rank: 1,
+      joins: ["electrical"],
+      drivers: "any",
+      terminal: "circle",
+      line: "wire-electrical",
+      linePercent: 100,
+      terminalPixels: 0,
+      label: "accent",
+      probe: { letter: "V", token: "ana", unit: "V", current: true },
+      constant: undefined,
+      converters: {},
     };
   }
 
@@ -58,6 +79,8 @@ export class Bench {
       waveforms: { models: [], starts: {}, captions: {} },
       supplies: [],
       modelStarts: {},
+      wireTypes: new WireTypes("electrical", [Bench.electrical()]),
+      keptNames: { words: ["out"], everywhere: ["v"], parts: ["PI"] },
     };
     return new Catalog(data);
   }
@@ -163,5 +186,41 @@ export class Drawing {
           sheet.design.wires.some((wire) => Geometry.liesOn(wire, terminal.at)),
       );
     return !near && !touches;
+  }
+}
+
+/** A part as a file of `catalog/palette/` writes it. */
+interface WrittenPart {
+  readonly id: string;
+  readonly letter: string;
+  readonly symbol: string;
+  readonly models: string[];
+  readonly ports: string[];
+  readonly repeats?: Part["repeats"];
+}
+
+/** A symbol as a file of `catalog/symbols/` writes it. */
+interface WrittenSymbol {
+  readonly pins: number[][];
+  readonly box: number[];
+  readonly repeat?: { to: number };
+}
+
+/** The files of `catalog/`, read by the test runner. */
+export class CatalogFiles {
+  /** Every part and every symbol of the catalog. */
+  public static read(): { parts: WrittenPart[]; symbols: Record<string, WrittenSymbol> } {
+    const palette = import.meta.glob<{ parts: WrittenPart[] }>("../../../catalog/palette/*.json", {
+      eager: true,
+      import: "default",
+    });
+    const drawn = import.meta.glob<Record<string, WrittenSymbol>>("../../../catalog/symbols/*.json", {
+      eager: true,
+      import: "default",
+    });
+    return {
+      parts: Object.values(palette).flatMap((file) => file.parts),
+      symbols: Object.fromEntries(Object.values(drawn).flatMap((file) => Object.entries(file))),
+    };
   }
 }

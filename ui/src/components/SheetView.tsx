@@ -11,6 +11,7 @@ import { ContextMenu } from "./ContextMenu";
 import { Grid } from "./Grid";
 import { HintLine } from "./HintLine";
 import { Marks } from "./Marks";
+import { OfferBar } from "./OfferBar";
 import { Overlay } from "./Overlay";
 import { PlacedPart } from "./Parts";
 import { Welcome } from "./Welcome";
@@ -93,6 +94,7 @@ export function SheetView() {
           <Overlay sheet={sheet} />
         </g>
       </svg>
+      <OfferBar sheet={sheet} viewport={viewport} />
       <ContextMenu />
       <HintLine />
     </div>

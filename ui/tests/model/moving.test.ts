@@ -348,7 +348,7 @@ class Gamble {
   }
 
   /**
-   * Whether nets parted, or were joined other than by what moved coming to lie on a terminal, mark or wire that stayed.
+   * Whether nets parted, or were joined other than by what was shifted coming to lie on a terminal, mark or wire that stayed.
    * The joins a place shows are worked out here from the drawing before, apart from the code under test.
    */
   /** The marks of the voltage probes that moved: they only look, so the net they read may change. */
@@ -364,7 +364,7 @@ class Gamble {
     );
   }
 
-  public static faults(before: Sheet, after: Sheet, keys: ReadonlySet<string>): string[] {
+  public static faults(before: Sheet, after: Sheet, keys: ReadonlySet<string>, turned: boolean): string[] {
     const [was, is] = [Gamble.partition(before), Gamble.partition(after)];
     const faults: string[] = [];
     const lookers = Gamble.lookers(before, after);
@@ -402,7 +402,8 @@ class Gamble {
         allowed.set(root(one), root(other));
       }
     };
-    for (const id of moved) {
+    // A turn or flip is not shown before it is made: whatever it lays anything on, it joins nothing.
+    for (const id of turned ? [] : moved) {
       const at = placeOf(id);
       const net = was.get(id) ?? "";
       for (const wire of before.design.wires.filter((each) => Geometry.liesOn(each, at))) {
@@ -540,7 +541,7 @@ describe("random moves on random drawings", () => {
         }
         made += 1;
         const after = Bench.sheet(edited.design);
-        const wrong = Gamble.faults(sheet, after, keys);
+        const wrong = Gamble.faults(sheet, after, keys, kind < 3);
         const terminals = Drawing.nets(after).join("|") !== Drawing.nets(sheet).join("|");
         // A part put in series parts the wire on purpose; every other move must keep the rules.
         if (wrong.length > 0 && wrong.every((fault) => fault.startsWith("parted")) && terminals) {

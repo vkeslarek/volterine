@@ -1,0 +1,12 @@
+[
+  {
+    "modules": ["Diode", "GeometricDiode"],
+    "params": {
+      "area": "Area factor", "m": "Parallel copies", "is": "Saturation current (A)", "n": "Emission coefficient",
+      "rs": "Series resistance (Ω)", "cjo": "Junction capacitance at 0 V (F)", "vj": "Junction potential (V)",
+      "mj": "Junction grading coefficient", "tt": "Transit time (s)", "bv": "Breakdown voltage (V)",
+      "ibv": "Current at breakdown (A)", "ic": "Initial voltage (V)", "l": "Junction length (m)",
+      "w": "Junction width (m)", "eg": "Band gap (eV)", "ikf": "Forward knee current (A)"
+    }
+  }
+]

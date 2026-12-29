@@ -1,0 +1,42 @@
+{
+  "namespaces": {
+    "LosslessTransmissionLine": "line",
+    "LossyTransmissionLine": "line",
+    "UniformRcLine": "line"
+  },
+  "parts": [
+    {
+      "id": "line-lossless",
+      "names": ["transmission line", "tline"],
+      "title": "Lossless line",
+      "letter": "T",
+      "symbol": "line-lossless",
+      "models": ["LosslessTransmissionLine"],
+      "ports": ["p1", "n1", "p2", "n2"], "caption": ["{z0:Ω}", "{td:s}"],
+      "starts": {"z0": "50", "td": "1n"},
+      "common": ["z0", "td", "f", "nl"]
+    },
+    {
+      "id": "line-lossy",
+      "names": ["transmission line", "tline"],
+      "title": "Lossy line",
+      "letter": "O",
+      "symbol": "line-lossy",
+      "models": ["LossyTransmissionLine"],
+      "ports": ["p1", "n1", "p2", "n2"], "caption": ["len {len:}"],
+      "starts": {"r": "1", "l": "250n", "c": "100p", "len": "1"},
+      "common": ["r", "l", "g", "c", "len"]
+    },
+    {
+      "id": "line-rc",
+      "names": ["transmission line", "tline"],
+      "title": "Uniform RC line",
+      "letter": "U",
+      "symbol": "line-rc",
+      "models": ["UniformRcLine"],
+      "ports": ["p1", "p2", "reference"], "caption": ["{l:}"],
+      "starts": {"l": "1"},
+      "common": ["l", "n", "k", "rperl", "cperl"]
+    }
+  ]
+}

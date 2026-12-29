@@ -13,6 +13,7 @@ use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
+use crate::loops::Loops;
 use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
 use crate::refusal::Refusal;
@@ -318,6 +319,9 @@ impl Application {
         let number = self.next_job.fetch_add(1, Ordering::Relaxed);
         let analysis = context.run.as_ref().map(|(_, analysis)| analysis.clone());
         let refused = !context.refused.is_empty();
+        let loops = plan
+            .as_ref()
+            .map(|_| Loops::of(&design, &Netlist::of(&design, catalog), catalog));
         context.design = Some(design);
         context.source = source;
         self.contexts().insert(number, context);
@@ -325,6 +329,7 @@ impl Application {
             let job = Job {
                 directory: directory.to_path_buf(),
                 run: plan,
+                loops: loops.unwrap_or_default(),
             };
             self.simulation.start(number, &job)?;
         }
@@ -350,8 +355,10 @@ impl Application {
         let status = status.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
         let issues: Vec<Issue> = match &context.design {
             Some(design) if !status.faults.is_empty() => {
-                let netlist = Netlist::of(design, self.catalog()?);
-                let diagnosis = Diagnosis::new(design, &netlist, &context.source.line_elements);
+                let catalog = self.catalog()?;
+                let netlist = Netlist::of(design, catalog);
+                let loops = Loops::of(design, &netlist, catalog);
+                let diagnosis = Diagnosis::new(design, &netlist, &context.source.line_elements).with_loops(loops);
                 status.faults.iter().map(|fault| diagnosis.issue(fault)).collect()
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),

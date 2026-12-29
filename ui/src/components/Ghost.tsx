@@ -1,6 +1,7 @@
 import type { Point } from "../model/Geometry";
 import { Sheet } from "../model/Sheet";
 import type { Tool } from "../model/Tool";
+import { Tying } from "../model/Tying";
 import { NetLabel } from "./NetLabel";
 import { PlacedPart } from "./Parts";
 import { SymbolStrokes } from "./SymbolStrokes";
@@ -15,9 +16,18 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
     if (part === undefined) {
       return null;
     }
+    const component =
+      tool.tie === undefined ? sheet.newComponent(part, at, tool) : Tying.component(sheet, part, tool.tie, at, tool);
+    if (component === undefined) {
+      return null;
+    }
+    const legs = tool.tie === undefined ? [] : sheet.route(tool.tie.from, at, false);
     return (
       <g className="ghost">
-        <PlacedPart catalog={catalog} component={sheet.newComponent(part, at, tool)} state="" />
+        {legs.map((leg) => (
+          <line key={leg.join()} className="wire drawing" x1={leg[0]} y1={leg[1]} x2={leg[2]} y2={leg[3]} />
+        ))}
+        <PlacedPart catalog={catalog} component={component} state="" />
       </g>
     );
   }

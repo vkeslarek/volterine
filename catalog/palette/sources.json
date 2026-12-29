@@ -1,0 +1,178 @@
+{
+  "namespaces": {
+    "VoltageSource": "source",
+    "CurrentSource": "source",
+    "pulse": "source",
+    "sine": "source",
+    "exponential": "source",
+    "piecewise_linear": "source",
+    "frequency_modulated": "source",
+    "amplitude_modulated": "source"
+  },
+  "carried": {
+    "Port": "port"
+  },
+  "waveforms": {
+    "param": "waveform",
+    "models": ["pulse", "sine", "exponential", "piecewise_linear", "frequency_modulated", "amplitude_modulated"],
+    "captions": {
+      "pulse": ["{v1:} to {v2:*},", "{per:s}"],
+      "sine": ["{va:*}", "{freq:Hz}"],
+      "exponential": ["{v1:} to {v2:*}"],
+      "piecewise_linear": ["PWL"],
+      "frequency_modulated": ["FM {va:*}", "{fc:Hz}"],
+      "amplitude_modulated": ["AM {vmo:*}", "{fc:Hz}"]
+    },
+    "starts": {
+      "pulse": {"v1": "0", "v2": "1", "td": "0", "tr": "1n", "tf": "1n", "pw": "0.5m", "per": "1m"},
+      "sine": {"vo": "0", "va": "1", "freq": "1k"},
+      "exponential": {"v1": "0", "v2": "1", "td1": "0", "tau1": "0.1m", "td2": "0.5m", "tau2": "0.1m"},
+      "piecewise_linear": {"points": "0 0, 1m 1"},
+      "frequency_modulated": {"vo": "0", "va": "1", "fc": "10k", "mdi": "5", "fm": "1k"},
+      "amplitude_modulated": {"vo": "0", "vmo": "1", "vma": "0.5", "fm": "1k", "fc": "20k"}
+    }
+  },
+  "supplies": [
+    {"title": "VCC", "label": "VCC", "symbol": "supply-up"},
+    {"title": "VDD", "label": "VDD", "symbol": "supply-up"},
+    {"title": "VEE", "label": "VEE", "symbol": "supply-down"},
+    {"title": "VSS", "label": "VSS", "symbol": "supply-down"}
+  ],
+  "parts": [
+    {
+      "id": "voltage-dc",
+      "holds_voltage": true,
+      "names": ["supply", "source", "voltage source", "vs"],
+      "title": "DC voltage",
+      "letter": "V",
+      "symbol": "voltage-dc",
+      "models": ["VoltageSource"],
+      "turn": 1,
+      "signal": "V",
+      "ports": ["p", "n"], "caption": ["{dc:V}"],
+      "starts": {"dc": "5"},
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "battery",
+      "holds_voltage": true,
+      "names": ["cell", "voltage source"],
+      "title": "Battery",
+      "letter": "V",
+      "symbol": "battery",
+      "models": ["VoltageSource"],
+      "turn": 1,
+      "signal": "V",
+      "constant": true,
+      "ports": ["p", "n"], "caption": ["{dc:V}"],
+      "starts": {"dc": "9"},
+      "has_waveform": true,
+      "common": ["dc"]
+    },
+    {
+      "id": "voltage-ac",
+      "holds_voltage": true,
+      "names": ["source", "voltage source"],
+      "title": "AC small signal",
+      "letter": "V",
+      "symbol": "voltage-ac",
+      "models": ["VoltageSource"],
+      "turn": 1,
+      "signal": "V",
+      "ports": ["p", "n"], "caption": ["AC {acmag:V}"],
+      "starts": {"dc": "0", "acmag": "1"},
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "voltage-pulse",
+      "holds_voltage": true,
+      "names": ["voltage source"],
+      "title": "Pulse voltage",
+      "letter": "V",
+      "symbol": "voltage-pulse",
+      "models": ["VoltageSource"],
+      "turn": 1,
+      "signal": "V",
+      "ports": ["p", "n"],
+      "waveform": "pulse",
+      "waveform_starts": {"v2": "5"},
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "voltage-sine",
+      "holds_voltage": true,
+      "names": ["voltage source"],
+      "title": "Sine voltage",
+      "letter": "V",
+      "symbol": "voltage-sine",
+      "models": ["VoltageSource"],
+      "turn": 1,
+      "signal": "V",
+      "ports": ["p", "n"],
+      "waveform": "sine",
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "current-dc",
+      "names": ["source", "current source", "is"],
+      "title": "DC current",
+      "letter": "I",
+      "symbol": "current-dc",
+      "models": ["CurrentSource"],
+      "turn": 1,
+      "signal": "A",
+      "ports": ["p", "n"], "caption": ["{dc:A}"],
+      "starts": {"dc": "1m"},
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "current-pulse",
+      "names": ["current source"],
+      "title": "Pulse current",
+      "letter": "I",
+      "symbol": "current-pulse",
+      "models": ["CurrentSource"],
+      "turn": 1,
+      "signal": "A",
+      "ports": ["p", "n"],
+      "waveform": "pulse",
+      "waveform_starts": {"v2": "1m"},
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "current-sine",
+      "names": ["current source"],
+      "title": "Sine current",
+      "letter": "I",
+      "symbol": "current-sine",
+      "models": ["CurrentSource"],
+      "turn": 1,
+      "signal": "A",
+      "ports": ["p", "n"],
+      "waveform": "sine",
+      "waveform_starts": {"va": "1m"},
+      "has_waveform": true,
+      "common": ["dc", "acmag", "acphase"]
+    },
+    {
+      "id": "port",
+      "title": "Port (S parameters)",
+      "letter": "P",
+      "symbol": "port",
+      "models": ["Port"],
+      "ties": {"n": "gnd"},
+      "numbered": "number",
+      "has_waveform": true,
+      "signal": "V",
+      "ports": ["p"], "caption": ["#{number:}", "{impedance:Ω}"],
+      "starts": {"impedance": "50"},
+      "common": ["number", "impedance", "dc", "acmag", "acphase"]
+    }
+  ]
+}

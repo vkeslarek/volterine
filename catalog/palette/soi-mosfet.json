@@ -1,0 +1,34 @@
+{
+  "namespaces": {
+    "Bsim3SoiPd": "soi",
+    "Bsim3SoiFd": "soi",
+    "Bsim3SoiDd": "soi",
+    "Bsim4Soi": "soi"
+  },
+  "parts": [
+    {
+      "id": "nmos-soi",
+      "names": ["n channel"],
+      "title": "N SOI MOSFET",
+      "letter": "M",
+      "symbol": "nmos-soi",
+      "models": ["Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd", "Bsim4Soi"],
+      "ports": ["d", "g", "s", "e"], "caption": ["W {w:m}", "L {l:m}"],
+      "sets": {"polarity": ["Nmos"]},
+      "starts": {"l": "0.5u", "w": "5u"},
+      "common": ["l", "w", "m", "nf"]
+    },
+    {
+      "id": "pmos-soi",
+      "names": ["p channel"],
+      "title": "P SOI MOSFET",
+      "letter": "M",
+      "symbol": "pmos-soi",
+      "models": ["Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd", "Bsim4Soi"],
+      "ports": ["d", "g", "s", "e"], "caption": ["W {w:m}", "L {l:m}"],
+      "sets": {"polarity": ["Pmos"]},
+      "starts": {"l": "0.5u", "w": "5u"},
+      "common": ["l", "w", "m", "nf"]
+    }
+  ]
+}

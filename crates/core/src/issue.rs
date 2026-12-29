@@ -2,6 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
+/// A part that would repair a fault.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    /// The id of the part.
+    pub part: String,
+    /// The terminal it would be joined to.
+    pub terminal: String,
+}
+
 /// One fault: what is wrong, and where on the sheet it is shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Issue {
@@ -17,6 +26,9 @@ pub struct Issue {
     /// The places in the design of the wires it names.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wires: Vec<usize>,
+    /// The part that would repair it, when one would, and the terminal to join it to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<Offer>,
     /// What the simulator itself said, when the message puts it in other words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -31,6 +43,7 @@ impl Issue {
             at: None,
             parts: Vec::new(),
             wires: Vec::new(),
+            offer: None,
             detail: None,
         }
     }

@@ -5,15 +5,13 @@ use std::collections::BTreeMap;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::design::Params;
-use crate::param_title::{ParamTitle, ParamTitles};
+use crate::catalog_files::CatalogFiles;
+use crate::design::{Component, Params};
+use crate::kept_names::KeptNames;
+use crate::param_title::ParamTitle;
 use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
 use crate::refusal::Refusal;
-
-/// The text of the palette.
-const PALETTE: &str = include_str!("../../../catalog/palette.json");
-/// The text of the symbols.
-const SYMBOLS: &str = include_str!("../../../catalog/symbols.json");
+use crate::wire_types::{Drivers, WireTypes};
 
 /// One part of the palette.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,10 +19,14 @@ const SYMBOLS: &str = include_str!("../../../catalog/symbols.json");
 pub struct Part {
     /// Its id, kept in `design.json`.
     pub id: String,
-    /// Its group.
+    /// Its group, which its file of `catalog/palette/` says.
+    #[serde(default)]
     pub group: String,
     /// What the palette calls it.
     pub title: String,
+    /// Other names a person may look for it by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
     /// The letter of SPICE, which also starts the names of its instances.
     pub letter: String,
     /// The id of its symbol.
@@ -33,12 +35,45 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// The array port whose length a param of the part sets, one terminal for each element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<Repeats>,
     /// Ports that may be left with nothing on them, such as an output nobody reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_be_open: Vec<String>,
     /// A param that numbers the parts that share it: a placed one takes the lowest number free.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbered: Option<String>,
+    /// Whether what the part gives waits for an edge and not only for what is on its inputs: no loop goes through it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub memory: bool,
+    /// Whether the part holds the voltage between its terminals whatever is on them, as an ideal source does: a net
+    /// it holds against a ground or a supply joins nothing that is on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds_voltage: bool,
+    /// The param of its modules that makes a part with a delay hold a level through the start, for a loop that does not
+    /// settle at once. A run sets it, so no person sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_param: Option<String>,
+    /// The param that is the level held; a run sets it, too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_param: Option<String>,
+    /// The signal of its modules that is the level its inputs call for, whatever it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_signal: Option<String>,
+    /// The input of its modules that says the first point has settled, which a gate that holds a level waits for. The
+    /// drawing joins it, so it is no terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_port: Option<String>,
+    /// The param that is its delay from input to output, for a part that acts on levels or edges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delay_param: Option<String>,
+    /// The port whose edges a part that keeps a value acts on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_port: Option<String>,
+    /// The param that is the frequency of the edges a part gives by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_param: Option<String>,
     /// Ports without a pin, each joined to another port or to `gnd`.
     #[serde(default)]
     pub ties: IndexMap<String, String>,
@@ -80,6 +115,48 @@ pub struct Part {
     pub signal: Option<String>,
 }
 
+/// A port that a param of the part makes longer or shorter.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Repeats {
+    /// The array port.
+    pub array: String,
+    /// The param that counts its elements, kept in the component's params.
+    pub param: String,
+    /// What the panel calls that param.
+    pub title: String,
+    /// The fewest elements.
+    pub least: u32,
+    /// The most elements.
+    pub most: u32,
+}
+
+impl Repeats {
+    /// How many elements `component` asks for, `starts` saying it when the component does not.
+    pub fn count(&self, component: &Params, starts: &Params) -> Option<u32> {
+        let written = component.get(&self.param).or_else(|| starts.get(&self.param));
+        let count = written.map_or(Some(self.least), |text| text.trim().parse().ok())?;
+        (self.least..=self.most).contains(&count).then_some(count)
+    }
+}
+
+/// How the pins of a repeated port are laid out on a symbol: two apart, alternately above and below the first two, so
+/// that no pin moves when more are asked for, each with a lead to the body.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PinRepeat {
+    /// Where each pin's lead ends on the body.
+    pub to: f64,
+}
+
+impl PinRepeat {
+    /// The height of pin `place` from the height of the symbol's one: -1, 1, -3, 3 and so on.
+    pub fn height(place: u32) -> i32 {
+        let out = 2 * i32::try_from(place / 2).unwrap_or_default() + 1;
+        if place.is_multiple_of(2) { -out } else { out }
+    }
+}
+
 /// The waveforms of the sources.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,16 +183,33 @@ pub struct Supply {
     pub symbol: String,
 }
 
-/// `palette.json`.
+/// A heading of the palette that no type of wire names.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heading {
+    /// What it says.
+    pub title: String,
+    /// The character before it.
+    pub sign: String,
+}
+
+/// The files of `catalog/palette/` together.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Palette {
     /// The groups, in the order shown.
     pub groups: Vec<String>,
+    /// The fold of each group that lies in one.
+    pub folds: IndexMap<String, String>,
+    /// The heading of each group that has one of its own.
+    pub headings: IndexMap<String, Heading>,
     /// The namespace under `std::spice` of every module named.
     pub namespaces: IndexMap<String, String>,
     /// The file of the carried library that holds each module Piperine's standard library lacks.
     pub carried: IndexMap<String, String>,
+    /// The module that drives the `settled_port` of every part that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<String>,
     /// The waveforms.
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.
@@ -139,6 +233,9 @@ pub struct Symbol {
     pub name_at: [f64; 2],
     /// Its strokes.
     pub draw: Vec<serde_json::Value>,
+    /// The layout of the pins of a repeated port, whose one pin in `pins` gives their place across.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<PinRepeat>,
 }
 
 /// The parts and their models.
@@ -153,15 +250,20 @@ pub struct Catalog {
     pub modules: BTreeMap<String, ModuleSpec>,
     /// The enums, by name.
     pub enums: BTreeMap<String, EnumSpec>,
+    /// The types a wire can have.
+    pub wire_types: WireTypes,
+    /// The defaults of the params that a run sets and no person sees, by `Module.param`.
+    #[serde(skip)]
+    pub run_params: BTreeMap<String, String>,
+    /// The names that no part, or no net, may take.
+    pub kept_names: KeptNames,
 }
 
 impl Catalog {
     /// The palette and symbols written by hand.
     pub fn written() -> Result<(Palette, IndexMap<String, Symbol>), Refusal> {
-        let broken = |file: &str, error: serde_json::Error| Refusal::new(format!("`catalog/{file}`: {error}"));
-        let palette = serde_json::from_str(PALETTE).map_err(|error| broken("palette.json", error))?;
-        let symbols = serde_json::from_str(SYMBOLS).map_err(|error| broken("symbols.json", error))?;
-        Ok((palette, symbols))
+        let files = CatalogFiles::embedded();
+        Ok((files.palette()?, files.symbols()?))
     }
 
     /// Reads the catalog, reflecting every module the palette names; this takes some seconds.
@@ -172,18 +274,25 @@ impl Catalog {
             .iter()
             .map(|(name, namespace)| (namespace.clone(), name.clone()))
             .collect();
-        let Reflection { mut modules, enums } = Piperine::reflect(&wanted)?;
+        let Reflection {
+            mut modules,
+            mut enums,
+            values,
+        } = Piperine::reflect(&wanted)?;
         let carried: Vec<(String, String)> = palette
             .carried
             .iter()
             .map(|(name, file)| (file.clone(), name.clone()))
             .collect();
-        modules.extend(Piperine::reflect_carried(&carried)?);
+        let library = Piperine::reflect_carried(&carried)?;
+        modules.extend(library.modules);
+        enums.extend(library.enums);
         let mut modules: BTreeMap<String, ModuleSpec> = modules
             .into_iter()
             .map(|module| (module.name.clone(), module))
             .collect();
-        let titles = ParamTitles::written()?;
+        let run_params = Catalog::take_run_params(&palette, &mut modules)?;
+        let titles = CatalogFiles::embedded().titles()?;
         for module in modules.values_mut() {
             for param in &mut module.params {
                 let ParamTitle { title, unit } = titles.title(&module.name, &param.name, &param.description);
@@ -194,12 +303,90 @@ impl Catalog {
             }
         }
         let enums = enums.into_iter().map(|choice| (choice.name.clone(), choice)).collect();
-        Ok(Catalog {
+        let wire_types = WireTypes::written()?;
+        let mut catalog = Catalog {
             palette,
             symbols,
             modules,
             enums,
-        })
+            run_params,
+            kept_names: KeptNames::default(),
+            wire_types,
+        };
+        catalog.typed()?;
+        let names = catalog.modules.keys().chain(catalog.enums.keys());
+        let imported = names.filter(|name| catalog.is_taken(name)).cloned().collect();
+        catalog.kept_names = KeptNames::of(values, &catalog.wire_types, imported);
+        Ok(catalog)
+    }
+
+    /// Takes from `modules` the params that a run sets, with the defaults they have.
+    fn take_run_params(
+        palette: &Palette,
+        modules: &mut BTreeMap<String, ModuleSpec>,
+    ) -> Result<BTreeMap<String, String>, Refusal> {
+        let mut taken = BTreeMap::new();
+        for part in &palette.parts {
+            for name in part.loop_param.iter().chain(&part.level_param) {
+                for model in &part.models {
+                    let found = modules.get_mut(model).and_then(|module| {
+                        let place = module.params.iter().position(|param| param.name == *name)?;
+                        module.params.remove(place).default
+                    });
+                    let default = found.ok_or_else(|| Refusal::new(format!("`{model}` has no param `{name}`")))?;
+                    taken.insert(format!("{model}.{name}"), default);
+                }
+            }
+        }
+        Ok(taken)
+    }
+
+    /// Every port of every model of a part has a type, and a port that a type drives says its direction.
+    fn typed(&self) -> Result<(), Refusal> {
+        let models = self.palette.parts.iter().flat_map(|part| &part.models);
+        for module in models.filter_map(|model| self.module(model)) {
+            for port in &module.ports {
+                let found = self.wire_types.named_by(&port.nature).ok_or_else(|| {
+                    Refusal::new(format!(
+                        "no wire type names `{}`, the type of port `{}` of `{}`",
+                        port.nature, port.name, module.name
+                    ))
+                })?;
+                if found.drivers == Drivers::One && port.direction.is_none() {
+                    return Err(Refusal::new(format!(
+                        "port `{}` of `{}` is {} and says neither `in` nor `out`",
+                        port.name, module.name, found.title
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The names of the terminals of `component`, in the order of their pins, each with its place from the centre of
+    /// the symbol; none for an unknown part.
+    pub fn pins(&self, component: &Component) -> Vec<(String, [i32; 2])> {
+        let Some(part) = self.part(&component.part) else {
+            return Vec::new();
+        };
+        let Some(symbol) = self.symbols.get(&part.symbol) else {
+            return Vec::new();
+        };
+        let mut pins = Vec::new();
+        for (pin, port) in symbol.pins.iter().zip(&part.ports) {
+            match &part.repeats {
+                Some(repeats) if repeats.array == *port => {
+                    let count = repeats.count(&component.params, &part.starts).unwrap_or(repeats.least);
+                    let each = (0..count).map(|place| {
+                        let at = [pin[0], pin[1] + PinRepeat::height(place)];
+                        (format!("{port}[{place}]"), at)
+                    });
+                    pins.extend(each);
+                }
+                _ => pins.push((port.clone(), *pin)),
+            }
+        }
+        pins
     }
 
     /// The part with id `id`.
@@ -212,10 +399,17 @@ impl Catalog {
         self.modules.get(name)
     }
 
-    /// Whether `name` is taken by something the generated source may import. A carried module is never imported.
+    /// Whether `name` is taken by something the generated source may import. What is carried is never imported.
     pub fn is_taken(&self, name: &str) -> bool {
         let imported = self.modules.contains_key(name) && !self.palette.carried.contains_key(name);
-        imported || self.enums.contains_key(name)
+        let choice = self.enums.get(name);
+        imported || choice.is_some_and(|found| !found.namespace.starts_with("crate::"))
+    }
+
+    /// What the param `name` of `component` is: as typed, else the default of its model.
+    pub fn written_value(&self, component: &Component, name: &str) -> Option<String> {
+        let typed = component.params.get(name).cloned();
+        typed.or_else(|| self.module(&component.model)?.param(name)?.default.clone())
     }
 
     /// Puts `params` in the order `model` declares them.

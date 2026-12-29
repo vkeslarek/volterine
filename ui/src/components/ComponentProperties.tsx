@@ -2,6 +2,7 @@ import { useStudio } from "../hooks/useStudio";
 import type { Component } from "../model/Design";
 import { Fields } from "../model/Fields";
 import { ParamList } from "../model/ParamList";
+import { Resizing } from "../model/Resizing";
 import type { Sheet } from "../model/Sheet";
 import { MoreParams } from "./MoreParams";
 import { ParamField } from "./ParamField";
@@ -59,6 +60,14 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
             }}
           />
         ))}
+      {part.repeats === undefined ? null : (
+        <TextField
+          label={part.repeats.title}
+          value={String(sheet.catalog.count(part, component))}
+          taking={undefined}
+          commit={(value) => studio.editing.fields((current) => Resizing.resized(current, component, value))}
+        />
+      )}
       {part.hasWaveform && (!part.constant || component.waveform !== undefined) ? (
         <WaveformFields sheet={sheet} component={component} />
       ) : null}

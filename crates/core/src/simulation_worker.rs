@@ -6,8 +6,13 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::diagnosis::Diagnosis;
+use crate::loop_start::LoopStart;
+use crate::loops::Loops;
 use crate::piperine::{Piperine, RunEvent, RunOrder, SimulationFault};
+use crate::rest_search::RestSearch;
 use crate::results::recording::{Recording, ResultRecorder};
+use crate::start_probe::StartProbe;
 
 /// What marks a line of the protocol among what else may be printed.
 pub const MARK: &str = "@volterine ";
@@ -19,6 +24,9 @@ pub struct Job {
     pub directory: PathBuf,
     /// The run to do and what to record of it; none for a check.
     pub run: Option<(RunOrder, Recording)>,
+    /// The ways of the values, whose closed loops may need a start looked for.
+    #[serde(default)]
+    pub loops: Loops,
 }
 
 /// A line the worker answers.
@@ -122,14 +130,59 @@ impl SimulationWorker {
                 }
             }
         };
-        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
+        SimulationWorker::run(job, order, recording, &mut events)
+    }
+
+    /// Runs the order. It first starts with nothing held; when its loops do not settle and nothing is written yet, a
+    /// start is looked for and it is run again from there. Only a transient can start a loop that does not rest.
+    fn run(job: &Job, order: &RunOrder, recording: &Recording, events: &mut dyn FnMut(RunEvent)) -> Answer {
+        let (ran, answer) = SimulationWorker::record(job, order, recording.clone(), events);
+        let Some(faults) = ran else {
+            return answer;
+        };
+        let transient = order.stop.is_some();
+        let mut tries = 1;
+        let mut probe = |start: &LoopStart<'_>| {
+            tries += 1;
+            SimulationWorker::answer(&Answer::Stage {
+                stage: format!("looking for a start, try {tries}"),
+            });
+            StartProbe::levels(&job.directory, order, start, transient)
+        };
+        let start = match RestSearch::run(&job.loops, faults.clone(), &mut probe) {
+            Ok(start) if transient || !start.is_restless() => start,
+            Ok(_) => return Answer::Failed { faults },
+            Err(faults) => return Answer::Failed { faults },
+        };
+        let mut told = recording.clone();
+        told.notes.extend(start.note());
+        SimulationWorker::record(job, &StartProbe::order(order, &start), told, events).1
+    }
+
+    /// Runs the order once and records it: the answer, and apart the faults of a start that did not settle.
+    fn record(
+        job: &Job,
+        order: &RunOrder,
+        recording: Recording,
+        events: &mut dyn FnMut(RunEvent),
+    ) -> (Option<Vec<SimulationFault>>, Answer) {
+        let mut recorder = ResultRecorder::new(&job.directory, order, recording);
         let since = Instant::now();
-        let ran = Piperine::run(&job.directory, order, &mut events, &mut recorder);
+        let ran = Piperine::run(&job.directory, order, events, &mut recorder);
+        let restless = ran.as_ref().err().filter(|faults| {
+            let restless = faults.iter().any(Diagnosis::is_restless);
+            restless && !recorder.has_rows()
+        });
+        if let Some(faults) = restless {
+            let answer = Answer::Failed { faults: faults.clone() };
+            return (Some(faults.clone()), answer);
+        }
         let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
-        match (ran, written) {
+        let answer = match (ran, written) {
             (Err(faults), _) => Answer::Failed { faults },
             (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
             (Ok(_), Ok(())) => Answer::Done,
-        }
+        };
+        (None, answer)
     }
 }

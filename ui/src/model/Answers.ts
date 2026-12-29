@@ -15,6 +15,14 @@ export interface Issue {
   readonly wires: readonly number[];
   /** What the simulator itself said, when the message puts it in other words. */
   readonly detail: string | undefined;
+  /** A part that would mend the fault. */
+  readonly offer: Offer | undefined;
+}
+
+/** A part a fault offers: placed, its output joins the terminal. */
+export interface Offer {
+  readonly part: string;
+  readonly terminal: string;
 }
 
 /** A project on disk with its design. */
@@ -103,6 +111,10 @@ export class Answers {
       parts: json.field("parts").optional((parts) => parts.list((part) => part.text())) ?? [],
       wires: json.field("wires").optional((wires) => wires.list((wire) => wire.number())) ?? [],
       detail: json.field("detail").optional((detail) => detail.text()),
+      offer: json.field("offer").optional((offer) => ({
+        part: offer.field("part").text(),
+        terminal: offer.field("terminal").text(),
+      })),
     };
   }
 }
