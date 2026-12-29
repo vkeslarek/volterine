@@ -537,8 +537,18 @@ fn a_periodic_run_refuses_what_keeps_a_value_and_runs_gates_that_do_not() {
         .set("B", "delay", "10n")
         .net("la", &["A.y", "B.a"])
         .net("lb", &["B.y", "A.a"]);
+    // Parts that switch by their own timers and crossings, as the Clock does.
+    let switching = base()
+        .part("K", "comparator", [20, 40])
+        .part("M", "pwm", [40, 40])
+        .part("P", "bit-pattern", [60, 40])
+        .part("W", "vco", [80, 40]);
     let refused = [
-        (flip, ["F (a DFlipFlop)"].as_slice()),
+        (
+            switching,
+            ["K (a Comparator)", "M (a Pwm)", "P (a BitPattern)", "W (a Vco)"].as_slice(),
+        ),
+        (flip, &["F (a DFlipFlop)"]),
         (latch, &["A (on a closed loop", "B (on a"]),
     ];
     for (drawing, names) in refused {

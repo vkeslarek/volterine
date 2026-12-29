@@ -101,36 +101,52 @@ pub struct PortSpec {
 }
 
 /// The solver's functions that read what a quantity was some time before.
-const PAST_READERS: [&str; 3] = ["delay", "delay_within", "convolve"];
+const PAST: Calls = Calls {
+    names: &["delay", "delay_within", "convolve"],
+    definitions: false,
+};
 
-/// The instances within instances that are looked into for them.
-const PAST_DEPTH: usize = 4;
+/// The events that come by themselves: timers, and the crossings of the analog circuit.
+const EVENTS: Calls = Calls {
+    names: &["every", "at", "above", "cross"],
+    definitions: true,
+};
 
-/// Whether a module of the library reads the past of its quantities: by what its behaviours, and those of the modules
-/// it instantiates, call.
-struct Past;
+/// The instances within instances that are looked into for a call.
+const CALL_DEPTH: usize = 4;
 
-impl Past {
-    /// Whether `module` does, looking `depth` instances down.
-    fn read_by(module: ReflectedModule<'_>, depth: usize) -> bool {
-        let mut pending: Vec<ReflectedExpression<'_>> = module
+/// Calls looked for in a module of the library: in its behaviours, and in those of the modules it instantiates.
+struct Calls {
+    /// The names of what is called.
+    names: &'static [&'static str],
+    /// Whether what the module defines is looked into too, where its events are named. A param may bear the name of a
+    /// function of the past, so those are looked for in behaviours alone.
+    definitions: bool,
+}
+
+impl Calls {
+    /// Whether `module` calls one of them, looking `depth` instances down.
+    fn made_by(&self, module: ReflectedModule<'_>, depth: usize) -> bool {
+        let statements = module
             .behaviors()
             .into_iter()
             .flat_map(|behavior| behavior.statements())
-            .flat_map(|statement| statement.children())
-            .collect();
+            .flat_map(|statement| statement.children());
+        let named = if self.definitions { module.lets() } else { Vec::new() };
+        let defined = named.into_iter().map(|each| each.value());
+        let mut pending: Vec<ReflectedExpression<'_>> = statements.chain(defined).collect();
         while let Some(expression) = pending.pop() {
             let target = expression.target();
             if target
                 .and_then(|found| found.name())
-                .is_some_and(|name| PAST_READERS.contains(&name))
+                .is_some_and(|name| self.names.contains(&name))
             {
                 return true;
             }
             pending.extend(expression.children());
         }
         let inner = module.instances().into_iter().filter_map(|instance| instance.module());
-        depth > 0 && inner.into_iter().any(|each| Past::read_by(each, depth - 1))
+        depth > 0 && inner.into_iter().any(|each| self.made_by(each, depth - 1))
     }
 }
 
@@ -147,6 +163,8 @@ pub struct ModuleSpec {
     pub params: Vec<ParamSpec>,
     /// Whether it reads what its quantities were some time before, as a line does.
     pub keeps_past: bool,
+    /// Whether it gives logic that its own timers or crossings switch, as a clock does.
+    pub makes_events: bool,
 }
 
 impl ModuleSpec {
@@ -748,11 +766,14 @@ impl Piperine {
 
     /// The spec of one reflected module.
     fn module(module: ReflectedModule<'_>, enums: &[EnumSpec]) -> ModuleSpec {
+        let ports: Vec<PortSpec> = module.ports().into_iter().map(Piperine::port).collect();
+        let gives_logic = ports.iter().any(|port| port.direction == Some(PortDirection::Out));
         ModuleSpec {
-            keeps_past: Past::read_by(module, PAST_DEPTH),
+            keeps_past: PAST.made_by(module, CALL_DEPTH),
+            makes_events: gives_logic && EVENTS.made_by(module, CALL_DEPTH),
             name: module.name().unwrap_or_default().to_string(),
             namespace: Piperine::namespace(&module.qualified_name()),
-            ports: module.ports().into_iter().map(Piperine::port).collect(),
+            ports,
             params: module
                 .params()
                 .into_iter()
