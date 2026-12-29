@@ -45,8 +45,12 @@ export function CursorReadout(props: {
                   {reading.name}
                 </span>
               </th>
-              <td className={reading.holdsA ? "held" : ""}>{CursorFacts.written(reading.a, reading.unit)}</td>
-              <td className={reading.holdsB ? "held" : ""}>{CursorFacts.written(reading.b, reading.unit)}</td>
+              <td className={reading.holdsA ? "held" : ""}>
+                {CursorFacts.written(reading.a, reading.unit, reading.states)}
+              </td>
+              <td className={reading.holdsB ? "held" : ""}>
+                {CursorFacts.written(reading.b, reading.unit, reading.states)}
+              </td>
             </tr>
           ))}
         </tbody>

@@ -1,7 +1,7 @@
 /** The types a wire can have, as the catalog describes them. No type is named in the code. */
 
 /** The shapes of a terminal. */
-export const TERMINAL_SHAPES = ["circle", "square", "triangle"] as const;
+export const TERMINAL_SHAPES = ["circle", "square", "triangle", "diamond"] as const;
 
 /** How many of the terminals of a net may drive it. */
 export const DRIVERS = ["any", "one"] as const;
@@ -41,6 +41,10 @@ export interface WireType {
   readonly line: string;
   /** How thick its wires are drawn, in percent of the plain wire. */
   readonly linePercent: number;
+  /** Whether its wires are drawn as two lines side by side. */
+  readonly double?: boolean | undefined;
+  /** What a wire of it holds, when it is one of a few things, as written; the place of each is the number that says it. */
+  readonly states?: readonly string[] | undefined;
   /** How much thicker a wire of several bits is, in percent of its own thickness. */
   readonly widePercent?: number | undefined;
   /** Whether what a wire of it carries is a whole number of its bits, written in full. */

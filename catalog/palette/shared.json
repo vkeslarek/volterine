@@ -1,0 +1,123 @@
+{
+ "carried": {
+  "TriState": "shared",
+  "PullUp": "shared",
+  "PullDown": "shared",
+  "BusKeeper": "shared",
+  "SharedReader": "shared",
+  "SharedState": "shared"
+ },
+ "parts": [
+  {
+   "id": "tri-state",
+   "names": [
+    "three state",
+    "buffer",
+    "bus driver"
+   ],
+   "title": "Tri-state output",
+   "letter": "U",
+   "symbol": "tri-state",
+   "models": [
+    "TriState"
+   ],
+   "ports": [
+    "a",
+    "enable",
+    "y"
+   ],
+   "caption": [
+    "{delay:s}"
+   ],
+   "starts": {},
+   "followed": [
+    "delay"
+   ],
+   "common": [
+    "delay"
+   ],
+   "delay_param": "delay",
+   "help": "Drives the shared wire while enable is high, and lets it go (Z) while it is low."
+  },
+  {
+   "id": "pull-up",
+   "names": [
+    "pullup",
+    "resistor to high"
+   ],
+   "title": "Pull-up",
+   "letter": "U",
+   "symbol": "pull-up",
+   "models": [
+    "PullUp"
+   ],
+   "ports": [
+    "w"
+   ],
+   "starts": {},
+   "common": [],
+   "help": "A weak high: any output that drives the wire wins over it."
+  },
+  {
+   "id": "pull-down",
+   "names": [
+    "pulldown",
+    "resistor to low"
+   ],
+   "title": "Pull-down",
+   "letter": "U",
+   "symbol": "pull-down",
+   "models": [
+    "PullDown"
+   ],
+   "ports": [
+    "w"
+   ],
+   "starts": {},
+   "common": [],
+   "help": "A weak low: any output that drives the wire wins over it."
+  },
+  {
+   "id": "keeper",
+   "names": [
+    "bus keeper",
+    "holder"
+   ],
+   "title": "Keeper",
+   "letter": "U",
+   "symbol": "keeper",
+   "models": [
+    "BusKeeper"
+   ],
+   "ports": [
+    "w"
+   ],
+   "starts": {},
+   "common": [],
+   "help": "Holds the last 0 or 1 that something else gave the wire, weakly."
+  },
+  {
+   "id": "shared-reader",
+   "names": [
+    "bus reader",
+    "read a shared wire"
+   ],
+   "title": "Reader",
+   "letter": "U",
+   "symbol": "shared-reader",
+   "models": [
+    "SharedReader"
+   ],
+   "ports": [
+    "w",
+    "y"
+   ],
+   "starts": {},
+   "common": [
+    "floating_high",
+    "conflict_high"
+   ],
+   "help": "Reads a shared wire as a level, and says what Z and X read as."
+  }
+ ]
+}

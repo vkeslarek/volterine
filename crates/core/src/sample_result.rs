@@ -75,6 +75,7 @@ impl SampleResult {
             probe: Some(format!("out{number}")),
             print: place,
             changes: None,
+            states: Vec::new(),
         }
     }
 

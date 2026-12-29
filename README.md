@@ -152,7 +152,7 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 137 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 151 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
@@ -170,6 +170,10 @@ voltage, and a logic input does the reverse.
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant. A bus is drawn thicker with its width on it; where two widths meet, a splitter,
   joiner or bit select set to fit is offered.
+- **Share a wire.** Tri-state outputs, pull-ups, pull-downs and a keeper meet on one wire of one bit, drawn as two lines.
+  It holds 0, 1, Z (nothing drives it) or X (its drives disagree), and the result says when it was Z or X.
+- **See how hot a part gets.** A thermal wire holds a temperature in °C: thermal resistance and mass, heat sink, ambient,
+  a heating resistor, a thermal switch and a power MOSFET with its junction and case.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
 - **Name things.** A label names a net, and the name is the net's name in the code. Ground and the supply symbols

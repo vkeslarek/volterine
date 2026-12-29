@@ -14,6 +14,19 @@ use crate::refusal::Refusal;
 use crate::sizing::Sizing;
 use crate::wire_types::{Drivers, WireTypes};
 
+/// The thermal terminals of a part whose device counts their temperature from its own ambient, and not from the 0 °C
+/// of a thermal wire.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rise {
+    /// The ports.
+    pub ports: Vec<String>,
+    /// The param of the part that is the ambient of its device.
+    pub param: String,
+    /// The module put between each port and its wire, which takes the ambient as `given`.
+    pub module: String,
+}
+
 /// One part of the palette.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +93,9 @@ pub struct Part {
     /// Ports that may be left with nothing on them, such as an output nobody reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_be_open: Vec<String>,
+    /// Thermal ports whose device counts from its own ambient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rise: Option<Rise>,
     /// A param that numbers the parts that share it: a placed one takes the lowest number free.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbered: Option<String>,

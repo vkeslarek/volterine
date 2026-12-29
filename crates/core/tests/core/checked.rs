@@ -56,6 +56,8 @@ impl Checked {
                     let net = match terminal.wire_type.as_str() {
                         "electrical" => "gnd",
                         _ if terminal.drives => own.as_str(),
+                        "shared" => "bus",
+                        "thermal" => "heat",
                         "digital" if terminal.width == 1 => "level",
                         "digital" => {
                             widths.insert(terminal.width);

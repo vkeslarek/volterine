@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { Fragment, memo } from "react";
 
 import { Geometry } from "../model/Geometry";
 import { Ink } from "../model/Ink";
@@ -21,14 +21,15 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
   const ground = catalog.symbol("ground");
   return (
     <>
-      {Readout.wires(sheet, selection).map(({ wire, state, type, width }) => (
-        <path
-          key={wire.join()}
-          className={`wire ${state}`}
-          style={Ink.wire(type, width)}
-          d={WireSet.stroke(wire, crossings)}
-        />
-      ))}
+      {Readout.wires(sheet, selection).map(({ wire, state, type, width }) => {
+        const d = WireSet.stroke(wire, crossings);
+        return (
+          <Fragment key={wire.join()}>
+            <path className={`wire ${state}`} style={Ink.wire(type, width)} d={d} />
+            {type?.double === true ? <path className="wire-core" style={Ink.wire(type, width)} d={d} /> : null}
+          </Fragment>
+        );
+      })}
       {Readout.buses(sheet).map(({ at, width, type }) => (
         <text key={Geometry.key(at)} className="bus-width" style={Ink.wire(type)} x={at[0]} y={at[1]} dy="0.35em">
           {width}

@@ -1,0 +1,65 @@
+//! The shared wire: a level that any number of parts may drive, or none. The drives are resolved by the one table of
+//! `Driven::strongest`: the stronger wins, two equal ones that differ give X, and with none the wire is Z. What reads
+//! it says what Z and X are to it.
+
+use std::nets::{Driven, Keeper, Pulldown, Pullup, Tribuf};
+use crate::logic::timed;
+
+/// The nature of a shared wire.
+pub nature Wire;
+
+impl Discrete<Driven> for Wire {}
+
+impl Resolve<Driven> for Wire {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) }
+}
+
+/// The number that says a level of a shared wire: 0, 1, 2 for Z, 3 for X.
+fn code_of(level: Logic) -> UInt<2> {
+    if level.binary == 1 { if level.value == 1 { 1 } else { 0 } } else if level.value == 1 { 2 } else { 3 }
+}
+
+/// What a shared wire holds, as a number that a run can record.
+pub module SharedState(w: Wire, out y: Bit<UInt<2>>) {
+    y = code_of(w.v);
+}
+
+/// Drives the wire with `a` while `enable` is high, and lets it go while it is low.
+pub module TriState(in a: Bit, in enable: Bit, y: Wire) {
+    /// Delay from an input to the wire [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    signal level: Bit = false;
+    signal open: Bit = false;
+    y = if open { Driven::strong(level) } else { Driven::Z };
+}
+
+digital for TriState {
+    on a.changed() || enable.changed() || init() {
+        level <- a after timed(delay, false);
+        open <- enable after timed(delay, false);
+    }
+}
+
+/// Holds a wire that nothing else drives high.
+pub module PullUp(w: Wire) {
+    let drive = Pullup(w);
+}
+
+/// Holds a wire that nothing else drives low.
+pub module PullDown(w: Wire) {
+    let drive = Pulldown(w);
+}
+
+/// Holds a wire at the last level something else gave it.
+pub module BusKeeper(w: Wire) {
+    let drive = Keeper(w);
+}
+
+/// Reads a shared wire as a level.
+pub module SharedReader(w: Wire, out y: Bit) {
+    /// Whether a wire that nothing drives reads as high.
+    floating_high: bool = false;
+    /// Whether a wire whose drives disagree reads as high.
+    conflict_high: bool = false;
+    y = if code_of(w.v) == 2 { floating_high } else if code_of(w.v) == 3 { conflict_high } else { code_of(w.v) == 1 };
+}

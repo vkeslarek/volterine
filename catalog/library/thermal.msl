@@ -1,0 +1,148 @@
+//! Heat. A thermal wire carries a temperature and a flow of heat: its potential is the temperature in degrees Celsius
+//! and what flows into a terminal is power in watts. A thermal resistance to an ambient, or a heat sink, gives the wire
+//! its temperature.
+
+use std::analog::{State, pos, rate};
+use std::spice::temperature::device_kelvin;
+
+/// A thermal resistance between two places.
+pub module ThermalResistance(a: Thermal, b: Thermal) {
+    /// Thermal resistance [K/W].
+    resistance: f64 = 10.0 where resistance > 0.0;
+}
+
+analog for ThermalResistance {
+    let power = temp(a, b) / resistance;
+    pwr(a, b) +> power;
+}
+
+/// The heat that a body holds.
+pub module ThermalMass(a: Thermal) {
+    /// Heat capacity [J/K].
+    capacity: f64 = 1.0 where capacity > 0.0;
+    /// Temperature at the start of a transient [°C].
+    start: f64 = 27.0;
+    /// The heat held, which the flow into `a` is the derivative of.
+    signal held: State;
+}
+
+analog for ThermalMass {
+    pos(held) +> capacity * temp(a);
+    if analysis(Analysis::Transient) && is_static() {
+        temp(a) +> start;
+    } else {
+        pwr(a) +> ddt(held);
+    }
+}
+
+/// A heat sink in air: a thermal resistance to the air and the heat the metal holds.
+pub module HeatSink(a: Thermal) {
+    /// Thermal resistance to the air [K/W].
+    resistance: f64 = 5.0 where resistance > 0.0;
+    /// Heat capacity [J/K].
+    capacity: f64 = 10.0 where capacity >= 0.0;
+    /// Temperature of the air [°C], at which it starts a transient.
+    air: f64 = 27.0;
+    /// The heat held by the metal.
+    signal held: State;
+}
+
+analog for HeatSink {
+    pos(held) +> capacity * temp(a);
+    if analysis(Analysis::Transient) && is_static() && capacity > 0.0 {
+        temp(a) +> air;
+    } else {
+        pwr(a) +> (temp(a) - air) / resistance + ddt(held);
+    }
+}
+
+/// A place held at a temperature whatever heat goes into it.
+pub module Ambient(a: Thermal) {
+    /// Temperature [°C].
+    temperature: f64 = 27.0;
+}
+
+analog for Ambient {
+    temp(a) +> temperature;
+}
+
+/// Puts heat into a place, so many watts for each unit of a signal.
+pub module HeatSource(a: Thermal, u: VSignal) {
+    /// Watts for each unit of the signal.
+    gain: f64 = 1.0;
+}
+
+analog for HeatSource {
+    pwr(a) +> -gain * v(u);
+}
+
+/// Gives the temperature of a place as a signal, in degrees Celsius. It takes no heat.
+pub module TemperatureSensor(a: Thermal, y: VSignal) {}
+
+analog for TemperatureSensor {
+    potential(y) +> temp(a);
+}
+
+/// A resistor that heats: what it takes goes into its thermal terminal, and its resistance follows that temperature.
+pub module HeatingResistor(p: Electrical, n: Electrical, heat: Thermal) {
+    /// Resistance at 27 °C [Ω].
+    resistance: f64 = 100.0 where resistance > 0.0;
+    /// Share of it that each kelvin above 27 °C adds [1/K].
+    temperature_coefficient: f64 = 0.0;
+}
+
+analog for HeatingResistor {
+    let actual = resistance * (1.0 + temperature_coefficient * (temp(heat) - 27.0));
+    let power = v(p, n) * v(p, n) / actual;
+    i(p, n) +> v(p, n) / actual;
+    pwr(heat) +> -power;
+}
+
+digital for HeatingResistor {
+    on settle() && resistance * (1.0 + temperature_coefficient * (temp(heat) - 27.0)) <= 0.0 {
+        fatal("its temperature coefficient takes the resistance to nothing or less at this temperature");
+    }
+}
+
+/// A switch that heat opens: closed until its sensed temperature goes above one level, closed again below another.
+pub module ThermalSwitch(p: Electrical, n: Electrical, sense: Thermal) {
+    /// Temperature above which it opens [°C].
+    opens_above: f64 = 80.0;
+    /// Temperature below which it closes again [°C].
+    closes_below: f64 = 60.0 where closes_below <= opens_above;
+    /// Resistance while closed [Ω].
+    on_resistance: f64 = 10m where on_resistance > 0.0;
+    /// Resistance while open [Ω].
+    off_resistance: f64 = 1G where off_resistance > 0.0;
+    signal hot: Tracked;
+    signal cold: Tracked;
+    let too_hot = above(hot);
+    let cooled = above(cold);
+    signal open: Bit = false;
+}
+
+analog for ThermalSwitch {
+    potential(hot) +> temp(sense) - opens_above;
+    potential(cold) +> closes_below - temp(sense);
+    i(p, n) +> v(p, n) / (if open { off_resistance } else { on_resistance });
+}
+
+digital for ThermalSwitch {
+    on too_hot {
+        open <- true;
+    }
+    on cooled {
+        open <- false;
+    }
+}
+
+/// Holds `outer` the ambient of a device above `inner`: a device of Piperine counts the temperature of its thermal
+/// terminals from its own ambient, a thermal wire from 0 °C.
+pub module AboveAmbient(outer: Thermal, inner: Thermal) {
+    /// Temperature of the device [°C]; left out, that of the run.
+    given: Option<f64>;
+}
+
+analog for AboveAmbient {
+    potential(outer, inner) +> device_kelvin(given, 0.0) - 273.15;
+}

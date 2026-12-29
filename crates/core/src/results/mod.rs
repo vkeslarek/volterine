@@ -16,6 +16,7 @@ mod pyramid;
 pub mod reader;
 pub mod recording;
 mod spread;
+mod state_notes;
 pub mod store;
 pub mod table;
 

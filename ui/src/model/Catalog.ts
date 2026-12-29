@@ -471,6 +471,8 @@ export class CatalogReader {
         terminal: each.field("terminal").choice(TERMINAL_SHAPES),
         line: each.field("line").text(),
         linePercent: each.field("line_percent").number(),
+        double: each.field("double").optional((value) => value.boolean()) ?? false,
+        states: each.field("states").optional((value) => value.list((state) => state.field("text").text())),
         widePercent: each.field("wide_percent").number(),
         whole: each.field("whole").optional((value) => value.boolean()) ?? false,
         terminalPixels: each.field("terminal_pixels").number(),

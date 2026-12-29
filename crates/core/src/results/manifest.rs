@@ -30,6 +30,9 @@ pub enum ResultState {
     Failed,
 }
 
+/// The name of the scale of a run in time.
+pub const TIME: &str = "time";
+
 /// What a signal is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -58,6 +61,9 @@ pub struct SignalEntry {
     /// The identity of the probe that reads it; none for a net.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe: Option<String>,
+    /// What it holds, when it is one of a few things, in the order of the numbers that say them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<String>,
     /// The column of its values, or of its magnitudes in an AC sweep.
     pub column: usize,
     /// The column of its phase in degrees, in an AC sweep.

@@ -239,6 +239,7 @@ impl ResultReader {
             terminals: Vec::new(),
             probe: None,
             column: columns.first().copied().unwrap_or_default(),
+            states: Vec::new(),
             phase: columns.get(1).copied(),
             unwrapped: columns.get(2).copied(),
         }

@@ -14,7 +14,11 @@ export class Readouts {
     if (frame === undefined || drawn === undefined) {
       return "—";
     }
-    return CursorFacts.written(PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN), drawn.unit);
+    return CursorFacts.written(
+      PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN),
+      drawn.unit,
+      drawn.signal.states,
+    );
   }
 
   /** A reading for each curve of each pane, from the values by column at cursor A and at cursor B. */
@@ -37,6 +41,7 @@ export class Readouts {
           key: `${Curves.key(drawn.curve)} ${drawn.unit}`,
           name: drawn.name,
           unit: drawn.unit,
+          states: drawn.signal.states,
           colour: drawn.curve.colour,
           a: value(atA),
           b: value(atB),

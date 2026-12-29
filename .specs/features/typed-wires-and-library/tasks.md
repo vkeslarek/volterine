@@ -128,3 +128,33 @@ there yet (6), digital logic tracks (4).
 | T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
 | T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
 | T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Delivery 9: shared and thermal wires
+
+## Behaviours of this delivery
+
+| What the person does | What happens |
+| --- | --- |
+| Puts Tri-state outputs, pulls and a keeper on one wire | The wire is shared (the digital colour, two lines). It holds what one table gives: the stronger drive wins, two equal ones that differ give X, none gives Z. Z and X show on the sheet, in probes and in the result's notes |
+| Reads a shared wire | The Reader says what Z and X read as; a digital terminal drawn onto a shared wire is offered the Reader or the Tri-state output |
+| Draws heat | A thermal wire holds a temperature in °C and carries power in W: thermal resistance, thermal mass, heat sink, ambient, heat source, temperature sensor, heating resistor, thermal switch, a power MOSFET with its junction and case |
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| A net read through a module | A type whose value is no number names a module that gives one (`read_through`), and what each number is (`states`); such a net is recorded whatever is asked |
+| Devices that count from their own ambient | A part's `rise` puts a module between its thermal terminals and the wire, so that a thermal wire is always in °C |
+| One bit | A shared wire is one bit: `Driven` of the std is one level |
+
+Not there, because Piperine lacks it or the design does not ask: a thermal terminal on the std's resistor (the Heating
+resistor is Volterine's own module), convection and radiation, the self-heating variants of the diode and of the bipolar
+and SOI transistors (in the std, not in the palette), loop starts through a shared wire.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | The shared type and its five parts; the thermal type and its nine parts; reading through a module; states and their notes; the double line, the diamond and the colour | TW-35, TW-45 | core `shared_thermal`: one sheet for each world against the table and closed forms |
+| T35 | A journey in headless Chrome: draw a shared wire and a thermal one, run, read Z and a temperature | TW-35 | browser `shared` |
+| T36 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |

@@ -23,6 +23,10 @@ export class NetValue {
    * type gives a probe, to `digits` digits.
    */
   public static written(wire: Wired, value: number, room: Room, digits?: number): string {
+    const state = wire.type.states?.[Math.round(value)];
+    if (state !== undefined) {
+      return state;
+    }
     if (wire.type.whole === true && Number.isFinite(value)) {
       return NetValue.whole(Math.round(value), wire.width, room);
     }

@@ -13,9 +13,11 @@ use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
-use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
+use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
 use crate::results::operating::{HeldStart, OperatingFile};
+use crate::results::state_notes::StateNotes;
 use crate::results::table::{ResultTable, TableValue};
+use crate::wire_types::State;
 
 /// Rows between two looks at the room left on the disk.
 const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
@@ -42,6 +44,9 @@ pub struct PlannedSignal {
     /// The stream that tells each change of it, for a value that may change between two rows.
     #[serde(default)]
     pub changes: Option<String>,
+    /// What it holds, when it is one of a few things, in the order of the numbers that say them.
+    #[serde(default)]
+    pub states: Vec<State>,
 }
 
 /// How the answer of a run that gives a table is made into one.
@@ -101,6 +106,8 @@ pub struct ResultRecorder {
     scale: usize,
     /// The changes between rows.
     levels: LevelChanges,
+    /// What the nets that hold one of a few things held.
+    told: StateNotes,
     /// The first fault of writing.
     fault: Option<SimulationFault>,
 }
@@ -129,6 +136,7 @@ impl ResultRecorder {
             sources: Vec::new(),
             scale: 0,
             levels: LevelChanges::default(),
+            told: StateNotes::default(),
             fault: None,
         }
     }
@@ -196,6 +204,7 @@ impl ResultRecorder {
         let Some(writer) = self.writer.as_mut() else {
             return Ok(false);
         };
+        self.told.see(at, values);
         let written = writer.row(at, values);
         let rows = writer.rows();
         written.map_err(|error| self.disk_fault(error))?;
@@ -227,8 +236,13 @@ impl ResultRecorder {
             self.manifest.notes.extend(notes);
             let numbers = output.numbers();
             self.manifest.readings = self.readings(&numbers);
+            if self.is_operating_point() {
+                self.watch_at_rest(&numbers);
+            }
             self.write_operating(&numbers)?;
         }
+        let time = self.manifest.scale.as_ref().is_some_and(|scale| scale.name == TIME);
+        self.manifest.notes.extend(self.told.notes(time));
         if let Some(writer) = self.writer.as_mut() {
             let flushed = writer.flush();
             self.manifest.rows = writer.rows();
@@ -296,6 +310,20 @@ impl ResultRecorder {
             .collect()
     }
 
+    /// Watches the one value of each net of an operating point, which gives no rows.
+    fn watch_at_rest(&mut self, numbers: &HashMap<usize, f64>) {
+        let nets = self.recording.signals.iter().filter(|signal| signal.probe.is_none());
+        let (watched, values): (Vec<_>, Vec<f64>) = nets
+            .filter_map(|signal| {
+                let value = *numbers.get(&signal.print)?;
+                Some(((signal.name.clone(), signal.states.clone()), value))
+            })
+            .unzip();
+        let columns = watched.into_iter().enumerate();
+        self.told = StateNotes::of(columns.map(|(column, (name, states))| (name, column, states)));
+        self.told.see(0.0, &values);
+    }
+
     /// Writes what an operating point gives of the parts.
     fn write_operating(&self, numbers: &HashMap<usize, f64>) -> Result<(), SimulationFault> {
         if !self.is_operating_point() {
@@ -320,6 +348,7 @@ impl ResultRecorder {
             terminals: signal.terminals.clone(),
             probe: signal.probe.clone(),
             column,
+            states: signal.states.iter().map(|state| state.text.clone()).collect(),
             phase: phase.map(|[wrapped, _]| wrapped),
             unwrapped: phase.map(|[_, unwrapped]| unwrapped),
         }
@@ -359,6 +388,7 @@ impl ResultRecorder {
                 probe: None,
                 print: 0,
                 changes: None,
+                states: Vec::new(),
             };
             self.manifest.signals.push(ResultRecorder::entry(&signal, value, phase));
         }
@@ -382,6 +412,11 @@ impl RowSink for ResultRecorder {
             self.name_from(columns);
             return;
         }
+        let watched = self.recording.signals.iter().filter(|signal| signal.probe.is_none());
+        self.told = StateNotes::of(watched.filter_map(|signal| {
+            let column = place(signal.print, false)?;
+            Some((signal.name.clone(), column, signal.states.clone()))
+        }));
         self.levels = LevelChanges::of(&self.recording.signals, |print| place(print, false), columns.len());
         for signal in &self.recording.signals {
             let Some(value) = place(signal.print, false) else {

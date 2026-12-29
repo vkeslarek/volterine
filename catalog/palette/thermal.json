@@ -1,0 +1,309 @@
+{
+ "namespaces": {
+  "VdmosSelfHeating": "mosfet"
+ },
+ "carried": {
+  "ThermalResistance": "thermal",
+  "ThermalMass": "thermal",
+  "HeatSink": "thermal",
+  "Ambient": "thermal",
+  "HeatSource": "thermal",
+  "TemperatureSensor": "thermal",
+  "HeatingResistor": "thermal",
+  "ThermalSwitch": "thermal",
+  "AboveAmbient": "thermal"
+ },
+ "parts": [
+  {
+   "id": "thermal-resistance",
+   "names": [
+    "theta",
+    "junction to case",
+    "insulator"
+   ],
+   "title": "Thermal resistance",
+   "letter": "R",
+   "symbol": "thermal-resistance",
+   "models": [
+    "ThermalResistance"
+   ],
+   "ports": [
+    "a",
+    "b"
+   ],
+   "caption": [
+    "{resistance:K/W}"
+   ],
+   "starts": {
+    "resistance": "10"
+   },
+   "common": [
+    "resistance"
+   ]
+  },
+  {
+   "id": "thermal-mass",
+   "names": [
+    "heat capacity",
+    "thermal capacitance"
+   ],
+   "title": "Thermal mass",
+   "letter": "C",
+   "symbol": "thermal-mass",
+   "models": [
+    "ThermalMass"
+   ],
+   "ports": [
+    "a"
+   ],
+   "caption": [
+    "{capacity:J/K}"
+   ],
+   "starts": {
+    "capacity": "1",
+    "start": "27"
+   },
+   "common": [
+    "capacity",
+    "start"
+   ]
+  },
+  {
+   "id": "heat-sink",
+   "names": [
+    "cooler",
+    "radiator"
+   ],
+   "title": "Heat sink",
+   "letter": "R",
+   "symbol": "heat-sink",
+   "models": [
+    "HeatSink"
+   ],
+   "ports": [
+    "a"
+   ],
+   "caption": [
+    "{resistance:K/W}",
+    "air {air:°C}"
+   ],
+   "starts": {
+    "resistance": "5",
+    "capacity": "10",
+    "air": "27"
+   },
+   "common": [
+    "resistance",
+    "capacity",
+    "air"
+   ]
+  },
+  {
+   "id": "ambient",
+   "names": [
+    "air",
+    "surroundings",
+    "temperature source"
+   ],
+   "title": "Ambient",
+   "letter": "T",
+   "symbol": "ambient",
+   "models": [
+    "Ambient"
+   ],
+   "ports": [
+    "a"
+   ],
+   "caption": [
+    "{temperature:°C}"
+   ],
+   "starts": {
+    "temperature": "27"
+   },
+   "common": [
+    "temperature"
+   ]
+  },
+  {
+   "id": "heat-source",
+   "names": [
+    "power loss",
+    "watts"
+   ],
+   "title": "Heat source",
+   "letter": "B",
+   "symbol": "heat-source",
+   "models": [
+    "HeatSource"
+   ],
+   "ports": [
+    "a",
+    "u"
+   ],
+   "caption": [
+    "{gain:W}"
+   ],
+   "starts": {
+    "gain": "1"
+   },
+   "common": [
+    "gain"
+   ]
+  },
+  {
+   "id": "temperature-sensor",
+   "names": [
+    "thermometer",
+    "thermocouple"
+   ],
+   "title": "Temperature sensor",
+   "letter": "B",
+   "symbol": "temperature-sensor",
+   "models": [
+    "TemperatureSensor"
+   ],
+   "ports": [
+    "a",
+    "y"
+   ],
+   "outputs": [
+    "y"
+   ],
+   "starts": {},
+   "common": [],
+   "help": "Its output is the temperature in °C."
+  },
+  {
+   "id": "heating-resistor",
+   "names": [
+    "heater",
+    "self heating resistor"
+   ],
+   "title": "Heating resistor",
+   "letter": "R",
+   "symbol": "heating-resistor",
+   "models": [
+    "HeatingResistor"
+   ],
+   "ports": [
+    "p",
+    "n",
+    "heat"
+   ],
+   "caption": [
+    "{resistance:Ω}"
+   ],
+   "starts": {
+    "resistance": "100",
+    "temperature_coefficient": "0"
+   },
+   "common": [
+    "resistance",
+    "temperature_coefficient"
+   ],
+   "help": "Volterine's own model: Piperine's resistor has no thermal terminal. Join the thermal terminal to a thermal resistance to an ambient."
+  },
+  {
+   "id": "thermal-switch",
+   "names": [
+    "thermostat",
+    "thermal protection",
+    "bimetal"
+   ],
+   "title": "Thermal switch",
+   "letter": "S",
+   "symbol": "thermal-switch",
+   "models": [
+    "ThermalSwitch"
+   ],
+   "ports": [
+    "p",
+    "n",
+    "sense"
+   ],
+   "caption": [
+    "opens {opens_above:°C}"
+   ],
+   "starts": {
+    "opens_above": "80",
+    "closes_below": "60"
+   },
+   "common": [
+    "opens_above",
+    "closes_below",
+    "on_resistance",
+    "off_resistance"
+   ]
+  },
+  {
+   "id": "nmos-power-heat",
+   "names": [
+    "n channel",
+    "self heating",
+    "junction temperature",
+    "thermal mosfet"
+   ],
+   "title": "N power MOSFET with heat",
+   "letter": "M",
+   "symbol": "nmos-power-heat",
+   "models": [
+    "VdmosSelfHeating"
+   ],
+   "ports": [
+    "d",
+    "g",
+    "s",
+    "tj",
+    "tcase"
+   ],
+   "voltages": [
+    [
+     "d",
+     "s"
+    ],
+    [
+     "g",
+     "s"
+    ]
+   ],
+   "caption": [
+    "{vto:V}"
+   ],
+   "sets": {
+    "polarity": [
+     "Vdmosn"
+    ]
+   },
+   "starts": {
+    "vto": "2",
+    "kp": "1",
+    "rthjc": "1",
+    "rthca": "23",
+    "cthj": "10u"
+   },
+   "common": [
+    "vto",
+    "kp",
+    "rthjc",
+    "rthca",
+    "cthj",
+    "temp",
+    "rd",
+    "rs"
+   ],
+   "may_be_open": [
+    "tj",
+    "tcase"
+   ],
+   "rise": {
+    "ports": [
+     "tj",
+     "tcase"
+    ],
+    "param": "temp",
+    "module": "AboveAmbient"
+   },
+   "help": "Piperine's VDMOS with self-heating. T is the junction, the other thermal terminal the case. The case already has its own path to the air (case to air): make it large when a heat sink is drawn."
+  }
+ ]
+}

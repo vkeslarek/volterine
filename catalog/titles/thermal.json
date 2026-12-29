@@ -1,0 +1,81 @@
+[
+ {
+  "modules": [
+   "ThermalResistance"
+  ],
+  "params": {
+   "resistance": "Thermal resistance (K/W)"
+  }
+ },
+ {
+  "modules": [
+   "ThermalMass"
+  ],
+  "params": {
+   "capacity": "Heat capacity (J/K)",
+   "start": "Starts at (°C)"
+  }
+ },
+ {
+  "modules": [
+   "HeatSink"
+  ],
+  "params": {
+   "resistance": "Resistance to air (K/W)",
+   "capacity": "Heat capacity (J/K)",
+   "air": "Air temperature (°C)"
+  }
+ },
+ {
+  "modules": [
+   "Ambient"
+  ],
+  "params": {
+   "temperature": "Temperature (°C)"
+  }
+ },
+ {
+  "modules": [
+   "HeatSource"
+  ],
+  "params": {
+   "gain": "Watts for each unit (W)"
+  }
+ },
+ {
+  "modules": [
+   "HeatingResistor"
+  ],
+  "params": {
+   "resistance": "Resistance (Ω)",
+   "temperature_coefficient": "Temperature coefficient (1/K)"
+  }
+ },
+ {
+  "modules": [
+   "ThermalSwitch"
+  ],
+  "params": {
+   "opens_above": "Opens above (°C)",
+   "closes_below": "Closes below (°C)",
+   "on_resistance": "Resistance when closed (Ω)",
+   "off_resistance": "Resistance when open (Ω)"
+  }
+ },
+ {
+  "modules": [
+   "VdmosSelfHeating"
+  ],
+  "params": {
+   "vto": "Threshold voltage (V)",
+   "kp": "Transconductance (A/V²)",
+   "rthjc": "Junction to case (K/W)",
+   "rthca": "Case to air (K/W)",
+   "cthj": "Junction heat capacity (J/K)",
+   "rd": "Drain resistance (Ω)",
+   "rs": "Source resistance (Ω)",
+   "polarity": "Channel type",
+   "temp": "Ambient of the device (°C)"
+  }
+ }
+]

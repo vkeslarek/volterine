@@ -21,6 +21,7 @@ mod project;
 mod proof;
 mod reading_rules;
 mod results;
+mod shared_thermal;
 mod signals;
 mod simulation;
 mod small_signal;

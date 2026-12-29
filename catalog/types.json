@@ -42,7 +42,8 @@
       "resize": { "wider": ["bus-splitter", "bit-select"], "narrower": ["bus-joiner"] },
       "converters": {
         "electrical": { "from": ["logic-output"], "to": ["logic-input"] },
-        "signal": { "from": ["logic-output"], "to": ["logic-input"] }
+        "signal": { "from": ["logic-output"], "to": ["logic-input"] },
+        "shared": { "from": ["tri-state"], "to": ["shared-reader"] }
       }
     },
     {
@@ -66,6 +67,52 @@
       "constant": "signal-constant",
       "reader": "signal-gain",
       "converters": { "digital": { "from": ["logic-input"], "to": ["logic-output"] } }
+    },
+    {
+      "id": "shared",
+      "title": "Shared",
+      "natures": ["crate::shared::Wire", "Wire"],
+      "rank": 1,
+      "joins": ["shared"],
+      "drivers": "any",
+      "needs_ground": false,
+      "terminal": "square",
+      "line": "wire-digital",
+      "line_percent": 260,
+      "wide_percent": 100,
+      "double": true,
+      "terminal_pixels": 5,
+      "label": "wire-digital",
+      "probe": { "letter": "D", "token": "wire-digital", "unit": "", "current": false, "read": "{net}" },
+      "records": "changes",
+      "small_signal": false,
+      "read_through": { "module": "SharedState", "nature": "Bit<UInt<2>>" },
+      "states": [
+        { "text": "0" },
+        { "text": "1" },
+        { "text": "Z", "means": "nothing drives it" },
+        { "text": "X", "means": "its drives disagree, or nothing has set it" }
+      ],
+      "converters": { "digital": { "from": ["shared-reader"], "to": ["tri-state"] } }
+    },
+    {
+      "id": "thermal",
+      "title": "Thermal",
+      "natures": ["Thermal"],
+      "rank": 0,
+      "joins": ["thermal"],
+      "drivers": "any",
+      "needs_ground": false,
+      "terminal": "diamond",
+      "line": "wire-thermal",
+      "line_percent": 140,
+      "wide_percent": 100,
+      "terminal_pixels": 6,
+      "label": "wire-thermal",
+      "probe": { "letter": "T", "token": "wire-thermal", "unit": "°C", "current": false, "read": "temp({net})" },
+      "records": "steps",
+      "small_signal": true,
+      "constant": "ambient"
     }
   ]
 }

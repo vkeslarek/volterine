@@ -59,6 +59,7 @@ impl Written {
             columns.push(&signal.values);
             sources.push(ColumnSource::Value(place));
             let mut entry = SignalEntry {
+                states: Vec::new(),
                 name: signal.name.to_string(),
                 unit: signal.unit.to_string(),
                 kind: match signal.terminals {

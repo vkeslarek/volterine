@@ -1,0 +1,249 @@
+//! Shared wires and thermal wires, by simulation: the one table that resolves what drives a shared wire, what reads and
+//! holds it, what a result says of a wire that nothing drove or whose drives disagreed, and heat against closed forms.
+
+use volterine_core::design::{Analysis, Design};
+use volterine_core::netlist::Netlist;
+
+use crate::logic::Curves;
+use crate::support::{Bench, Drawing};
+
+/// A sheet written part by part, each terminal on a named net.
+struct Sheet {
+    /// The drawing.
+    drawing: Drawing,
+    /// How many parts have been placed.
+    placed: i32,
+}
+
+impl Sheet {
+    /// An empty sheet.
+    fn new() -> Sheet {
+        Sheet {
+            drawing: Drawing::new(),
+            placed: 0,
+        }
+    }
+
+    /// Places `part` as `name` with `params`, each of its `ports` on the net beside it.
+    fn part(mut self, name: &str, part: &str, params: &[(&str, &str)], ports: &[(&str, &str)]) -> Sheet {
+        let at = [24 * (self.placed % 8), 20 * (self.placed / 8)];
+        self.placed += 1;
+        let mut drawing = self.drawing.part(name, part, at);
+        for (param, value) in params {
+            drawing = drawing.set(name, param, value);
+        }
+        for (port, net) in ports {
+            drawing = drawing.net(net, &[&format!("{name}.{port}")]);
+        }
+        self.drawing = drawing;
+        self
+    }
+
+    /// Probes the net of the terminal `id` as `name`.
+    fn read(mut self, name: &str, id: &str) -> Sheet {
+        self.drawing = self.drawing.voltage(name, id);
+        self
+    }
+
+    /// What was drawn.
+    fn design(self) -> Design {
+        self.drawing.design
+    }
+
+    /// Four shared wires under two clocks, the first high in each first half millisecond and the second in each first
+    /// millisecond: a pair of outputs that differ, the same pair over a pull-up, one output over a keeper and one over
+    /// a pull-down; and a reader of the first.
+    fn shared() -> Sheet {
+        let pair = |sheet: Sheet, wire: &str, high: &str, low: &str| {
+            sheet
+                .part(high, "tri-state", &[], &[("a", "one"), ("enable", "e1"), ("y", wire)])
+                .part(low, "tri-state", &[], &[("a", "none"), ("enable", "e2"), ("y", wire)])
+        };
+        let sheet = Sheet::new()
+            .part("E1", "clock", &[("frequency", "1k")], &[("q", "e1")])
+            .part("E2", "clock", &[("frequency", "500")], &[("q", "e2")])
+            .part("H", "logic-constant", &[("level", "High")], &[("q", "one")])
+            .part("L", "logic-constant", &[], &[("q", "none")]);
+        let sheet = pair(sheet, "plain", "T1", "T2");
+        pair(sheet, "pulled", "T3", "T4")
+            .part("R1", "pull-up", &[], &[("w", "pulled")])
+            .part("T5", "tri-state", &[], &[("a", "e1"), ("enable", "e2"), ("y", "kept")])
+            .part("K1", "keeper", &[], &[("w", "kept")])
+            .part("T6", "tri-state", &[], &[("a", "one"), ("enable", "e2"), ("y", "low")])
+            .part("R2", "pull-down", &[], &[("w", "low")])
+            .part(
+                "RD",
+                "shared-reader",
+                &[("floating_high", "true")],
+                &[("w", "plain"), ("y", "seen")],
+            )
+            .part("B1", "buffer", &[], &[("a", "seen"), ("y", "echo")])
+            .read("plain", "T1.y")
+            .read("pulled", "T3.y")
+            .read("kept", "T5.y")
+            .read("low", "T6.y")
+            .read("seen", "RD.y")
+    }
+
+    /// Heat at rest: 2 W through 10 K/W into a place held at 40 °C; a resistor that heats itself over a heat sink; and a
+    /// transistor with its own heat, whose device is at 50 °C.
+    fn resting() -> Sheet {
+        Sheet::new()
+            .part("P", "signal-constant", &[("value", "2")], &[("y", "watts")])
+            .part("Q", "heat-source", &[], &[("a", "j"), ("u", "watts")])
+            .part(
+                "RJ",
+                "thermal-resistance",
+                &[("resistance", "10")],
+                &[("a", "j"), ("b", "c")],
+            )
+            .part("A", "ambient", &[("temperature", "40")], &[("a", "c")])
+            .part("TS", "temperature-sensor", &[], &[("a", "j"), ("y", "told")])
+            .part("V", "voltage-dc", &[("dc", "10")], &[("p", "feed"), ("n", "gnd")])
+            .part(
+                "HR",
+                "heating-resistor",
+                &[("temperature_coefficient", "0.01")],
+                &[("p", "feed"), ("n", "gnd"), ("heat", "h")],
+            )
+            .part("HS", "heat-sink", &[], &[("a", "h")])
+            .part("RD", "resistor", &[("r", "2")], &[("p", "feed"), ("n", "d")])
+            .part("G", "voltage-dc", &[("dc", "4")], &[("p", "g"), ("n", "gnd")])
+            .part(
+                "M",
+                "nmos-power-heat",
+                &[("rthjc", "2"), ("rthca", "3"), ("temp", "50")],
+                &[("d", "d"), ("g", "g"), ("s", "gnd"), ("tj", "tj"), ("tcase", "tc")],
+            )
+            .read("j", "Q.a")
+            .read("c", "A.a")
+            .read("told", "TS.y")
+            .read("h", "HS.a")
+            .read("d", "M.d")
+            .read("tj", "M.tj")
+            .read("tc", "M.tcase")
+    }
+
+    /// Heat in time: a resistor that heats a small sink through a switch on that sink, which opens at 80 °C and closes
+    /// at 60 °C; and 1 W into a mass that starts at 40 °C.
+    fn cycling() -> Sheet {
+        Sheet::new()
+            .part("V", "voltage-dc", &[("dc", "10")], &[("p", "feed"), ("n", "gnd")])
+            .part(
+                "S",
+                "thermal-switch",
+                &[],
+                &[("p", "feed"), ("n", "sw"), ("sense", "h")],
+            )
+            .part(
+                "HR",
+                "heating-resistor",
+                &[("resistance", "10")],
+                &[("p", "sw"), ("n", "gnd"), ("heat", "h")],
+            )
+            .part(
+                "HS",
+                "heat-sink",
+                &[("resistance", "10"), ("capacity", "1m")],
+                &[("a", "h")],
+            )
+            .part("P", "signal-constant", &[("value", "1")], &[("y", "watts")])
+            .part("Q", "heat-source", &[], &[("a", "m"), ("u", "watts")])
+            .part(
+                "C",
+                "thermal-mass",
+                &[("capacity", "10m"), ("start", "40")],
+                &[("a", "m")],
+            )
+            .read("sw", "S.n")
+            .read("h", "HS.a")
+            .read("m", "C.a")
+    }
+}
+
+/// A shared wire holds what the one table gives of its drives, what reads and holds it takes that, and the result says
+/// when a wire was driven by nothing or by drives that disagreed; a gate's output is not put on it without a part.
+#[test]
+fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
+    let curves = Curves::of(Sheet::shared().design(), "2m");
+    // 2 is Z and 3 is X.
+    let held = |name: &str| [0.25e-3, 0.75e-3, 1.25e-3, 1.75e-3].map(|time| curves.at(name, time));
+    assert_eq!(held("plain"), [3.0, 0.0, 1.0, 2.0]);
+    assert_eq!(held("pulled"), [3.0, 0.0, 1.0, 1.0]);
+    assert_eq!(held("kept"), [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!(held("low"), [1.0, 1.0, 0.0, 0.0]);
+    assert_eq!(held("seen"), [0.0, 0.0, 1.0, 1.0]);
+    for told in [
+        "`plain` is Z for 500 µs, first at 0 ps: nothing drives it",
+        "`plain` is X for 500 µs, first at 1 ps: its drives disagree, or nothing has set it",
+    ] {
+        assert!(curves.notes.iter().any(|note| note == told), "{:?}", curves.notes);
+    }
+
+    // At rest both clocks are low.
+    let mut at_rest = Sheet::shared().design();
+    at_rest.run.analysis = Analysis::Op;
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let directory = Bench::project(application, folder.path(), "rest", &at_rest);
+    let notes = Bench::result(application, &directory)["summary"]["notes"].clone();
+    let told = notes.as_array().expect("notes");
+    assert!(
+        told.iter().any(|note| note == "`plain` is Z: nothing drives it"),
+        "{notes}"
+    );
+
+    let mut joined = Sheet::new()
+        .part("B", "buffer", &[], &[("a", "data")])
+        .part("H", "logic-constant", &[], &[("q", "data")])
+        .part("R", "pull-up", &[], &[]);
+    let ([x, y], [to_x, to_y]) = (joined.drawing.terminal("B.y").at, joined.drawing.terminal("R.w").at);
+    joined
+        .drawing
+        .design
+        .wires
+        .extend([[x, y, x, 10], [x, 10, to_x, 10], [to_x, 10, to_x, to_y]]);
+    let joined = joined.design();
+    let faults = Netlist::of(&joined, Bench::catalog()).issues;
+    let said: Vec<&str> = faults.iter().map(|issue| issue.message.as_str()).collect();
+    assert_eq!(
+        said,
+        ["`B.y` is a digital output and `R.w` is shared: a wire cannot join them; put Tri-state output between them"]
+    );
+}
+
+/// Temperatures and powers are those of the closed forms, in degrees Celsius and watts.
+#[test]
+fn heat_flows_as_the_closed_forms_say() {
+    let rest = Bench::at_rest(Sheet::resting().design());
+    let near = |name: &str, value: f64, close: f64| {
+        assert!(
+            (rest[name] - value).abs() < close,
+            "{name}: {} is not {value}",
+            rest[name]
+        );
+    };
+    near("j", 60.0, 1e-6);
+    near("c", 40.0, 1e-6);
+    near("told", 60.0, 1e-6);
+    // x = 5 * 100 / (100 (1 + 0.01 x)) over 27 °C.
+    near("h", 27.0 + (1.2f64.sqrt() - 1.0) / 0.02, 1e-3);
+    let power = rest["d"] * (10.0 - rest["d"]) / 2.0;
+    assert!(power > 1.0, "the transistor conducts: {power}");
+    near("tc", 50.0 + 3.0 * power, 1e-2);
+    near("tj", 50.0 + 5.0 * power, 1e-2);
+
+    let curves = Curves::of(Sheet::cycling().design(), "17m");
+    // 10 W and 10 K/W with 10 ms: up from 27 to 80, then down to 60 and up to 80 again.
+    let turns = [
+        -10e-3 * (1.0 - 53.0f64 / 100.0).ln(),
+        -10e-3 * (1.0 - 53.0f64 / 100.0).ln() + 10e-3 * (53.0f64 / 33.0).ln(),
+        -10e-3 * (1.0 - 53.0f64 / 100.0).ln() + 10e-3 * ((53.0f64 / 33.0).ln() + (67.0f64 / 47.0).ln()),
+    ];
+    for (turn, closed) in turns.into_iter().zip([false, true, false]) {
+        let at = |time: f64| curves.between("sw", time) > 5.0;
+        assert_eq!((at(turn - 0.2e-3), at(turn + 0.2e-3)), (!closed, closed), "at {turn}");
+    }
+    let mass = curves.between("m", 10e-3);
+    assert!((mass - 41.0).abs() < 1e-3, "{mass}");
+}

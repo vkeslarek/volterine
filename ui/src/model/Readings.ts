@@ -9,6 +9,8 @@ export interface CurveReading {
   readonly key: string;
   readonly name: string;
   readonly unit: string;
+  /** What the curve holds, when it is one of a few things, as written. */
+  readonly states?: readonly string[] | undefined;
   readonly colour: number;
   readonly a: number;
   readonly b: number;
@@ -35,14 +37,18 @@ export class CursorFacts {
 
   /** Whether a unit is written without a prefix. */
   private static isBare(unit: string): boolean {
-    return unit === "dB" || unit === "°" || unit === "%";
+    return unit === "dB" || unit === "°" || unit === "°C" || unit === "%";
   }
 
   /**
    * A value of a unit as it is written; decibels and degrees have no prefix. A number without end, as the decibels of
    * zero, is `inf` or `-inf`; where there is no value a dash stands.
    */
-  public static written(value: number, unit: string): string {
+  public static written(value: number, unit: string, states?: readonly string[]): string {
+    const state = states?.[Math.round(value)];
+    if (state !== undefined) {
+      return state;
+    }
     if (value === -Infinity || value === Infinity) {
       return `${value > 0 ? "inf" : "-inf"} ${unit}`.trim();
     }
