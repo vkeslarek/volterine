@@ -1,13 +1,12 @@
 //! The converters, the pulse widths, the sensors and the meters, all on one sheet with a buck converter that a sampled
-//! controller drives: every part against its closed form in one transient, which a part of the sheet ends, and what
-//! the operating point gives of the same sheet.
+//! controller drives: every part against its closed form in one transient, which a part of the sheet ends,
 
 use std::f64::consts::PI;
 
 use volterine_core::design::Design;
 
 use crate::logic::Curves;
-use crate::support::{Bench, Drawing};
+use crate::support::Drawing;
 
 /// A sheet of parts, each placed on its own and wired by the names of its nets.
 struct Sheet {
@@ -332,6 +331,55 @@ impl Sheet {
             )
     }
 
+    /// Numbers that move on within one instant, a relaxation oscillator, and two level shifters in a ring.
+    fn moving(self) -> Sheet {
+        let plus = ("signs", "++");
+        self.number("four5", "5")
+            .part("B4", "bus-from-number", &[], &[("u", "four5"), ("q", "b4")])
+            .part("N4", "number-from-bus", &[], &[("bus", "b4"), ("y", "n4")])
+            .part("S4", "sum", &[plus], &[("u[0]", "n4"), ("u[1]", "four5"), ("y", "ten")])
+            .part("B5", "bus-from-number", &[], &[("u", "ten"), ("q", "b5")])
+            .part(
+                "J1",
+                "signal-step",
+                &[("start", "1m"), ("initial", "1"), ("final_value", "6")],
+                &[("y", "jump")],
+            )
+            .part("B6", "bus-from-number", &[], &[("u", "jump"), ("q", "b6")])
+            .part("N6", "number-from-bus", &[], &[("bus", "b6"), ("y", "n6")])
+            .part("S6", "sum", &[plus], &[("u[0]", "n6"), ("u[1]", "jump"), ("y", "both")])
+            .part("B7", "bus-from-number", &[], &[("u", "both"), ("q", "b7")])
+            .part("R6", "rounding", &[], &[("u", "jump"), ("y", "r6")])
+            .part("S7", "sum", &[plus], &[("u[0]", "r6"), ("u[1]", "jump"), ("y", "sum7")])
+            .part("R7", "rounding", &[], &[("u", "sum7"), ("y", "r7")])
+            .part(
+                "OS",
+                "comparator",
+                &[("hysteresis", "5"), ("delay", "1u")],
+                &[("plus", "gnd"), ("minus", "swing"), ("d", "turn")],
+            )
+            .part(
+                "OD",
+                "logic-output",
+                &[("low", "-5")],
+                &[("d", "turn"), ("y", "driven")],
+            )
+            .part("OR", "resistor", &[("r", "1k")], &[("p", "driven"), ("n", "swing")])
+            .part("OC", "capacitor", &[("c", "100n")], &[("p", "swing"), ("n", "gnd")])
+            .part(
+                "G1",
+                "level-shifter",
+                &[("delay", "1u")],
+                &[("a", "ring1"), ("y", "ring2")],
+            )
+            .part(
+                "G2",
+                "level-shifter",
+                &[("delay", "1u")],
+                &[("a", "ring2"), ("y", "ring1")],
+            )
+    }
+
     /// A buck converter from 12 V whose duty a sampled integrator sets to hold 5 V.
     fn buck(self) -> Sheet {
         self.number("wanted", "5")
@@ -375,6 +423,7 @@ impl Sheet {
         Sheet::converters()
             .pulses()
             .measured()
+            .moving()
             .buck()
             .probe(PROBES)
             .drawing
@@ -387,13 +436,12 @@ const PROBES: &[&str] = &[
     "AD.code", "AT.code", "AF.code", "AR.code", "DA.y", "DT.y", "DR.y", "NT.y", "B1.q", "B2.q", "B3.q", "CP.d", "SE.y",
     "SW.y", "LS.y", "P1.q", "P1.q_n", "P2.q", "P3.q", "P3.q_n", "P4.q", "P4.q_n", "P5.q", "P5.q_n", "P6.q", "P7.q",
     "M1.y", "M2.y", "M3.y", "M4.y", "EC.count", "EV.count", "MM.y", "MR.y", "HI.y", "LW.y", "HR.y", "MF.y", "MP.y",
-    "IS.y", "PW.y", "VM.y", "RD.p", "C1.p", "CT.y",
+    "IS.y", "PW.y", "VM.y", "RD.p", "C1.p", "CT.y", "B5.q", "B7.q", "R7.y", "OS.d", "G2.y",
 ];
 
 #[test]
 fn every_converter_and_meter_keeps_its_closed_form_beside_a_buck_that_holds_its_voltage() {
     let design = Sheet::whole();
-    let at_rest = Bench::at_rest(design.clone());
     let curves = Curves::of(design, "5m");
     let mut wrong = Vec::new();
     let mut hold = |name: &str, time: f64, wanted: f64, close: f64| {
@@ -402,6 +450,26 @@ fn every_converter_and_meter_keeps_its_closed_form_beside_a_buck_that_holds_its_
             wrong.push(format!("{name} at {time}: {found}, not {wanted}"));
         }
     };
+    // At the start, which is the operating point, no pulse has begun, no meter has read and each sample and hold gives
+    // its input.
+    for (name, wanted) in [
+        ("P1.q", 0.0),
+        ("P1.q_n", 1.0),
+        ("MF.y", 0.0),
+        ("M1.y", 0.0),
+        ("MM.y", 1.0),
+    ] {
+        hold(name, 0.0, wanted, 1e-6);
+    }
+    hold("SE.y", 0.0, -1.0, 1e-6);
+    hold("SE.y", 10e-6, -1.0, 1e-3);
+    hold("SW.y", 10e-6, -1.0, 1e-3);
+    // A number that moves on as the one before it is taken is taken too.
+    hold("B5.q", 0.5e-3, 10.0, 0.0);
+    hold("B7.q", 0.5e-3, 2.0, 0.0);
+    hold("B7.q", 1.5e-3, 12.0, 0.0);
+    hold("R7.y", 1.5e-3, 12.0, 1e-9);
+    hold("G2.y", 1.5e-3, 0.0, 1e-6);
     // Before the first edge of the clock nothing is taken.
     hold("AD.code", 10e-6, 0.0, 0.0);
     for (name, wanted) in [
@@ -470,24 +538,28 @@ fn every_converter_and_meter_keeps_its_closed_form_beside_a_buck_that_holds_its_
     hold("C1.p", 2.39e-3, 5.0, 0.1);
     hold("CT.y", 2.39e-3, 5.0 / 12.0 * 2.1 / 2.0, 0.02);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // It swings 2.5 V each way toward 5 V through 1.05 kohm into 100 nF, and goes on for 1 us past each threshold.
+    let (charge, late) = (1050.0_f64 * 100e-9, 1e-6_f64);
+    let over = 5.0 - 2.5 * (-late / charge).exp();
+    let period = 2.0 * (late + charge * ((5.0 + over) / 2.5).ln());
+    let rises: Vec<f64> = curves
+        .edges("pOS_d")
+        .into_iter()
+        .filter(|(_, up)| *up)
+        .map(|(time, _)| time)
+        .collect();
+    let [.., before, last_rise] = rises.as_slice() else {
+        panic!("it does not oscillate: {rises:?}");
+    };
+    assert!(
+        (last_rise - before - period).abs() < 0.01 * period,
+        "{} for {period}",
+        last_rise - before
+    );
     let shown = curves.ended("PX.y");
     assert!(shown.is_some_and(|most| (most - 3.0).abs() < 1e-2), "{shown:?}");
     let said = "SP stopped the run at 2.4 ms: every meter has \"read\"";
     assert!(curves.notes.iter().any(|note| note == said), "{:?}", curves.notes);
     let last = curves.last();
     assert!((last - 2.4e-3).abs() < 1e-6, "the run ends at {last}");
-    // At the operating point no pulse has begun and no meter has read.
-    for (name, wanted) in [
-        ("P1.q", 0.0),
-        ("P1.q_n", 1.0),
-        ("MF.y", 0.0),
-        ("M1.y", 0.0),
-        ("MM.y", 1.0),
-    ] {
-        assert!(
-            (at_rest[&Sheet::called(name)] - wanted).abs() < 1e-6,
-            "{name} at rest: {}",
-            at_rest[name]
-        );
-    }
 }

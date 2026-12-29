@@ -720,6 +720,15 @@ impl Forms {
                 "au",
             )
             .block("ADl", "transport-delay", &[("delay_time", "500u")], "au")
+            .block("AMw", "mean-window", &[("window", "500u")], "au")
+            .part("AHi", "logic-constant", &[("level", "High")], &[("q", "ahigh")])
+            .part(
+                "ASh",
+                "sample-hold",
+                &[("samples", "WhileHigh")],
+                &[("u", "au"), ("clk", "ahigh"), ("y", "ashy")],
+            )
+            .read("ASh", "ASh.y")
             .part(
                 "APi",
                 "pid",
@@ -791,6 +800,9 @@ impl Forms {
             ),
             ("Zp", poly(1e-3).over(root(3e3).times(root(-3e3)))),
             ("Dl", delayed(500e-6)),
+            // The mean over a window has its own response, and a sample and hold that follows passes its input.
+            ("Mw", minus(one, delayed(500e-6)).over(s.times(real(500e-6)))),
+            ("Sh", one),
             (
                 "Pi",
                 real(2.0)

@@ -3,17 +3,22 @@
 
 use crate::converters::{LogicInput, LogicOutput};
 use crate::discrete::closing;
-use crate::logic::{timed, Started};
+use crate::logic::{acts, timed, Started};
 use crate::sources::paced;
 
 /// High while `plus` is above `minus`, the hysteresis apart.
-pub module Comparator(plus: VSignal, minus: VSignal, out d: Bit = false) {
+pub module Comparator(plus: VSignal, minus: VSignal, out d: Bit = false, in free: Bit) {
     /// Width of the hysteresis.
     hysteresis: f64 = 0.0 where hysteresis >= 0.0;
     /// Delay from the inputs to the output [s].
     delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
     signal over: Tracked;
     signal under: Tracked;
+    signal value: Bit = false;
     let rises = above(over);
     let falls = above(under);
 }
@@ -25,15 +30,23 @@ analog for Comparator {
 
 digital for Comparator {
     on rises {
-        d <- true after timed(delay, false);
+        value <- true;
     }
     on falls {
-        d <- false after timed(delay, false);
+        value <- false;
+    }
+    on init() && looped {
+        d <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            d <- value after timed(delay, looped);
+        }
     }
 }
 
 /// A logic input and a logic output in a row: a node of the circuit repeated between two voltages of its own.
-pub module LevelShifter(a: Electrical, y: Electrical) {
+pub module LevelShifter(a: Electrical, y: Electrical, in free: Bit) {
     /// Threshold of the input [V].
     threshold: f64 = 2.5;
     /// Width of the hysteresis [V].
@@ -48,15 +61,22 @@ pub module LevelShifter(a: Electrical, y: Electrical) {
     delay: f64 = 0.0 where delay >= 0.0;
     /// Rise and fall time of the output [s].
     edge_time: f64 = 1n where edge_time > 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
     signal d: Bit;
-    signal held: Bit = false;
+    signal value: Bit;
+    value = d;
     let sense = LogicInput(a, d) { threshold: threshold, hysteresis: hysteresis };
-    let drive = LogicOutput(d, y, held) {
+    let drive = LogicOutput(d, y, free) {
         low: low,
         high: high,
         output_resistance: output_resistance,
         delay: delay,
         edge_time: edge_time,
+        looped: looped,
+        starts: starts,
     };
 }
 
@@ -205,7 +225,10 @@ digital for SampleHold {
 }
 
 analog for SampleHold {
-    potential(y) +> if follows { v(u) } else { held };
+    // At rest it is transparent. A small-signal run has no commit of the operating point, so the clock says it there.
+    let small = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    let open = small && match samples { SampleAt::RisingEdge => false, SampleAt::WhileHigh => true } && clk;
+    potential(y) +> if is_static() || follows || open { v(u) } else { held };
 }
 
 /// The carrier a duty is compared with.
@@ -370,23 +393,36 @@ pub module BusFromNumber<const N: usize>(u: VSignal, out q: Bit<UInt<N>> = 0 as 
     /// Whether the number is in two's complement.
     signed: bool = false;
     signal held: Bit<f64> = 0.0;
-    signal over: Tracked;
-    signal under: Tracked;
-    let rises = above(over);
-    let falls = above(under);
+    // Two watchers of one distance, one at a time. The level watched moves with what is held, and the input may move on
+    // in the same instant; each take hands over to the other watcher, which rises from below anew.
+    signal odd: Bit = false;
+    signal first: Tracked;
+    signal second: Tracked;
+    let leaves_first = above(first);
+    let leaves_second = above(second);
+}
+
+/// The whole number of `bits` bits nearest to `value`.
+pub fn nearest_held(value: f64, bits: u64, signed: bool) -> f64 {
+    let half = if signed { (1 << (bits - 1)) as f64 } else { 0.0 };
+    value.round().clamp(-half, (1 << bits) as f64 - 1.0 - half)
 }
 
 digital<N> for BusFromNumber<N> {
-    on rises || falls || init() {
-        let half = if signed { (1 << (N - 1)) as f64 } else { 0.0 };
-        let nearest = v(u).round().clamp(-half, (1 << N) as f64 - 1.0 - half);
-        held <- nearest;
-        let code = if nearest < 0.0 { nearest + (1 << N) as f64 } else { nearest };
-        q <- code as u64 as UInt<N>;
+    on leaves_first || leaves_second || init() {
+        let nearest = nearest_held(v(u), N as u64, signed);
+        if nearest != held {
+            held <- nearest;
+            odd <- !odd;
+            let code = if nearest < 0.0 { nearest + (1 << N) as f64 } else { nearest };
+            q <- code as u64 as UInt<N>;
+        }
     }
 }
 
 analog<N> for BusFromNumber<N> {
-    potential(over) +> v(u) - held - 0.5;
-    potential(under) +> held - 0.5 - v(u);
+    let half = if signed { (1 << (N - 1)) as f64 } else { 0.0 };
+    let distance = (v(u).clamp(-half, (1 << N) as f64 - 1.0 - half) - held).abs() - 0.5;
+    potential(first) +> if odd { -1.0 } else { distance };
+    potential(second) +> if odd { distance } else { -1.0 };
 }

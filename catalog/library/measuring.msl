@@ -13,7 +13,9 @@ pub module WindowMean(u: VSignal, y: VSignal) {
 
 analog for WindowMean {
     potential(area) +> idt(v(u), 0.0);
-    potential(y) +> if is_static() || now() < 1p { v(u) } else { (v(area) - before) / now().min(window) };
+    // A small-signal run is of no instant: it has the response of the whole window.
+    let span = if analysis(Analysis::Ac) || analysis(Analysis::Noise) { window } else { now().min(window) };
+    potential(y) +> if is_static() || span < 1p { v(u) } else { (v(area) - before) / span };
 }
 
 /// The root of the mean of the square of the input over the last window.

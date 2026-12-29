@@ -105,7 +105,7 @@ impl<'a> Diagnosis<'a> {
         let undelayed = fault.code.as_deref() == Some(UNDELAYED) || fault.message.contains(UNDELAYED);
         let (message, detail) = match (sentence, wiring) {
             _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
-            _ if restless && !named.parts.is_empty() => (self.restless(fault, named.parts.clone()), Some(own)),
+            _ if restless && !named.parts.is_empty() => (self.restless(fault, &mut named.parts), Some(own)),
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
             (None, Some((_, said))) => (said.to_string(), Some(own)),
             (None, None) => (own, None),
@@ -142,11 +142,22 @@ impl<'a> Diagnosis<'a> {
 
     /// What is said of `fault`, of values that change without end at one instant, on `parts`: that they are on a loop,
     /// or fed by one, only when they are.
-    fn restless(&self, fault: &SimulationFault, mut parts: Vec<String>) -> String {
+    fn restless(&self, fault: &SimulationFault, parts: &mut Vec<String>) -> String {
+        let named = Diagnosis::places(&self.loops, &[fault]);
+        // The fault names what kept changing: every part of the loop it lies on is told.
+        for round in self.loops.rounds(&BTreeSet::new()) {
+            if !round.is_disjoint(&named) {
+                let names = round.iter().map(|place| &self.loops.place(*place).name);
+                let more: Vec<String> = names
+                    .filter(|name| !name.is_empty() && !parts.contains(name))
+                    .cloned()
+                    .collect();
+                parts.extend(more);
+            }
+        }
         parts.sort_by_key(|name| NaturalOrder::key(name));
         let keep = if parts.len() == 1 { "keeps" } else { "keep" };
         let parts = parts.join(", ");
-        let named = Diagnosis::places(&self.loops, &[fault]);
         let reached = |held: &BTreeSet<usize>| {
             let rounds = self.loops.rounds(held);
             let mut beyond = rounds.iter().map(|round| self.loops.beyond(round, held));

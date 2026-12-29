@@ -88,6 +88,10 @@ describe("a buck stage", () => {
     await bench.place("Bus constant", 0, 0);
     await bench.place("Resistor", 14, 0);
     await bench.place("Number from a bus", 32, 0);
+    // One side is not of the width a part starts with, so that the width is seen to be carried.
+    await bench.click(0, 0);
+    await bench.enter(bench.field("Bits"), "12");
+    await bench.page.keyboard.press("Escape");
     const offered = async (from: [number, number], to: [number, number]): Promise<string> => {
       await bench.page.keyboard.press("w");
       await bench.click(...from);
@@ -102,6 +106,6 @@ describe("a buck stage", () => {
     expect(await offered([17, 0], [28, 0])).toContain("ADC");
     const design = await bench.saved("codes");
     const bits = (part: string) => design.components.find((each) => each.part === part)?.params["bits"];
-    expect([bits("dac"), bits("adc")]).toEqual([bits("bus-constant") ?? "8", bits("number-from-bus") ?? "8"]);
+    expect([bits("dac"), bits("adc")]).toEqual(["12", bits("number-from-bus") ?? "8"]);
   });
 });
