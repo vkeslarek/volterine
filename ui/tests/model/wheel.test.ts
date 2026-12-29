@@ -22,6 +22,9 @@ describe("a turn of the wheel", () => {
     // Ten events of a touchpad that add up to a notch are a notch.
     expect(factor(-webkit / 10, 0, webkit) ** 10).toBeCloseTo(NOTCH_FACTOR, 6);
     expect(factor(-5, 0, chromium, true)).toBeCloseTo(Math.exp(0.05), 6);
-    expect(factor(-5000, 0, chromium)).toBeCloseTo(NOTCH_FACTOR, 6);
+    // Notches that waited for a late window come as one event: none is lost, and no event leaps farther than four.
+    expect(factor(-3 * webkit, 0, webkit)).toBeCloseTo(NOTCH_FACTOR ** 3, 6);
+    expect(factor(-120, 0, chromium, true)).toBeCloseTo(NOTCH_FACTOR, 6);
+    expect(factor(-5000, 0, chromium)).toBeCloseTo(NOTCH_FACTOR ** 4, 6);
   });
 });

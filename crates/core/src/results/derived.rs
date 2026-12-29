@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,7 @@ use crate::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
 use crate::results::pyramid::Sample;
 use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::results::store::Computed;
+use crate::results::store::Counts;
 
 /// What is asked of a result in words.
 #[derive(Debug, Deserialize)]
@@ -112,7 +113,7 @@ struct Files {
     /// The rows of each.
     rows: usize,
     /// Where what is read is counted.
-    counted: Arc<AtomicU64>,
+    counted: Arc<Counts>,
 }
 
 impl Files {
@@ -123,7 +124,7 @@ impl Files {
         if chunks.len() != self.rows || !rest.is_empty() {
             return Err("the result is damaged: run again.".to_string());
         }
-        self.counted.fetch_add(chunks.len() as u64, Ordering::Relaxed);
+        self.counted.numbers.fetch_add(chunks.len() as u64, Ordering::Relaxed);
         Ok(chunks
             .iter()
             .map(|chunk| Sample::told(f64::from_le_bytes(*chunk)))
@@ -335,7 +336,7 @@ impl ResultReader {
         manifest: &Manifest,
         catalog: &Catalog,
         range: Option<[f64; 2]>,
-        counted: &Arc<AtomicU64>,
+        counted: &Arc<Counts>,
     ) -> Result<(Node, Value), Stop> {
         let node = Parser::read(&query.text).map_err(Stop::Wrong)?;
         let netlist = Netlist::of(&query.design, catalog);

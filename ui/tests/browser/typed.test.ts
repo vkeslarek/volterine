@@ -204,7 +204,8 @@ describe("typed wires", () => {
     await Sight.picture("ran");
     await bench.results.getByRole("button", { name: "Close" }).click();
     await Sight.fromFar("light");
-    expect(await Sight.smallestSquare()).toBeGreaterThanOrEqual(4.5);
+    // The marks take their least size once the zoom stands still.
+    await expect.poll(() => Sight.smallestSquare()).toBeGreaterThanOrEqual(4.5);
   });
 
   it("refuses a current probe where no current flows", async () => {
