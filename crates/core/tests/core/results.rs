@@ -507,6 +507,12 @@ fn the_sample_of_the_speed_measure_reads_as_a_result() {
     assert_eq!(summary["rows"], 5_000);
     assert_eq!(summary["signals"].as_array().map(Vec::len), Some(6));
     let design = std::fs::read_to_string(directory.join("design.json")).expect("the drawing");
+    // The list reads the manifest, the lengths of the files and the two ends of the scale: no column, however long.
+    let reader = volterine_core::results::reader::ResultReader::default();
+    let drawn = serde_json::from_str(&design).expect("a drawing");
+    let listed = reader.list(&directory, &drawn, Bench::catalog(), &[]);
+    assert_eq!((listed[0].rows, listed[0].signals.len()), (5_000, 6));
+    assert!(reader.numbers_read() <= 4, "{} read", reader.numbers_read());
     let design: serde_json::Value = serde_json::from_str(&design).expect("a drawing");
     for (place, signal) in summary["signals"].as_array().expect("the signals").iter().enumerate() {
         assert_eq!(
