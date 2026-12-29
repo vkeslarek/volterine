@@ -459,6 +459,46 @@ other 17 in a second. They add up to about 865 s of tests, under load. Those ove
 
 Not judged: the browser files other than the verifier's own, the native window, noise and periodic state with these types.
 
+# Delivery 9 (shared and thermal wires): verification 3
+
+Judged at `8c44ccf`, 2026-12-29, by another agent than the author, only on what answers P1 to P5. Verdict: **PASS with
+the repairs of this verification**. As delivered it failed on Q1 and Q2; both were a few lines and are repaired in the
+commit before this one, with a test each.
+
+## Found and repaired here
+
+- **Q1 (grave, a wrong value).** The CSV taken from a plot or its menu held the codes, not the numbers: a shared bus of
+  8 bits at 60 and 165 was written `1.36e3` and `1.7425e4`, its X as `5.1155e4`, its Z as `4.369e4`. The page asks for
+  the column `coded`, and the export knew a signal only by `column`; the test asked by `column` and passed. The export
+  now knows both. Read back through the menu at 8 and 26 bits: `60`, `X01XX10X`, `165`, `ZZZZZZZZ`.
+- **Q2 (grave, a silent wrong value).** A result saved by the build before was opened as if its column were the number:
+  the maximum of an 8-bit bus was 51155, that of a one-bit wire 3, and an operating point said 1360 for 60. It is now
+  refused in words, with Run again beside them, and running it again gives the right curve.
+- **Q3 (light).** The bar of the whole run under the plot joined the values on both sides of a gap with a slope.
+- **Q4 (light).** With a cursor on an X or a Z of 26 bits, what cursor B reads left the panel; it now takes more lines.
+- **Q5 (light).** The reason of a refused measurement said the place as `2.0000100000000002e-7`; it says `2.000e-7`.
+
+## Left, light
+
+- **Q6.** A loop of a bus through numbers (Tri-state output 8 bits 10 ns, Reader, Number from bus, Bias, Bus from
+  number) is told to put a Buffer with a delay in it. The Buffer is one bit wide and does not go on that bus.
+
+## Seen right
+
+- P1: handovers with an overlap (X, and bits that agree) and with a gap (Z) at 1, 2, 8 and 26 bits: the number is what
+  the states say on every row, and absent exactly where a bit is X or Z. Curve, cursors, difference (a dash), hover,
+  table, histogram, SVG and PNG read by eye, light and dark; the sheet and the table of an operating point at 8 and 26.
+- Maximum, mean, `at` and `v(w) - v(r)` are exact over a range with numbers and refused with the reason over a gap.
+- 26 bits exact at both ends (0 and 67108863).
+- P2: 8 with 4, 8 with 1 and 1 with 8 are refused with both widths; 32 digital bits to 24, 26 or 8 offer the splitter.
+- P4: 27 is refused with its reason, 26 runs. P5: the loop refused in a transient names the Inverter, and a delay typed
+  there runs.
+- One-bit and 8-bit sheets of the round before (none, one or two drivers, with no pull or a keeper): 24 of 24 values
+  and states each, at rest and in time.
+- Run on the repaired tree: core `shared_thermal` and `results`, clippy of the core, the guards, `plot-scale` and
+  `model` of the page, its lint, and the browser files `buses` and `tristate-heat`. The whole gate was not run.
+- P3 was left out, as asked: it is Piperine's planning time.
+
 # Delivery 8 (switches and power electronics): verification 1
 
 Verdict: **FAIL**, for one grave finding: a three-phase motor joined to a three-phase source starts from the currents that the voltages of
