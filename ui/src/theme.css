@@ -2783,7 +2783,8 @@ rect.mark.terminal {
 }
 
 .card:has(.plot-head.drawn) .plot-head {
-  padding: 0 84px 0 118px;
+  /* As wide as the name and the three buttons of the card, which stand over this line. */
+  padding: 0 138px 0 118px;
 }
 
 .card:has(.card-name.unnamed) .card-body .plot-head.drawn {
