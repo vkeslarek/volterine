@@ -17,7 +17,7 @@ shares with others: two tasks that share a file are never open at once.
 2. **The plots** (A16, A12, A5, A6, A15): G1 to G6.
 3. **The rest of the first-release list**: R1 to R10.
 4. **The potentiometer**: Q1.
-5. **What the second walk adds, by worth**: X1 to X5. The rest of section 5 of the survey stays after the release.
+5. **What the second walk adds, by worth**: X1, X2, X4 and X5. The rest of section 5 of the survey stays after the release.
 6. **The judge and the gate**: V1.
 
 ## 2. Waits (A1). Lane: core
@@ -89,7 +89,7 @@ open the page again and find the project. It is written with R2 and grows by one
 | --- | --- | --- | --- | --- |
 | X1 | S | A measurement and an axis of a signal carry the unit its part declares (rad/s, N·m) and are not written as volts. | `core/src/expression/unit.rs`, `names.rs`, `ui/src/model/Measures.ts` (N4, G1) | `core`: the unit of the mean of a motor's speed. |
 | X2 | S to M | A net nobody named is called by what drives it (the output terminal of its part), then by the first terminal as today. Results of before keep their names. | `core/src/kept_names.rs`, `netlist.rs`, `ui/src/model/Names.ts` | `core`: the op amp's output and a sensor's signal in the drawings of the suite. |
-| X3 | S to M | The check before a run finds nets with no way to ground and says so with the net, as the run does after. | `core/src/wire_check.rs`, `diagnosis.rs` (R6) | `core`: a transformer's secondary with no ground. |
+| ~~X3~~ | | ~~The check before a run finds nets with no way to ground.~~ **Dropped** (2026-12-29): the user decided that ways to ground are found by `piperine check`, and Volterine only shows what it says. | | |
 | X4 | S | The two CSV exports have two names (`…-view.csv`); numbers are written shortest that reads back the same, with no `e0`; "Show R1, T1". | `core/src/results/export.rs`, `ui/src/model/Exporting.ts`, `components/RunFault.tsx` | `core` `results`: the names and one line of each file. |
 | X5 | S | Captions of parts keep off one another at four steps; a ground or supply put down keeps off a name. | `ui/src/model/Caption.ts`, `Intrusions.ts` | `model` `caption`: two parts four steps apart, a ground under a name. |
 
