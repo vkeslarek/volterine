@@ -424,6 +424,31 @@ fn the_parts_of_the_noise_add_up_to_the_total() {
     Near::relative(together, total, 1e-9, "the parts together");
     let shares = ["R1", "R2"].map(|part| Trial::number(&Trial::row(&summary, part)[2]));
     Near::relative(shares.iter().sum(), 100.0, 1e-9, "their shares");
+    // Its total is not to be trusted, and says so; on a finer sweep of a gentler peak it is kT/C and says nothing.
+    let coarse = |summary: &Value| {
+        let notes = summary["notes"].as_array().expect("notes");
+        notes
+            .iter()
+            .any(|note| note.as_str().is_some_and(|said| said.contains("points per decade")))
+    };
+    assert!(coarse(&summary), "{summary}");
+    let gentle = Drawing::new()
+        .part("V1", "voltage-ac", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .set("R1", "r", "1")
+        .part("L1", "inductor", [20, 0])
+        .set("L1", "l", "1m")
+        .part("C1", "capacitor", [30, 0])
+        .set("C1", "c", "1u")
+        .net("feed", &["V1.p", "R1.p"])
+        .net("mid", &["R1.n", "L1.p"])
+        .net("vo", &["L1.n", "C1.p"])
+        .net("gnd", &["V1.n", "C1.n"]);
+    let fields = [("from", "1"), ("to", "10M"), ("per_decade", "200")];
+    let (_, summary) = Trial::ran(gentle, "C1.p", Analysis::Noise, &fields);
+    let total = Trial::number(&Trial::row(&summary, "Total at the output")[1]);
+    Near::relative(total, (BOLTZMANN * KELVIN / 1e-6).sqrt(), 2e-2, "kT/C");
+    assert!(!coarse(&summary), "{summary}");
 }
 
 #[test]

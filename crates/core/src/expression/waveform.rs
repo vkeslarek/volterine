@@ -165,6 +165,9 @@ pub struct Levels {
     pub high: f64,
 }
 
+/// What is said beside a total of noise whose spectrum is too coarsely sampled to be trusted.
+pub const COARSE_NOISE: &str = "A peak may lie between the points of the spectrum: raise the points per decade.";
+
 impl Points {
     /// The rows of `y` on `x` between `range`, its ends on the straight line between rows; all rows without a range. A
     /// scale that falls is turned round.
@@ -656,6 +659,30 @@ impl Points {
         };
         let entered = self.x[place] + (self.x.get(place + 1).copied().unwrap_or(self.x[place]) - self.x[place]) * share;
         Ok(entered - self.x.first().copied().unwrap_or(0.0))
+    }
+
+    /// Whether the powers of a noise spectrum are too far apart to be integrated: two neighbours more than ten times
+    /// one another, or a top more than twice one of the points beside it, over which the sweep may have stepped.
+    pub fn may_hide_a_peak(powers: impl Iterator<Item = f64>) -> bool {
+        /// How many times one of two neighbouring powers may be the other.
+        const APART: f64 = 10.0;
+        /// How many times a top may be the lower of the two beside it.
+        const SHARP: f64 = 2.0;
+        let powers: Vec<f64> = powers.collect();
+        let apart = |low: f64, high: f64, times: f64| low > 0.0 && high > times * low;
+        let steps = powers
+            .windows(2)
+            .any(|pair| apart(pair[0].min(pair[1]), pair[0].max(pair[1]), APART));
+        let tops = powers.windows(3).any(|three| {
+            let top = three[1] >= three[0] && three[1] >= three[2];
+            top && apart(three[0].min(three[2]), three[1], SHARP)
+        });
+        steps || tops
+    }
+
+    /// Whether these densities are too coarsely sampled for their total.
+    pub fn coarse_density(&self) -> bool {
+        Points::may_hide_a_peak(self.y.iter().map(|density| density * density))
     }
 
     /// The root of the integral of the square of a noise density, a power law between rows, as white and 1/f noise

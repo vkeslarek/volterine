@@ -8,7 +8,7 @@ use crate::expression::response::Response;
 use crate::expression::syntax::{Node, Operator, Span, Term};
 use crate::expression::unit::Unit;
 use crate::expression::value::{Complex, Data, Held, Steps, Value};
-use crate::expression::waveform::{Edge, Periodic, Points};
+use crate::expression::waveform::{COARSE_NOISE, Edge, Periodic, Points};
 
 /// Why an expression gave no value.
 #[derive(Debug, Clone, PartialEq)]
@@ -492,7 +492,9 @@ impl Evaluation<'_> {
             }
             _ => {
                 let root = Unit::SECOND.raised(-0.5).unwrap_or_default();
-                Ok(Value::number(curve.total_of_density(), unit.times(root)))
+                let mut total = Value::number(curve.total_of_density(), unit.times(root));
+                total.note = curve.coarse_density().then(|| COARSE_NOISE.to_string());
+                Ok(total)
             }
         }
     }

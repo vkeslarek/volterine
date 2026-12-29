@@ -823,6 +823,22 @@ fn the_total_of_a_noise_density() {
     let flat = vec![4e-9; wide.len()];
     let signal = Signal::of("white", "V/\u{221a}Hz", flat);
     let widest = Written::of(Design::empty(), ("frequency", "Hz", true), &wide, vec![signal]);
+    // A top between two much lower points may have been stepped over, and the total says so; a flat one says nothing.
+    let peak = vec![1e-9, 3e-9, 1e-9, 1e-9];
+    let sharp = Written::of(
+        Design::empty(),
+        ("frequency", "Hz", true),
+        &[10.0, 20.0, 30.0, 40.0],
+        vec![Signal::of("peaked", "V/\u{221a}Hz", peak)],
+    );
+    let said = sharp.answer("total(peaked)", None);
+    assert!(
+        said["number"]["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("points per decade")),
+        "{said}"
+    );
+    assert!(widest.answer("total(white)", None)["number"]["note"].is_null());
     for band in ["1, 10", "1, 20"] {
         let reason = widest.reason(&format!("total(white, {band})"));
         assert!(reason.contains("from 1e1 Hz"), "{band}: {reason}");
