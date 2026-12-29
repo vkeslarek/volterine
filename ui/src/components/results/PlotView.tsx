@@ -15,6 +15,13 @@ import { CursorReadout } from "./CursorReadout";
 import { PaneTools } from "./PaneTools";
 import { PeaksNote } from "./PeaksNote";
 import { PlotCanvas } from "./PlotCanvas";
+import { useMeasured } from "../../hooks/useComputed";
+import { Legend } from "../../model/Legend";
+import { OverlayMarks } from "../../model/Overlay";
+import { Scenes } from "../../model/Scenes";
+import { Theme } from "../../plot/Inks";
+import { ExportMenu } from "../measure/ExportMenu";
+import { ExpressionAdder } from "../measure/ExpressionAdder";
 import { PlotLegend } from "./PlotLegend";
 import { PlotSurface } from "./PlotSurface";
 import { RunBar } from "./RunBar";
@@ -22,7 +29,12 @@ import { AxisTools } from "./AxisTools";
 import { EmptyPanes } from "./EmptyPanes";
 
 /** One plot: its legend, the drawing with its pointer, and what the cursors read. */
-export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
+export function PlotView(props: {
+  summary: ResultSummary;
+  plot: PlotState;
+  directory: string;
+  lacking: ReadonlyMap<string, string>;
+}) {
   const studio = useStudio();
   const { summary, plot } = props;
   const { curves, wrapped } = plot;
@@ -60,14 +72,33 @@ export function PlotView(props: { summary: ResultSummary; plot: PlotState }) {
   const atA = useValues(summary, frames, plot.a?.at);
   const atB = useValues(summary, frames, plot.b?.at);
   const [edited, setEdited] = useState<EditedAxis | undefined>(undefined);
+  const measured = useMeasured(summary, plot);
+  const scene = (light: boolean) => {
+    const element = holder.current;
+    if (element === null) {
+      return undefined;
+    }
+    const { ink, colours, surface } = Theme.inks(element, light);
+    const drawing = PlotLayout.panes(drawn, summary, frames, traces, colours);
+    return Scenes.of({
+      picture: PlotLayout.picture(drawing, [width, height], ratio, ink),
+      surface,
+      colours,
+      legend: Legend.entries(plot.curves, summary.signals, subjects, props.lacking),
+      marks: OverlayMarks.of(plot, frames, drawing, atA, atB),
+      notes: Scenes.notes(plot, measured, subjects),
+    });
+  };
   useEffect(() => {
     studio.hover.seeing({ frames, panes, data });
   }, [studio, frames, panes, data]);
   return (
     <div className="plot-column">
       <div className="plot-head">
-        <PlotLegend summary={summary} plot={plot} />
+        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} />
+        <ExpressionAdder summary={summary} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
+        <ExportMenu summary={summary} plot={plot} directory={props.directory} scene={scene} />
       </div>
       <div className="plot-row">
         <div className="plot-stack">

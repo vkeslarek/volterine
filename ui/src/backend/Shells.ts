@@ -2,7 +2,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 
 import type { Backend } from "../model/Backend";
 import { Json } from "../model/Json";
@@ -12,6 +12,12 @@ export class DesktopBackend implements Backend {
   /** The system's folder chooser. */
   public readonly chooseFolder = async (title: string): Promise<string | undefined> => {
     const chosen = await open({ directory: true, multiple: false, title });
+    return chosen ?? undefined;
+  };
+
+  /** The system's chooser of a file to write. */
+  public readonly chooseFile = async (name: string): Promise<string | undefined> => {
+    const chosen = await save({ defaultPath: name });
     return chosen ?? undefined;
   };
 

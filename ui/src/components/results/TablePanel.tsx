@@ -1,11 +1,22 @@
+import { useStudio } from "../../hooks/useStudio";
 import { ResultCells } from "../../model/ResultCells";
 import type { ResultTable } from "../../model/ResultAnswers";
 
 /** The table of an analysis: the noise of each part, poles and zeros, a transfer function or a sensitivity. */
-export function TablePanel(props: { table: ResultTable }) {
+export function TablePanel(props: { table: ResultTable; name: string }) {
+  const studio = useStudio();
   const { columns, rows } = props.table;
   return (
     <div className="table-view">
+      <button
+        type="button"
+        className="tool"
+        onClick={() => {
+          void studio.exporting.table(props.name, props.table);
+        }}
+      >
+        Export CSV
+      </button>
       <table className="readings">
         <thead>
           <tr>

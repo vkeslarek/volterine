@@ -5,7 +5,7 @@ import type { Curve } from "./Curve";
 import { Curves } from "./Curve";
 import type { Point } from "./Geometry";
 import type { Cursor, PlotState } from "./Plot";
-import { PlotLayout, type Frame } from "./PlotLayout";
+import { PlotLayout, type Drawn, type Frame } from "./PlotLayout";
 import { CursorFacts } from "./Readings";
 
 /** A vertical line of a cursor or a marker in one pane, with its dot on the curve it stands on. */
@@ -70,7 +70,7 @@ export class OverlayMarks {
     scale: { readonly name: string; readonly unit: string },
   ): string {
     const lines = frame.drawn.map((drawn) => {
-      const value = PlotLayout.shown(frame.kind, values.get(drawn.column) ?? Number.NaN);
+      const value = PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
       return `${drawn.name}: ${CursorFacts.written(value, drawn.unit)}`;
     });
     return [`${scale.name} ${CursorFacts.written(at, scale.unit)}`, ...lines].join("\n");
@@ -94,7 +94,7 @@ export class OverlayMarks {
   /** Where the value of a curve falls in a pane, when inside it. */
   private static height(
     pane: PanePicture,
-    drawn: { column: number; side: "left" | "right" },
+    drawn: Pick<Drawn, "column" | "side" | "shownAs">,
     value: number | undefined,
     frame: Frame | undefined,
   ): number | undefined {
@@ -102,7 +102,7 @@ export class OverlayMarks {
       return undefined;
     }
     const scale = (drawn.side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
-    const share = scale.share(PlotLayout.shown(frame.kind, value));
+    const share = scale.share(PlotLayout.shown(drawn.shownAs, value));
     return share >= 0 && share <= 1 ? pane.box.top + (1 - share) * pane.box.height : undefined;
   }
 }

@@ -4,6 +4,7 @@ import type { Frame } from "../../model/PlotLayout";
 import { CursorFacts } from "../../model/Readings";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { Readouts } from "../../model/Readouts";
+import { MeasurePanel } from "../measure/MeasurePanel";
 
 /** What the cursors and markers of a plot read. */
 export function CursorReadout(props: {
@@ -19,6 +20,7 @@ export function CursorReadout(props: {
     return (
       <aside className="readout" aria-label="Cursors">
         <p className="hint">A and B over the plot put a cursor, M a marker.</p>
+        <MeasurePanel summary={summary} plot={plot} />
       </aside>
     );
   }
@@ -60,6 +62,7 @@ export function CursorReadout(props: {
       {plot.markers.map((marker) => (
         <MarkerRow key={marker.name} summary={summary} frames={props.frames} marker={marker} />
       ))}
+      <MeasurePanel summary={summary} plot={plot} />
     </aside>
   );
 }

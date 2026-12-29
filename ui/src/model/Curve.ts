@@ -12,6 +12,8 @@ export type Subject =
   | { readonly kind: "terminal"; readonly terminal: string }
   /** A signal that is nothing of the drawing, as a noise density or an S parameter: its name tells it. */
   | { readonly kind: "quantity"; readonly name: string }
+  /** A curve computed from others, as the person wrote it. */
+  | { readonly kind: "expression"; readonly text: string }
   /** The terminals the net had when it was chosen, and the name its labels gave. */
   | { readonly kind: "net"; readonly terminals: readonly string[]; readonly label: string | undefined };
 
@@ -39,6 +41,9 @@ export class Curves {
     }
     if (left.kind === "terminal") {
       return right.kind === "terminal" && left.terminal === right.terminal;
+    }
+    if (left.kind === "expression") {
+      return right.kind === "expression" && left.text === right.text;
     }
     if (left.kind === "quantity") {
       return right.kind === "quantity" && left.name === right.name;
@@ -78,6 +83,11 @@ export class Curves {
     }
     const label = Curves.isLabel(name) ? name : undefined;
     return { subject: { kind: "net", terminals, label }, called: name };
+  }
+
+  /** The choice of a curve computed from others. */
+  public static computed(text: string): CurveName {
+    return { subject: { kind: "expression", text }, called: text };
   }
 
   /** The least colour no curve of `curves` has. */

@@ -55,6 +55,7 @@ class View {
         column,
         side: "left",
         unit: "A",
+        shownAs: "curves",
       })),
     };
   }
