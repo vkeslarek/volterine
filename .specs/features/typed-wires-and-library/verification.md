@@ -394,7 +394,7 @@ rows. **Verdict: FAIL**, for N1 and N2. Every number is right: what fails is wha
   and a resistor, and round a D flip-flop; a level from a circuit through a Logic input onto the wire.
 - **Refusals**: digital output to shared offers the Tri-state output; shared to ground, and a label that names two types,
   are refused by name; thermal to electrical is refused by name, and to ground offers Ambient.
-- **Heat against closed forms**: 1 W into 10 K/W and 10 mJ/K over 60 °C, within 0.001 %; a ladder of three with a heat
+- **Heat against closed forms**: 1 W into 10 K/W and 10 mJ/K over 60 °C, within 0.003 %; a ladder of three with a heat
   sink at -20 °C, within 0.05 K of my own integration at five times; operating point 70, 25, 15 and 0 °C; AC of a
   resistance and a mass to 13 digits; a heating resistor of +0.01 /K over 40 °C in a DC sweep to 40 V (122.036 °C).
 - **Thermal switch**: right at an operating point at 27, 70 and 100 °C; hot at the start; closes at 0.7939 ms (0.7940);
