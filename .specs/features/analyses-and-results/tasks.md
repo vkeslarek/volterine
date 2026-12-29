@@ -89,8 +89,8 @@ Departures of delivery 2 from the design:
 - `HisimHv1` shows no `gm`, output or body conductance while its channel is reversed: its own derivatives there are 1 % to
   10 % from the slope of its current.
 - A bipolar is cut off with collector and emitter both under 1 nA, so a saturated one with an open collector is not.
-- The heavy models' proof (`cargo test --release -p volterine-core --test heavy_models`) is outside the gate: no test of it
-  compiles one.
+- The proof of every model (`cargo test --release -p volterine-core --test proofs`) is outside the gate, which keeps one model
+  of each family that compiles in seconds; no test of the gate proves a BSIM, HiSIM or SOI one.
 - A rename changes the circuit that is written, so the values stay on their nets and parts but are greyed, as the results
   area marks its result.
 - A value without a free place is told on hover only; it is not moved onto a leader line.

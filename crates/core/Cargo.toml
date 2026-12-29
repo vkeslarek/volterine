@@ -26,7 +26,7 @@ workspace = true
 name = "volterine-worker"
 path = "src/bin/worker.rs"
 
-# The proof of the models that take up to a minute each to compile: outside the gate, run by name.
+# Every model proved on whole grids: hours, so outside the gate and run by name.
 [[test]]
-name = "heavy_models"
+name = "proofs"
 test = false

@@ -206,5 +206,6 @@
     "lateral-tied": ["HisimHv1"],
     "submicron": ["Bsim1", "Bsim2", "Bsim3V0", "Bsim3V1", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4", "Hisim2"]
   },
+  "everyday": {"bipolar": ["Bjt"], "mosfet": ["Mos1"], "mosfet-diode": ["Mos1"], "mosfet-tied": ["Mos1"], "power": ["Vdmos"], "power-diode": ["Vdmos"], "jfet": ["Jfet"], "mesfet": ["Mesfet"], "hemt": ["Hfet1"], "diode": ["Diode"]},
   "together": {"soi": 6, "lateral": 6, "lateral-diode": 6, "lateral-tied": 6}
 }

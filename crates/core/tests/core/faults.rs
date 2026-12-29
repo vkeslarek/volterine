@@ -27,6 +27,12 @@ struct Hung {
 }
 
 impl Hung {
+    /// The operating point of one transistor whose models' values nobody has looked at.
+    fn unread() -> Hung {
+        let ports = [("d", 3.0), ("g", 2.0), ("s", 0.0), ("b", 0.0)];
+        Hung::of("nmos4", "Mos1", &[], &ports, "27")
+    }
+
     /// `part` of `model` with `params`, each port at its voltage, at `temperature`.
     fn of(part: &str, model: &str, params: &[(&str, &str)], ports: &[(&str, f64)], temperature: &str) -> Hung {
         let mut drawing = Drawing::new().part_of("X1", part, model, [0, 0]);
@@ -297,15 +303,9 @@ fn a_missing_file_is_said_in_words() {
     assert!(said.ends_with("operating.json`: the file is not there"), "{said}");
 }
 
-/// The operating point of one transistor whose models' values nobody has looked at.
-fn unread() -> Hung {
-    let ports = [("d", 3.0), ("g", 2.0), ("s", 0.0), ("b", 0.0)];
-    Hung::of("nmos4", "Mos1", &[], &ports, "27")
-}
-
 #[test]
 fn a_reading_says_what_it_does_and_can_be_stopped_and_asked_for_again() {
-    let hung = unread();
+    let hung = Hung::unread();
     let first = Bench::call(&hung.application, "device_values", hung.asked());
     assert_eq!(first["values"]["state"], "fetching");
     let said = first["values"]["said"].as_str().expect("what it does");
@@ -321,7 +321,7 @@ fn a_reading_says_what_it_does_and_can_be_stopped_and_asked_for_again() {
 
 #[test]
 fn closing_the_project_ends_the_reading() {
-    let hung = unread();
+    let hung = Hung::unread();
     Bench::call(&hung.application, "device_values", hung.asked());
     Bench::call(&hung.application, "close_project", hung.asked());
     std::thread::sleep(std::time::Duration::from_secs(20));
@@ -331,7 +331,7 @@ fn closing_the_project_ends_the_reading() {
 
 #[test]
 fn a_reading_waits_for_a_run_in_course() {
-    let hung = unread();
+    let hung = Hung::unread();
     let asked = json!({ "directory": hung.directory, "analysis": "transient" });
     let run = Bench::call(&hung.application, "start_run", asked);
     let waiting = Bench::call(&hung.application, "device_values", hung.asked());

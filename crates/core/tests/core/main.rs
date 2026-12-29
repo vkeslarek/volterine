@@ -11,7 +11,6 @@ mod parts;
 mod project;
 mod proof;
 mod results;
-mod series;
 mod simulation;
 mod small_signal;
 mod support;

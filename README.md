@@ -96,6 +96,7 @@ Own symbols, subcircuits, S parameters, export of results, and opening a design 
 
 ```sh
 cargo test --workspace                   # the core, the server and the repository's rules
+cargo test --release -p volterine-core --test proofs -- --nocapture   # every model against its circuit; hours, by name
 (cd ui && npm run lint && npm test)      # the front end's rules and model
 (cd ui && npm run test:browser)          # the application in an installed Chrome
 ```

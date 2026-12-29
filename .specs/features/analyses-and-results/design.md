@@ -175,7 +175,7 @@ No sign or factor of a current or voltage is worked out from a model. The meters
 A small-signal value is the model's, so that of the transistor inside its series resistances. Its sign and multiplier are
 data (`value`, and `exchanged` for a model that goes on reporting by the port names after drain and source changed places), and
 each is held by a finite difference of the terminal current in three operating points, N and P, and with a multiplier
-(`tests/core/proof.rs`; BSIM, HiSIM and SOI in `tests/heavy_models.rs`). A value that does not agree is not shown.
+(`tests/core/proof.rs`; `cargo test` proves one model of each family; every model, BSIM, HiSIM and SOI included, is the target `proofs`, run by name). A value that does not agree is not shown.
 
 **Region.** A voltage times the part's `polarity` is written as of its N twin. Drain and source are taken as they conduct: the
 lower of the two is the source (`reversed` is added when that is the port `d`).

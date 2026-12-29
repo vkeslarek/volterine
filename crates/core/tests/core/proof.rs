@@ -50,18 +50,20 @@ pub struct Proofs {
     light: BTreeMap<String, Vec<String>>,
     /// The models that take up to a minute each to compile, by family.
     heavy: BTreeMap<String, Vec<String>>,
+    /// One model that compiles in seconds of each family: what `cargo test` proves.
+    everyday: BTreeMap<String, Vec<String>>,
     /// The families whose models' values take so much memory to gather that few copies go on one sheet, and how many.
     together: BTreeMap<String, usize>,
 }
 
 impl Proofs {
-    /// The proofs of the list called `list`: `light` or `heavy`.
+    /// The proofs of the list called `list`: `everyday`, `light` or `heavy`.
     pub fn of(list: &str) -> Vec<Proof> {
         let written: Proofs = serde_json::from_str(PROOFS).expect("the proofs are written");
-        let models = if list == "heavy" {
-            &written.heavy
-        } else {
-            &written.light
+        let models = match list {
+            "heavy" => &written.heavy,
+            "light" => &written.light,
+            _ => &written.everyday,
         };
         models
             .iter()
