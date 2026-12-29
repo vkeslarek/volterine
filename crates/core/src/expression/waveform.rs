@@ -14,6 +14,8 @@ const DWELL: f64 = 0.05;
 /// The least swing that counts as one, as a share of the distance between the least and the greatest value, so that
 /// noise makes none.
 const SWING: f64 = 0.05;
+/// What is said of a duty whose swings pass their middle at times far apart.
+const TORN: &str = "The curve rings through the middle of its swings: the duty may be of the ring, not of the wave.";
 /// A swing inside two others is ringing or noise on them when it is under this share of the larger one,
 const INNER: f64 = 0.5;
 /// and under this share of the smaller one: a pulse, whose two swings are alike, is none.
@@ -83,6 +85,8 @@ struct Passes {
     rises: Vec<f64>,
     /// How far each fall goes.
     falls: Vec<f64>,
+    /// Whether a swing passed its middle at times so far apart that where it is half way cannot be told.
+    torn: bool,
 }
 
 /// The whole periods of one way of counting them.
@@ -95,13 +99,15 @@ struct Periods {
     sizes: Vec<f64>,
     /// Whether they are counted from one fall to the next.
     falling: bool,
+    /// Whether one of their passes could not be told.
+    torn: bool,
 }
 
 impl Periods {
     /// The periods of `passes`, from rise to rise when there are two rises, else from fall to fall; none without a
     /// whole one.
     fn of(passes: Passes) -> Option<Periods> {
-        let falling = passes.up.len() < 2;
+        let (falling, torn) = (passes.up.len() < 2, passes.torn);
         let (starts, back, sizes) = if falling {
             (passes.down, passes.up, passes.falls)
         } else {
@@ -112,6 +118,7 @@ impl Periods {
             back,
             sizes,
             falling,
+            torn,
         })
     }
 
@@ -477,17 +484,19 @@ impl Points {
     }
 
     /// When the curve is half way from the turn `from` to the turn `to`: the middle of the first and the last time it
-    /// passes there.
-    fn halfway(&self, from: Turn, to: Turn) -> Option<f64> {
+    /// passes there, and whether those lie more than half the way between the turns apart, as where a ring of one level
+    /// goes through the middle of the next swing.
+    fn halfway(&self, from: Turn, to: Turn) -> Option<(f64, bool)> {
         let middle = (self.y[from.row] + self.y[to.row]) / 2.0;
         let passes = |row: &usize| (self.y[*row] <= middle) != (self.y[row + 1] <= middle);
         let place = |row: usize| {
             let (one, two) = (self.y[row], self.y[row + 1]);
             self.x[row] + (self.x[row + 1] - self.x[row]) * (middle - one) / (two - one)
         };
-        let first = (from.row..to.row).find(passes)?;
-        let last = (from.row..to.row).rfind(passes)?;
-        Some((place(first) + place(last)) / 2.0)
+        let first = place((from.row..to.row).find(passes)?);
+        let last = place((from.row..to.row).rfind(passes)?);
+        let torn = last - first > (self.x[to.row] - self.x[from.row]) / 2.0;
+        Some(((first + last) / 2.0, torn))
     }
 
     /// Each rise and each fall between two turns, timed where it is half way.
@@ -496,9 +505,10 @@ impl Points {
         let mut passes = Passes::default();
         let turns = self.outer(&self.turns(SWING * span));
         for pair in turns.windows(2).filter(|pair| pair[0].real && pair[1].real) {
-            let Some(at) = self.halfway(pair[0], pair[1]) else {
+            let Some((at, torn)) = self.halfway(pair[0], pair[1]) else {
                 continue;
             };
+            passes.torn |= torn;
             let (way, sizes) = if pair[1].top {
                 (&mut passes.up, &mut passes.rises)
             } else {
@@ -602,6 +612,7 @@ impl Points {
             first += turn - pair[0];
             whole += pair[1] - pair[0];
         }
+        let note = note.or_else(|| periods.torn.then(|| TORN.to_string()));
         let share = 100.0 * first / whole;
         Ok(Periodic {
             number: if periods.falling { 100.0 - share } else { share },

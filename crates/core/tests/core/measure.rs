@@ -497,6 +497,31 @@ fn edges_of_a_trapezoid() {
 }
 
 #[test]
+fn a_duty_of_a_wave_whose_ring_crosses_its_middle_is_not_given_bare() {
+    // 95 % high at 20 kHz, ringing by 68 % at 200 kHz after each edge and dying in 20 us.
+    let at: Vec<f64> = (0..5_000).map(|row| f64::from(row) * 1e-7).collect();
+    let wave = at
+        .iter()
+        .map(|time| {
+            let since = (time / 50e-6).fract() * 50e-6;
+            let high = since < 47.5e-6;
+            let edge = if high { since } else { since - 47.5e-6 };
+            let ring = 0.68 * (-edge / 20e-6).exp() * (TAU * 200e3 * edge).cos();
+            if high { 1.0 - ring } else { ring }
+        })
+        .collect();
+    let written = Written::timed(&at, vec![Signal::of("u", "V", wave)]);
+    let answer = written.answer("duty(u)", None);
+    let right = answer["number"]["value"]
+        .as_f64()
+        .is_some_and(|found| (found - 95.0).abs() < 1.2);
+    let said = answer["number"]["note"]
+        .as_str()
+        .is_some_and(|note| note.contains("rings"));
+    assert!(right || said, "{answer}");
+}
+
+#[test]
 fn periods_of_uneven_curves_are_all_counted() {
     let at = Shape::uneven(1e-3, 40_001);
     let modulated = at
