@@ -198,7 +198,8 @@ HiSIM 2 and HV with their analytic `corsrd`) has none. The limit under which a p
 
 **The body diode.** An output (or body) conductance is the slope of the terminal current: a model that reports `gbd` and `gbs`
 has them in its formula, `tied` being the one for a reversed channel whose bulk is the source's. For one that does not (VDMOS,
-BSIM3 v1), `diode` names its diode currents and no value is shown while one carries.
+BSIM3 v1), `diode` names its diode currents and no value is shown while one carries. A model whose own derivatives are not
+the current's slopes on a reversed channel (`forward_only`: HiSIM HV v1) shows none there.
 
 A junction's current is what the model reports (`cbe`, `cbc`; VBIC from `gpi`, `gmu` and `kT/q`). When neither accounts for what
 the terminals carry, or a model gives no threshold, no region is said.

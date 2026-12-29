@@ -343,6 +343,16 @@ impl Proof {
             }
             let ports = &Bench::catalog().part(&self.family.parts[0]).expect("a part").ports;
             for first in entry.first.iter().filter(|first| !first.n_only || *sign > 0.0) {
+                if first.forward_only && exchanged {
+                    let shown = solved.number(place, "main", &first.name);
+                    if shown.is_some() {
+                        wrong.push(format!(
+                            "{} sign {sign} point {}: {} {shown:?} is shown for a reversed channel",
+                            self.model, copy.point, first.name
+                        ));
+                    }
+                    continue;
+                }
                 if self.family.silent.contains(&first.name) {
                     let shown = solved.number(place, "main", &first.name);
                     if shown.is_some() {

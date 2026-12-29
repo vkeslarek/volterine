@@ -120,18 +120,18 @@
         {"d": -0.6, "g": 3.0, "s": 0.0, "b": -0.05}
       ],
       "regions": [],
-      "params": {}
+      "params": {"ad": "1e-10"}
     },
     "submicron-tied": {
       "parts": ["nmos", "pmos"],
       "points": [
         {"d": -0.8, "g": 0.0, "s": 0.0},
         {"d": -0.7, "g": 2.0, "s": 0.0},
-        {"d": -0.5, "g": 2.0, "s": 0.0},
+        {"d": -0.52, "g": 2.0, "s": 0.0},
         {"d": -0.3, "g": 2.0, "s": 0.0}
       ],
       "regions": [],
-      "params": {}
+      "params": {"ad": "1e-10"}
     },
     "submicron-diode-silent": {
       "parts": ["nmos4", "pmos4"],
@@ -140,7 +140,7 @@
         {"d": -0.7, "g": 2.0, "s": 0.0, "b": -0.1}
       ],
       "regions": [],
-      "params": {},
+      "params": {"ad": "1e-10"},
       "silent": ["gds", "gmbs"]
     },
     "submicron-tied-silent": {
@@ -150,7 +150,7 @@
         {"d": -0.7, "g": 2.0, "s": 0.0}
       ],
       "regions": [],
-      "params": {},
+      "params": {"ad": "1e-10"},
       "silent": ["gds"]
     },
     "lateral-diode": {

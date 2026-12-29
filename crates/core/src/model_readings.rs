@@ -67,6 +67,10 @@ pub struct FirstValue {
     /// Whether it agrees with the circuit for an N-type device alone, and is not shown of a P-type one.
     #[serde(default)]
     pub n_only: bool,
+    /// Whether the value is shown only while the channel is not reversed: the model's derivative of a reversed one is not
+    /// the slope of its current.
+    #[serde(default)]
+    pub forward_only: bool,
 }
 
 impl FirstValue {
@@ -249,6 +253,9 @@ impl ModelValues<'_> {
 
     /// The number of the value `first`; none when a diode beside it carries and its conductance is not reported.
     fn first(&self, first: &FirstValue, exchanged: bool, tied: bool) -> Option<f64> {
+        if first.forward_only && exchanged {
+            return None;
+        }
         let value = self.formula(first.formula(exchanged, tied))?;
         let (share, least) = NEGLIGIBLE;
         let quiet = first.diode.iter().all(|name| {
