@@ -185,10 +185,10 @@ describe("the hand on the sheet", () => {
     await bench.page.mouse.move(...(await Hand.at(8, 4)));
     await bench.page.mouse.down();
     await bench.page.mouse.move(...(await Hand.at(8, 10)), { steps: 5 });
-    const rows = await bench.page
-      .locator("svg.canvas .terminal")
-      .evaluateAll((all) => all.map((each) => each.getAttribute("cy")));
-    expect(rows).toEqual(["10", "10"]);
+    const places = await bench.page
+      .locator("svg.canvas .pin")
+      .evaluateAll((all) => all.map((each) => each.getAttribute("transform")));
+    expect(places).toEqual(["translate(5 10)", "translate(11 10)"]);
     await bench.page.mouse.up();
   });
 

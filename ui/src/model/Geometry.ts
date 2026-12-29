@@ -17,6 +17,20 @@ export interface Orientation {
 
 /** Geometry on the grid. */
 export class Geometry {
+  /**
+   * The way out of `body` at `pin`: that of the side of the body the pin stands nearest to, a side to the left or right
+   * before one above or below.
+   */
+  public static facing([x, y]: Point, [left, top, right, bottom]: Box): Point {
+    const sides: [number, Point][] = [
+      [x - left, [-1, 0]],
+      [right - x, [1, 0]],
+      [y - top, [0, -1]],
+      [bottom - y, [0, 1]],
+    ];
+    return sides.reduce((near, side) => (side[0] < near[0] ? side : near))[1];
+  }
+
   /** The nearest point of the grid. */
   public static snap(x: number, y: number): Point {
     return [Math.round(x) + 0, Math.round(y) + 0];

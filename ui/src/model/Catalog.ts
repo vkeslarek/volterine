@@ -446,7 +446,9 @@ export class Catalog {
     const { wireTypes } = this.data;
     const part = this.part(component.part);
     const sizing = part === undefined ? undefined : new Sizing(part, component.params);
-    const pins = this.symbolOf(component)?.pins ?? [];
+    const shape = this.symbolOf(component);
+    const pins = shape?.pins ?? [];
+    const body = shape?.bounds ?? [-1, -1, 1, 1];
     return pins.map((pin, place) => {
       const port = ports[place] ?? "";
       const base = port.split("[")[0];
@@ -455,7 +457,8 @@ export class Catalog {
       const drives = type?.drivers === "one" && spec?.gives === true;
       const at = Geometry.placed(pin, component, component.at);
       // The value goes away from the part through an output and towards it through an input.
-      const outward = Math.atan2(at[1] - component.at[1], at[0] - component.at[0]);
+      const out = Geometry.placed(Geometry.facing(pin, body), component, [0, 0]);
+      const outward = Math.atan2(out[1], out[0]);
       const pointing = (Math.round(((drives ? outward : outward + Math.PI) * 2) / Math.PI) * 90 + 360) % 360;
       const width = spec === undefined ? 1 : (sizing?.width(port, spec.nature) ?? 1);
       const id = `${component.name}.${port}`;

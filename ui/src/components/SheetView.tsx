@@ -12,6 +12,7 @@ import { Grid } from "./Grid";
 import { HintLine } from "./HintLine";
 import { Marks } from "./Marks";
 import { OfferBar } from "./OfferBar";
+import { OpenPinMarks } from "./OpenPinMarks";
 import { Overlay } from "./Overlay";
 import { PlacedPart } from "./Parts";
 import { PartText } from "../model/PartText";
@@ -95,6 +96,7 @@ export function SheetView() {
               state={selection.has(Keys.component(component)) ? "selected" : ""}
             />
           ))}
+          <OpenPinMarks sheet={sheet} />
           <Marks sheet={sheet} selection={selection} />
           <ValueMarks sheet={sheet} zoom={viewport.zoom} />
           <Overlay sheet={sheet} />

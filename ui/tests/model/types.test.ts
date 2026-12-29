@@ -7,6 +7,7 @@ import { DesignReader, type Design } from "../../src/model/Design";
 import { Joining } from "../../src/model/Joining";
 import { NetTypes } from "../../src/model/NetTypes";
 import { Offering } from "../../src/model/Offering";
+import { OpenPins } from "../../src/model/OpenPins";
 import { Resizing } from "../../src/model/Resizing";
 import { Sheet } from "../../src/model/Sheet";
 import { WireTypes, type WireType } from "../../src/model/WireTypes";
@@ -177,6 +178,38 @@ describe("the types of nets", () => {
       fault: "`U1.a[2]` is connected: remove what is on it first.",
     });
     expect(Resizing.resized(sheet, gate, "9")).toEqual({ fault: "Inputs goes from 2 to 4." });
+  });
+
+  it("an open pin says whether it takes or gives, by its type, until a wire joins it", () => {
+    const sheet = Logic.laid(["gate", 10, 0], ["wire", 30, 0]);
+    const marks = OpenPins.of(sheet).map((pin) => (pin.form === "dot" ? "dot" : `${pin.form} ${String(pin.pointing)}`));
+    // An input points into its part and an output away from it, here both to the right.
+    expect(marks).toEqual(["in 0", "in 0", "out 0", "dot", "dot"]);
+    expect(OpenPins.of(sheet).map((pin) => pin.words)).toEqual([
+      "a[0]: made, input",
+      "a[1]: made, input",
+      "y: made, output",
+      "p: plain",
+      "n: plain",
+    ]);
+    // Turned and flipped, the arrowhead turns with its side of the part.
+    const [gate] = sheet.design.components;
+    const turned = new Sheet(
+      { ...sheet.design, components: gate === undefined ? [] : [{ ...gate, turn: 1, mirror: true }] },
+      sheet.catalog,
+    );
+    expect(OpenPins.of(turned).map((pin) => pin.pointing)).toEqual([270, 270, 270]);
+    // A wire takes the mark away, and taken off brings it back; a problem at a pin stresses its mark.
+    const y = sheet.terminals().find((terminal) => terminal.id === "U1.y")?.at ?? [0, 0];
+    const wired = Logic.wired(sheet, [y[0], y[1], y[0] + 4, y[1]]);
+    expect(OpenPins.of(wired).map((pin) => pin.id)).not.toContain("U1.y");
+    expect(OpenPins.of(new Sheet(sheet.design, sheet.catalog)).map((pin) => pin.id)).toContain("U1.y");
+    const issue = { message: "open", element: "U1", at: y, parts: [], wires: [], detail: undefined, offer: undefined };
+    expect(
+      OpenPins.of(sheet, [issue])
+        .filter((pin) => pin.faulty)
+        .map((pin) => pin.id),
+    ).toEqual(["U1.y"]);
   });
 
   it("places the part a fault offers with its output on the terminal named", () => {

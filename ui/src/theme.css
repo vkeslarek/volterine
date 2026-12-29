@@ -2124,6 +2124,38 @@ rect.mark {
   transform: scale(var(--grown));
 }
 
+/*
+ * A pin with nothing on it: an arrowhead for one that has a direction, an open dot for one that has none, both in the
+ * colour of its type. It grows when the sheet is small, never past a grid step.
+ */
+.pin-reach {
+  fill: transparent;
+}
+
+.pin-mark {
+  transform: scale(min(1.4, max(1, calc(11 / var(--scale, 16)))));
+}
+
+.pin .mark.terminal {
+  fill: var(--wire, var(--fg));
+  stroke: var(--wire, var(--fg));
+  stroke-width: max(0.06px, calc(0.8px / var(--scale, 16)));
+  stroke-linejoin: round;
+}
+
+.pin.dot .mark.terminal {
+  fill: var(--bg);
+  stroke-width: max(0.11px, calc(1.2px / var(--scale, 16)));
+}
+
+/* The emphasis of a problem, which is no colour of a type: a broken ring around the mark. */
+.pin-fault {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: max(0.09px, calc(1.2px / var(--scale, 16)));
+  stroke-dasharray: 0.28 0.16;
+}
+
 /* The ring of an open one keeps its width as it grows, so that it never reads as filled. */
 rect.mark.terminal {
   stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));

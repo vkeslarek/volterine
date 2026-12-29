@@ -2,8 +2,11 @@ import type { Point } from "../model/Geometry";
 import { Sheet } from "../model/Sheet";
 import type { Tool } from "../model/Tool";
 import { Tying } from "../model/Tying";
+import { OpenPins } from "../model/OpenPins";
 import { NetLabel } from "./NetLabel";
+import { OpenPinMarks } from "./OpenPinMarks";
 import { PlacedPart } from "./Parts";
+import { PinGlyph } from "./PinGlyph";
 import { SymbolStrokes } from "./SymbolStrokes";
 import { Wiring } from "./Wiring";
 
@@ -28,6 +31,10 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
           <line key={leg.join()} className="wire drawing" x1={leg[0]} y1={leg[1]} x2={leg[2]} y2={leg[3]} />
         ))}
         <PlacedPart catalog={catalog} component={component} state="" />
+        {catalog.terminals(component).map((terminal) => {
+          const pin = OpenPins.mark(terminal, catalog.data.wireTypes);
+          return <PinGlyph key={pin.id} pin={pin} type={catalog.data.wireTypes.of(pin.wireType)} />;
+        })}
       </g>
     );
   }
@@ -55,6 +62,7 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
           <PlacedPart key={component.name} catalog={catalog} component={component} state="" />
         ))}
         <Wiring sheet={held} selection={new Set()} />
+        <OpenPinMarks sheet={held} />
       </g>
     );
   }
