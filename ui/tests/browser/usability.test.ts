@@ -165,10 +165,10 @@ describe("the hand on the sheet", () => {
     await bench.page.mouse.move(x, y - 8);
     expect(await bench.page.locator(".aim .probe").getAttribute("class")).toContain("current");
     await bench.page.mouse.click(x, y - 8);
-    await bench.page.keyboard.type("out");
+    await bench.page.keyboard.type("load");
     await bench.page.keyboard.press("Enter");
     expect((await bench.saved("probes")).probes).toMatchObject([
-      { name: "out", measures: "current", terminal: "R1.n" },
+      { name: "load", measures: "current", terminal: "R1.n" },
     ]);
     // The current probe goes from terminal to terminal and grows no wire.
     const before = await Hand.wires("probes");

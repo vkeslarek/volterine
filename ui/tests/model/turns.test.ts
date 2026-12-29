@@ -2,8 +2,6 @@
 
 import { describe, expect, it } from "vitest";
 
-import palette from "../../../catalog/palette.json";
-import symbols from "../../../catalog/symbols.json";
 import { Catalog, type CatalogData, type Part, type SymbolShape } from "../../src/model/Catalog";
 import { Connectivity } from "../../src/model/Connectivity";
 import { DesignReader, type Component, type Design } from "../../src/model/Design";
@@ -11,11 +9,13 @@ import { Geometry, type Point } from "../../src/model/Geometry";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms, type Transform } from "../../src/model/Moving";
 import { Sheet } from "../../src/model/Sheet";
-import { Bench, Dice } from "./support";
+import { Bench, CatalogFiles, Dice } from "./support";
+
+const { parts, symbols } = CatalogFiles.read();
 
 /** The catalog as the files of `catalog/` give it: every part with its real pins. */
 class Every {
-  private static entry(found: (typeof palette.parts)[number]): Part {
+  private static entry(found: (typeof parts)[number]): Part {
     const repeats = "repeats" in found ? found.repeats : undefined;
     return {
       ...Bench.part("two"),
@@ -44,7 +44,7 @@ class Every {
     const bench = Bench.catalog().data;
     const data: CatalogData = {
       ...bench,
-      parts: palette.parts.map((part) => Every.entry(part)),
+      parts: parts.map((part) => Every.entry(part)),
       symbols: Object.fromEntries(shapes),
     };
     return new Catalog(data);

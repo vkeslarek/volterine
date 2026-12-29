@@ -1,0 +1,72 @@
+{
+  "namespaces": {
+    "VoltageControlledVoltageSource": "controlled",
+    "VoltageControlledCurrentSource": "controlled",
+    "CurrentControlledCurrentSource": "controlled",
+    "CurrentControlledVoltageSource": "controlled",
+    "VoltageControlledSwitch": "switch",
+    "CurrentControlledSwitch": "switch"
+  },
+  "parts": [
+    {
+      "id": "vcvs",
+      "title": "Voltage-controlled voltage (E)",
+      "letter": "E",
+      "symbol": "vcvs",
+      "models": ["VoltageControlledVoltageSource"],
+      "voltages": [["p", "n"], ["cp", "cn"]], "ports": ["p", "n", "cp", "cn"], "caption": ["gain {gain:}"],
+      "starts": {"gain": "1"},
+      "common": ["gain"]
+    },
+    {
+      "id": "vccs",
+      "title": "Voltage-controlled current (G)",
+      "letter": "G",
+      "symbol": "vccs",
+      "models": ["VoltageControlledCurrentSource"],
+      "voltages": [["p", "n"], ["cp", "cn"]], "ports": ["p", "n", "cp", "cn"], "caption": ["{gain:S}"],
+      "starts": {"gain": "1m"},
+      "common": ["gain", "m"]
+    },
+    {
+      "id": "cccs",
+      "title": "Current-controlled current (F)",
+      "letter": "F",
+      "symbol": "cccs",
+      "models": ["CurrentControlledCurrentSource"],
+      "voltages": [["p", "n"], ["sp", "sn"]], "ports": ["p", "n", "sp", "sn"], "caption": ["gain {gain:}"],
+      "starts": {"gain": "1"},
+      "common": ["gain", "m"]
+    },
+    {
+      "id": "ccvs",
+      "title": "Current-controlled voltage (H)",
+      "letter": "H",
+      "symbol": "ccvs",
+      "models": ["CurrentControlledVoltageSource"],
+      "voltages": [["p", "n"], ["sp", "sn"]], "ports": ["p", "n", "sp", "sn"], "caption": ["{gain:Ω}"],
+      "starts": {"gain": "1k"},
+      "common": ["gain"]
+    },
+    {
+      "id": "switch-voltage",
+      "title": "Voltage-controlled switch",
+      "letter": "S",
+      "symbol": "switch-voltage",
+      "models": ["VoltageControlledSwitch"],
+      "voltages": [["p", "n"], ["cp", "cn"]], "ports": ["p", "n", "cp", "cn"], "caption": ["{vt:V}"],
+      "starts": {"vt": "2.5", "roff": "1M"},
+      "common": ["vt", "vh", "ron", "roff", "initial"]
+    },
+    {
+      "id": "switch-current",
+      "title": "Current-controlled switch",
+      "letter": "W",
+      "symbol": "switch-current",
+      "models": ["CurrentControlledSwitch"],
+      "voltages": [["p", "n"], ["sp", "sn"]], "ports": ["p", "n", "sp", "sn"], "caption": ["{it:A}"],
+      "starts": {"it": "1m", "roff": "1M"},
+      "common": ["it", "ih", "ron", "roff", "initial"]
+    }
+  ]
+}

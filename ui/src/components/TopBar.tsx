@@ -76,7 +76,7 @@ export function TopBar() {
         off={closed}
         on={tool === "wire"}
         act={() => {
-          studio.store.set({ tool: TOOLS.wire });
+          studio.pointing.hold(TOOLS.wire);
         }}
       />
       <BarButton
@@ -86,7 +86,7 @@ export function TopBar() {
         off={closed}
         on={tool === "label"}
         act={() => {
-          studio.store.set({ tool: TOOLS.label });
+          studio.pointing.hold(TOOLS.label);
         }}
       />
       <BarButton
@@ -96,7 +96,7 @@ export function TopBar() {
         off={closed}
         on={tool === "probe"}
         act={() => {
-          studio.store.set({ tool: TOOLS.probe });
+          studio.pointing.hold(TOOLS.probe);
         }}
       />
       <span className="divider" />

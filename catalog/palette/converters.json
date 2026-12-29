@@ -1,0 +1,31 @@
+{
+  "carried": {
+    "LogicInput": "converters",
+    "LogicOutput": "converters"
+  },
+  "parts": [
+    {
+      "id": "logic-input",
+      "names": ["analog to digital", "threshold", "comparator", "a to d", "a/d", "adc"],
+      "title": "Logic input",
+      "letter": "U",
+      "symbol": "logic-input",
+      "models": ["LogicInput"],
+      "ports": ["a", "d"], "caption": ["{threshold:V}"],
+      "starts": {"threshold": "2.5", "hysteresis": "0.1"},
+      "common": ["threshold", "hysteresis"]
+    },
+    {
+      "id": "logic-output", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "names": ["digital to analog", "driver", "d to a", "d/a", "led driver", "dac"],
+      "title": "Logic output",
+      "letter": "U",
+      "symbol": "logic-output",
+      "models": ["LogicOutput"],
+      "ports": ["d", "y"], "caption": ["{low:} to {high:V}"],
+      "starts": {"low": "0", "high": "5", "output_resistance": "50", "delay": "0", "edge_time": "1n"},
+      "followed": ["delay", "edge_time"],
+      "common": ["high", "low", "output_resistance", "delay", "edge_time"]
+    }
+  ]
+}

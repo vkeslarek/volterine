@@ -1,0 +1,101 @@
+{
+  "carried": {
+    "Clock": "logic",
+    "LogicConstant": "logic",
+    "Buffer": "logic",
+    "Inverter": "logic",
+    "AndGate": "logic",
+    "OrGate": "logic",
+    "DFlipFlop": "logic",
+    "Settled": "logic"
+  },
+  "settled": "Settled",
+  "parts": [
+    {
+      "id": "clock", "rate_param": "frequency",
+      "names": ["oscillator", "square wave", "clk"],
+      "title": "Clock",
+      "letter": "U",
+      "symbol": "clock",
+      "models": ["Clock"],
+      "turn": 0,
+      "ports": ["q"], "caption": ["{frequency:Hz}"],
+      "starts": {"frequency": "1k", "duty": "50", "delay": "0", "starts": "Low"},
+      "followed": ["frequency", "delay"],
+      "common": ["frequency", "duty", "delay", "starts"]
+    },
+    {
+      "id": "logic-constant",
+      "names": ["high", "low", "tie"],
+      "title": "Logic constant",
+      "letter": "U",
+      "symbol": "logic-constant",
+      "models": ["LogicConstant"],
+      "ports": ["q"], "caption": ["{level:}"],
+      "starts": {"level": "Low"},
+      "common": ["level"]
+    },
+    {
+      "id": "buffer", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "names": ["gate", "logic gate"],
+      "title": "Buffer",
+      "letter": "U",
+      "symbol": "gate-buffer",
+      "models": ["Buffer"],
+      "ports": ["a", "y"],
+      "starts": {"delay": "0"},
+      "followed": ["delay"],
+      "common": ["delay"]
+    },
+    {
+      "id": "inverter", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "names": ["not gate", "logic gate"],
+      "title": "Inverter (NOT)",
+      "letter": "U",
+      "symbol": "gate-inverter",
+      "models": ["Inverter"],
+      "ports": ["a", "y"],
+      "starts": {"delay": "0"},
+      "followed": ["delay"],
+      "common": ["delay"]
+    },
+    {
+      "id": "and", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "names": ["gate", "and gate", "logic gate"],
+      "title": "AND",
+      "letter": "U",
+      "symbol": "gate-and",
+      "models": ["AndGate"],
+      "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
+      "ports": ["a", "y"],
+      "starts": {"inputs": "2", "delay": "0"},
+      "followed": ["delay"],
+      "common": ["delay"]
+    },
+    {
+      "id": "or", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "names": ["gate", "or gate", "logic gate"],
+      "title": "OR",
+      "letter": "U",
+      "symbol": "gate-or",
+      "models": ["OrGate"],
+      "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
+      "ports": ["a", "y"],
+      "starts": {"inputs": "2", "delay": "0"},
+      "followed": ["delay"],
+      "common": ["delay"]
+    },
+    {
+      "id": "d-flip-flop", "memory": true, "delay_param": "delay", "clock_port": "clk",
+      "names": ["flip-flop", "latch", "dff", "divider", "ff"],
+      "title": "D flip-flop",
+      "letter": "U",
+      "symbol": "d-flip-flop",
+      "models": ["DFlipFlop"],
+      "ports": ["d", "clk", "reset", "q", "q_bar"],
+      "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "1n"},
+      "followed": ["delay"],
+      "common": ["edge", "reset_at", "delay"]
+    }
+  ]
+}

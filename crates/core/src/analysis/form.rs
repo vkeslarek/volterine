@@ -8,6 +8,7 @@ use crate::analysis::catalog::{AnalysisCatalog, AnalysisSpec, Exception, FieldKi
 use crate::catalog::{Catalog, Part};
 use crate::design::{Analysis, Component, Design, Measures};
 use crate::issue::Issue;
+use crate::loops::Loops;
 use crate::netlist::{GROUND, NaturalOrder, Netlist};
 use crate::piperine::ParamKind;
 use crate::quantity::Quantity;
@@ -161,14 +162,18 @@ impl<'design> Forms<'design> {
         &self,
         exceptions: &'list [Exception],
     ) -> impl Iterator<Item = (&'design Component, String, &'list str)> {
+        let looped = Loops::of(self.design, &self.netlist, self.catalog);
+        let looped = looped.looped_names();
         let mut found: Vec<(&Component, String, &str)> = self
             .design
             .components
             .iter()
             .filter_map(|component| {
-                let (what, held) = exceptions
-                    .iter()
-                    .find_map(|exception| Some((self.named(component, exception)?, exception)))?;
+                let (what, held) = exceptions.iter().find_map(|exception| {
+                    let on_loop = exception.closed_loops && looped.contains(component.name.as_str());
+                    let what = on_loop.then(|| "on a closed loop of logic".to_string());
+                    Some((what.or_else(|| self.named(component, exception))?, exception))
+                })?;
                 Some((component, what, held.why.as_str()))
             })
             .collect();

@@ -15,7 +15,7 @@ export function SupplyRow(props: { catalog: Catalog }) {
         shape={catalog.symbol("ground")}
         active={tool.kind === "ground"}
         take={() => {
-          studio.store.set({ tool: TOOLS.ground });
+          studio.pointing.hold(TOOLS.ground);
         }}
       />
       {catalog.data.supplies.map((supply) => (
@@ -25,7 +25,7 @@ export function SupplyRow(props: { catalog: Catalog }) {
           shape={catalog.symbol(supply.symbol)}
           active={tool.kind === "supply" && tool.supply === supply}
           take={() => {
-            studio.store.set({ tool: { kind: "supply", supply } });
+            studio.pointing.hold({ kind: "supply", supply });
           }}
         />
       ))}

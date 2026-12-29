@@ -1,5 +1,6 @@
-//! The titles of params: what `titles.json` names exists, and every param shown first reads as words with its unit.
+//! The titles of params: what `catalog/titles/` names exists, and every param shown first reads as words with its unit.
 
+use volterine_core::catalog_files::CatalogFiles;
 use volterine_core::param_title::{ParamTitle, ParamTitles};
 
 use crate::support::Bench;
@@ -7,7 +8,7 @@ use crate::support::Bench;
 #[test]
 fn the_titles_name_what_piperine_has() {
     let catalog = Bench::catalog();
-    for group in ParamTitles::written().expect("the titles are read").groups {
+    for group in CatalogFiles::embedded().titles().expect("the titles are read").groups {
         for module in &group.modules {
             assert!(catalog.module(module).is_some(), "Piperine has no `{module}`");
         }

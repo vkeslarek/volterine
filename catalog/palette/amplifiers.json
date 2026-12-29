@@ -1,0 +1,19 @@
+{
+  "namespaces": {
+    "VoltageControlledVoltageSource": "controlled"
+  },
+  "parts": [
+    {
+      "id": "opamp",
+      "names": ["operational amplifier"],
+      "title": "Op-amp (ideal)",
+      "letter": "X",
+      "symbol": "opamp",
+      "models": ["VoltageControlledVoltageSource"],
+      "voltages": [["p", "gnd"], ["cp", "cn"]], "ports": ["p", "cp", "cn"], "caption": ["gain {gain:}"],
+      "ties": {"n": "gnd"},
+      "starts": {"gain": "100k"},
+      "common": ["gain"]
+    }
+  ]
+}

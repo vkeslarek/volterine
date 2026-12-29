@@ -84,6 +84,7 @@ export class Bench {
       supplies: [],
       modelStarts: {},
       wireTypes: new WireTypes("electrical", [Bench.electrical()]),
+      keptNames: { words: ["out"], everywhere: ["v"], parts: ["PI"] },
     };
     return new Catalog(data);
   }
@@ -189,5 +190,41 @@ export class Drawing {
           sheet.design.wires.some((wire) => Geometry.liesOn(wire, terminal.at)),
       );
     return !near && !touches;
+  }
+}
+
+/** A part as a file of `catalog/palette/` writes it. */
+interface WrittenPart {
+  readonly id: string;
+  readonly letter: string;
+  readonly symbol: string;
+  readonly models: string[];
+  readonly ports: string[];
+  readonly repeats?: Part["repeats"];
+}
+
+/** A symbol as a file of `catalog/symbols/` writes it. */
+interface WrittenSymbol {
+  readonly pins: number[][];
+  readonly box: number[];
+  readonly repeat?: { to: number };
+}
+
+/** The files of `catalog/`, read by the test runner. */
+export class CatalogFiles {
+  /** Every part and every symbol of the catalog. */
+  public static read(): { parts: WrittenPart[]; symbols: Record<string, WrittenSymbol> } {
+    const palette = import.meta.glob<{ parts: WrittenPart[] }>("../../../catalog/palette/*.json", {
+      eager: true,
+      import: "default",
+    });
+    const drawn = import.meta.glob<Record<string, WrittenSymbol>>("../../../catalog/symbols/*.json", {
+      eager: true,
+      import: "default",
+    });
+    return {
+      parts: Object.values(palette).flatMap((file) => file.parts),
+      symbols: Object.fromEntries(Object.values(drawn).flatMap((file) => Object.entries(file))),
+    };
   }
 }

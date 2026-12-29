@@ -1,0 +1,20 @@
+[
+  {
+    "modules": ["Mos1", "Mos2", "Mos3", "Mos6", "Mos9"],
+    "params": {
+      "l": "Channel length (m)", "w": "Channel width (m)", "m": "Parallel copies", "vto": "Threshold voltage (V)",
+      "kp": "Transconductance (A/V²)", "gamma": "Body effect (V^0.5)", "phi": "Surface potential (V)",
+      "lambda": "Channel length modulation (1/V)", "tox": "Oxide thickness (m)", "polarity": "Channel type",
+      "rd": "Drain resistance (Ω)", "rs": "Source resistance (Ω)"
+    }
+  },
+  {
+    "modules": ["Bsim1", "Bsim2", "Bsim3V0", "Bsim3V1", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4", "Hisim2", "HisimHv1", "HisimHv2"],
+    "params": {
+      "l": "Channel length (m)", "w": "Channel width (m)", "m": "Parallel copies", "nf": "Number of fingers",
+      "vth0": "Threshold voltage at zero bias (V)", "vfb": "Flat-band voltage (V)", "tox": "Oxide thickness (m)",
+      "toxe": "Electrical oxide thickness (m)", "u0": "Low-field mobility", "vsat": "Saturation velocity (m/s)",
+      "polarity": "Channel type"
+    }
+  }
+]

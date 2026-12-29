@@ -30,3 +30,32 @@ Not in: the ghost converter and the lighting of targets (TW-06, delivery 2), bus
 | T12 | The offer of a constant on an undriven net | TW-08 | vitest and browser |
 | T13 | Use in headless Chrome, light and dark, at 60 %; README | all | browser suite, pictures read |
 | T14 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 2: tasks
+
+Bounds: design.md section 9, row 2. Branch `feature/palette-and-converters`, on `feature/wire-types`. Behaviours are those of
+spec.md; the split of the catalog is design.md section 8 and has no TW number of its own.
+
+## Behaviours of this delivery
+
+In: TW-06, TW-07 (the converter offered), TW-24, TW-31, TW-33, TW-34, TW-35, TW-43, TW-13 (old projects, byte for byte, held
+through the split). Not in: converters of N bits and buses (deliveries 3 and 6), the signal type (delivery 5). The offer,
+the filter and the headings read `types.json` and the catalog, so those parts take their place by data.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T15 | The catalog split: `groups.json` for the order, `palette/`, `symbols/` and `titles/` with one file to a group, read by one loader that names the file at fault (missing, not listed, a symbol or a title written twice) | design 8, TW-13 | core `catalog_files`: each fault by its file; the source of every design of `tests/designs` and the sample unchanged; the catalog as loaded equal to that before |
+| T16 | What a wire in hand may join, and through which converters, worked out once from the types (`Offering`) | TW-06, TW-07 | vitest `offering`: each pair of types, a third type made up, a part with no fitting terminal |
+| T17 | While a wire is in hand: terminals it joins are lit, those that need a converter carry its mark, the others dim | TW-06 | browser `palette` with a real pointer, both themes |
+| T18 | A wire ended where it cannot join: the ghost of the converter with name and values; Enter or a click places and joins, Tab the next, Esc back; one Undo | TW-07, TW-24, TW-43 | vitest `offering`; browser `palette`: moves counted, one Undo gives the sheet of before |
+| T19 | The palette by type: headings with colour and shape, transistors folded, one group open, keyboard | TW-31 | vitest `palette`; browser `palette` |
+| T20 | Search over titles, letters, other names from data, params' titles and the simulator's names; Enter places the first; speed with 200 parts | TW-33 | vitest `palette`: each way of finding, and 200 parts made up in the test under 16 ms a search |
+| T21 | Favourites and the eight last placed, kept for the person | TW-34 | vitest `palette`; browser: kept over a reload and over two projects |
+| T22 | The palette filtered to what joins the wire in hand; a part chosen is placed on the wire's end | TW-35 | vitest `offering`, `palette`; browser `palette` |
+| T23 | Use in headless Chrome, light and dark; README and `docs/keys.md` | all | pictures read |
+| T24 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+| T25 | Repair of verification 1: a search with a wire in hand sets apart what it cannot join, and no click leaves a loose piece in silence; the marked hit stays in sight, a key lays one part, a missing file is named, an offer goes with its drawing | TW-35, TW-07, TW-13 | vitest `offering`; browser `palette`; core `catalog_files` |
+| T26 | Search names a person uses, whole words first, the tools with their own buttons; a second output marked as the checks judge it | TW-33, TW-06 | vitest `palette`, `offering` |
+| T27 | Buttons in place of key names: place, next and close beside the offer, the x of the filtered palette, one thing in the wiring hint | TW-07, TW-35 | browser `palette` |

@@ -44,7 +44,7 @@ impl Trial {
         let trial = Trial::of(&design);
         let start = Bench::call(&trial.application, "start_run", json!({ "directory": trial.directory }));
         let answer = Bench::finish(&trial.application, &start);
-        assert_eq!(answer["state"], "done", "{answer}");
+        assert_eq!(answer["state"], "done", "{analysis:?}: {answer}");
         let summary = Bench::summary(&trial.application, &trial.directory, analysis.simulator_name());
         (trial, summary)
     }
@@ -479,6 +479,75 @@ fn the_gain_from_a_current_is_in_ohms() {
     assert_eq!(Trial::row(&summary, "Gain")[2], "\u{3a9}");
 }
 
+#[test]
+fn every_analysis_of_a_sheet_with_a_latch_starts_from_a_state_it_rests_in() {
+    let fields = [("from", "1k"), ("to", "2k")];
+    let low_pass = || Circuits::latched(Circuits::low_pass());
+    let (_, noise) = Trial::ran(low_pass(), "C1.p", Analysis::Noise, &fields);
+    assert!(Trial::number(&Trial::row(&noise, "Total at the output")[1]) > 0.0);
+    let (_, poles) = Trial::ran(low_pass(), "C1.p", Analysis::Pz, &[]);
+    let rows = poles["table"]["rows"].as_array().expect("rows");
+    assert!(
+        rows.iter().any(|row| (Trial::number(&row[1]) + 1e6).abs() < 1.0),
+        "{poles}"
+    );
+    let divider = || Circuits::latched(Circuits::divider("1k", "3k").set("V1", "dc", "4"));
+    let (_, gain) = Trial::ran(divider(), "R2.p", Analysis::Tf, &[]);
+    Near::relative(Trial::number(&Trial::row(&gain, "Gain")[1]), 0.75, 1e-6, "the gain");
+    let (_, moved) = Trial::ran(divider(), "R2.p", Analysis::Sens, &[]);
+    let derivative = Trial::number(&Trial::row(&moved, "R1 r")[2]);
+    Near::relative(derivative, -4.0 * 3000.0 / 16e6, 1e-6, "the derivative");
+    let between = Circuits::between_ports(Drawing::new())
+        .part("R1", "resistor", [10, 0])
+        .set("R1", "r", "50")
+        .net("a", &["P1.p", "R1.p"])
+        .net("b", &["R1.n", "P2.p"]);
+    let ports = Circuits::latched(between);
+    let (trial, waves) = Trial::ran(ports, "R1.p", Analysis::Sp, &fields);
+    Near::relative(trial.signal(&waves, "S21")[1][0], 2.0 / 3.0, 1e-6, "S21");
+}
+
+#[test]
+fn a_periodic_run_refuses_what_keeps_a_value_and_runs_gates_that_do_not() {
+    let sine = Circuits::rectifier().design.components[0].waveform.clone();
+    let base = || {
+        let mut drawing = Circuits::low_pass().part("H", "logic-constant", [0, 40]);
+        drawing.design.components[0].part = "voltage-sine".to_string();
+        drawing.design.components[0].waveform = sine.clone();
+        drawing
+    };
+    let flip = base()
+        .part("F", "d-flip-flop", [20, 40])
+        .net("in1", &["H.q", "F.d", "F.clk", "F.reset"]);
+    let latch = base()
+        .part("A", "inverter", [0, 60])
+        .part("B", "inverter", [20, 60])
+        .set("A", "delay", "10n")
+        .set("B", "delay", "10n")
+        .net("la", &["A.y", "B.a"])
+        .net("lb", &["B.y", "A.a"]);
+    let refused = [
+        (flip, ["F (a DFlipFlop)"].as_slice()),
+        (latch, &["A (on a closed loop", "B (on a"]),
+    ];
+    for (drawing, names) in refused {
+        let problems = Trial::problems(&Trial::asked(drawing, "C1.p", Analysis::Pss, &[]), "pss");
+        assert_eq!(problems.len(), names.len(), "{problems:?}");
+        for (problem, name) in problems.iter().zip(names) {
+            assert!(problem.contains(name), "{problem}");
+        }
+    }
+    let chain = base()
+        .part("A", "inverter", [20, 40])
+        .part("X9", "logic-output", [40, 40])
+        .part("R9", "resistor", [60, 40])
+        .net("in1", &["H.q", "A.a"])
+        .net("la", &["A.y", "X9.d"])
+        .net("held", &["X9.y", "R9.p"])
+        .net("gnd", &["R9.n"]);
+    Trial::ran(chain, "C1.p", Analysis::Pss, &[]);
+}
+
 /// The circuits of the tests.
 struct Circuits;
 
@@ -514,6 +583,22 @@ impl Circuits {
             .part("P1", "port", [0, 10])
             .part("P2", "port", [30, 10])
             .set("P2", "number", "2")
+    }
+
+    /// `drawing` beside a latch of two inverters, which rests only once a start is looked for, its level driven into
+    /// a load.
+    fn latched(drawing: Drawing) -> Drawing {
+        drawing
+            .part("A", "inverter", [0, 40])
+            .part("B", "inverter", [20, 40])
+            .set("A", "delay", "10n")
+            .set("B", "delay", "10n")
+            .part("X9", "logic-output", [40, 40])
+            .part("R9", "resistor", [60, 40])
+            .net("la", &["A.y", "B.a", "X9.d"])
+            .net("lb", &["B.y", "A.a"])
+            .net("held", &["X9.y", "R9.p"])
+            .net("gnd", &["R9.n"])
     }
 
     /// A sine of 5 V at 1 kHz through a diode into 1 kOhm and 10 uF.

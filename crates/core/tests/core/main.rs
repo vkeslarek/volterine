@@ -3,8 +3,10 @@
 #![cfg(test)]
 
 mod analyses;
+mod catalog_files;
 mod drawing;
 mod faults;
+mod gate_flip_flops;
 mod generator;
 mod logic;
 mod logic_start;

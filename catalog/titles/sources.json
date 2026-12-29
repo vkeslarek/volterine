@@ -1,0 +1,30 @@
+[
+  {
+    "modules": ["VoltageSource"],
+    "params": {"dc": "DC voltage (V)", "acmag": "AC magnitude (V)", "acphase": "AC phase (°)", "waveform": "Waveform"}
+  },
+  {
+    "modules": ["CurrentSource"],
+    "params": {
+      "dc": "DC current (A)", "acmag": "AC magnitude (A)", "acphase": "AC phase (°)", "waveform": "Waveform",
+      "m": "Parallel copies"
+    }
+  },
+  {
+    "modules": ["pulse", "sine", "exponential", "piecewise_linear", "frequency_modulated", "amplitude_modulated"],
+    "params": {
+      "v1": "Initial value (V or A)", "v2": "Pulsed value (V or A)", "td": "Delay (s)", "tr": "Rise time (s)",
+      "tf": "Fall time (s)", "pw": "Pulse width (s)", "per": "Period (s)", "np": "Number of pulses",
+      "phase": "Phase (°)", "vo": "Offset (V or A)", "va": "Amplitude (V or A)", "freq": "Frequency (Hz)",
+      "theta": "Damping (1/s)", "td1": "Rise delay (s)", "tau1": "Rise time constant (s)", "td2": "Fall delay (s)",
+      "tau2": "Fall time constant (s)", "points": "Points: time and value", "r": "Repeat from time (s)",
+      "fc": "Carrier frequency (Hz)", "fm": "Signal frequency (Hz)", "mdi": "Modulation index",
+      "vmo": "Modulation offset (V or A)", "vma": "Modulation amplitude (V or A)", "phasec": "Carrier phase (°)",
+      "phasem": "Signal phase (°)"
+    }
+  },
+  {
+    "modules": ["Port"],
+    "params": {"number": "Port number", "impedance": "Impedance (Ω)", "dc": "DC voltage (V)", "acmag": "AC magnitude (V)", "acphase": "AC phase (°)", "waveform": "Waveform"}
+  }
+]

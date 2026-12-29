@@ -227,6 +227,28 @@ impl Bias {
 }
 
 #[test]
+fn the_values_of_a_latch_are_read_from_the_state_it_was_started_in() {
+    // Two inverters in a loop beside a stage: the run finds a start, and the values asked for later begin from it.
+    let drawing = Drawing::new()
+        .part("A", "inverter", [0, 0])
+        .part("B", "inverter", [20, 0])
+        .part("X1", "logic-output", [40, 0])
+        .part("R1", "resistor", [60, 0])
+        .set("A", "delay", "10n")
+        .set("B", "delay", "10n")
+        .set("R1", "r", "450")
+        .net("la", &["A.y", "B.a", "X1.d"])
+        .net("lb", &["B.y", "A.a"])
+        .net("held", &["X1.y", "R1.p"])
+        .net("gnd", &["R1.n"]);
+    let operating = Operating::of(&drawing.design);
+    let level = operating.volts("R1.p");
+    assert!(level.abs() < 1e-9 || (level - 4.5).abs() < 1e-9, "{level}");
+    Near::holds(operating.current("R1"), level / 450.0, 1e-9);
+    operating.device("R1");
+}
+
+#[test]
 fn a_stage_of_ten_parts_reads_as_worked_by_hand() {
     let bias = Bias::of_the_stage();
     for (part, sign) in [("npn", 1.0), ("pnp", -1.0)] {

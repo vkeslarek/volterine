@@ -94,6 +94,11 @@ export class NetTypes {
     return this.sheet.catalog.data.wireTypes.ofNet(members.map((member) => member.wireType));
   }
 
+  /** Whether something on the net `net` gives it its value. */
+  public driven(net: string): boolean {
+    return (this.members.get(net) ?? []).some((member) => member.drives);
+  }
+
   /** The type of the net of `wire`. */
   public ofWire(wire: Segment): WireType | undefined {
     return this.typeOf(this.nets.netOfWire(wire));

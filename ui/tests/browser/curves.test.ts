@@ -23,6 +23,18 @@ class Area {
     return [(box?.x ?? 0) + across * (box?.width ?? 0), (box?.y ?? 0) + down * (box?.height ?? 0)];
   }
 
+  /**
+   * Waits until the run under way has been looked at again and what it found taken in: the page asks after a job only
+   * once it is done with the answer before, so the third question follows two answers taken in whole.
+   */
+  public static async looked(): Promise<void> {
+    for (let question = 0; question < 3; question += 1) {
+      await bench.page.waitForRequest((request) => (request.postData() ?? "").includes("poll_job"), {
+        timeout: 120_000,
+      });
+    }
+  }
+
   /** Stands cursor `key` at a share of the plot. */
   public static async cursor(key: "a" | "b" | "m", across: number): Promise<void> {
     await bench.page.mouse.move(...(await Area.point(across, 0.4)));
@@ -228,14 +240,15 @@ describe("the curves of the results", () => {
     await Area.probe(13, 0);
     expect(await bench.run("AC")).toContain("Done");
     await Area.stopAt("1000", false, "10");
+    // The transient's own words, such as `0.2 s, 40 points`: the AC's speak of points too, before it has any.
     await expect
       .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
-      .toContain("points");
+      .toMatch(/^[\d.]+ s, [1-9]/);
     await bench.results.getByRole("tab", { name: "AC" }).click();
-    await bench.page.waitForTimeout(600);
+    await Area.looked();
     expect(await bench.results.getByRole("tab", { name: "AC" }).getAttribute("aria-selected")).toBe("true");
     await bench.page.getByRole("tab", { name: "other" }).click();
-    await bench.page.waitForTimeout(600);
+    await Area.looked();
     expect(await Area.legend()).toEqual(["probe1"]);
     expect(await bench.results.locator(".results-empty").count()).toBe(0);
     // A run started from here ends the other, which keeps what came.

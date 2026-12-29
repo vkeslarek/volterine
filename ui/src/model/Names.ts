@@ -17,6 +17,11 @@ export class Names {
     return `${stem}${String(number)}`;
   }
 
+  /** `word` after the article that goes with it: `an electrical`, `a digital`. */
+  public static withArticle(word: string): string {
+    return `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+  }
+
   /** Whether `name` may name an element: letters, digits and `_`, not first a digit. */
   public static isLegal(name: string): boolean {
     return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);

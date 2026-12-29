@@ -1,0 +1,30 @@
+[
+  {
+    "modules": ["Resistor", "SemiconductorResistor"],
+    "params": {
+      "r": "Resistance (Ω)", "l": "Length (m)", "w": "Width (m)", "m": "Parallel copies", "rsh": "Sheet resistance (Ω/□)",
+      "tc1": "Temperature coefficient, linear (1/K)", "tc2": "Temperature coefficient, quadratic (1/K²)",
+      "tce": "Temperature coefficient, exponential (%/K)", "ac": "Resistance in AC (Ω)", "scale": "Value scale factor"
+    }
+  },
+  {
+    "modules": ["Capacitor", "SemiconductorCapacitor"],
+    "params": {
+      "c": "Capacitance (F)", "ic": "Initial voltage (V)", "m": "Parallel copies", "l": "Length (m)", "w": "Width (m)",
+      "tc1": "Temperature coefficient, linear (1/K)", "tc2": "Temperature coefficient, quadratic (1/K²)",
+      "scale": "Value scale factor"
+    }
+  },
+  {
+    "modules": ["Inductor", "GeometricInductor"],
+    "params": {
+      "l": "Inductance (H)", "ic": "Initial current (A)", "m": "Parallel copies",
+      "tc1": "Temperature coefficient, linear (1/K)", "tc2": "Temperature coefficient, quadratic (1/K²)",
+      "scale": "Value scale factor"
+    }
+  },
+  {
+    "modules": ["Transformer", "CentreTappedTransformer"],
+    "params": {"primary_inductance": "Primary inductance (H)", "turns_ratio": "Turns ratio, primary to secondary", "coupling": "Coupling coefficient", "primary_resistance": "Primary resistance (Ω)", "secondary_resistance": "Secondary resistance (Ω)"}
+  }
+]

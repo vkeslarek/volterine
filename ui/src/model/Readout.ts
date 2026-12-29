@@ -4,6 +4,8 @@ import { Connectivity } from "./Connectivity";
 import type { Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { NetTypes } from "./NetTypes";
+import { Offers } from "./Offered";
+import type { Tool } from "./Tool";
 import type { WireType } from "./WireTypes";
 import type { Sheet } from "./Sheet";
 import type { Gesture } from "./Gesture";
@@ -99,13 +101,13 @@ export class Readout {
     }
     switch (tool.kind) {
       case "place":
-        return "Click to place · R turn · X Y flip · Esc stop";
+        return tool.tie === undefined
+          ? "Click to place · R turn · X Y flip · Esc stop"
+          : "Click to place it on the wire";
       case "paste":
         return "Click to paste · Esc drop";
       case "wire":
-        return tool.from === undefined
-          ? "Click where the wire starts · Esc stop"
-          : "Click to end or turn · Space other leg · Esc drop";
+        return Readout.wireHint(state, tool);
       case "probe":
         return "Click a terminal (current) or a wire (voltage) · Esc stop";
       case "ground":
@@ -115,6 +117,14 @@ export class Readout {
       case "select":
         return Readout.selectionHint(state);
     }
+  }
+
+  /** The hint of the wire tool: one thing to do, or the converter in view with its values. */
+  private static wireHint(state: State, tool: Extract<Tool, { kind: "wire" }>): string {
+    if (tool.offer !== undefined && state.catalog !== undefined) {
+      return Offers.said(state.catalog, tool.offer);
+    }
+    return tool.from === undefined ? "Click where the wire starts" : "Click to end or turn";
   }
 
   /** The hint of a drag of parts, marks or a wire. */

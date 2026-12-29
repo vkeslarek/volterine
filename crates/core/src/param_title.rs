@@ -1,13 +1,9 @@
-//! What a person reads for a param: a title and a unit, from `catalog/titles.json` and else from its doc comment.
+//! What a person reads for a param: a title and a unit, from the files of `catalog/titles/` and else from its doc comment.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::refusal::Refusal;
-
-/// The text of the titles.
-const TITLES: &str = include_str!("../../../catalog/titles.json");
 /// The longest title taken from a doc comment.
 const LONGEST: usize = 60;
 
@@ -38,13 +34,6 @@ pub struct ParamTitles {
 }
 
 impl ParamTitles {
-    /// The titles of `catalog/titles.json`.
-    pub fn written() -> Result<ParamTitles, Refusal> {
-        serde_json::from_str(TITLES)
-            .map(|groups| ParamTitles { groups })
-            .map_err(|error| Refusal::new(format!("`catalog/titles.json`: {error}")))
-    }
-
     /// The title of param `name` of `module`, whose doc comment is `doc`; the name itself when neither gives one.
     pub fn title(&self, module: &str, name: &str, doc: &str) -> ParamTitle {
         let written = self

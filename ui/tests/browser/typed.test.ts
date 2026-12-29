@@ -120,7 +120,6 @@ describe("typed wires", () => {
     await bench.start();
     await bench.open("light", 1500, 900);
     await bench.newProject("typed");
-    await bench.unfold();
   });
 
   afterAll(async () => {
@@ -150,9 +149,9 @@ describe("typed wires", () => {
     expect(await bench.page.locator("svg.canvas rect.connected").count()).toBeGreaterThan(4);
   });
 
-  it("refuses a wire between the types and says what would join them", async () => {
+  it("refuses a wire that no converter can mend, and says what would hold the level", async () => {
     const before = await Sight.wires();
-    await Sight.wire([22, 0], [33, 0]);
+    await Sight.wire([22, 0], [39, 6]);
     expect(await Sight.wires()).toBe(before);
     await expect.poll(() => bench.page.locator(".status .notice").innerText()).toContain("a wire cannot join them");
     await Sight.picture("refused");
@@ -230,7 +229,6 @@ describe("typed wires", () => {
   it("draws the other logic parts and the logic input", async () => {
     await bench.open("light", 1500, 900);
     await bench.newProject("others");
-    await bench.unfold();
     await bench.place("Pulse voltage", 0, 6);
     await bench.place("Logic input", 10, 3);
     await bench.place("Buffer", 20, 3);
@@ -252,7 +250,6 @@ describe("typed wires", () => {
   it("refuses a wrong join by paste, move and slide, and drags keep the types", async () => {
     await bench.open("light", 1500, 900);
     await bench.newProject("joins");
-    await bench.unfold();
     await bench.place("Clock", 0, 0);
     await bench.place("Inverter (NOT)", 24, 0);
     await bench.place("Resistor", 12, 8);

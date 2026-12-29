@@ -6,9 +6,9 @@
 
 ### Draw a circuit. Run it. Read the curves. Keep the code.
 
-**Volterine** is a schematic editor for [Piperine](https://github.com/vkeslarek/piperine), a mixed-signal circuit simulator.<br/>
-You place parts on a grid and wire them; it simulates the circuit, plots what you probe,<br/>
-and leaves the circuit on disk as source code that Piperine runs without Volterine.
+**Volterine** is a mixed-signal circuit simulator you draw in.<br/>
+You place the parts and wire them, run the analyses, probe any point and read the curves.<br/>
+[Piperine](https://github.com/vkeslarek/piperine) does the solving, and the circuit stays on disk as source code that it runs without Volterine.
 
 </div>
 
@@ -116,6 +116,9 @@ Vin.dc (V)	vout (V)
 1.34	2.747199972427999
 ```
 
+**Asked:** an operating point with `Vin` at 1 V. **Answered,** on the drawing: 4.505 V on the drain and 49.5 µA through
+the transistor, which is in saturation with a transconductance of 330 µS.
+
 The model of the transistor is a choice in its properties. With BSIM4 in place of level 1, the same sheet ran with no
 other change. The first run of a large model compiles it and took 40 seconds here; later runs come from a cache.
 
@@ -141,7 +144,7 @@ voltage, and a logic input does the reverse.
 </p>
 
 **Answered:** `q` changes at each rise of the clock, so it is a square wave of 500 Hz, and the capacitor swings between
-1.393 V (cursor A) and 3.608 V (cursor B). By hand: the resistor and the 50 Ω of the logic output give a time constant of
+1.391 V (cursor A) and 3.608 V (cursor B). By hand: the resistor and the 50 Ω of the logic output give a time constant of
 1.05 ms, and with 1 ms at each level the swing is 5 V / (1 + e<sup>−1/1.05</sup>) = 3.608 V and 5 V less that, 1.392 V.
 
 ## What you can do
@@ -152,11 +155,14 @@ voltage, and a logic input does the reverse.
 - **Choose from 58 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; a clock, a logic constant, a buffer, an inverter, AND and OR gates of 2 to 8 inputs, a D
-  flip-flop, and a logic input and output between logic and the circuit. Search the palette by name or by
-  SPICE letter. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+  flip-flop, and a logic input and output between logic and the circuit. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+- **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
+  names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
+  and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
 - **Mix logic and analog on one sheet.** A wire is electrical or digital and takes its type from the terminal it starts
-  at; each has its own line and terminal shape, so it is read without colour. A wire that would join the two is refused,
-  and the line under the sheet names the part that goes between them. A digital net that nothing drives is flagged while
+  at; each has its own line and terminal shape, so it is read without colour. End a wire of one on the other and the
+  converter between them is offered where the wire ends, with buttons to place it or go back. While a wire is in hand the
+  terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
@@ -245,6 +251,15 @@ time         Top.n1      Top.n2        Top.n3
 (The lines that `piperine run` prints before the table, the probe's records among them, are left out here.) `Top.n1` is
 the output: the same 14.7 V. The path goes one way: a drawing becomes code, and code does not become a drawing.
 
+A flip-flop made of gates starts at rest in Volterine, which looks for that state first. A loop that has none, such as a
+ring of three inverters, needs a push to start, and Volterine gives it: one gate holds its first level until its delay has
+passed, and the result says which. `piperine` alone does neither: such a sheet, and also a latch with nothing pressed,
+may end there with a fault that names the loop (`E0501`). The start is then a param of the gate:
+
+```console
+$ piperine run main --analysis transient --stop 20u --param U1.looped=true
+```
+
 ## Build and start
 
 You need Linux, Rust (`cargo`, `rustc`), a C compiler (`cc`) and Node 22 or newer. The desktop window also needs the
@@ -277,8 +292,9 @@ Volterine is at the start. Today:
   same plot as the voltages; there are no tracks of their own. AC, noise, S parameters, poles and zeros, the transfer
   function and sensitivity hold logic at its operating point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
-  lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), or with logic that
-  switches (a clock or a logic input); the dialog says which part.
+  lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
+  switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the
+  dialog says which part.
 - No subcircuits, no symbols of your own, no library of real parts by number.
 - Results are not exported to a file: rows are copied from the table.
 - A design is not made from code.

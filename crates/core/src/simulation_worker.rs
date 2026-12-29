@@ -1,6 +1,5 @@
 //! The child process: it reads one job, has Piperine do it and answers line by line. It ends when its input closes.
 
-use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -8,13 +7,18 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::diagnosis::Diagnosis;
+use crate::loop_start::LoopStart;
+use crate::loops::Loops;
 use crate::piperine::{OutputColumn, Piperine, RowSink, RunEvent, RunOrder, SimulationFault};
 use crate::refusal::Refusal;
+use crate::rest_search::RestSearch;
 use crate::results::ResultFolder;
 use crate::results::device_plan::ValuePlan;
 use crate::results::manifest::Manifest;
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::recording::{Recording, ResultRecorder};
+use crate::start_probe::StartProbe;
 
 /// The analysis whose models' values are asked for.
 const ANALYSIS: &str = "op";
@@ -35,6 +39,9 @@ pub struct Job {
     /// The run of the operating point whose models' values are asked for.
     #[serde(default)]
     pub values_of: Option<String>,
+    /// The ways of the values, whose closed loops may need a start looked for.
+    #[serde(default)]
+    pub loops: Loops,
 }
 
 /// What a run of the values gives, which has no rows.
@@ -127,13 +134,10 @@ impl SimulationWorker {
     /// Does the job.
     fn work(job: &Job) -> Answer {
         let done = match &job.values_of {
-            Some(run) => SimulationWorker::values(job, run),
+            Some(run) => SimulationWorker::values(job, run).map(|()| Answer::Done),
             None => SimulationWorker::run(job),
         };
-        match done {
-            Ok(()) => Answer::Done,
-            Err(faults) => Answer::Failed { faults },
-        }
+        done.unwrap_or_else(|faults| Answer::Failed { faults })
     }
 
     /// Tells the stage entered.
@@ -144,7 +148,7 @@ impl SimulationWorker {
     }
 
     /// Checks the project and does its run.
-    fn run(job: &Job) -> Result<(), Vec<SimulationFault>> {
+    fn run(job: &Job) -> Result<Answer, Vec<SimulationFault>> {
         SimulationWorker::stage("checking");
         let directory = match &job.circuit {
             Some(source) => {
@@ -155,7 +159,7 @@ impl SimulationWorker {
         };
         Piperine::check(&directory)?;
         let Some((order, recording)) = &job.run else {
-            return Ok(());
+            return Ok(Answer::Done);
         };
         SimulationWorker::stage("preparing");
         let mut told = Instant::now();
@@ -169,17 +173,86 @@ impl SimulationWorker {
                 }
             }
         };
-        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
+        Ok(SimulationWorker::attempt(
+            job,
+            &directory,
+            order,
+            recording,
+            &mut events,
+        ))
+    }
+
+    /// Runs the order. It first starts with nothing held; when its loops do not settle and nothing is written yet, a
+    /// start is looked for and it is run again from there. Only a transient can start a loop that does not rest.
+    fn attempt(
+        job: &Job,
+        directory: &Path,
+        order: &RunOrder,
+        recording: &Recording,
+        events: &mut dyn FnMut(RunEvent),
+    ) -> Answer {
+        let (ran, answer) = SimulationWorker::record(job, directory, order, recording.clone(), events);
+        let Some(faults) = ran else {
+            return answer;
+        };
+        let transient = order.stop.is_some();
+        let mut tries = 1;
+        let mut probe = |start: &LoopStart<'_>| {
+            tries += 1;
+            SimulationWorker::answer(&Answer::Stage {
+                stage: format!("looking for a start, try {tries}"),
+            });
+            StartProbe::levels(directory, order, start, transient)
+        };
+        let start = match RestSearch::run(&job.loops, faults.clone(), &mut probe) {
+            Ok(start) if transient || !start.is_restless() => start,
+            Ok(_) => return Answer::Failed { faults },
+            Err(faults) => return Answer::Failed { faults },
+        };
+        let mut told = recording.clone();
+        told.notes.extend(start.note());
+        SimulationWorker::record(job, directory, &StartProbe::order(order, &start), told, events).1
+    }
+
+    /// Runs the order once and records it: the answer, and apart the faults of a start that did not settle.
+    fn record(
+        job: &Job,
+        directory: &Path,
+        order: &RunOrder,
+        recording: Recording,
+        events: &mut dyn FnMut(RunEvent),
+    ) -> (Option<Vec<SimulationFault>>, Answer) {
+        let mut recorder = ResultRecorder::new(&job.directory, order, recording);
         let since = Instant::now();
-        let ran = Piperine::run(&directory, order, &mut events, &mut recorder);
-        let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
-        ran?;
-        written.map_err(|fault| vec![fault])?;
-        if let Some(source) = job.circuit.as_ref().filter(|_| order.analysis == ANALYSIS) {
-            let folder = ResultFolder::of(&job.directory, &order.analysis);
-            SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source)?;
+        let ran = Piperine::run(directory, order, events, &mut recorder);
+        let restless = ran.as_ref().err().filter(|faults| {
+            let restless = faults.iter().any(Diagnosis::is_restless);
+            restless && !recorder.has_rows()
+        });
+        if let Some(faults) = restless {
+            let answer = Answer::Failed { faults: faults.clone() };
+            return (Some(faults.clone()), answer);
         }
-        Ok(())
+        let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
+        let done = match (ran, written) {
+            (Err(faults), _) => Err(faults),
+            (Ok(_), Err(fault)) => Err(vec![fault]),
+            (Ok(_), Ok(())) => SimulationWorker::keep_circuit(job, order),
+        };
+        let answer = match done {
+            Ok(()) => Answer::Done,
+            Err(faults) => Answer::Failed { faults },
+        };
+        (None, answer)
+    }
+
+    /// Keeps, beside the result of an operating point, the circuit that ran it, for the values asked of it later.
+    fn keep_circuit(job: &Job, order: &RunOrder) -> Result<(), Vec<SimulationFault>> {
+        let Some(source) = job.circuit.as_ref().filter(|_| order.analysis == ANALYSIS) else {
+            return Ok(());
+        };
+        let folder = ResultFolder::of(&job.directory, &order.analysis);
+        SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source)
     }
 
     /// Reads every value the models report from the circuit that the run `run` kept, and writes `values.json`.
@@ -191,16 +264,18 @@ impl SimulationWorker {
         let manifest = manifest.ok_or_else(|| refused(Refusal::new("the operating point is gone")))?;
         let circuit = ResultFolder::circuit(&folder);
         let mut order = manifest.order;
+        order.held.clone_from(&operating.start.held);
+        order.levels.clone_from(&operating.start.levels);
         let variables = Piperine::model_variables(&circuit, &order)?;
         let plan = ValuePlan::ask(&operating.parts, &mut order, variables);
-        let numbers = if order.print.is_empty() {
-            HashMap::new()
+        let output = if order.print.is_empty() {
+            None
         } else {
-            Piperine::run(&circuit, &order, &mut |_| {}, &mut NoRows)?.numbers()
+            Some(Piperine::run(&circuit, &order, &mut |_| {}, &mut NoRows)?)
         };
         let values = ValuesFile {
             run: run.to_string(),
-            parts: plan.values(|print| numbers.get(&print).copied()),
+            parts: plan.values(|print| output.as_ref().and_then(|answer| answer.reading(print))),
         };
         // A later run has the folder by now.
         OperatingFile::read(&folder, run).map_err(refused)?;

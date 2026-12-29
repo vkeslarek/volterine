@@ -12,6 +12,8 @@ pub struct Curves {
     time: Vec<f64>,
     /// The values of each probe.
     traces: Vec<(String, Vec<f64>)>,
+    /// What the result tells besides its values.
+    pub notes: Vec<String>,
 }
 
 impl Curves {
@@ -28,7 +30,9 @@ impl Curves {
             values.map(|value| value.as_f64().expect("a number")).collect()
         };
         let traces = result["traces"].as_array().expect("traces");
+        let notes = result["summary"]["notes"].as_array().expect("notes").iter();
         let curves = Curves {
+            notes: notes.map(|note| note.as_str().expect("a note").to_string()).collect(),
             time: numbers(&result["scale"]["values"]),
             traces: traces
                 .iter()
@@ -54,6 +58,18 @@ impl Curves {
     pub fn at(&self, name: &str, time: f64) -> f64 {
         let row = self.time.partition_point(|each| *each <= time);
         self.values(name)[row.saturating_sub(1)]
+    }
+
+    /// Asserts that `name` changes every `half` of time and at no other moment, to a tenth of a nanosecond.
+    pub fn assert_turns(&self, name: &str, half: f64) {
+        let edges = self.edges(name);
+        assert!(edges.len() > 3, "{name}: {edges:?}");
+        for pair in edges.windows(2) {
+            assert!(
+                (pair[1].0 - pair[0].0 - half).abs() < 1e-10,
+                "{name}, {half}: {edges:?}"
+            );
+        }
     }
 
     /// The times at which `name` crosses the middle between 0 and 1, and whether it rises there.

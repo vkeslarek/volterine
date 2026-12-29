@@ -200,3 +200,9 @@ table. One for each segment is kept.
 - Friction 7: poles and zeros with a line, and failures of the periodic state, end in Piperine's own words.
 - Friction 8: no sensitivity to the voltage of a source or to a transistor's `vaf`, and nothing says why.
 - Friction 10: on the S page a colour stands for `S22` on the chart and `S12` in the plot; `S12` lies under `S21`.
+
+### The merge of the palette, the converters and the typed wires
+
+- A periodic steady state refuses a D flip-flop and a closed loop of gates: it failed on both with Piperine's own words.
+- An operating point keeps the flags and levels its run held, so that the models' values are read from the same state.
+- `LogicOutput` bounds the step while its edge lasts.

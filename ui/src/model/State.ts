@@ -12,6 +12,7 @@ import type { PlotState } from "./Plot";
 import type { OperatingData, ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Selection } from "./Keys";
 import type { ValuesShown } from "./SheetValues";
+import { Shelves, type Shelf } from "./Shelf";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
 
@@ -111,6 +112,8 @@ export interface State {
   readonly theme: Theme;
   /** What the switch puts of the operating point on the sheet. */
   readonly values: ValuesShown;
+  /** The favourites and the parts last placed. */
+  readonly shelf: Shelf;
   /** The folder the last project was made in. */
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
@@ -124,7 +127,7 @@ export interface State {
 /** Making and reading states. */
 export class States {
   /** The state at start. */
-  public static initial(theme: Theme, parent = "~"): State {
+  public static initial(theme: Theme, parent = "~", shelf: Shelf = Shelves.empty()): State {
     return {
       catalog: undefined,
       tabs: [],
@@ -146,6 +149,7 @@ export class States {
       theme,
       values: "off",
       parent,
+      shelf,
       notice: undefined,
       naming: undefined,
       area: [900, 600],

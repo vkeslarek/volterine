@@ -1,9 +1,12 @@
 //! A fault Piperine reports, said of the drawing: which parts and wires it names, a plain sentence for the codes that
 //! have one, and Piperine's own text without the net names this application made up.
 
+use std::collections::BTreeSet;
+
 use crate::design::Design;
 use crate::generator::GeneratedSource;
 use crate::issue::Issue;
+use crate::loops::Loops;
 use crate::netlist::{NaturalOrder, Net, Netlist};
 use crate::piperine::SimulationFault;
 
@@ -44,6 +47,8 @@ pub(crate) struct Diagnosis<'a> {
     netlist: &'a Netlist,
     /// The source that ran: the element that wrote each line, and the meters' names.
     source: &'a GeneratedSource,
+    /// The ways of its values.
+    loops: Loops,
 }
 
 /// What a text names on the drawing.
@@ -62,7 +67,13 @@ impl<'a> Diagnosis<'a> {
             design,
             netlist,
             source,
+            loops: Loops::default(),
         }
+    }
+
+    /// The same, told the closed loops of the drawing by `loops`.
+    pub(crate) fn with_loops(self, loops: Loops) -> Diagnosis<'a> {
+        Diagnosis { loops, ..self }
     }
 
     /// `fault` as it is shown.
@@ -82,21 +93,9 @@ impl<'a> Diagnosis<'a> {
             .filter(|_| !what.is_empty());
         let own = self.unnamed(&fault.message);
         let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
-        let restless = RESTLESS
-            .iter()
-            .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code));
+        let restless = Diagnosis::is_restless(fault);
         let (message, detail) = match (sentence, wiring) {
-            _ if restless && !named.parts.is_empty() => {
-                let mut parts = named.parts.clone();
-                parts.sort_by_key(|name| NaturalOrder::key(name));
-                let parts = parts.join(", ");
-                let keep = if named.parts.len() == 1 { "keeps" } else { "keep" };
-                let message = format!(
-                    "{parts} {keep} changing without time passing. A loop needs a delay in one of its parts; with one, \
-                     run it as a transient, since such a loop has no resting state."
-                );
-                (message, Some(own))
-            }
+            _ if restless && !named.parts.is_empty() => (self.restless(fault, named.parts.clone()), Some(own)),
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
             (None, Some((_, said))) => (said.to_string(), Some(own)),
             (None, None) => (own, None),
@@ -115,6 +114,56 @@ impl<'a> Diagnosis<'a> {
             detail,
             ..Issue::sheet(message)
         }
+    }
+
+    /// What is said of `fault`, of values that change without end at one instant, on `parts`: that they are on a loop,
+    /// or fed by one, only when they are.
+    fn restless(&self, fault: &SimulationFault, mut parts: Vec<String>) -> String {
+        parts.sort_by_key(|name| NaturalOrder::key(name));
+        let keep = if parts.len() == 1 { "keeps" } else { "keep" };
+        let parts = parts.join(", ");
+        let named = Diagnosis::places(&self.loops, &[fault]);
+        let reached = |held: &BTreeSet<usize>| {
+            let rounds = self.loops.rounds(held);
+            let mut beyond = rounds.iter().map(|round| self.loops.beyond(round, held));
+            beyond.any(|beyond| !beyond.is_disjoint(&named))
+        };
+        if !reached(&BTreeSet::new()) {
+            format!(
+                "The simulator gave up before the values settled, {parts} still changing. There is no loop here: at one \
+                 instant it follows only so many logic outputs and inputs one after another. Make the chain shorter."
+            )
+        } else if reached(&self.loops.gates()) {
+            format!(
+                "{parts} {keep} changing without time passing. No part of this loop has a delay: type one, such as \
+                 10n, in one of them."
+            )
+        } else {
+            format!(
+                "{parts} {keep} changing without time passing. This loop was found no resting state: run it as a \
+                 transient, which starts it."
+            )
+        }
+    }
+
+    /// The places of `loops` that `faults` name.
+    pub(crate) fn places(loops: &Loops, faults: &[&SimulationFault]) -> BTreeSet<usize> {
+        let texts = faults
+            .iter()
+            .flat_map(|fault| fault.names.iter().chain([&fault.message]));
+        loops.named(
+            &texts
+                .flat_map(|text| Diagnosis::paths(text))
+                .map(|(first, _)| first)
+                .collect(),
+        )
+    }
+
+    /// Whether `fault` is of values that change without end at one instant.
+    pub(crate) fn is_restless(fault: &SimulationFault) -> bool {
+        RESTLESS
+            .iter()
+            .any(|code| fault.code.as_deref() == Some(*code) || fault.message.contains(code))
     }
 
     /// The paths under the top that `text` holds, each as its first name and what follows.

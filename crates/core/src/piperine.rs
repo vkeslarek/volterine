@@ -1,6 +1,6 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -8,11 +8,12 @@ use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
-    Advanced, CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
-    Settings, Shown, Table, TableCell,
+    Advanced, CancelToken, Failure, HostValue, Progress, Project, Record, RecordField, RequestOverrides, RunSink,
+    Session, Settings, Shown, Table, TableCell,
 };
 use piperine_language::pom::{
-    Declaration, Design, Direction, Reflect, ReflectedExpression, ReflectedModule, ReflectedParam, ReflectedPort,
+    Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedExpression,
+    ReflectedModule, ReflectedParam, ReflectedPort, StructData,
 };
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
@@ -170,6 +171,8 @@ pub struct Reflection {
     pub modules: Vec<ModuleSpec>,
     /// The enums of the files read.
     pub enums: Vec<EnumSpec>,
+    /// The names of the constants and of the bare values every source sees, such as `PI`.
+    pub values: Vec<String>,
 }
 
 /// A fault Piperine found.
@@ -255,6 +258,12 @@ pub struct RunOrder {
     pub print: Vec<String>,
     /// Whether to keep what the design emits, to compare with the table.
     pub keep_emitted: bool,
+    /// Flags of the source, such as `U1.looped`, that this run sets true; what is compiled is the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<String>,
+    /// Levels of the source, such as `U1.starts`, that this run sets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub levels: BTreeMap<String, bool>,
 }
 
 impl RunOrder {
@@ -373,17 +382,14 @@ impl OutputCell {
 }
 
 impl RunOutput {
-    /// The number of each printed signal of an operating point, by its place in the order.
-    pub fn numbers(&self) -> HashMap<usize, f64> {
-        let value = self.columns.iter().position(|column| column.role == ColumnRole::Value);
-        let Some(value) = value else {
-            return HashMap::new();
-        };
-        self.rows
+    /// The value of the printed signal `print` in an operating point.
+    pub fn reading(&self, print: usize) -> Option<f64> {
+        let value = self
+            .columns
             .iter()
-            .zip(&self.row_prints)
-            .filter_map(|(row, print)| Some(((*print)?, row.get(value)?.number()?)))
-            .collect()
+            .position(|column| column.role == ColumnRole::Value)?;
+        let row = self.row_prints.iter().position(|each| *each == Some(print))?;
+        self.rows.get(row)?.get(value)?.number()
     }
 
     /// The answer of a run whose rows all went to its sink.
@@ -560,7 +566,28 @@ impl Piperine {
             .filter(|module| module.is_pub() && module.name().is_some_and(|name| names.contains(name)))
             .map(|module| Piperine::module(module, &enums))
             .collect::<Vec<_>>();
-        Ok(Reflection { modules, enums })
+        let values = Piperine::values(library.root());
+        Ok(Reflection { modules, enums, values })
+    }
+
+    /// The names of `library` that stand for a value wherever they are written: the constants of its files and the
+    /// structs with no field.
+    fn values(library: Namespace<'_>) -> Vec<String> {
+        let files = library.submodules().into_iter();
+        files
+            .flat_map(|file| file.items())
+            .filter(|declaration| {
+                let bare = matches!(
+                    declaration.kind(),
+                    DeclarationKind::Struct(StructData {
+                        form: DeclaredFieldsForm::Unit,
+                        ..
+                    })
+                );
+                declaration.is_pub() && (declaration.as_const().is_some() || bare)
+            })
+            .filter_map(|declaration| declaration.name().map(str::to_string))
+            .collect()
     }
 
     /// Reflects the carried modules `wanted`, each as `(file of the library, name)`.
@@ -595,7 +622,11 @@ impl Piperine {
                 })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
-        Ok(Reflection { modules, enums })
+        Ok(Reflection {
+            modules,
+            enums,
+            values: Vec::new(),
+        })
     }
 
     /// The enums among `declarations`, each with its namespace as Piperine qualifies it.
@@ -997,16 +1028,23 @@ impl Piperine {
         // No edge of a source is stepped finer than a millionth of the run, or of a period.
         let span = order.stop.filter(|_| transient).or(order.period);
         let edges = span.map(|span| ("finest_edge_step".to_string(), span / FINEST_EDGE_PARTS));
+        let at_rest = order.analysis == "op";
+        // The operating point of a sweep is that of its first point.
+        let from = order.sweep.clone().zip(order.from).filter(|_| at_rest);
+        let from = from.map(|(path, from)| (path, HostValue::Real(from)));
+        let held = order.held.iter().map(|path| (path.clone(), HostValue::Bool(true)));
+        let levels = order.levels.iter();
+        let levels = levels.map(|(path, level)| (path.clone(), HostValue::Bool(*level)));
         RequestOverrides {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
             stop: order.stop,
             max_step: order.max_step,
-            sweep: order.sweep.clone(),
-            from: order.from,
-            to: order.to,
-            step: order.step,
-            per_decade: order.per_decade,
+            sweep: order.sweep.clone().filter(|_| !at_rest),
+            from: order.from.filter(|_| !at_rest),
+            to: order.to.filter(|_| !at_rest),
+            step: order.step.filter(|_| !at_rest),
+            per_decade: order.per_decade.filter(|_| !at_rest),
             print: order.print.clone(),
             input: order.input.clone(),
             output: order.output.clone(),
@@ -1016,6 +1054,7 @@ impl Piperine {
             ports: some(&order.ports),
             z0: (!order.z0.is_empty()).then(|| order.z0.clone()),
             simparam: ports.into_iter().chain(edges).collect(),
+            params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()

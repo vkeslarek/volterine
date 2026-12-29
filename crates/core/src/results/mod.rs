@@ -13,6 +13,7 @@ pub mod operating;
 mod pyramid;
 pub mod reader;
 pub mod recording;
+mod spread;
 pub mod store;
 pub mod table;
 

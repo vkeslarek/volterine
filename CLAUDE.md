@@ -35,7 +35,7 @@ Dependency arrows are part of the design; breaking one is a regression:
 ## UNBREAKABLE RULE: what differs between parts is data
 
 No part, model or param is named in the generator, the netlist or the canvas. What makes one part differ from another is in
-`catalog/palette.json` and `catalog/symbols.json`; ports, params, types, defaults and descriptions come from Piperine's reflection
+the files of `catalog/`, one of parts, one of symbols and one of titles for each group of `catalog/groups.json`; ports, params, types, defaults and descriptions come from Piperine's reflection
 and are never typed by hand.
 
 ## Build and test

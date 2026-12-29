@@ -14,9 +14,8 @@ import { TerminalGlyph } from "./TerminalGlyph";
 export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Selection }) {
   const { sheet, selection } = props;
   const { design, catalog } = sheet;
-  const terminals = sheet.terminals().map((terminal) => terminal.at);
-  const dots = WireSet.dots(design.wires, terminals);
-  const crossings = WireSet.crossings(design.wires);
+  const dots = sheet.joints();
+  const crossings = sheet.crossings();
   const ends = sheet.connections();
   const types = NetTypes.of(sheet);
   const ground = catalog.symbol("ground");

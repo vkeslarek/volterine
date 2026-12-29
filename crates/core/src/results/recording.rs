@@ -1,7 +1,7 @@
 //! What a run records and how its rows become a result: the plan the application sends with a job, and the sink that
 //! writes the rows as Piperine makes them.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
@@ -13,7 +13,7 @@ use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
-use crate::results::operating::OperatingFile;
+use crate::results::operating::{HeldStart, OperatingFile};
 use crate::results::table::{ResultTable, TableValue};
 
 /// Rows between two looks at the room left on the disk.
@@ -88,6 +88,8 @@ pub struct ResultRecorder {
     folder: PathBuf,
     /// What it records.
     recording: Recording,
+    /// What the run holds at its start.
+    start: HeldStart,
     /// What is written beside the columns.
     manifest: Manifest,
     /// The writer, once the first row came.
@@ -107,6 +109,8 @@ impl ResultRecorder {
     pub fn new(project: &std::path::Path, order: &RunOrder, recording: Recording) -> ResultRecorder {
         let manifest_order = RunOrder {
             print: Vec::new(),
+            held: Vec::new(),
+            levels: BTreeMap::new(),
             ..order.clone()
         };
         let mut manifest = Manifest::new(&order.analysis, manifest_order, recording.circuit.clone());
@@ -115,6 +119,10 @@ impl ResultRecorder {
         ResultRecorder {
             folder: ResultFolder::of(project, &order.analysis),
             recording,
+            start: HeldStart {
+                held: order.held.clone(),
+                levels: order.levels.clone(),
+            },
             manifest,
             writer: None,
             sources: Vec::new(),
@@ -122,6 +130,11 @@ impl ResultRecorder {
             levels: LevelChanges::default(),
             fault: None,
         }
+    }
+
+    /// Whether a row has been written.
+    pub fn has_rows(&self) -> bool {
+        self.writer.is_some()
     }
 
     /// A fault of writing as Piperine's faults are given.
@@ -211,9 +224,8 @@ impl ResultRecorder {
             self.manifest.table = self.tabulated(output);
             let notes = self.table_notes();
             self.manifest.notes.extend(notes);
-            let numbers = output.numbers();
-            self.manifest.readings = self.readings(&numbers);
-            self.write_operating(&numbers)?;
+            self.manifest.readings = self.readings(output);
+            self.write_operating(output)?;
         }
         if let Some(writer) = self.writer.as_mut() {
             let flushed = writer.flush();
@@ -268,7 +280,7 @@ impl ResultRecorder {
     }
 
     /// The values of an operating point, a reading for each signal.
-    fn readings(&self, numbers: &HashMap<usize, f64>) -> Vec<Reading> {
+    fn readings(&self, output: &RunOutput) -> Vec<Reading> {
         if !self.is_operating_point() {
             return Vec::new();
         }
@@ -277,20 +289,21 @@ impl ResultRecorder {
             .iter()
             .map(|signal| Reading {
                 signal: ResultRecorder::entry(signal, 0, None),
-                value: numbers.get(&signal.print).copied(),
+                value: output.reading(signal.print),
             })
             .collect()
     }
 
     /// Writes what an operating point gives of the parts.
-    fn write_operating(&self, numbers: &HashMap<usize, f64>) -> Result<(), SimulationFault> {
+    fn write_operating(&self, output: &RunOutput) -> Result<(), SimulationFault> {
         if !self.is_operating_point() {
             return Ok(());
         }
         let file = OperatingFile {
             run: self.manifest.run.clone(),
             grounded: self.recording.parts.grounded.clone(),
-            parts: self.recording.parts.values(|print| numbers.get(&print).copied()),
+            parts: self.recording.parts.values(|print| output.reading(print)),
+            start: self.start.clone(),
         };
         file.write(&self.folder)
             .map_err(|refusal| SimulationFault::new("host", refusal.message))

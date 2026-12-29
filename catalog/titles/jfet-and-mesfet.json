@@ -1,0 +1,10 @@
+[
+  {
+    "modules": ["Jfet", "Jfet2", "Mesfet", "Mesa", "Hfet1", "Hfet2"],
+    "params": {
+      "area": "Area factor", "m": "Parallel copies", "vt0": "Threshold voltage (V)", "vto": "Threshold voltage (V)",
+      "beta": "Transconductance (A/V²)", "lambda": "Channel length modulation (1/V)", "l": "Gate length (m)",
+      "w": "Gate width (m)", "polarity": "Channel type"
+    }
+  }
+]

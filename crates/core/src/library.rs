@@ -53,17 +53,32 @@ impl Library {
         Library::all().into_iter().map(|(name, _)| name)
     }
 
-    /// The files named by `wanted`, in the order of their names.
+    /// The files named by `wanted` and those they use, in the order of their names.
     pub fn files<'name>(wanted: impl IntoIterator<Item = &'name str>) -> Vec<CarriedFile> {
-        let wanted: BTreeSet<&str> = wanted.into_iter().collect();
-        Library::all()
-            .into_iter()
+        let all = Library::all();
+        let mut wanted: BTreeSet<&str> = wanted.into_iter().collect();
+        while let Some(more) = Library::used(&all, &wanted) {
+            wanted.insert(more);
+        }
+        all.into_iter()
             .filter(|(name, _)| wanted.contains(name))
             .map(|(name, text)| CarriedFile {
                 name,
                 text: Library::signed(&format!("\n{text}")),
             })
             .collect()
+    }
+
+    /// A file that one of `wanted` uses and that is not among them.
+    fn used(all: &[(&'static str, &'static str)], wanted: &BTreeSet<&str>) -> Option<&'static str> {
+        let texts = || {
+            all.iter()
+                .filter(|(name, _)| wanted.contains(name))
+                .map(|(_, text)| text)
+        };
+        let used = |name: &str| texts().any(|text| text.contains(&format!("use crate::{name}::")));
+        let mut names = all.iter().map(|(name, _)| *name);
+        names.find(|name| !wanted.contains(name) && used(name))
     }
 
     /// `body` under the header that says what it is.

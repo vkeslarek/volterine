@@ -1,0 +1,65 @@
+{
+  "namespaces": {
+    "Diode": "diode",
+    "GeometricDiode": "diode"
+  },
+  "parts": [
+    {
+      "id": "diode",
+      "names": ["rectifier"],
+      "title": "Diode",
+      "letter": "D",
+      "symbol": "diode",
+      "models": ["Diode", "GeometricDiode"],
+      "ports": ["a", "k"],
+      "followed": ["tt"],
+      "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
+    },
+    {
+      "id": "diode-zener",
+      "names": ["regulator"],
+      "title": "Zener diode",
+      "letter": "D",
+      "symbol": "zener",
+      "models": ["Diode", "GeometricDiode"],
+      "ports": ["a", "k"], "caption": ["{bv:V}"],
+      "starts": {"bv": "5.1", "ibv": "5m", "rs": "5", "cjo": "150p"},
+      "common": ["bv", "ibv", "rs", "area", "m", "is", "n"]
+    },
+    {
+      "id": "diode-schottky",
+      "title": "Schottky diode",
+      "letter": "D",
+      "symbol": "schottky",
+      "models": ["Diode", "GeometricDiode"],
+      "ports": ["a", "k"],
+      "starts": {"is": "100n", "n": "1.05", "rs": "0.1", "cjo": "100p", "bv": "40"},
+      "followed": ["tt"],
+      "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
+    },
+    {
+      "id": "diode-led",
+      "names": ["light emitting diode", "lamp"],
+      "title": "LED",
+      "letter": "D",
+      "symbol": "led",
+      "models": ["Diode", "GeometricDiode"],
+      "ports": ["a", "k"],
+      "starts": {"is": "1e-18", "n": "2", "rs": "3", "cjo": "20p"},
+      "followed": ["tt"],
+      "common": ["area", "m", "is", "n", "rs", "cjo", "vj", "mj", "tt", "bv", "ibv"]
+    },
+    {
+      "id": "diode-varactor",
+      "names": ["varicap"],
+      "title": "Varactor",
+      "letter": "D",
+      "symbol": "varactor",
+      "models": ["Diode", "GeometricDiode"],
+      "ports": ["a", "k"],
+      "starts": {"cjo": "100p", "vj": "0.75", "mj": "0.8"},
+      "followed": ["tt"],
+      "common": ["cjo", "vj", "mj", "tt", "bv", "rs", "is", "n", "m"]
+    }
+  ]
+}

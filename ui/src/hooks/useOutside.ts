@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { Screen } from "../model/Screen";
+import { Shelves } from "../model/Shelf";
 import { States } from "../model/State";
 import { SpeedRun } from "../plot/SpeedRun";
 import { useStudio, useView } from "./useStudio";
@@ -12,6 +13,12 @@ export function useKeyboard(): void {
   const studio = useStudio();
   useEffect(() => {
     const listen = (event: KeyboardEvent): void => {
+      // `/` goes to the search of the palette, as in the editors a person knows.
+      if (event.key === "/" && !Screen.isTyping(event) && studio.store.get().dialog.kind === "none") {
+        event.preventDefault();
+        document.querySelector<HTMLInputElement>(".palette .search input")?.focus();
+        return;
+      }
       const global = Screen.isGlobal(event);
       // Leaving the field hands over what was typed, so that it is saved too.
       if (global && document.activeElement instanceof HTMLElement) {
@@ -80,6 +87,14 @@ export function useStartUp(): void {
     void studio.projects.boot().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
     return studio.backend.guardClosing(() => studio.projects.unsaved());
   }, [studio]);
+}
+
+/** Keeps the favourites and the parts last placed between windows. */
+export function useShelf(): void {
+  const shelf = useView((state) => state.shelf);
+  useEffect(() => {
+    window.localStorage.setItem("volterine-shelf", Shelves.written(shelf));
+  }, [shelf]);
 }
 
 /** Puts the chosen colours on the page and remembers them. */
