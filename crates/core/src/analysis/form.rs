@@ -163,7 +163,7 @@ impl<'design> Forms<'design> {
         exceptions: &'list [Exception],
     ) -> impl Iterator<Item = (&'design Component, String, &'list str)> {
         let looped = Loops::of(self.design, &self.netlist, self.catalog);
-        let looped = looped.looped_names();
+        let looped = looped.latching_names();
         let mut found: Vec<(&Component, String, &str)> = self
             .design
             .components

@@ -560,6 +560,15 @@ fn a_periodic_run_refuses_what_keeps_a_value_and_runs_gates_that_do_not() {
         .net("held", &["X9.y", "R9.p"])
         .net("gnd", &["R9.n"]);
     Trial::ran(chain, "C1.p", Analysis::Pss, &[]);
+    // A motor's speed and load close a loop of signals and the circuit, which holds no logic.
+    let motor = base()
+        .part("M", "dc-motor", [0, 80])
+        .part("Z", "signal-constant", [0, 100])
+        .set("Z", "value", "0")
+        .net("vin", &["M.plus"])
+        .net("gnd", &["M.minus"])
+        .net("z", &["Z.y", "M.load"]);
+    Trial::ran(motor, "C1.p", Analysis::Pss, &[]);
     // A comparator switches by itself, and Piperine finds its periodic state: high while the sine is above 0.3 V.
     let compared = base()
         .part("S", "signal-sine", [0, 80])

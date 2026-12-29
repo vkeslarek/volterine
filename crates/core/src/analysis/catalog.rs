@@ -71,7 +71,7 @@ pub struct Exception {
     /// The waveforms of sources.
     #[serde(default)]
     pub waveforms: Vec<String>,
-    /// Those on a closed loop of logic, such as the gates of a latch.
+    /// Those on a closed loop that a wire of logic is part of, such as the gates of a latch.
     #[serde(default)]
     pub closed_loops: bool,
     /// Why, as a person reads it.
