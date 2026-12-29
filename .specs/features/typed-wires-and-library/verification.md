@@ -462,3 +462,55 @@ Judged: `a8424ec`, only T1 to T10 and what they touch, by pastes and files of th
 U1, U3, U4 and U6 are lines of the reader's test; U2 is a Ctrl+S with a cell still open, in the browser journey.
 
 Not checked: the whole gate, the native window, the clipboard of a real LibreOffice or Excel (the texts were written as they copy them).
+
+# Delivery 7 (tables): verification 3
+
+Judged at 2ce5d6a, only U1 to U6 and what they touch. **Verdict: FAIL.** U1 to U6 are closed as they were written; the
+new way of holding an entry puts a number in the wrong row after an undo (V1), and what was asked to be told beside the
+grid is not there (V2).
+
+| # | Result | Seen |
+|---|---|---|
+| U1 | PASS | One column `0,5`, `1,5`, `2,5` is asked, over points and over A of a state space, pasted; the matrix from a file too. Typed `0,5`, `1.234,56`, `1,234.56`, `1,234,567.8`, `1,5E-03` are one number; `1,234` is asked |
+| U2 | PASS | A cell still open is in the file after Ctrl+S, F5 and the Run button; closing the tab asks, and "Save and close" writes it |
+| U3 | PASS | `0.5` by tabs with `1,234` gives 1234; `0,5` with `1.234` gives 1234 |
+| U4 | PASS | `#N/A`, `#N/D`, `#VALOR!`, `###` at the head of a row are refused at their line and column |
+| U5 | PASS | The text stays in its cell, marked, after a click elsewhere |
+| U6 | PASS | `address,data` and `address,word` with commas both read as words |
+
+## Findings
+
+- **V1 (medium, silent, new). A choice made after an undo lands in another row.** Points `0 10, 1m 20, 2m 30`; drop row 1;
+  type `1,234` over the 20, now in row 1; undo, which brings the first row back; choose 1234. Expected: 20 becomes 1234,
+  or the question is withdrawn. Found: `0 1234, 1m 20, 2m 30`: the 10 is gone and saved so. Dropping or adding a row
+  forgets what is held; an undo and a redo must too.
+- **V2 (not met). A points file of rows `0,5`** is taken as a time and a value, as accepted, but nothing beside the grid
+  says so: under the name of the file there are only the rows. Expected: "read as two columns, comma between".
+- **V3 (medium). A refused text, saved and run.** The cell shows `1,5 2,5`, marked, over a 66. Save writes 66, the dot goes,
+  the footer says "No problems", and a run goes with 66 and says nothing. Closing the tab then asks nothing and the text is
+  lost. The same while a question is open. Expected: a line in the list of problems for as long as something is held.
+- **V4 (small). What is held passes to another part.** Delete a B1 with a refused cell and place a new table, which is B1
+  too: its row 1 shows the old text, marked.
+- **V5 (small, silent; for the user to decide). A point of thousands alone is not asked.** Portuguese Excel copies 1234 with
+  its mark as `1.234`; by tabs, `0`, `1.234` gives 1.234, the mirror of `1,234`, which is asked. The reader's own comment
+  states it, but `tasks.md` says that every such reading is kept. Either amend that line, or ask when every number with a
+  point has three digits after it.
+- Light: an entry of three readings says "may be read in two ways"; a cell of `1,5` beside `2.5` says that `1,5` is no value,
+  though it is the mix that is wrong; an undo under a refused cell changes the number that the text covers, unseen.
+
+## What holds
+
+- **As copied**, tabs and CRLF, Portuguese: `0,5` `1,5`; `1.234,50`; titles `Tempo [ms];Valor [V]`; an empty cell; one row;
+  whole numbers mixed with decimals. English: `1,234.50`, `0.5` beside `1,234`. By blanks, `1,5 2,5` is two numbers over
+  points and is asked over a matrix. A list by tabs or by lines, right, or asked where a comma may part it.
+- **Refused by name**: `1 234,56`, with a plain or a hard blank, `R$ 1,50`, `50%`, `+1,5`, a typographic minus, `0,5,1`.
+- **The choice in a file's param** (`:comma`): with the file changed to `1,234` / `2,345` it goes on as chosen (1.234) and
+  says that the file changed; changed to `0;5`, `0.5`, `1,2,3` or `0,7,1`, "no longer reads as was chosen: choose it again".
+- **Undo after a choice** gives back the table as it was, in a paste and in a file, in one step.
+
+## Tests
+
+`tables` (4) and two others, 16.3 s together; the browser journey 4.8 s: all pass, none over 20 s, none repeats another. V1 is
+one step more in the browser journey; V2 one line in it.
+
+Not checked: the whole gate, the clipboard of a real LibreOffice or Excel (written as they copy), the native window.
