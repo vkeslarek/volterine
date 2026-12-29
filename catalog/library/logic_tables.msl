@@ -2,7 +2,7 @@
 //! at once; a state machine keeps a state, and an input that changes at the very instant of a clock edge is taken with
 //! its new level.
 
-use crate::logic::{Started, timed};
+use crate::logic::{Started, Word, timed};
 
 /// The delay a part that keeps a value waits from an edge or a reset; never nought, a typed 0 acting as 1 ps.
 fn waited(delay: f64) -> f64 {
@@ -10,11 +10,11 @@ fn waited(delay: f64) -> f64 {
 }
 
 /// Gives the word at the address; an address past the last word written reads 0.
-pub module Rom<const A: usize, const D: usize, const N: usize>(in address: Bit<UInt<A>>, out data: Bit<UInt<D>>) {
+pub module Rom<S: Repr + Word, T: Repr + Word, const N: usize>(in address: Bit<S>, out data: Bit<T>) {
     /// The words, from address 0.
     contents: [u64; N];
-    let chosen = address as usize;
-    data = if chosen < N { contents[chosen] as UInt<D> } else { 0 as UInt<D> };
+    let chosen = address.index();
+    data = if chosen < N { T::of_index(contents[chosen] as usize) } else { T::none() };
 }
 
 /// The output for each row of the truth table; the first input is the most significant bit of the row's number.

@@ -39,14 +39,26 @@ fn secant<const N: usize>(points: [(f64, f64); N], k: usize) -> f64 {
     (points[k + 1].1 - points[k].1) / (points[k + 1].0 - points[k].0)
 }
 
-/// The slope of the smooth curve at point `k`: the mean of the lines on both sides, and at an end the line there.
+/// The slope of the smooth curve at point `k`. Where the lines on both sides go the same way it is their harmonic mean,
+/// the shorter line weighing more, and else it is level: the curve then never leaves the values of the points around it,
+/// however unevenly they are set. At an end it is the line there.
 fn tangent<const N: usize>(points: [(f64, f64); N], k: usize) -> f64 {
     if k == 0 {
         secant(points, 0)
     } else if k + 1 == N {
         secant(points, N - 2)
     } else {
-        0.5 * (secant(points, k - 1) + secant(points, k))
+        let before = secant(points, k - 1);
+        let onward = secant(points, k);
+        if before * onward > 0.0 {
+            let narrow = points[k].0 - points[k - 1].0;
+            let wide = points[k + 1].0 - points[k].0;
+            let first = 2.0 * wide + narrow;
+            let second = wide + 2.0 * narrow;
+            (first + second) / (first / before + second / onward)
+        } else {
+            0.0
+        }
     }
 }
 

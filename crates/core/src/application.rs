@@ -33,7 +33,7 @@ use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
-use crate::table_file::{Shape, TableFiles};
+use crate::table_file::{Shape, TableFiles, Target};
 use crate::time_step::TimeStep;
 use crate::toolchain::Toolchain;
 
@@ -78,8 +78,12 @@ struct Arguments {
     param: Option<String>,
     /// What a param holds.
     value: Option<String>,
-    /// The text of a file.
+    /// The text of a file, or what was pasted or typed into a table.
     text: Option<String>,
+    /// The column of a table where a paste begins.
+    column: Option<usize>,
+    /// The inputs of the truth table pasted into.
+    inputs: Option<usize>,
 }
 
 impl Arguments {
@@ -203,6 +207,7 @@ impl Application {
             "catalog" => Application::answer(self.catalog()?),
             "take_table_file" => self.take_table_file(arguments),
             "table_file" => self.table_file(arguments),
+            "read_numbers" => self.read_numbers(arguments),
             "create_project" => self.create_project(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
@@ -332,6 +337,20 @@ impl Application {
         );
         let value = Arguments::need(arguments.value, "value")?;
         Application::answer(&files.read(&value, &self.table_shape(&model, &param)?)?)
+    }
+
+    /// The cells of what a person pasted into a table or typed in one of its cells.
+    fn read_numbers(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let (model, param) = (
+            Arguments::need(arguments.model, "model")?,
+            Arguments::need(arguments.param, "param")?,
+        );
+        let target = Target {
+            column: Arguments::need(arguments.column, "column")?,
+            inputs: arguments.inputs,
+        };
+        let text = Arguments::need(arguments.text, "text")?;
+        Application::answer(&self.table_shape(&model, &param)?.pasted(&text, target)?)
     }
 
     /// What a file of the table `param` of `model` must hold.

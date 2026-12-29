@@ -7,13 +7,13 @@ export function GridCell(props: {
   label: string;
   value: string;
   fault: string | undefined;
-  commit: (text: string) => void;
   paste: (text: string) => void;
 }) {
   const [typed, setTyped] = useState<string>();
+  const value = props.value === ParamGrid.EMPTY ? "" : props.value;
   const hand = () => {
-    if (typed !== undefined && typed !== props.value) {
-      props.commit(typed);
+    if (typed !== undefined && typed !== value && typed.trim() !== "") {
+      props.paste(typed);
     }
     setTyped(undefined);
   };
@@ -25,7 +25,7 @@ export function GridCell(props: {
         title={props.fault}
         className={props.fault === undefined ? "" : "bad"}
         spellCheck={false}
-        value={typed ?? props.value}
+        value={typed ?? value}
         onChange={(event) => {
           setTyped(event.target.value);
         }}

@@ -26,6 +26,9 @@ export interface GridFault {
 
 /** The rows of one table. */
 export class ParamGrid {
+  /** How an empty cell is written in the text of a table. */
+  public static readonly EMPTY = "?";
+
   public readonly kind: TableKind;
   public readonly rows: readonly (readonly string[])[];
 
@@ -134,18 +137,6 @@ export class ParamGrid {
     }
   }
 
-  /** The grid with `text` in a cell; a cell is one word, so a blank one is left as it was. */
-  public with(row: number, column: number, text: string): ParamGrid {
-    const word = text.trim().replaceAll(/[\s,;]+/g, "");
-    if (word === "") {
-      return this;
-    }
-    const rows = this.rows.map((cells, place) =>
-      place === row ? cells.map((cell, each) => (each === column ? word : cell)) : cells,
-    );
-    return new ParamGrid(this.kind, rows);
-  }
-
   /** The grid with one row more, after the last: its first cell one above it where the first cells grow. */
   public added(rules: GridRules): ParamGrid {
     const last = this.rows.at(-1) ?? rules.columns.map(() => "0");
@@ -171,34 +162,18 @@ export class ParamGrid {
     return rows.map((cells) => Array.from({ length: rows.length }, (_, column) => cells[column] ?? "0"));
   }
 
-  /** The lines and cells of text copied from a spreadsheet, without the lines of titles above the numbers. */
-  private static pastedCells(text: string): string[][] {
-    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-    const cells = lines.map((line) => {
-      const marked = /[\t;,]/.test(line);
-      return line
-        .trim()
-        .split(marked ? /[\t;,]/ : /\s+/)
-        .map((cell) => cell.trim())
-        .filter((cell) => cell !== "");
-    });
-    const first = cells.findIndex((row) => row.some((cell) => Quantity.read(cell) !== undefined || /^0x/i.test(cell)));
-    return first < 0 ? [] : cells.slice(first);
-  }
-
-  /** Whether `text` is more than one cell. */
+  /** Whether `text` may be more than one cell, and so is read before the field takes it. */
   public static isBlock(text: string): boolean {
-    return /[\t\n;,]|\S\s+\S/.test(text.trim());
+    const trimmed = text.trim();
+    const decimal = /^[^\s,;]*\d,\d[^\s,;]*$/.test(trimmed) && trimmed.indexOf(",") === trimmed.lastIndexOf(",");
+    return /[\t\n;]|\S\s+\S/.test(text) || (trimmed.includes(",") && !decimal);
   }
 
-  /** The grid with the copied `text` from the cell at `row` and `column` on, longer and wider where it has to be. */
-  public pasted(row: number, column: number, text: string): ParamGrid {
-    const block = ParamGrid.pastedCells(text);
-    // One line pasted into a list fills the list, one number to a row.
-    const list = this.kind === "numbers" || this.kind === "words";
-    const lines = list ? block.flat().map((cell) => [cell]) : block;
+  /** The grid with the cells of `block`, as the core read them, from the cell at `row` and `column` on. */
+  public pasted(row: number, column: number, block: readonly (readonly string[])[]): ParamGrid {
+    const lines = block.map((line) => line.map((cell) => (cell === "" ? ParamGrid.EMPTY : cell)));
     const rows = this.rows.map((cells) => [...cells]);
-    const width = Math.max(rows[0]?.length ?? 0, column + Math.max(0, ...lines.map((line) => line.length)));
+    const width = Math.max(rows[0]?.length ?? 0, column + lines.reduce((most, line) => Math.max(most, line.length), 0));
     lines.forEach((line, down) => {
       const cells = rows[row + down] ?? Array.from({ length: width }, () => "0");
       line.forEach((cell, across) => {
@@ -210,28 +185,28 @@ export class ParamGrid {
   }
 
   /**
-   * A truth table with the copied `text`. Lines of every input and then the output go to the rows their inputs say: two
-   * outputs for one row are marked `!`, a row not given `?`. A single column fills the outputs from `row` on.
+   * A truth table with the cells of `block`. Rows of every input and then the output go to the rows their inputs say:
+   * two outputs for one row are marked `!`, a row not given `?`. A single column fills the outputs from `row` on.
    */
-  public pastedTruth(row: number, inputs: number, text: string): ParamGrid {
-    const lines = ParamGrid.pastedCells(text);
-    if (lines.every((line) => line.length === inputs + 1)) {
+  public pastedTruth(row: number, inputs: number, block: readonly (readonly string[])[]): ParamGrid {
+    const level = (cell: string | undefined) => (cell === undefined || cell === "" ? ParamGrid.EMPTY : cell);
+    if (block.every((line) => line.length === inputs + 1)) {
       const found = new Map<number, string>();
-      for (const line of lines) {
+      for (const line of block) {
         const place = Number.parseInt(line.slice(0, inputs).join(""), 2);
-        const output = line[inputs] ?? "?";
+        const output = level(line[inputs]);
         const before = found.get(place);
         found.set(place, before === undefined || before === output ? output : "!");
       }
       return new ParamGrid(
         "bits",
-        Array.from({ length: 2 ** inputs }, (_, place) => [found.get(place) ?? "?"]),
+        Array.from({ length: 2 ** inputs }, (_, place) => [found.get(place) ?? ParamGrid.EMPTY]),
       );
     }
-    const levels = lines.flat();
+    const levels = block.map((line) => level(line[0]));
     return new ParamGrid(
       "bits",
-      this.rows.map((cells, place) => [levels[place - row] ?? cells[0] ?? "?"]),
+      this.rows.map((cells, place) => [levels[place - row] ?? cells[0] ?? ParamGrid.EMPTY]),
     );
   }
 
@@ -259,6 +234,9 @@ export class ParamGrid {
         if (this.kind === "bits") {
           const said = cell === "?" ? "no output" : cell === "!" ? "two different outputs" : "0 or 1";
           return cell === "0" || cell === "1" ? [] : [{ row, column, said }];
+        }
+        if (cell === ParamGrid.EMPTY) {
+          return [{ row, column, said: "empty" }];
         }
         const whole = this.kind === "words" || rules.states;
         const read = whole ? ParamGrid.whole(cell) : Quantity.read(cell);

@@ -19,7 +19,10 @@ use crate::quantity::Quantity;
 use crate::results::manifest::SignalKind;
 use crate::sizing::Sizing;
 use crate::table_file::TableFiles;
-use crate::table_grid::{Cells, FILE, Table};
+use crate::table_grid::{Cells, FILE, Table, TableFault};
+
+/// The file each table that names one was read from, and the line of it each row is on, by component and param.
+type Origins = BTreeMap<(String, String), (String, Vec<usize>)>;
 use crate::wire_types::{Records, WireType, WireTypes};
 
 /// The first line of every generated source.
@@ -350,7 +353,7 @@ impl<'catalog> Generator<'catalog> {
 
     /// The source of `design` of this variant.
     fn source(&self, design: &Design, package: &str, variant: Variant) -> GeneratedSource {
-        let (design, unread) = self.with_files(design);
+        let (design, unread, origins) = self.with_files(design);
         if !unread.is_empty() {
             return Generator::stub(unread);
         }
@@ -359,7 +362,7 @@ impl<'catalog> Generator<'catalog> {
         let mut issues = netlist.issues.clone();
         issues.extend(self.check_names(design, &netlist));
         for component in &design.components {
-            issues.extend(self.check_component(component));
+            issues.extend(self.check_component(component, &origins));
         }
         if !issues.is_empty() {
             return Generator::stub(issues);
@@ -386,11 +389,12 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// `design` with the table of each param that names a file in its place, and the faults of the files.
-    fn with_files<'design>(&self, design: &'design Design) -> (Cow<'design, Design>, Vec<Issue>) {
+    fn with_files<'design>(&self, design: &'design Design) -> (Cow<'design, Design>, Vec<Issue>, Origins) {
         let mut read = Cow::Borrowed(design);
         let mut issues = Vec::new();
+        let mut origins = Origins::new();
         let Some(files) = self.project.as_deref().map(TableFiles::of) else {
-            return (read, issues);
+            return (read, issues, origins);
         };
         for (place, component) in design.components.iter().enumerate() {
             let waveform = component.waveform.as_ref();
@@ -404,6 +408,10 @@ impl<'catalog> Generator<'catalog> {
                 }
                 match self.catalog.shape(model, name).map(|shape| files.read(value, &shape)) {
                     Some(Ok(found)) => {
+                        let path = value.trim_start_matches(FILE);
+                        let path = path.split_once('#').map_or(path, |(path, _)| path);
+                        let key = (component.name.clone(), name.clone());
+                        origins.insert(key, (path.to_string(), found.lines));
                         let Some(changed) = read.to_mut().components.get_mut(place) else {
                             continue;
                         };
@@ -421,7 +429,7 @@ impl<'catalog> Generator<'catalog> {
                 }
             }
         }
-        (read, issues)
+        (read, issues, origins)
     }
 
     /// The source of a design with faults.
@@ -531,8 +539,10 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The faults of one component's part, model and params.
-    fn check_component(&self, component: &Component) -> Vec<Issue> {
-        let messages = self.component_faults(component).unwrap_or_else(|fault| vec![fault]);
+    fn check_component(&self, component: &Component, origins: &Origins) -> Vec<Issue> {
+        let messages = self
+            .component_faults(component, origins)
+            .unwrap_or_else(|fault| vec![fault]);
         messages
             .into_iter()
             .map(|message| {
@@ -542,7 +552,7 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// What is wrong with a component; the error is a fault that hides the others.
-    fn component_faults(&self, component: &Component) -> Result<Vec<String>, String> {
+    fn component_faults(&self, component: &Component, origins: &Origins) -> Result<Vec<String>, String> {
         let part = self
             .catalog
             .part(&component.part)
@@ -565,7 +575,15 @@ impl<'catalog> Generator<'catalog> {
         let tables = Generator::table_faults(part, module, &sizing, &params);
         // The fault of a table says more of its text than that it is no value.
         params.retain(|name, _| !tables.iter().any(|(table, _)| table == name));
-        faults.extend(tables.into_iter().map(|(_, fault)| fault));
+        fixed.extend(tables.iter().map(|(table, _)| (table.clone(), Vec::new())));
+        faults.extend(tables.into_iter().map(|(table, fault)| {
+            let origin = origins.get(&(component.name.clone(), table));
+            let line = origin.and_then(|(path, lines)| Some((path, lines.get(fault.row?)?)));
+            match line {
+                Some((path, line)) => format!("{} (`{path}`, line {line})", fault.said),
+                None => fault.said,
+            }
+        }));
         faults.extend(self.check_params(module, &params, &fixed));
         if let Some(waveform) = &component.waveform {
             let known = part.has_waveform && self.catalog.palette.waveforms.models.contains(&waveform.model);
@@ -581,7 +599,12 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// What is wrong with the tables of a component, each with its param.
-    fn table_faults(part: &Part, module: &ModuleSpec, sizing: &Sizing<'_>, params: &Params) -> Vec<(String, String)> {
+    fn table_faults(
+        part: &Part,
+        module: &ModuleSpec,
+        sizing: &Sizing<'_>,
+        params: &Params,
+    ) -> Vec<(String, TableFault)> {
         let rows_of = |name: &str| {
             let kind = module.param(name)?.kind;
             let text = params.get(name).or_else(|| part.starts.get(name))?;

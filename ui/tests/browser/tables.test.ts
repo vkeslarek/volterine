@@ -12,6 +12,9 @@ import { Bench } from "./Bench";
 
 const bench = new Bench();
 
+/** How long an edit may take to be saved, the core reading what was typed first, on a machine at work. */
+const SAVED = { timeout: 20_000 };
+
 /** What the journey does in the window. */
 class Hand {
   public static cell(table: string, row: number, column: string): ReturnType<Bench["field"]> {
@@ -24,6 +27,31 @@ class Hand {
       const data = new DataTransfer();
       data.setData("text/plain", copied);
       input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, text);
+  }
+
+  /** What is wrong with a cell, once it says so. */
+  public static async told(table: string, row: number, column: string, said: string): Promise<void> {
+    await expect.poll(() => Hand.cell(table, row, column).getAttribute("title"), SAVED).toContain(said);
+  }
+
+  /** Waits for a cell to show `text`: the core reads what was typed before the grid holds it. */
+  public static async shows(table: string, row: number, column: string, text: string): Promise<void> {
+    await expect.poll(() => Hand.cell(table, row, column).inputValue(), SAVED).toBe(text);
+  }
+
+  /** The milliseconds from a cell being left with `text` to the grid showing it, timed in the page. */
+  public static async timed(table: string, row: number, column: string, text: string): Promise<number> {
+    const cell = Hand.cell(table, row, column);
+    await cell.fill(text);
+    return cell.evaluate(async (input: HTMLInputElement, typed) => {
+      const began = performance.now();
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      while (input.value !== typed || document.activeElement === input) {
+        await new Promise((next) => setTimeout(next, 1));
+      }
+      await new Promise((painted) => requestAnimationFrame(painted));
+      return performance.now() - began;
     }, text);
   }
 
@@ -50,9 +78,21 @@ describe("tables", () => {
     await Hand.paste("Points", 1, "Time (s)", "0\t1\n1m\t3\n2m\t2\n");
     await bench.page.getByRole("button", { name: "Row", exact: true }).click();
     await bench.enter(Hand.cell("Points", 4, "Time (s)"), "2m");
-    expect(await Hand.cell("Points", 4, "Time (s)").getAttribute("title")).toContain("the same as the row above");
+    await Hand.told("Points", 4, "Time (s)", "the same as the row above");
     await bench.enter(Hand.cell("Points", 4, "Time (s)"), "3m");
-    expect((await Hand.params("from-table"))["points"]).toBe("0 1, 1m 3, 2m 2, 3m 2");
+    // A decimal comma typed is a decimal comma; two values that may be four are refused and nothing changes.
+    await bench.enter(Hand.cell("Points", 4, "Value"), "2,5");
+    await Hand.shows("Points", 4, "Value", "2.5");
+    // Two cells typed one after the other, the first not yet read, keep both.
+    await bench.enter(Hand.cell("Points", 1, "Value"), "7");
+    await bench.enter(Hand.cell("Points", 2, "Value"), "8");
+    await Hand.shows("Points", 2, "Value", "8");
+    expect((await Hand.params("from-table"))["points"]).toBe("0 7, 1m 8, 2m 2, 3m 2.5");
+    await Hand.paste("Points", 1, "Time (s)", "0\t1\n1m\t3");
+    await Hand.paste("Points", 1, "Time (s)", "1,5 2,5");
+    await bench.page.getByText("may be one number or two").waitFor();
+    await Hand.shows("Points", 2, "Value", "3");
+    expect((await Hand.params("from-table"))["points"]).toBe("0 1, 1m 3, 2m 2, 3m 2.5");
     expect(await bench.page.locator(".table-picture polyline").count()).toBe(1);
 
     const file = join(bench.folder, "scope.csv");
@@ -63,18 +103,31 @@ describe("tables", () => {
     expect(existsSync(join(bench.folder, "tables", "tables", "scope.csv"))).toBe(true);
     await bench.page.getByRole("button", { name: "Edit here" }).click();
     expect((await Hand.params("from-table"))["points"]).toBe("0 5, 0.004 6");
+    // A table of 5000 rows draws those in view, and an edit of it is quick.
+    const long = Array.from({ length: 5000 }, (_, row) => `${String(row)}\t${String(row % 7)}`).join("\n");
+    await Hand.paste("Points", 1, "Time (s)", long);
+    await Hand.shows("Points", 2, "Time (s)", "1");
+    expect((await Hand.params("from-table"))["points"]?.split(",").length).toBe(5000);
+    expect(await bench.page.locator(".grid-field tbody input").count()).toBeLessThan(100);
+    const took: number[] = [];
+    for (const value of ["11", "12", "13", "14", "15"]) {
+      took.push(await Hand.timed("Points", 2, "Value", value));
+    }
+    process.stderr.write(`an edit of 5000 rows: ${took.map((each) => each.toFixed(0)).join(", ")} ms\n`);
+    expect(took.sort((one, other) => one - other)[2]).toBeLessThan(100);
     await bench.page.keyboard.press("Escape");
 
     await bench.place("State machine", 20, 0);
     await bench.click(20, 0);
     await bench.enter(Hand.cell("States", 2, "Next, x=1"), "2");
-    expect(await Hand.cell("States", 2, "Next, x=1").getAttribute("title")).toBe("there is no such state");
+    await Hand.told("States", 2, "Next, x=1", "there is no such state");
     // State 1 going only to itself is a final state.
     await bench.enter(Hand.cell("States", 2, "Next, x=1"), "1");
-    expect(await bench.page.getByLabel("final state").count()).toBe(1);
+    await expect.poll(() => bench.page.getByLabel("final state").count(), SAVED).toBe(1);
     await bench.enter(Hand.cell("States", 2, "Next, x=1"), "0");
-    expect(await bench.page.getByRole("img", { name: "Diagram of the states" }).locator("circle").count()).toBe(2);
+    await Hand.shows("States", 2, "Next, x=1", "0");
     expect((await Hand.params("state-machine"))["table"]).toBe("0 1 0; 1 0 1");
+    expect(await bench.page.getByRole("img", { name: "Diagram of the states" }).locator("circle").count()).toBe(2);
     await bench.page.screenshot({ path: process.env["SHOTS"] ?? join(bench.folder, "tables.png") });
   });
 });

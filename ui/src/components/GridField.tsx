@@ -1,5 +1,5 @@
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useStudio } from "../hooks/useStudio";
 import { useTableFile } from "../hooks/useTableFile";
@@ -31,6 +31,25 @@ export function GridField(props: {
     setRefused(undefined);
     props.commit(changed.written());
   };
+  const inputs = table.rules.truth === undefined ? undefined : (table.context.setting(table.rules.truth) ?? 0);
+  // The grid as it now is: what the core answers goes on top of the edits made while it read.
+  const latest = useRef(grid);
+  useEffect(() => {
+    latest.current = grid;
+  });
+  // What is typed in a cell and what is pasted there are read by the core, as a file is.
+  const paste = async (row: number, column: number, text: string) => {
+    const place = { column: kind === "numbers" || kind === "words" ? 0 : column, inputs };
+    const taken = await studio.tables.numbers({ model: table.model, param: param.name }, place, text);
+    if ("fault" in taken) {
+      setRefused(`row ${String(row + 1)}, column ${String(column + 1)}: ${taken.fault}`);
+    } else if (taken.rows.length > 0) {
+      const now = latest.current;
+      latest.current =
+        inputs === undefined ? now.pasted(row, column, taken.rows) : now.pastedTruth(row, inputs, taken.rows);
+      edit(latest.current);
+    }
+  };
   const take = async (file: File) => {
     const taken = await studio.tables.take({ model: table.model, param: param.name }, file.name, await file.text());
     setRefused("fault" in taken ? taken.fault : undefined);
@@ -46,9 +65,20 @@ export function GridField(props: {
       {read !== undefined && "changed" in read && read.changed ? (
         <small className="note">Changed since it was chosen: a run takes what it holds now.</small>
       ) : null}
-      <GridRows label={label} grid={grid} table={table} faults={faults} locked={filed} edit={edit} />
+      <GridRows
+        label={label}
+        grid={grid}
+        table={table}
+        faults={faults}
+        locked={filed}
+        paste={(row, column, text) => {
+          void paste(row, column, text);
+        }}
+        edit={edit}
+      />
       {faults
         .filter((fault) => fault.column === undefined)
+        .slice(0, 5)
         .map((fault) => (
           <em key={`${String(fault.row)} ${fault.said}`}>
             {fault.row === undefined ? fault.said : `row ${String(fault.row + 1)}: ${fault.said}`}
@@ -100,7 +130,9 @@ export function GridField(props: {
         )}
       </div>
       {refused === undefined ? null : <em>{refused}</em>}
-      {table.rules.picture === undefined ? null : <GridPicture picture={table.rules.picture} rows={grid.rows} />}
+      {table.rules.picture === undefined ? null : (
+        <GridPicture picture={table.rules.picture} rows={grid.rows} between={table.between} />
+      )}
     </div>
   );
 }

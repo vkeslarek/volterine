@@ -901,6 +901,16 @@ button.part[aria-pressed="true"] {
   font: 12px var(--font-mono);
 }
 
+/* Each row of one height: a long table draws those in view. */
+.grid-field tbody tr {
+  height: 24px;
+}
+
+.picture-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+
 .grid-field th {
   color: var(--muted);
   font-weight: normal;

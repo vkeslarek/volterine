@@ -10,6 +10,8 @@ export interface Tabled {
   readonly model: string;
   readonly rules: GridRules;
   readonly context: GridContext;
+  /** How the table is read between its points, which the curve beside it is drawn by. */
+  readonly between: string;
 }
 
 /** The tables of a component. */
@@ -38,12 +40,14 @@ export class Tables {
       const table = name === param.name || rules.columnsAs === name || rules.rowsAs === name;
       return text === undefined || text.startsWith("file:") || !table ? undefined : ParamGrid.cells(kind, text).length;
     };
-    return { model, rules, context: { setting: (name) => sizing.setting(name), rows } };
+    const between = sizing.text("between") ?? "Linear";
+    return { model, rules, between, context: { setting: (name) => sizing.setting(name), rows } };
   }
 
   /** The grid of the points of a waveform `model`. */
   public static waveform(model: string, param: ParamSpec): Tabled | undefined {
     const context = { setting: () => undefined, rows: () => undefined };
-    return param.kind === "points" ? { model, rules: Tables.WAVEFORM, context } : undefined;
+    const points = { model, rules: Tables.WAVEFORM, context, between: "Linear" };
+    return param.kind === "points" ? points : undefined;
   }
 }

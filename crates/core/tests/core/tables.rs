@@ -101,6 +101,14 @@ impl Sheet {
                 &[("y", "rep")],
             )
             .read("rep", "Fh.y")
+            // A jump between two long lines, read smoothly.
+            .part(
+                "Fj",
+                "from-table",
+                &[("points", "0 0, 1m 1, 1.001m -1, 3m 0"), ("between", "Smooth")],
+                &[("y", "jmp")],
+            )
+            .read("jmp", "Fj.y")
             .part("Ff", "from-table", &[], &[("y", "fil")])
             .read("fil", "Ff.y")
             .part(
@@ -144,6 +152,21 @@ impl Sheet {
                 &[("address", "cnt"), ("data", "word")],
             )
             .read("word", "Rm.data")
+            // A bus of one bit is one wire: a data bit, then an address bit.
+            .part(
+                "Rd",
+                "rom",
+                &[("data_bits", "1"), ("contents", "1 0 1")],
+                &[("address", "cnt"), ("data", "bit")],
+            )
+            .read("bit", "Rd.data")
+            .part(
+                "Ra",
+                "rom",
+                &[("address_bits", "1"), ("data_bits", "1"), ("contents", "0 1")],
+                &[("address", "clk"), ("data", "echo")],
+            )
+            .read("echo", "Ra.data")
             .part(
                 "Tt",
                 "truth-table",
@@ -254,7 +277,7 @@ fn every_table_part_keeps_its_closed_form() {
         } else {
             (2.0 - ramp).max(1.0)
         };
-        // Cubic between the points, with the slopes 2, 0.5 and -1 at them.
+        // Cubic between the points, with the slopes 2, 0 and -1 at them: level where the lines turn.
         let smooth = if ramp < -1.0 {
             2.0 * (ramp + 1.0)
         } else if ramp > 1.0 {
@@ -263,9 +286,9 @@ fn every_table_part_keeps_its_closed_form() {
             let from_low = ramp < 0.0;
             let f: f64 = if from_low { ramp + 1.0 } else { ramp };
             let (low, high, slope_low, slope_high) = if from_low {
-                (0.0, 2.0, 2.0, 0.5)
+                (0.0, 2.0, 2.0, 0.0)
             } else {
-                (2.0, 1.0, 0.5, -1.0)
+                (2.0, 1.0, 0.0, -1.0)
             };
             let (square, cube) = (f * f, f * f * f);
             (2.0 * cube - 3.0 * square + 1.0) * low
@@ -304,6 +327,10 @@ fn every_table_part_keeps_its_closed_form() {
             ("ssp", 1.0 - (1.0 + 1000.0 * time) * (-1000.0 * time).exp()),
             ("ssr", 1.0),
         ];
+        let jumped = curves.between("jmp", time);
+        if jumped.abs() > 1.0 {
+            wrong.push(format!("jmp at {time}: {jumped} leaves the points"));
+        }
         for (name, wanted) in forms {
             let found = curves.between(name, time);
             if (found - wanted).abs() > 3e-3 {
@@ -318,6 +345,8 @@ fn every_table_part_keeps_its_closed_form() {
         let forms = [
             ("word", [7.0, 32.0, 5.0, 0.0, 0.0][rises as usize]),
             ("tru", not_clock),
+            ("bit", [1.0, 0.0, 1.0, 0.0, 0.0][rises as usize]),
+            ("echo", 1.0 - not_clock),
             // The new level of x takes it to state 1 at the first rise; the old one would leave it at 0 for ever.
             ("stb", if rises == 0 { 0.0 } else { 1.0 }),
             ("stt", state),
@@ -355,6 +384,7 @@ fn a_table_that_cannot_be_is_refused_at_its_part() {
             "-1m 0, 1m 1",
             "`points`: row 1 is at -1m: the first may not be below 0",
         ),
+        ("lookup-table", "points", "0 0, ? 1", "`points`: row 2, column 1 is empty"),
         (
             "state-space",
             "b",
@@ -431,6 +461,44 @@ fn a_table_that_cannot_be_is_refused_at_its_part() {
     );
 }
 
+/// What is typed, pasted or put in a file reads by one rule, and what may be read two ways is refused.
+#[test]
+fn numbers_read_the_same_however_they_come_and_are_never_guessed() {
+    let read = |model: &str, param: &str, column: usize, inputs: Option<usize>, text: &str| {
+        let mut arguments = json!({ "model": model, "param": param, "column": column, "text": text });
+        arguments["inputs"] = json!(inputs);
+        Bench::application()
+            .call("read_numbers", arguments)
+            .map(|answer| answer["rows"].clone())
+            .map_err(|refusal| refusal.message)
+    };
+    let points = |column: usize, text: &str| read("LookupTable", "points", column, None, text);
+    let list = |text: &str| read("StateSpace", "b", 0, None, text);
+    let truth = |text: &str| read("TruthTable", "outputs", 0, Some(2), text);
+
+    // A decimal comma, where nothing else can be meant.
+    assert_eq!(points(0, "1,5"), Ok(json!([["1.5"]])));
+    assert_eq!(points(0, "0\t0,5\n1,5\t2\n"), Ok(json!([["0", "0.5"], ["1.5", "2"]])));
+    assert_eq!(points(0, "0,5;1k"), Ok(json!([["0.5", "1k"]])));
+    assert_eq!(points(0, "0,1\n2,3"), Ok(json!([["0", "1"], ["2", "3"]])));
+    assert_eq!(list("1,2,3"), Ok(json!([["1"], ["2"], ["3"]])));
+    for doubtful in [list("0,5\n1,5"), points(0, "1,5 2,5")] {
+        let said = doubtful.expect_err("refused");
+        assert!(said.contains("may be one number or two"), "{said}");
+    }
+    // Empty cells keep their places.
+    assert_eq!(points(0, "1\t\n\t3"), Ok(json!([["1", ""], ["", "3"]])));
+    // A header's unit counts, after a byte order mark too.
+    let timed = read("FromTable", "points", 0, None, "\u{feff}time [ms]\tv\n2\t5\n");
+    assert_eq!(timed, Ok(json!([["0.002", "5"]])));
+    // What does not fit is refused with the counts.
+    let wide = "the pasted rows have 2 columns, and the table has room for 1";
+    assert_eq!(points(1, "1\t2\n3\t4"), Err(wide.to_string()));
+    let narrow = "pasted row 1 has 4 columns: 2 inputs and 1 output are 3, or the output alone 1";
+    assert_eq!(truth("a b c y\n0 0 0 0"), Err(narrow.to_string()));
+    assert_eq!(truth("a b y\n0 1 1"), Ok(json!([["0", "1", "1"]])));
+}
+
 #[test]
 fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed() {
     let application = Bench::application();
@@ -450,6 +518,48 @@ fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed
     assert_eq!(wrong, "`t.csv`, line 3: `1,one` is not all numbers");
     let unit = take("t.csv", "time [V],v\n0,1\n").expect_err("refused");
     assert_eq!(unit, "`t.csv`, line 1: column 1 is in V, and the table takes s");
+
+    // A first row that may be data is never dropped.
+    for (text, said) in [
+        ("0;n/a\n1;2\n", "`t.csv`, line 1: `0;n/a` is not all numbers"),
+        ("O,1\n1,2\n", "`t.csv`, line 1: `O,1` is not all numbers"),
+        ("0\t\n1\t2\n", "`t.csv`, line 1: column 2 is empty"),
+    ] {
+        assert_eq!(take("t.csv", text), Err(said.to_string()));
+    }
+    // A byte order mark hides no row.
+    let marked = take("bom.csv", "\u{feff}0,1\n1,3\n").expect("taken");
+    let arguments = json!({ "directory": directory, "model": "FromTable", "param": "points", "value": marked });
+    assert_eq!(Bench::call(application, "table_file", arguments)["grid"], json!("0 1, 1 3"));
+    let rom = |text: &str| Filled::take(&directory, "Rom", "contents", "rom.hex", text);
+    let addresses = rom("0,0A\n1,1F\n").expect_err("refused");
+    assert!(addresses.contains("may be one number or two"), "{addresses}");
+    let addresses = rom("0;0A\n1;1F\n").expect_err("refused");
+    assert!(addresses.contains("counts up from 0 like addresses"), "{addresses}");
+    let named = rom("address,word\n0, 0A\n1, 1F\n").expect("taken");
+    let arguments = json!({ "directory": directory, "model": "Rom", "param": "contents", "value": named });
+    let held = Bench::call(application, "table_file", arguments);
+    assert_eq!(held["grid"], json!("10 31"));
+    // The rows of a file that cannot be are told by their lines.
+    for (text, said) in [
+        (
+            "t,v\n0,0\n\n2,1\n1,2\n",
+            "row 3 is at 1, below row 2 at 2: sort the rows (`tables/bad.csv`, line 5)",
+        ),
+        ("\u{feff}0;1\n", "needs at least 2 rows (`tables/bad.csv`, line 1)"),
+    ] {
+        let placed = Filled::take(&directory, "FromTable", "points", "bad.csv", text).expect("it reads");
+        design.components[0].params.insert("points".to_string(), placed);
+        let saved = Bench::call(
+            application,
+            "save_project",
+            json!({ "directory": directory, "design": design }),
+        );
+        let message = saved["issues"][0]["message"].as_str().expect("a fault").to_string();
+        assert!(message.ends_with(said), "{message}");
+        assert_eq!(saved["issues"].as_array().map(Vec::len), Some(1), "{saved}");
+        std::fs::remove_file(std::path::Path::new(&directory).join("tables/bad.csv")).expect("removed");
+    }
 
     let value = take("a/t.csv", "# from a scope\ntime (us)\tv\n0\t1\n5\t2k\n").expect("taken");
     assert!(value.starts_with("file:tables/t.csv#"), "{value}");

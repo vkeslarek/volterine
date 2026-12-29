@@ -13,6 +13,12 @@ export interface Filed {
   readonly param: string;
 }
 
+/** Where in a table a text goes: the column of its first cell, and the inputs of a truth table. */
+export interface Place {
+  readonly column: number;
+  readonly inputs?: number | undefined;
+}
+
 /** The core's files of tables. */
 export class TableFiles {
   /** For the folder of the project. */
@@ -32,6 +38,16 @@ export class TableFiles {
     try {
       const answer = await this.backend.call("take_table_file", { directory, ...table, name, text });
       return { value: answer.field("value").text() };
+    } catch (error) {
+      return { fault: Projects.said(error) };
+    }
+  }
+
+  /** The cells of `text` pasted or typed at `place` of a table, as the core reads them, or why it does not. */
+  public async numbers(table: Filed, place: Place, text: string): Promise<{ rows: string[][] } | { fault: string }> {
+    try {
+      const answer = await this.backend.call("read_numbers", { ...table, ...place, text });
+      return { rows: answer.field("rows").list((row) => row.list((cell) => cell.text())) };
     } catch (error) {
       return { fault: Projects.said(error) };
     }

@@ -159,3 +159,20 @@ ROM, Truth table, State machine. The grid and file editors of Properties.
 | T36 | The grid: cells, paste, rows added and dropped, faults at the cell, curve and state diagram, file | TW-28 | vitest `grids` |
 | T37 | A journey in headless Chrome; README | TW-28 | browser `tables` |
 | T38 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+## Numbers into a table (repair after verification 1)
+
+One reader (`number_block.rs`) serves typed cells, pasted blocks and files, by one rule:
+
+- Cells are set apart by tabs if the text has any, else by semicolons, else by commas and blanks.
+- A comma between two digits is a decimal one under tabs or semicolons, or when the whole text is one value. Where commas
+  set cells apart, one that may as well be decimal is refused: beside blanks, or as the only comma of a row of a
+  one-column table.
+- A first row is a header only when no cell of it can be a number and each reads as a name or a unit; a unit scales its
+  column. A byte order mark is skipped.
+- An empty cell stays empty (`?` in the text of the param), marked at its cell and refused in a file.
+- A paste wider than the table, or a truth table's rows of other than inputs and output, is refused with the counts.
+- A ROM file holds words alone, or `address,word` under that header with the addresses in order.
+- Smooth is a monotone cubic (harmonic mean of the neighbouring slopes, level where they turn), and the curve beside
+  the grid is drawn by the same rule.
+

@@ -23,6 +23,7 @@ mod loop_start;
 mod loops;
 pub mod model_readings;
 pub mod netlist;
+pub mod number_block;
 pub mod param_title;
 pub mod piperine;
 pub mod project_folder;
