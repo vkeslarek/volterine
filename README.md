@@ -152,12 +152,16 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 137 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 145 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
   an ideal operational amplifier, controlled sources, switches and transmission lines; clocks and other sources of levels, gates of 2 to 8 inputs,
   flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
   splitters and joiners, delays, and a logic input and output between logic and the circuit; signal sources, maths,
-  continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+  continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks; lookup tables of one
+  and two inputs, a nonlinear resistor, a signal from a table of times, state space, ROM, truth table and state machine. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+- **Fill in a table.** Parts that are tables have a grid in Properties: paste cells from a spreadsheet, add and drop
+  rows, and see the curve or the diagram of the states as you go. A fault is marked at its cell. A table can also come
+  from a file, read with the units of its header and copied into the project, so that the project opens elsewhere.
 - **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
   names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
   and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
@@ -301,8 +305,7 @@ a minute with the large transistor models; after that, runs come from a cache.
 Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
-- Logic has no truth tables, ROM or state machines. Signal blocks have no table source, three-phase source or
-  state-space block. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
+- Signal blocks have no three-phase source. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
   their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
   point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
