@@ -1,7 +1,7 @@
 # Live and Fast Tasks
 
-**Spec**: `spec.md` (behaviours cited VL-nn). **Design**: `design.md`. **Status**: DRAFT; written for the recommended
-answers to Q1 to Q4. **Starts when** Piperine's `live-and-fast` has pushed its T4 and T8.
+**Spec**: `spec.md` (behaviours cited VL-nn). **Design**: `design.md`. **Status**: APPROVED (user, 2026-12-29), with the recommended
+answers to Q1 to Q4. The tasks of the bench view are in `amendment-bench.md`. **Starts when** Piperine's `live-and-fast` has pushed its T4 and T8.
 
 Executors: **Sonnet** writes every task, one task to a commit; an independent **Opus** judges each phase against the
 behaviours it names (an author never verifies). Sizes: S is up to about 150 lines changed, M up to about 500, L more.

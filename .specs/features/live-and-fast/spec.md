@@ -1,7 +1,8 @@
 # Live and Fast Specification
 
-**Status**: DRAFT, for the user to read. Not approved; nothing is built. The four questions at the end are open, and the
-tasks are written for their recommended answers.
+**Status**: APPROVED by the user, 2026-12-29, with the four recommendations of the last section ("Quanto as perguntas,
+aceito todas"). Nothing is built. Amended the same day by `amendment-bench.md` (the bench view: values of the moment, a
+clock, a pace, a scope on a probe, a run with no stop, touching the circuit), which is a DRAFT with its own questions.
 
 **Asked**: by the user, 2026-12-29: "quero que especifique o modo rápido do volterine para irmos vendo depois da entrega
 do piperine". What moved it: a large buck gave 500 thousand points before it settled; "as vezes a gnt não quer precisão,
@@ -174,9 +175,9 @@ whole run or for the stretch one is looking at.
     lifted, and of a fast run; its table SHALL be written into this feature's folder for the user to decide. No part of
     the library changes here (VL-33)
 
-## Questions only the user can answer
+## Questions, answered by the user as recommended (2026-12-29)
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 | --- | --- | --- |
 | Q1 | A new project starts Precise or Fast? | **Precise.** Fast is one click away and stays chosen for that project; a drawing that never asked keeps today's numbers. |
 | Q2 | "One pixel column": of the whole run, or of what is zoomed into when Run is pressed? | **Of the whole run, on the widest plot.** About a thousand to four thousand steps whatever the zoom; a zoom of a hundred times would otherwise ask for a hundred times the steps and stop being fast. Who wants finer types the smallest detail, or runs the stretch precisely. |
