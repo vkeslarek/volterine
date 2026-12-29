@@ -431,3 +431,66 @@ over 20 s and none repeats another; `every_switch...` is close to the limit.
 ## Not judged
 
 The whole gate and the other browser journeys; noise, poles and sensitivity of these parts; the periodic state; large sheets; the dark theme.
+
+# Delivery 8 (switches and power electronics): verification 2
+
+Judged at dbd2363, by someone other than the author: W1 to W6 and what their repairs touch. **Verdict: PASS.** All six
+are repaired. Two small findings are new (W7, W8); neither gives a wrong number.
+
+## The figure in dispute
+
+The default motor with magnets on 5 V RMS, 50 Hz, at 2 ms from rest: **-54.05 rad/s is right**. My own integration, in
+the frame that turns with the rotor and written without the author's, gives -54.35 with the bare 0.5 ohm of a phase and
+-54.05 with the 10 mohm of the source added; Piperine gives -54.01 (with 1 mohm more to read the currents; -54.02
+worked out so). The -6.5 of verification 1 is right only for the sheet it came from, whose values that text left out:
+20 Hz, inertia 100u, friction 100u, a load of 0.02 N·m. There my integration gives -6.51 and Piperine now -6.507. The
+fault was the text of verification 1: it read as if it were the default motor. The test holds the right figure.
+
+## W1 to W6
+
+| | Result | What was run |
+|---|---|---|
+| W1 | PASS | No current at t = 0. Default induction motor: 141.47, 176.88, 149.20, 156.19, 157.07 rad/s at 10, 20, 50, 100, 200 ms (worked out 141.52, 176.75, 149.18, 156.16, 157.05) |
+| W2 | PASS | The help says that an operating point shows the motor at rest, and it does |
+| W3 | PASS | Falling control: changes at 0.5137000 ms (0.5137); integral 0.0051262 V·s |
+| W4 | PASS | Two switches with diode, both on across a supply, stop the run by name; the coil is in the help of all four switches |
+| W5 | PASS | Power taken: 10.0 W behind 1 ohm, 1.391 W behind 5 ohm, 10.0 W on -12 V; the help says what a weak supply, a current source and a slow ramp do |
+| W6 | PASS | A constant draws its value, negative and long too, light and dark. See W7 |
+
+## The further cases
+
+- Magnets, source with 2 mH, 60 rad/s and 0.3 rad at the start, load 0.02 N·m from the start: currents 0 at t = 0 and no
+  jump (-0.10 A after 26 us); speed, angle and current within 0.8 % of mine from 0.1 to 200 ms (speed within 0.024 rad/s).
+- Induction motor, source with 3 mH, 40 rad/s, load 4 N·m from the start: the same, speed within 0.05 rad/s.
+- Operating point, then AC, of a held motor: magnets at 0.3 rad agree with the linear equations to 14 digits at 10 and
+  100 Hz; the induction motor's input current to 11. A DC sweep holds the induction motor at its initial speed and moves
+  the DC motor as it should.
+- Threshold switch: a peak that touches the level, no change; noise, 143 changes in 300 samples; 1 MHz of 10 mV round the
+  level, 40 changes in 20 us; past the level at the start, right; a control that comes to rest on the level, one change.
+  No endless events. Fed back on itself through a lag it stops by name.
+- A peak 0.1 mV over the level, 6 us long, in a run with steps of 10 us, shows as one step of 1 just after the peak. That
+  is inside the solver's tolerance, does not last, and is right with smaller steps: no finding.
+- Two switches with diode: a load between, in parallel, back to back, below a load, across a capacitor behind 1 ohm, a
+  clock and its inverse with no dead time: no false stop.
+- Run again and unchanged: converters, gate driver, inverter, three-phase source, DC motor, energy balances.
+
+## Findings
+
+- **W7 (low, new with W6).** A long Constant turned by a quarter: the body grows along the turned axis, the text stays
+  level, so it leaves the body and covers the part's name. Smallest: a Constant of `123456.789012345`, turned once.
+  Expected: the text inside its body and the name legible. Found: neither. By the widths, from about 6 characters.
+- **W8 (low).** A leg is guarded only when its two switches meet on one net and both outer ends are held by ideal sources.
+  Two switches with diode on 12 V with a shunt of 1 mohm below them: 571 A and no word; the same with a source of 0 V
+  between them, the usual way to read a current. Two logic switches: 6.0 V, no word. The figures are right for the
+  circuit drawn, and the help promises only "across a supply". The help could name the shunt; no test is needed.
+
+## Tests
+
+`power::every_switch_and_power_part_does_what_it_says` 15.9 s, `power::what_these_parts_cannot_do_is_said` 9.5 s, each
+alone: under 20 s, neither repeats another. The browser journey passes. 8 unit tests and 31 of the generator, names and
+types pass. No test is asked for W7 beyond a line in an existing one.
+
+## Not judged
+
+The whole gate; the desktop program; the changes to saving and closing that came with the join; the periodic state,
+noise and sensitivity of the motors; a constant given by an expression, which the application refuses by name.
