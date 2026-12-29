@@ -10,7 +10,7 @@
       "letter": "X",
       "symbol": "opamp",
       "models": ["VoltageControlledVoltageSource"],
-      "ports": ["p", "cp", "cn"], "caption": ["gain {gain:}"],
+      "voltages": [["p", "gnd"], ["cp", "cn"]], "ports": ["p", "cp", "cn"], "caption": ["gain {gain:}"],
       "ties": {"n": "gnd"},
       "starts": {"gain": "100k"},
       "common": ["gain"]

@@ -9,7 +9,10 @@
     "frequency_modulated": "source",
     "amplitude_modulated": "source"
   },
+  "meter": {"model": "VoltageSource", "params": {"dc": "0"}},
+  "edge_step": "EdgeStep",
   "carried": {
+    "EdgeStep": "edge_step",
     "Port": "port"
   },
   "waveforms": {
@@ -17,12 +20,15 @@
     "models": ["pulse", "sine", "exponential", "piecewise_linear", "frequency_modulated", "amplitude_modulated"],
     "captions": {
       "pulse": ["{v1:} to {v2:*},", "{per:s}"],
-      "sine": ["{va:*}", "{freq:Hz}"],
+      "sine": ["{vo?:*} +", "{va:*}", "{freq:Hz}"],
       "exponential": ["{v1:} to {v2:*}"],
       "piecewise_linear": ["PWL"],
       "frequency_modulated": ["FM {va:*}", "{fc:Hz}"],
       "amplitude_modulated": ["AM {vmo:*}", "{fc:Hz}"]
     },
+    "times": {"sine": [{"frequency": "freq"}, {"rate": "theta"}], "exponential": [{"time": "tau1"}, {"time": "tau2"}], "frequency_modulated": [{"modulated": ["fc", "mdi", "fm"]}], "amplitude_modulated": [{"frequency": "fc"}, {"frequency": "fm"}]},
+    "edges": {"pulse": {"train": ["td", "tr", "pw", "tf", "per", "np"]}, "piecewise_linear": {"points": ["points", "td", "r"]}},
+    "followed": {"pulse": ["td", "tr", "tf", "pw", "per"], "sine": ["td"], "exponential": ["td1", "td2"], "piecewise_linear": ["r", "td"], "frequency_modulated": ["td"], "amplitude_modulated": ["td"]},
     "starts": {
       "pulse": {"v1": "0", "v2": "1", "td": "0", "tr": "1n", "tf": "1n", "pw": "0.5m", "per": "1m"},
       "sine": {"vo": "0", "va": "1", "freq": "1k"},
@@ -170,7 +176,7 @@
       "numbered": "number",
       "has_waveform": true,
       "signal": "V",
-      "ports": ["p"], "caption": ["#{number:}", "{impedance:Ω}"],
+      "voltages": [["p", "gnd"]], "ports": ["p"], "caption": ["#{number:}", "{impedance:Ω}"],
       "starts": {"impedance": "50"},
       "common": ["number", "impedance", "dc", "acmag", "acphase"]
     }

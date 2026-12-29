@@ -287,6 +287,26 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-034
+- **Decision**: What an operating point says of the parts is in `operating.json` beside the result, by the identities of
+  the parts; a voltage is matched to a net of the drawing by the identities of its terminals, and a net that was joined or
+  cut has none.
+- **Reason**: A value shown on another net or part than it was worked out for misleads; a name says nothing of that.
+- **Trade-off**: A net drawn again as it was, of parts laid anew, shows nothing until the next run.
+- **Scope**: `results/operating.rs`, `ui/src/model/Operating.ts`
+- **Date**: 2026-12-28
+- **Status**: active
+
+### AD-035
+- **Decision**: The currents and voltages of a part in Properties come from the solved circuit, through a 0 V source in
+  series with each terminal; the small-signal values and the rule of the region are data in `catalog/readings.json`, each
+  value held to a finite difference of the terminal current.
+- **Reason**: Models report by their own conventions; a sign or factor worked out from a report was wrong in several.
+- **Trade-off**: The operating point runs a circuit of its own, and a new model needs an entry and a proof.
+- **Scope**: `catalog/readings.json`, `model_readings.rs`
+- **Date**: 2026-12-28
+- **Status**: active
+
 ### AD-036
 - **Decision**: Each wire has a type, so that a sheet can be purely analog or purely digital; ADC and DAC parts join the two; the digital wire has a slightly different colour, a dark blue; new parts and boxes take their inspiration from MATLAB, and the library is to be very complete. The logic parts with electrical terminals, accepted on 2026-12-27, are withdrawn. (AD-034 and AD-035 are on `feature/operating-point`.)
 - **Reason**: The user, 2026-12-28: "cada wire tenha tipos para podermos fazer circuitos puramente analógicos ou puramente digitais, tendo componentes ADC e DAC para intercâmbio, sendo que o wire digital deveria ter uma cor um pouquinho diferente (tipo um azul escuro??). Eu gostaria que pegasse inspiração no matlab para criar novos componentes e caixinhas [...] uma biblioteca bem completa".
@@ -319,6 +339,7 @@ The user's first.
 - **Feature**: `.specs/features/analyses-and-results`, approved by the user on 2026-12-28 with the five recommendations of its design, section 11
 - **Delivery 1**: implemented on `feature/results-area`; awaits an independent verification and the person's native measure
   (`tasks.md`, "The native measure")
+- **Delivery 2**: implemented on `feature/operating-point`; awaits an independent verification
 - **Next step**: the deliveries of its design, section 10, in order; each on its own branch, verified by someone who did not write it, then merged
 
 ### Feature specified and approved (2026-12-28)

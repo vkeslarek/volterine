@@ -10,6 +10,7 @@ include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 piperine-api = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
 piperine-analog-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
+piperine-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
 piperine-language = { git = "https://github.com/vkeslarek/piperine.git", rev = "8b5e8bcb1b020942d56017ab962b1c237520deb1" }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
@@ -25,3 +26,8 @@ workspace = true
 [[bin]]
 name = "volterine-worker"
 path = "src/bin/worker.rs"
+
+# The proof of the models that take up to a minute each to compile: outside the gate, run by name.
+[[test]]
+name = "heavy_models"
+test = false

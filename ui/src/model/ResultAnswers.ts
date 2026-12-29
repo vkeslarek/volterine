@@ -1,9 +1,10 @@
 /** The results of a project as the core tells them, typed and read. */
 
+import { ANALYSES } from "./Design";
 import type { Json } from "./Json";
 
 /** The analyses, in the order their tabs stand. */
-export const RESULT_ANALYSES = ["op", "dc", "ac", "transient"] as const;
+export const RESULT_ANALYSES = ANALYSES;
 
 /** One analysis with a result. */
 export type ResultAnalysis = (typeof RESULT_ANALYSES)[number];
@@ -12,7 +13,7 @@ export type ResultAnalysis = (typeof RESULT_ANALYSES)[number];
 export const RESULT_STATES = ["running", "done", "stopped", "disk", "failed"] as const;
 
 /** What a signal is of: a net, or what a probe reads. */
-export const SIGNAL_KINDS = ["net", "voltage", "current"] as const;
+export const SIGNAL_KINDS = ["net", "voltage", "current", "quantity"] as const;
 
 /** One kind of signal. */
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
@@ -44,8 +45,20 @@ export interface ScaleName {
   readonly logarithmic: boolean;
 }
 
+/** A cell of a table: a number, or a word. */
+export type TableValue = number | string;
+
+/** The table of an analysis that gives one. */
+export interface ResultTable {
+  readonly columns: readonly { readonly title: string; readonly unit: string }[];
+  readonly rows: readonly (readonly TableValue[])[];
+}
+
 /** One result. */
 export interface ResultSummary {
+  readonly table: ResultTable | undefined;
+  /** The reference impedance of each port of an S-parameter result. */
+  readonly references: readonly number[];
   readonly analysis: ResultAnalysis;
   readonly run: string;
   /** Absent when the result cannot be read. */
@@ -60,6 +73,55 @@ export interface ResultSummary {
   readonly stale: boolean;
   /** Why the result cannot be read. */
   readonly gone: string | undefined;
+  /** Whether a run of this analysis failed after the one that gave it. */
+  readonly superseded: boolean;
+}
+
+/** What an operating point says beyond its readings: the parts' currents and the terminals that were on ground. */
+export interface OperatingParts {
+  /** `identity.port` of each terminal that was on ground. */
+  readonly grounded: readonly string[];
+  /** The current into the first terminal of each part, by identity; absent where there is none. */
+  readonly currents: ReadonlyMap<string, number | undefined>;
+}
+
+/** That file of one run, or why it cannot be read. */
+export type OperatingData =
+  | { readonly run: string; readonly parts: OperatingParts; readonly gone?: undefined }
+  | { readonly run: string; readonly parts?: undefined; readonly gone: string };
+
+/** A value a model reports. */
+export interface ModelValue {
+  readonly name: string;
+  readonly value: number | undefined;
+  readonly about: string;
+}
+
+/** Where the values of a part's model are: they are read once someone looks. */
+export const MODEL_STATES = ["fetching", "ready", "failed"] as const;
+
+/** One line of the panel: what it is and its number, absent until it is read or when there is none. */
+export interface DeviceLine {
+  readonly name: string;
+  readonly title: string;
+  readonly unit: string;
+  readonly value: number | undefined;
+}
+
+/** What is shown of one part at an operating point. */
+export interface DeviceReadout {
+  /** The currents into the terminals of a part of more than two and the voltages between them, from the circuit. */
+  readonly terminals: readonly DeviceLine[];
+  /** The values of the model shown first. */
+  readonly main: readonly DeviceLine[];
+  /** The region, for a model that has a rule. */
+  readonly region: { readonly say: string | undefined } | undefined;
+  readonly all: readonly ModelValue[];
+  /** The voltages the model reports inside its series resistances. */
+  readonly inside: readonly ModelValue[];
+  readonly state: (typeof MODEL_STATES)[number];
+  /** Why the model's values could not be read. */
+  readonly fault: string | undefined;
 }
 
 /** Readers of the answers about results. */
@@ -67,6 +129,46 @@ export class ResultAnswers {
   /** The results of a project. */
   public static list(json: Json): ResultSummary[] {
     return json.field("results").list((each) => ResultAnswers.summary(each));
+  }
+
+  /** The parts of an operating point. */
+  public static operating(json: Json): OperatingParts {
+    const currents = json.field("parts").list((part) => {
+      const current = part.field("current").optional((value) => value.number());
+      return [part.field("id").text(), current] as const;
+    });
+    return { grounded: json.field("grounded").list((each) => each.text()), currents: new Map(currents) };
+  }
+
+  /** What is shown of one part; nothing when the operating point has no such part. */
+  public static device(json: Json): DeviceReadout | undefined {
+    return json.optional((device) => {
+      const lines = (name: string): DeviceLine[] =>
+        device.field(name).list((each) => ({
+          name: each.field("name").text(),
+          title: each.field("title").text(),
+          unit: each.field("unit").text(),
+          value: each.field("value").optional((value) => value.number()),
+        }));
+      const values = (name: string): ModelValue[] =>
+        device.field(name).list((each) => ({
+          name: each.field("name").text(),
+          value: each.field("value").optional((value) => value.number()),
+          about: each.field("about").optional((about) => about.text()) ?? "",
+        }));
+      const state = device.field("values");
+      return {
+        terminals: lines("terminals"),
+        main: lines("main"),
+        region: device.field("region").optional((region) => ({
+          say: region.field("say").optional((say) => say.text()),
+        })),
+        all: values("all"),
+        inside: values("inside"),
+        state: state.field("state").choice(MODEL_STATES),
+        fault: state.field("fault").optional((fault) => fault.text()),
+      };
+    });
   }
 
   /** The values of the columns asked for at one place; a value that is no number is `NaN`. */
@@ -96,9 +198,23 @@ export class ResultAnswers {
         value: reading.field("value").optional((value) => value.number()),
       })),
       notes: json.field("notes").list((note) => note.text()),
+      table: json.field("table").optional((table) => ResultAnswers.table(table)),
+      references: json.field("references").list((each) => each.number()),
       elapsed: json.field("elapsed").number(),
       stale: json.field("stale").boolean(),
       gone: json.field("gone").optional((gone) => gone.text()),
+      superseded: json.field("superseded").boolean(),
+    };
+  }
+
+  /** A table. */
+  private static table(json: Json): ResultTable {
+    return {
+      columns: json.field("columns").list((column) => ({
+        title: column.field("title").text(),
+        unit: column.field("unit").text(),
+      })),
+      rows: json.field("rows").list((row) => row.list((cell) => cell.numberOrText())),
     };
   }
 

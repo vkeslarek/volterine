@@ -1,0 +1,81 @@
+{
+  "analyses": [
+    {
+      "id": "noise",
+      "title": "Noise",
+      "about": "The noise at an output, and what each part adds to it.",
+      "fields": [
+        {"id": "output", "title": "Output", "kind": "output"},
+        {"id": "input", "title": "Input source", "kind": "source", "optional": true, "stimulated": true},
+        {"id": "from", "title": "From", "unit": "Hz", "kind": "number", "default": "10"},
+        {"id": "to", "title": "To", "unit": "Hz", "kind": "number", "default": "100M"},
+        {"id": "per_decade", "title": "Points per decade", "kind": "count", "default": "10", "more": true}
+      ]
+    },
+    {
+      "id": "sp",
+      "title": "S parameters",
+      "about": "How waves pass between the ports of the sheet.",
+      "ports": true,
+      "fields": [
+        {"id": "from", "title": "From", "unit": "Hz", "kind": "number", "default": "1M"},
+        {"id": "to", "title": "To", "unit": "Hz", "kind": "number", "default": "1G"},
+        {"id": "per_decade", "title": "Points per decade", "kind": "count", "default": "20", "more": true}
+      ]
+    },
+    {
+      "id": "pz",
+      "title": "Poles and zeros",
+      "about": "The frequencies at which the response from a source to an output grows or vanishes.",
+      "fields": [
+        {"id": "input", "title": "Input source", "kind": "source"},
+        {"id": "output", "title": "Output", "kind": "output"}
+      ]
+    },
+    {
+      "id": "tf",
+      "title": "Transfer function",
+      "about": "The DC gain from a source to an output, and the resistance seen at each.",
+      "fields": [
+        {"id": "input", "title": "Input source", "kind": "source"},
+        {"id": "output", "title": "Output", "kind": "output"}
+      ]
+    },
+    {
+      "id": "sens",
+      "title": "Sensitivity",
+      "about": "How much each value of a part moves the DC voltage of an output.",
+      "fields": [
+        {"id": "output", "title": "Output", "kind": "output"},
+        {"id": "params", "title": "Values", "kind": "params"}
+      ]
+    },
+    {
+      "id": "pss",
+      "title": "Periodic steady state",
+      "about": "One period of the circuit once it has settled, without waiting for it in a transient.",
+      "fields": [
+        {"id": "period", "title": "Period", "unit": "s", "kind": "period"},
+        {"id": "tstab", "title": "Settling time", "unit": "s", "kind": "number", "optional": true, "more": true},
+        {"id": "max_step", "title": "Largest step", "unit": "s", "kind": "number", "optional": true, "more": true}
+      ],
+      "refuses": [
+        {"keeps_past": true, "why": "it keeps the past of its waves, and Piperine's periodic state starts without it: use a long transient"},
+        {"waveforms": ["pulse", "piecewise_linear"], "why": "it keeps the time of its next corner, so no period is found: use a sine, or a long transient"},
+        {"models": ["Bjt", "Vbic", "Jfet2", "Hfet1"], "why": "it keeps the time of its last step, so no period repeats"},
+        {"models": ["LossyTransmissionLine", "Hisim2"], "why": "it takes far too long: hours where the others take seconds"},
+        {"models": ["Clock", "LogicInput"], "why": "it cannot follow logic that switches, so no period is found"},
+        {"models": ["DFlipFlop"], "closed_loops": true, "why": "it keeps a value, and no periodic state is found with one: use a long transient"}
+      ],
+      "warns": [
+        {"models": ["VoltageControlledSwitch", "CurrentControlledSwitch"], "why": "it may fail when a switch opens or closes within the period"}
+      ]
+    }
+  ],
+  "periods": {
+    "sine": {"frequency": "freq"},
+    "pulse": {"time": "per"},
+    "frequency_modulated": {"frequency": "fm"},
+    "amplitude_modulated": {"frequency": "fm"}
+  }
+}

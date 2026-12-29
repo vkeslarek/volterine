@@ -1,6 +1,6 @@
 {
   "format": "volterine-design",
-  "version": 1,
+  "version": 2,
   "components": [
     {"name": "M1", "part": "nmos", "model": "Mos1", "at": [20, 10], "turn": 0, "mirror": false, "params": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "110u", "lambda": "0.04"}},
     {"name": "M2", "part": "pmos", "model": "Mos1", "at": [20, 0], "turn": 0, "mirror": false, "params": {"l": "1u", "w": "20u", "vto": "-0.7", "kp": "50u", "lambda": "0.05"}},

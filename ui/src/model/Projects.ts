@@ -25,13 +25,18 @@ export class Projects {
     this.editing = editing;
   }
 
+  /** What an error says. */
+  public static said(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
   /** Runs `work` and shows its refusal as the notice; answers whether it went well. */
   public async attempt(work: () => Promise<void>): Promise<boolean> {
     try {
       await work();
       return true;
     } catch (error) {
-      this.store.set({ notice: error instanceof Error ? error.message : String(error) });
+      this.store.set({ notice: Projects.said(error) });
       return false;
     }
   }
@@ -76,7 +81,8 @@ export class Projects {
     }
     return this.attempt(async () => {
       const answer = await this.backend.call("save_project", { directory, design: tab.design });
-      this.store.update({ saved: tab.design, issues: Answers.issues(answer) }, directory);
+      const inTheWay = Answers.inTheWay(answer);
+      this.store.update({ saved: tab.design, issues: Answers.issues(answer), inTheWay }, directory);
     });
   }
 
@@ -107,11 +113,17 @@ export class Projects {
     this.store.set({ tabs: rest, active: next, run: kept, dialog: { kind: "none" } });
   }
 
-  /** Saves and closes. */
+  /** Saves and closes; a save that something stood in the way of keeps the tab, so that it is read. */
   public async saveAndClose(directory: string): Promise<void> {
-    if (await this.save(directory)) {
-      this.close(directory, true);
+    if (!(await this.save(directory))) {
+      return;
     }
+    const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
+    if (tab !== undefined && tab.inTheWay.length > 0) {
+      this.store.set({ active: directory, dialog: { kind: "none" } });
+      return;
+    }
+    this.close(directory, true);
   }
 
   /** Asks for the faults of the drawing in view. */

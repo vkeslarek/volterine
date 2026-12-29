@@ -2,16 +2,24 @@
 
 #![cfg(test)]
 
+mod analyses;
 mod catalog_files;
+mod drawing;
+mod faults;
 mod gate_flip_flops;
 mod generator;
 mod logic;
 mod logic_start;
+mod mixed_analyses;
 mod netlist;
+mod operating;
 mod parts;
 mod project;
+mod proof;
 mod results;
 mod simulation;
+mod small_signal;
+mod steps;
 mod support;
 mod titles;
 mod types;

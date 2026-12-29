@@ -11,6 +11,8 @@ import type { Orientation, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { Laid } from "./Laid";
 import { Moving, Transforms, type Transform } from "./Moving";
+import { Results } from "./Results";
+import { SheetValues } from "./SheetValues";
 import { Names } from "./Names";
 import type { History } from "./History";
 import { Sliding } from "./Sliding";
@@ -396,10 +398,14 @@ export class Editing {
     }
   }
 
-  /** Shows the whole drawing. */
+  /** Shows the whole drawing, with the values written around it. */
   public fit(): void {
-    const box = this.store.sheet()?.bounds();
-    const [width, height] = this.store.get().area;
+    const sheet = this.store.sheet();
+    const drawn = sheet?.bounds();
+    const { area, values } = this.store.get();
+    const [width, height] = area;
+    const operating = Results.operatingOf(this.store.tab()?.results);
+    const box = sheet && drawn && SheetValues.around(drawn, SheetValues.of(sheet, operating, values));
     const viewport = box === undefined ? new Viewport() : Viewport.fit(box, width, height);
     this.store.update({ viewport });
   }

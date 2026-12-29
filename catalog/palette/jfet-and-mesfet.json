@@ -15,7 +15,7 @@
       "letter": "J",
       "symbol": "njfet",
       "models": ["Jfet", "Jfet2"],
-      "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
+      "voltages": [["d", "s"], ["g", "s"], ["g", "d"]], "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
       "sets": {"polarity": ["Njf"]},
       "starts": {"vt0": "-2", "beta": "1m"},
       "common": ["area", "m", "vt0", "beta", "lambda"]
@@ -27,7 +27,7 @@
       "letter": "J",
       "symbol": "pjfet",
       "models": ["Jfet", "Jfet2"],
-      "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"], ["g", "d"]], "ports": ["d", "g", "s"], "caption": ["{vt0:V}"],
       "sets": {"polarity": ["Pjf"]},
       "starts": {"vt0": "-2", "beta": "1m"},
       "common": ["area", "m", "vt0", "beta", "lambda"]
@@ -39,7 +39,7 @@
       "letter": "Z",
       "symbol": "nmesfet",
       "models": ["Mesfet", "Mesa", "Hfet1", "Hfet2"],
-      "ports": ["d", "g", "s"],
+      "voltages": [["d", "s"], ["g", "s"], ["g", "d"]], "ports": ["d", "g", "s"],
       "sets": {"polarity": ["Nmf", "Nhfet"]},
       "common": ["area", "m", "vt0", "vto", "beta", "lambda"]
     },
@@ -50,7 +50,7 @@
       "letter": "Z",
       "symbol": "pmesfet",
       "models": ["Mesfet", "Mesa", "Hfet1", "Hfet2"],
-      "ports": ["d", "g", "s"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"], ["g", "d"]], "ports": ["d", "g", "s"],
       "sets": {"polarity": ["Pmf", "Phfet"]},
       "common": ["area", "m", "vt0", "vto", "beta", "lambda"]
     }

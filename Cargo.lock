@@ -5375,6 +5375,7 @@ dependencies = [
  "piperine-analog-solver",
  "piperine-api",
  "piperine-language",
+ "piperine-solver",
  "rustix",
  "serde",
  "serde_json",

@@ -628,6 +628,117 @@ button.part[aria-pressed="true"] {
   stroke-width: 0.24;
 }
 
+/* The operating point on the sheet: small text in the colour of the probe that reads the same quantity. */
+.sheet-values {
+  pointer-events: none;
+}
+
+.sheet-values text {
+  font: 500 0.85px var(--font-mono);
+  text-rendering: geometricPrecision;
+}
+
+.sheet-value.voltage {
+  fill: var(--ana);
+}
+
+.sheet-value.current {
+  fill: var(--dig);
+}
+
+.sheet-values.stale text,
+.value-tip.stale span,
+.device.stale dd {
+  fill: var(--muted);
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.value-tip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s1) var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 500 12px var(--font-mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.value-tip .voltage {
+  color: var(--ana);
+}
+
+.value-tip .current {
+  color: var(--dig);
+}
+
+.values-note {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  max-width: min(360px, 80%);
+  margin: 0;
+  padding: var(--s1) var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--warn);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.values-switch {
+  display: inline-flex;
+  align-items: center;
+}
+
+.values-switch .caption {
+  margin-right: var(--s1);
+  color: var(--muted);
+}
+
+.values-switch button {
+  border-radius: 0;
+  padding: var(--s1) var(--s2);
+}
+
+.values-switch button:first-of-type {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.values-switch button:last-of-type {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.values-switch button[aria-checked="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.device dl {
+  margin: 0;
+}
+
+.device dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--s2);
+  padding: 1px 0;
+}
+
+.device dt {
+  color: var(--muted);
+}
+
+.device dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
 .ghost {
   opacity: 0.6;
 }
@@ -1703,6 +1814,236 @@ details.more summary {
   color: var(--muted);
 }
 
+.device h4 {
+  margin: var(--s2) 0 var(--s1);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sources-line {
+  margin: 0 var(--s3);
+}
+
+button.link {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* The run dialog: the analyses with their ticks beside the values of the one in view. */
+.run-settings {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.analyses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analyses li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.analyses button {
+  flex: 1;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+}
+
+.analyses button[aria-checked="true"] {
+  background: var(--code-bg);
+  border-color: var(--line);
+  font-weight: 600;
+}
+
+.run-values {
+  min-width: 0;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.run-values > .hint {
+  margin-top: 0;
+}
+
+.run-values select {
+  width: 100%;
+}
+
+.ticks {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ticks label {
+  display: inline-flex;
+  gap: var(--s1);
+  align-items: center;
+}
+
+/* Beside curves, the table of an analysis takes what it needs and no more. */
+.plot-column ~ .table-view {
+  flex: 0 1 auto;
+  max-width: 36%;
+  border-left: 1px solid var(--line);
+}
+
+.root-map,
+.reflection-chart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  margin: 0;
+  padding: var(--s2);
+}
+
+.root-map {
+  flex: 1;
+  min-width: 0;
+}
+
+.reflection-chart {
+  flex: 0 1 34%;
+  min-width: 220px;
+}
+
+.root-map svg,
+.reflection-chart svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.root-map text {
+  font-size: 13px;
+  fill: var(--muted);
+}
+
+.root-left {
+  fill: var(--muted);
+  opacity: 0.12;
+}
+
+.chart-axis,
+.chart-edge,
+.chart-grid * {
+  fill: none;
+  stroke: var(--grid);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-edge,
+.chart-axis {
+  stroke: var(--muted);
+}
+
+.root path,
+.root circle {
+  fill: none;
+  stroke: var(--ana);
+  stroke-width: 2;
+}
+
+.root .root-hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.root.unstable path {
+  stroke: var(--error);
+}
+
+.trajectory {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke: currentcolor;
+}
+
+/* The second of two curves is dashed, so that one that lies on the other hides nothing. */
+.trajectory.dashed {
+  stroke-dasharray: 7 5;
+}
+
+.chart-legend li.dashed {
+  text-decoration: underline dashed 2px;
+  text-underline-offset: 4px;
+}
+
+.dot {
+  fill: currentcolor;
+}
+
+.chart-cursor {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.series-0 {
+  color: var(--ana);
+}
+
+.series-1 {
+  color: var(--accent);
+}
+
+.series-2 {
+  color: var(--dig);
+}
+
+.series-3 {
+  color: var(--warn);
+}
+
+.chart-legend {
+  display: flex;
+  gap: var(--s3);
+  margin: var(--s1) 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chart-legend .hint {
+  font-weight: normal;
+}
+
+.reflection-chart figcaption {
+  min-height: 3.6em;
+  font-size: 12px;
+  text-align: center;
+  user-select: text;
+}
+
+tr.fault-item td {
+  color: var(--error);
+}
+
+/* A tick is as wide as its box, not as a field. */
+.analyses input,
+.ticks input {
+  width: auto;
+}
+
 /* The part a fault offers, under its sentence. */
 .item.offer {
   color: var(--accent);
@@ -1720,6 +2061,11 @@ rect.mark {
 /* The ring of an open one keeps its width as it grows, so that it never reads as filled. */
 rect.mark.terminal {
   stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));
+}
+
+/* A number and its unit are one word in a table of an analysis; the table scrolls sideways when it must. */
+.table-view .readings td {
+  white-space: nowrap;
 }
 
 /* While a wire is in hand: what it joins is lit, what takes a converter is marked, the rest is dim. */

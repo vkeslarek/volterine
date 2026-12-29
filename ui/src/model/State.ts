@@ -3,13 +3,15 @@
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
+import type { AnalysisForm, LargestStep } from "./Forms";
 import type { Design } from "./Design";
 import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
 import { History } from "./History";
 import type { PlotState } from "./Plot";
-import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
+import type { OperatingData, ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Selection } from "./Keys";
+import type { ValuesShown } from "./SheetValues";
 import { Shelves, type Shelf } from "./Shelf";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
@@ -25,6 +27,8 @@ export interface ResultsView {
   readonly list: readonly ResultSummary[];
   readonly shown: ResultAnalysis | undefined;
   readonly plots: Readonly<Partial<Record<ResultAnalysis, PlotState>>>;
+  /** The parts of the operating point, of the run they were read from. */
+  readonly operating: OperatingData | undefined;
 }
 
 /** The results area of the window. */
@@ -45,6 +49,8 @@ export interface Tab {
   readonly selection: Selection;
   readonly viewport: Viewport;
   readonly issues: readonly Issue[];
+  /** What stood in the way of the last save: it stays until a later save answers, whatever is edited. */
+  readonly inTheWay: readonly Issue[];
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
@@ -67,6 +73,8 @@ export interface Run {
   readonly analysis: ResultAnalysis | undefined;
   readonly job: number | undefined;
   readonly status: JobStatus | undefined;
+  /** The analyses asked for with a cancelled one and not run. */
+  readonly left?: readonly ResultAnalysis[];
 }
 
 /** The colours asked for. */
@@ -97,7 +105,13 @@ export interface State {
   readonly run: Run | undefined;
   readonly results: Area;
   readonly advice: readonly string[];
+  /** The forms of the analyses of the catalog, of the drawing whose run dialog is open. */
+  readonly forms: readonly AnalysisForm[];
+  /** The largest step of its transient while none is set. */
+  readonly step: LargestStep | undefined;
   readonly theme: Theme;
+  /** What the switch puts of the operating point on the sheet. */
+  readonly values: ValuesShown;
   /** The favourites and the parts last placed. */
   readonly shelf: Shelf;
   /** The folder the last project was made in. */
@@ -130,7 +144,10 @@ export class States {
       run: undefined,
       results: { open: false, full: false, height: 320 },
       advice: [],
+      forms: [],
+      step: undefined,
       theme,
+      values: "off",
       parent,
       shelf,
       notice: undefined,
@@ -149,14 +166,20 @@ export class States {
       selection: new Set(),
       viewport,
       issues: [],
+      inTheWay: [],
       found: undefined,
-      results: { list: [], shown: undefined, plots: {} },
+      results: { list: [], shown: undefined, plots: {}, operating: undefined },
     };
   }
 
   /** Whether a run is under way. */
   public static busy(run: Run | undefined): boolean {
     return run !== undefined && (run.status === undefined || run.status.state === "running");
+  }
+
+  /** What the list of problems shows: what stood in the way of the save, then the faults of the drawing. */
+  public static problems(tab: Tab): readonly Issue[] {
+    return [...tab.inTheWay, ...tab.issues];
   }
 
   /** The tab in view. */

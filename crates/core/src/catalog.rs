@@ -35,9 +35,22 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// -1 for the part whose voltages and currents conduct the other way, such as a P-type transistor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<i8>,
+    /// The voltages the panel shows of a part of more than two terminals, each from a port to a port or to `gnd`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voltages: Vec<[String; 2]>,
     /// The array port whose length a param of the part sets, one terminal for each element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeats: Option<Repeats>,
+    /// The times its params speak of, which the largest step of a run in time is taken from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub times: Vec<TimeRule>,
+    /// Its params in seconds or hertz that bound no step: the simulator lands on their edges, or its own control of
+    /// the step follows the charge they store.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub followed: Vec<String>,
     /// Ports that may be left with nothing on them, such as an output nobody reads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub may_be_open: Vec<String>,
@@ -115,6 +128,13 @@ pub struct Part {
     pub signal: Option<String>,
 }
 
+impl Part {
+    /// Whether the part has two terminals and no tie, so that one current tells of both.
+    pub fn has_two_terminals(&self) -> bool {
+        self.ports.len() == 2 && self.ties.is_empty()
+    }
+}
+
 /// A port that a param of the part makes longer or shorter.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,8 +187,57 @@ pub struct Waveforms {
     pub models: Vec<String>,
     /// The values each starts with.
     pub starts: IndexMap<String, Params>,
+    /// The times the params of each speak of.
+    #[serde(default)]
+    pub times: IndexMap<String, Vec<TimeRule>>,
+    /// The params in seconds or hertz of each that bound no step: the simulator lands on the corners they make.
+    #[serde(default)]
+    pub followed: IndexMap<String, Vec<String>>,
+    /// The edges the params of each make, on which a run in time is stepped finer.
+    #[serde(default)]
+    pub edges: IndexMap<String, EdgeRule>,
     /// What is written under a source that has each, as a part's caption; the unit `*` is the source's.
     pub captions: IndexMap<String, Vec<String>>,
+}
+
+/// How params say a time that the simulator does not land on by itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TimeRule {
+    /// A param that is a time.
+    Time(String),
+    /// A param that is a frequency: its period.
+    Frequency(String),
+    /// A param that is a rate, per second: the time it takes.
+    Rate(String),
+    /// A carrier frequency, an index and the frequency that modulates it: the period at the fastest of the swing,
+    /// `carrier + min(index, carrier / modulation) * modulation`, as the library clamps it.
+    Modulated([String; 3]),
+    /// The delay of a line: its first param, else the second, wavelengths, over the third, a frequency.
+    LineDelay([String; 3]),
+    /// The delay of a line by inductance and capacitance per length, and its length: `length * sqrt(l * c)`.
+    WaveDelay([String; 3]),
+}
+
+impl TimeRule {
+    /// The params the rule reads.
+    pub fn params(&self) -> impl Iterator<Item = &str> {
+        let found: &[String] = match self {
+            TimeRule::Time(name) | TimeRule::Frequency(name) | TimeRule::Rate(name) => std::slice::from_ref(name),
+            TimeRule::Modulated(names) | TimeRule::LineDelay(names) | TimeRule::WaveDelay(names) => names,
+        };
+        found.iter().map(String::as_str)
+    }
+}
+
+/// How params say the edges of a waveform.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeRule {
+    /// A pulse train: its delay, rise time, width, fall time, period and number of pulses.
+    Train([String; 6]),
+    /// Points, each a time and a value; their delay, and the time of one of them that they repeat from.
+    Points([String; 3]),
 }
 
 /// A supply symbol: a net label drawn as a bar.
@@ -181,6 +250,16 @@ pub struct Supply {
     pub label: String,
     /// The id of its symbol.
     pub symbol: String,
+}
+
+/// The element of 0 V that an operating point puts in series with a terminal, to read what enters it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Meter {
+    /// The module, of two ports: a voltage source.
+    pub model: String,
+    /// Its params, which make it 0 V.
+    pub params: Params,
 }
 
 /// A heading of the palette that no type of wire names.
@@ -214,6 +293,10 @@ pub struct Palette {
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.
     pub model_starts: IndexMap<String, Params>,
+    /// The element that reads the current into a terminal.
+    pub meter: Meter,
+    /// The module placed beside a source for each edge of its waveform, which bounds the step while it lasts.
+    pub edge_step: String,
     /// The supply symbols.
     pub supplies: Vec<Supply>,
     /// The parts.

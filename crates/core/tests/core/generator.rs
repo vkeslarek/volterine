@@ -212,6 +212,29 @@ fn each_fault_is_on_its_element() {
 }
 
 #[test]
+fn two_points_at_one_time_are_named_with_what_to_change() {
+    let cases = [
+        ("0 0, 1m 1, 1m 0", "two points are at 1m: give the second a later time"),
+        ("0 0, 2m 1, 1m 0", "the point at 1m comes after the one at 2m"),
+    ];
+    for (points, told) in cases {
+        let mut design = Drawing::new()
+            .part("V1", "voltage-pulse", [0, 0])
+            .part("R1", "resistor", [10, 0])
+            .net("a", &["V1.p", "R1.p"])
+            .net("gnd", &["V1.n", "R1.n"])
+            .design;
+        let waveform = design.components[0].waveform.as_mut().expect("a waveform");
+        waveform.model = "piecewise_linear".to_string();
+        waveform.params = [("points".to_string(), points.to_string())].into_iter().collect();
+        let issues = Generator::new(Bench::catalog()).generate(&design, "points").issues;
+        let messages: Vec<&str> = issues.iter().map(|issue| issue.message.as_str()).collect();
+        assert!(messages.iter().any(|message| message.contains(told)), "{messages:?}");
+        assert_eq!(issues[0].element.as_deref(), Some("V1"));
+    }
+}
+
+#[test]
 fn a_name_the_simulator_keeps_is_refused_where_it_would_not_run() {
     let generator = Generator::new(Bench::catalog());
     let faults = |drawing: &Drawing| -> Vec<String> {

@@ -45,8 +45,8 @@ export interface Probe {
   readonly at?: Point;
 }
 
-/** The analyses of the run dialog. */
-export const ANALYSES = ["op", "dc", "ac", "transient"] as const;
+/** The analyses of the run dialog, in the order a run does them. */
+export const ANALYSES = ["op", "dc", "ac", "transient", "noise", "sp", "pz", "tf", "sens", "pss"] as const;
 
 /** One analysis. */
 export type Analysis = (typeof ANALYSES)[number];
@@ -66,6 +66,10 @@ export interface RunSettings {
   readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
   readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
   readonly record?: RecordChoice;
+  /** The analyses a run does; none ticked is the one chosen. */
+  readonly ticked?: readonly Analysis[];
+  /** What was typed or chosen in the form of an analysis of the catalog, by field. */
+  readonly fields?: Readonly<Partial<Record<Analysis, Readonly<Record<string, string>>>>>;
 }
 
 /** A drawing and the settings of its runs. */
@@ -86,7 +90,7 @@ export class DesignReader {
   public static empty(): Design {
     return {
       format: "volterine-design",
-      version: 1,
+      version: 2,
       components: [],
       wires: [],
       grounds: [],
@@ -170,6 +174,16 @@ export class DesignReader {
     };
   }
 
+  /** The fields of the forms, by analysis. */
+  private static fields(json: Json): NonNullable<RunSettings["fields"]> {
+    const read = json.record((form) => form.record((value) => value.text()));
+    const known = ANALYSES.flatMap((analysis) => {
+      const form = read[analysis];
+      return form === undefined ? [] : [[analysis, form] as const];
+    });
+    return Object.fromEntries(known);
+  }
+
   /** The run settings. */
   private static run(json: Json): RunSettings {
     const texts = (field: Json, name: string): string => field.field(name).text();
@@ -177,9 +191,13 @@ export class DesignReader {
     const ac = json.field("ac");
     const dc = json.field("dc");
     const record = json.field("record").optional((value) => value.choice(RECORDS));
+    const ticked = json.field("ticked").optional((value) => value.list((each) => each.choice(ANALYSES)));
+    const fields = json.field("fields").optional((value) => DesignReader.fields(value));
     const max_step = transient.field("max_step").optional((value) => value.text());
     return {
       ...(record === undefined ? {} : { record }),
+      ...(ticked === undefined ? {} : { ticked }),
+      ...(fields === undefined ? {} : { fields }),
       analysis: json.field("analysis").choice(ANALYSES),
       temperature: texts(json, "temperature"),
       transient: { stop: texts(transient, "stop"), ...(max_step === undefined ? {} : { max_step }) },

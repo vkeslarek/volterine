@@ -1,6 +1,6 @@
 {
   "format": "volterine-design",
-  "version": 1,
+  "version": 2,
   "components": [
     {"id": "C1", "name": "C1", "part": "capacitor", "model": "Capacitor", "at": [12, 0], "turn": 1, "mirror": false, "params": {"c": "1n"}},
     {"id": "R1", "name": "R1", "part": "resistor", "model": "Resistor", "at": [6, -3], "turn": 0, "mirror": false, "params": {"r": "1k"}},

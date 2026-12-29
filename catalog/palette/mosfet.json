@@ -51,7 +51,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
+      "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "110u"},
@@ -83,7 +83,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
+      "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "110u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox", "nf"]
@@ -95,7 +95,7 @@
       "letter": "M",
       "symbol": "nmos-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
+      "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "110u"},
@@ -108,7 +108,7 @@
       "letter": "M",
       "symbol": "nmos4-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
+      "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Nmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "110u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox"]
@@ -139,7 +139,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "50u"},
@@ -171,7 +171,7 @@
         "HisimHv1",
         "HisimHv2"
       ],
-      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "-0.7", "kp": "50u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox", "nf"]
@@ -183,7 +183,7 @@
       "letter": "M",
       "symbol": "pmos-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s"], "caption": ["W {w:m}", "L {l:m}"],
       "ties": {"b": "s"},
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "50u"},
@@ -196,7 +196,7 @@
       "letter": "M",
       "symbol": "pmos4-depletion",
       "models": ["Mos1", "Mos2", "Mos3"],
-      "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"], ["b", "s"]], "ports": ["d", "g", "s", "b"], "caption": ["W {w:m}", "L {l:m}"],
       "sets": {"polarity": ["Pmos"]},
       "starts": {"l": "1u", "w": "10u", "vto": "0.7", "kp": "50u"},
       "common": ["l", "w", "m", "vto", "kp", "gamma", "phi", "lambda", "tox"]

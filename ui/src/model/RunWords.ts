@@ -10,6 +10,12 @@ export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
   dc: "DC sweep",
   ac: "AC",
   transient: "Transient",
+  noise: "Noise",
+  sp: "S parameters",
+  pz: "Poles and zeros",
+  tf: "Transfer function",
+  sens: "Sensitivity",
+  pss: "Periodic steady state",
 };
 
 /** Sentences about runs and results. */
@@ -29,17 +35,24 @@ export class RunWords {
       case "failed":
         return "Failed";
       case "cancelled":
-        return "Cancelled";
+        return run.left === undefined
+          ? "Cancelled"
+          : `Cancelled; not run: ${run.left.map((analysis) => ANALYSIS_TITLES[analysis]).join(", ")}`;
     }
   }
 
   /**
    * Whether a run ended with nothing more to say than how: its state goes into the head of the area. A cancelled run
-   * is such: its result says where it stopped.
+   * is such: its result says where it stopped. Not one with analyses left to run.
    */
   public static quiet(run: Run): boolean {
     const state = run.status?.state;
-    return !run.checking && (state === "done" || state === "cancelled") && run.status?.issues.length === 0;
+    return (
+      !run.checking &&
+      run.left === undefined &&
+      (state === "done" || state === "cancelled") &&
+      run.status?.issues.length === 0
+    );
   }
 
   /** What a result holds, in one line: how far it goes, its points and its time. */
@@ -50,6 +63,9 @@ export class RunWords {
     }
     if (summary.analysis === "op") {
       return `${String(summary.readings.length)} values`;
+    }
+    if (summary.table !== undefined && summary.signals.length === 0) {
+      return `${String(summary.table.rows.length)} rows`;
     }
     const [, to] = summary.reach ?? [0, 0];
     const reach = Quantity.written(to, summary.scale?.unit ?? "");

@@ -44,12 +44,57 @@ is not the native window: opening the project to the first curves 321 ms; first 
 81 ms; frame time 16.7 ms at the 95th percentile (worst 33.4 ms); memory of the app 11.1 MB a signal; the simulating
 process stayed at 54 MB from 0.27 to 1.5 million rows.
 
+## Delivery 2: the operating point on the sheet and in Properties
+
+| Task | What | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T8 | An operating point records the current of each part of two terminals, the terminals on ground and every value each model reports; a later failed operating point marks it | AR-22, AR-24, AR-25 | core `operating` |
+| T9 | `catalog/readings.json`: the main values of each model by title and unit, and the rule of its region | AR-24 | core `operating`: every name is in Piperine's list; a 10-part stage against hand-worked numbers |
+| T10 | `ui/src/model`: which value belongs to which net and part of the drawing now, and where each is written | AR-22, AR-23, AR-25 | model `operating` |
+| T11 | The `Values` switch, the values on the sheet, on hover, and the note that says why they are grey or absent | AR-22, AR-23, AR-25 | browser `operating` |
+| T12 | "At the operating point" in Properties: main values, region, "All values" with a search | AR-24 | browser `operating` |
+| T13 | A plot follows a probe whose repeated identity was given anew | AR-08 | model `results`, browser `identities` |
+
+Behaviours of delivery 2, each held by a test:
+
+| # | Behaviour |
+| --- | --- |
+| 2.1 | The top bar has `Values`: off, voltages, voltages and currents. It starts off, is kept for the next session, and only the person changes it (AR-22) |
+| 2.2 | With voltages on, each net that is not ground shows one voltage, three significant digits (AR-22) |
+| 2.3 | With currents on, each part of two terminals also shows its current with an arrow the way it flows (AR-22) |
+| 2.4 | No value covers a symbol, a wire, a name, a caption, a probe or another value (AR-23) |
+| 2.5 | A value without a free place, and every one under a zoom of 0.6, shows when the pointer is on its net or part (AR-23) |
+| 2.6 | A selected part shows in Properties its current and voltage (two terminals), the main values of its model, its region, and all values, closed, with a search (AR-24) |
+| 2.7 | After the circuit or the settings change the values are grey and a note says so; undoing takes both away (AR-25) |
+| 2.8 | A net is recognised by the identities of its terminals: after a rename or a move it keeps its value; a net that was joined with another or cut in two, and a part that was not there, show none (AR-25) |
+| 2.9 | Without an operating point, after one that failed, and when its files are damaged or missing, no value is shown and the note says which (AR-47) |
+| 2.10 | Two open projects each show their own values |
+| 2.11 | Values that are drawn do not make a drag of 200 parts wait |
+
+Departures of delivery 2 from the design:
+
+- Properties' currents and voltages of a transistor are those of the circuit, measured at each terminal; the model's own are
+  under "All values". The operating point's circuit has a 0 V source in series with each such terminal.
+- The values of the models are read when a part is first looked at, by a second run, into `values.json`.
+- Small-signal values left out because they do not agree with the terminal current: `Hicum2` (`gm`, output conductance),
+  `HisimHv2` (`gm`, output and body conductance), `Bsim3SoiPd` and `Bsim4Soi` (output conductance), `Bsim3SoiDd` (`gm`, output
+  conductance). `Bsim1` and `Bsim2` report only `gm`; the SOI models no body transconductance.
+- No region is told for `Bsim1`, `Bsim2`, `Bsim4Soi`, `Jfet2`, `Mesfet` and `Mesa`: they report no threshold, or (`Bsim4Soi`)
+  one that the current does not follow.
+- The values of a large model take much memory to gather: 24 `HisimHv1` on one sheet need more than 6 GB.
+- `Mesa`'s values are shown for the N type only.
+- The heavy models' proof (`cargo test --release -p volterine-core --test heavy_models`) is outside the gate: no test of it
+  compiles one.
+- A rename changes the circuit that is written, so the values stay on their nets and parts but are greyed, as the results
+  area marks its result.
+- A value without a free place is told on hover only; it is not moved onto a leader line.
+
 ## Later deliveries
 
-2. Operating point on the sheet and in Properties (AR-22 to AR-25).
 3. Transformer and port (AR-35, AR-36, AR-38 to AR-40): below. The logic parts were withdrawn by the user on 2026-12-28 and
    are deliveries 1 and 3 of `.specs/features/typed-wires-and-library/` (approved).
-4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34).
+4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34):
+   below.
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45).
 6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
 
@@ -80,3 +125,84 @@ terminals is on the branch `feature/logic-parts-electrical`, unfinished.
 | T12 | Faults in a carried module (AR-39, AR-40) | D3-12 A `where` of a carried module that is false is on the part; a fault naming something inside it names the part | parts: `a_fault_inside_a_carried_module_is_on_the_part` |
 | T14 | What is said | D3-17 The transformer says in its help that its core does not saturate; a port's number is under it; a transformer's caption is two short lines | browser: `transformer.test.ts` |
 | T13 | Use in the app | D3-13 From the palette, a half-bridge with a transformer is drawn and run; the port places, turns and flips | browser: `transformer.test.ts` |
+
+## Delivery 4: the other analyses
+
+`analyses` is `crates/core/tests/core/analyses.rs`. Each number is one behaviour and its test.
+
+| Task | What | Behaviour | Test |
+| --- | --- | --- | --- |
+| T15 | Three small faults of earlier deliveries | 4.1 A fault of the save (a file in `src/` that is not Volterine's) stays on screen until a later save answers, over edits, a check and `Save and close` | model: `save-faults.test.ts` |
+| | | 4.2 A port with a waveform keeps its number under it | model: `caption.test.ts` |
+| | | 4.3 The random tests of wires run within the time limit, with every case and seed | model: `wires.test.ts` |
+| T16 | `catalog/analyses.json`, the form of an analysis (`analysis_form`), its settings in `design.json` version 2 | 4.4 A version 1 file is read as before; a version 2 file keeps the ticked analyses and their fields | analyses: `a_version_1_file_is_read_and_version_2_keeps_the_ticks` |
+| | | 4.5 A form is filled from the circuit: the probe as output, the source with an AC magnitude as input, the ports by number, the longest period (AR-27, AR-28) | analyses: `a_form_is_filled_from_the_circuit` |
+| | | 4.6 A form says before the run what stops it, naming the field or the part (AR-28, AR-30, AR-34) | analyses: `a_form_names_what_stops_the_run` |
+| T17 | Noise, by element, and the noise of a port's impedance | 4.7 The output density, input density, totals and the share of each noisy part (AR-29) | analyses: `the_noise_of_an_rc_is_kt_over_c`, `the_noise_figure_of_a_divider`, `a_port_makes_the_noise_of_its_impedance` |
+| T18 | S parameters | 4.8 Between the ports in the order of their numbers, each with its impedance (AR-30) | analyses: `a_matched_and_a_mismatched_line`, `an_lc_filter_is_reciprocal_and_loses_nothing` |
+| T19 | Poles and zeros, transfer function, sensitivity | 4.9 Poles and zeros with frequency and damping; a positive real part is called unstable (AR-31) | analyses: `poles_and_zeros_of_rc_rlc_and_an_amplifier` |
+| | | 4.10 Gain and both resistances; the note that it is DC when the gain is 0 (AR-32) | analyses: `a_transfer_function_gives_gain_and_resistances` |
+| | | 4.11 Derivatives and the change for 1 %, the largest first (AR-33) | analyses: `a_sensitivity_agrees_with_a_finite_difference` |
+| T20 | Periodic steady state | 4.12 One period as curves; a second try with a finer step; a failure in plain words (AR-34) | analyses: `a_periodic_rectifier_agrees_with_a_long_transient`, `a_periodic_failure_says_what_to_try` |
+| T21 | The run dialog | 4.13 A tick for each analysis; the ticked run in order and a fault of one stops none of the others (AR-26) | browser `analyses` |
+| | | 4.14 Only the fields of design section 6, the rest under `More`; lists, never typed paths (AR-27, AR-28) | browser `analyses` |
+| T22 | What is shown | 4.15 Tables of noise shares, poles and zeros, transfer and sensitivity | browser `analyses` |
+| | | 4.16 Pole-zero map; Smith chart and polar plot with a readout of frequency, magnitude, angle and impedance; S in dB (AR-16, AR-31) | model `charts`, browser `analyses` |
+| T23 | The largest step of a run in time, when the field is empty (decided by the coordinator after delivery 4) | 4.17 A fiftieth of the shortest time of the waveforms and clocks, never above a hundredth of the run, the simulator's own; the field shows it and where it comes from | steps: `a_rectifier_is_right_with_the_field_empty`, `every_edge_of_a_fast_sine_reaches_a_logic_input`, `a_very_short_pulse_is_not_stepped_over`, `a_circuit_with_no_waveform_keeps_the_simulators_own_step` |
+| | | 4.18 Beyond five million points the run is refused until the person sets a step | steps: `a_step_that_asks_for_too_many_points_is_left_to_the_person` |
+| | | 4.19 The other analyses hold logic: no logic wire is an output, and a periodic run names the parts whose logic switches | mixed_analyses |
+| | | 4.20 A periodic run that fails is tried with a finer step; an all-zero sensitivity says why | `a_periodic_run_that_fails_is_tried_again_with_a_finer_step`, analyses: `a_sensitivity_that_is_nought_everywhere_says_why` |
+| | | 4.21 An operating point asks a current only of a terminal whose wire carries one, so a sheet with logic runs | logic, logic_start |
+
+### Repairs after verdict 1 (`verification-analyses-1.md`)
+
+T23 and 4.17 are replaced by 4.25.
+
+| Fault | Behaviour | Test |
+| --- | --- | --- |
+| F1 | 4.22 A port keeps its `dc` and its load at the operating point of the S-parameter run | analyses: `a_port_keeps_its_bias_and_its_load_while_s_is_measured`, `a_port_biases_a_diode` |
+| F2 | 4.23 A periodic run with a part that keeps a past, read from its body, is refused on the part before it runs | analyses: `a_periodic_run_with_a_line_is_refused_on_the_line` |
+| F3 | 4.24 A pulse or piecewise-linear source is refused in a periodic run, on the source, with what works | analyses: `a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source` |
+| F4, friction 2 | 4.25 With the field empty the step is a fiftieth of the fastest period or time constant and a tenth of a line's delay; edges the simulator lands on bound nothing | steps: `the_reflections_of_a_line_are_where_they_belong_with_the_field_empty`, `a_damped_sine_is_followed_to_its_death`, `a_modulated_sine_is_drawn_through_its_fastest_swing`, `a_narrow_pulse_in_a_long_run_costs_no_points_of_its_own`, `every_time_of_a_waveform_or_part_is_known_to_the_rule` |
+| F5 | 4.26 Noise referred to a current source is in amperes | analyses: `the_noise_referred_to_a_current_source_is_in_amperes` |
+| F6 | 4.27 The parts of the noise add up to the total | analyses: `the_parts_of_the_noise_add_up_to_the_total` |
+| F7 | 4.28 S parameters carry the numbers of their ports | analyses: `s_parameters_carry_the_numbers_of_their_ports` |
+| friction 1 | 4.29 Cancelling one of several analyses keeps the rest, says which, and offers to run them | model: `pointer.test.ts` |
+| friction 4 | 4.30 Each part of a complex value has its own prefix and unit | model: `charts.test.ts` |
+| frictions 5, 9, 11 | 4.31 A faulty number marks its field; a period is filled in as `10u`; the gain from a current is in ohms | analyses: `a_value_that_is_no_number_is_marked_on_its_field`, `a_period_is_filled_in_as_a_person_writes_it`, `the_gain_from_a_current_is_in_ohms` |
+
+### Repairs after verdict 2 (`verification-analyses-2.md`)
+
+| Fault | Behaviour | Test |
+| --- | --- | --- |
+| F8 | 4.32 While an edge of a source or a logic output lasts the run is stepped at a two-hundredth of it, and no finer than a millionth of the run; nothing elsewhere | steps: `a_slow_ramp_is_drawn_through_the_bend_of_a_part_that_stores_nothing`, `the_segments_of_points_are_drawn_through_a_bend`, `the_slow_edge_of_a_logic_output_is_drawn_through_a_bend`, `a_narrow_pulse_in_a_long_run_costs_no_points_of_its_own` |
+| frictions 1 to 4 | 4.33 A number and its unit stay on one line; a fault is told once, on its field, which stands open; one reason for one source; a too fine step says what to change | model: `pointer.test.ts`; analyses: `a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source`; steps: `a_step_that_asks_for_too_many_points_is_left_to_the_person` |
+
+### After verdict 3 (`verification-analyses-3.md`)
+
+4.32 is now: no step moves a source by more than a two-hundredth of its whole swing while an edge of it lasts, and no finer
+than a millionth of the run; a flat segment, and one that moves less than that part, asks for nothing.
+
+| Friction | Behaviour | Test |
+| --- | --- | --- |
+| 1 | 4.34 A waveform of 1000 points costs about what its corners cost | steps: `a_waveform_of_a_thousand_points_is_drawn_through_a_bend_without_a_cost_for_each` |
+| 3 | 4.35 `More` is not closed over a fault | browser `analyses`: `keep More open over a fault on one of its fields` |
+| 5 | 4.36 Two points at one time, or out of order, are named with what to change | generator: `two_points_at_one_time_are_named_with_what_to_change` |
+
+Measured, 1000 points over 4 ms into the NMOS: a step by the segment, 200 800 rows and 369 s; by the source's movement, 6 600
+rows, 19 s warm with one instance for each segment, and 60 s warm and 135 s more of compile with one instance holding them as a
+table. One for each segment is kept.
+
+### Left of verdict 1
+
+- Friction 3: totals of noise over a narrow resonance are far off at 10 points a decade, as in ngspice; nothing says so.
+- Friction 6: the power MOSFET in a periodic run at 100 kHz and 1 MHz fails and is not among the warnings.
+- Friction 7: poles and zeros with a line, and failures of the periodic state, end in Piperine's own words.
+- Friction 8: no sensitivity to the voltage of a source or to a transistor's `vaf`, and nothing says why.
+- Friction 10: on the S page a colour stands for `S22` on the chart and `S12` in the plot; `S12` lies under `S21`.
+
+### The merge of the palette, the converters and the typed wires
+
+- A periodic steady state refuses a D flip-flop and a closed loop of gates: it failed on both with Piperine's own words.
+- An operating point keeps the flags and levels its run held, so that the models' values are read from the same state.
+- `LogicOutput` bounds the step while its edge lasts.

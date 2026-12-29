@@ -297,6 +297,9 @@ fn a_latch_at_rest_runs_in_every_analysis() {
             Analysis::Op => assert_eq!((level("QA"), level("QB")), (vec![1.0], vec![0.0])),
             Analysis::Dc => assert_eq!((level("QA"), level("QB")), (vec![1.0; 6], vec![0.0; 6])),
             Analysis::Ac | Analysis::Transient => assert!(level("VIN").len() > 10, "{result}"),
+            Analysis::Noise | Analysis::Sp | Analysis::Pz | Analysis::Tf | Analysis::Sens | Analysis::Pss => {
+                unreachable!("{analysis:?} is not run here")
+            }
         }
     }
 }

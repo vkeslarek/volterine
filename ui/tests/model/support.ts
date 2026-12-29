@@ -60,7 +60,11 @@ export class Bench {
   public static catalog(): Catalog {
     const data: CatalogData = {
       groups: ["Test"],
-      parts: [Bench.entry("two", "R", ["p", "n"], ["r"]), Bench.entry("three", "M", ["d", "g", "s"], [])],
+      parts: [
+        Bench.entry("two", "R", ["p", "n"], ["r"]),
+        Bench.entry("three", "M", ["d", "g", "s"], []),
+        { ...Bench.entry("source", "V", ["p", "n"], []), symbol: "two", hasWaveform: true, signal: "V" },
+      ],
       symbols: {
         two: Bench.shape([
           [-3, 0],

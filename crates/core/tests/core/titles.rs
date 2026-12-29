@@ -100,7 +100,7 @@ fn every_caption_names_params_its_models_have() {
             .split('{')
             .skip(1)
             .filter_map(|rest| rest.split_once(':'))
-            .map(|(name, _)| name.to_string())
+            .map(|(name, _)| name.trim_end_matches('?').to_string())
             .collect()
     };
     let parts = catalog

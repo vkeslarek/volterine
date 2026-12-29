@@ -1,0 +1,226 @@
+[
+  {
+    "modules": ["Resistor", "SemiconductorResistor"],
+    "first": [
+      {"name": "power", "title": "Power", "unit": "W"}
+    ]
+  },
+  {
+    "modules": ["Capacitor", "SemiconductorCapacitor"],
+    "first": [
+      {"name": "q", "title": "Charge", "unit": "C"},
+      {"name": "capacitance", "title": "Capacitance", "unit": "F"}
+    ]
+  },
+  {
+    "modules": ["Inductor", "GeometricInductor"],
+    "first": [
+      {"name": "whole", "title": "Flux", "unit": "Wb"},
+      {"name": "inductance", "title": "Inductance", "unit": "H"}
+    ]
+  },
+  {
+    "modules": ["Diode", "GeometricDiode"],
+    "first": [
+      {"name": "gd", "title": "Conductance", "unit": "S", "slope": {"current": "a", "voltage": "a"}}
+    ]
+  },
+  {
+    "modules": ["VoltageControlledSwitch", "CurrentControlledSwitch"],
+    "first": [
+      {"name": "conductance", "title": "Conductance", "unit": "S"}
+    ]
+  },
+  {
+    "modules": ["Bjt"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "c", "voltage": "b"}, "value": "gm - gmu"},
+      {"name": "go", "title": "Output conductance", "unit": "S", "slope": {"current": "c", "voltage": "c"}, "value": "go + gmu"}
+    ],
+    "region": {"family": "junctions", "forward": "cbe", "reverse": "cbc"},
+    "inside": ["base_emitter", "base_collector"]
+  },
+  {
+    "modules": ["Vbic"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "value": "gm + go - gmu", "slope": {"current": "c", "voltage": "b"}},
+      {"name": "go", "title": "Output conductance", "unit": "S", "value": "gmu - go", "slope": {"current": "c", "voltage": "c"}}
+    ],
+    "region": {"family": "junctions", "forward": "gpi*vt", "reverse": "gmu*vt"},
+    "inside": ["vbe", "vbc"]
+  },
+  {
+    "modules": ["Hicum2"],
+    "first": [],
+    "region": {"family": "junctions", "forward": "polarity_sign*ibei", "reverse": "polarity_sign*ibci"},
+    "inside": ["vbe", "vbc", "vce", "vbbp", "vsc"]
+  },
+  {
+    "modules": ["Mos1", "Mos2", "Mos3", "Mos9"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "gmb", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}},
+      {"name": "von", "title": "Threshold voltage", "unit": "V", "value": "von"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "polarity_sign*von", "saturation": "polarity_sign*vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Mos6"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}},
+      {"name": "von", "title": "Threshold voltage", "unit": "V", "value": "von"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "polarity_sign*von", "saturation": "polarity_sign*vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Bsim1", "Bsim2"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}, "value": "multiplier*gm"}
+    ]
+  },
+  {
+    "modules": ["Bsim3V0", "Bsim3V1", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Hisim2"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}},
+      {"name": "von", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*von"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "von", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["HisimHv2"],
+    "first": [
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "type_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "type_sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["HisimHv1"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgse", "vdse", "vbse"]
+  },
+  {
+    "modules": ["Bsim3SoiFd"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Bsim4Soi"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "sign*vdsat"}
+    ],
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Bsim3SoiDd"],
+    "first": [
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "type_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "type_sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Bsim3SoiPd"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "type_sign*vth"},
+      {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "type_sign*vdsat"}
+    ],
+    "region": {"family": "channel", "threshold": "vth", "saturation": "vdsat"},
+    "inside": ["vgs", "vds", "vbs"]
+  },
+  {
+    "modules": ["Vdmos"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}},
+      {"name": "threshold", "title": "Threshold voltage", "unit": "V", "value": "threshold"}
+    ],
+    "region": {"family": "channel", "threshold": "polarity_sign*threshold"},
+    "inside": ["vgs", "vds"]
+  },
+  {
+    "modules": ["Jfet"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}, "exchanged": "-1*gm - ggs", "value": "gm - ggd"},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}, "exchanged": "gds + gm + ggs", "value": "gds + ggd"},
+      {"name": "threshold", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*threshold"}
+    ],
+    "region": {"family": "channel", "threshold": "threshold"},
+    "inside": ["vgs", "vgd"]
+  },
+  {
+    "modules": ["Jfet2", "Mesfet"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}, "exchanged": "-1*gm - ggs", "value": "gm - ggd"},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}, "exchanged": "gds + gm + ggs", "value": "gds + ggd"}
+    ]
+  },
+  {
+    "modules": ["Mesa"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}, "n_only": true, "value": "gm - ggd", "exchanged": "gm - ggs"},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}, "n_only": true, "value": "gds + ggd", "exchanged": "gds + ggs"},
+      {"name": "threshold", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*threshold", "n_only": true}
+    ],
+    "inside": ["vgs"]
+  },
+  {
+    "modules": ["Hfet1"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}, "exchanged": "-1*gm - ggs", "value": "gm - ggd"},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}, "exchanged": "gds + gm + ggs", "value": "gds + ggd"},
+      {"name": "threshold", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*threshold"}
+    ],
+    "region": {"family": "channel", "threshold": "threshold", "saturation": "saturation_voltage"}
+  },
+  {
+    "modules": ["Hfet2"],
+    "first": [
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}, "exchanged": "-1*gm - ggs", "value": "gm - ggd"},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}, "exchanged": "gds + gm + ggs", "value": "gds + ggd"},
+      {"name": "threshold", "title": "Threshold voltage", "unit": "V"}
+    ],
+    "region": {"family": "channel", "threshold": "polarity_sign*threshold", "saturation": "saturation_voltage"}
+  }
+]
