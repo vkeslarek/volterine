@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AxisForm } from "../../src/model/AxisForm";
+import { Board } from "../../src/model/Board";
 import { Curves, type CurveName } from "../../src/model/Curve";
 import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
@@ -247,7 +248,7 @@ describe("a curve", () => {
       ...tab.results,
       list: [Results.of(Drawn.signals())],
       shown: "transient" as const,
-      plots: { transient: Plot.of([]) },
+      board: Board.added(tab.results.board, "transient", "curves", Plot.of([])),
     };
     studio.store.set({ catalog: ModelBench.catalog(), tabs: [{ ...tab, results }], active: "/p" });
     const [part] = Drawn.design.components;
