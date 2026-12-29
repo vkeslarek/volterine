@@ -22,7 +22,7 @@ Specified in [`analyses-and-results`](.specs/features/analyses-and-results/spec.
 | Transformer and port | Draw isolated supplies; place the ports of an S-parameter run | On `main` |
 | Every analysis | Noise, S parameters, poles and zeros, transfer function, sensitivity, periodic steady state; Smith and polar plots | On `main` |
 | Measure and export | Arithmetic on curves, measurements, CSV, PNG and SVG | On `main` |
-| The board | Many plots in one run that come back with the project; histogram, scatter and families of curves | Next |
+| The board | Many plots in one run that come back with the project; histogram, scatter and families of curves | On `main` |
 
 ## Typed wires and the block library
 

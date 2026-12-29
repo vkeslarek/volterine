@@ -12,6 +12,7 @@ import type { AxisScale } from "../plot/AxisScale";
 import type { Point } from "../model/Geometry";
 import type { Trace } from "../plot/Trace";
 import type { Spread } from "../model/Peaks";
+import { useCard } from "./useCard";
 import { useStudio, useView } from "./useStudio";
 
 /** The size of an element in CSS pixels, followed. */
@@ -148,6 +149,7 @@ export function useSpreads(
   logarithmic: boolean,
 ): ReadonlyMap<number, Spread> {
   const studio = useStudio();
+  const card = useCard();
   const directory = useView((state) => States.active(state)?.directory ?? "");
   // What columns are asked for, and nothing of where they are drawn: a resize asks nothing again.
   const columns = PlotLayout.columns(frames).join(" ");
@@ -159,7 +161,7 @@ export function useSpreads(
     let wanted = true;
     const asked = columns.split(" ").map(Number);
     void studio.projects.attempt(async () => {
-      const spreads = await studio.results.spreads(directory, summary, asked, logarithmic);
+      const spreads = await studio.results.spreads(directory, summary, asked, logarithmic, card);
       if (wanted && spreads.size > 0) {
         setFetched({ run: summary.run, spreads });
       }
@@ -167,7 +169,7 @@ export function useSpreads(
     return () => {
       wanted = false;
     };
-  }, [studio, directory, summary, columns, logarithmic]);
+  }, [studio, directory, summary, columns, logarithmic, card]);
   return useMemo(
     () => (fetched?.run === summary.run && summary.state !== "running" ? fetched.spreads : new Map()),
     [fetched, summary.run, summary.state],

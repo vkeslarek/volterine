@@ -103,6 +103,8 @@ export class BrowserBackend implements Backend {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Volterine-Token": this.token },
       body: JSON.stringify({ name, arguments: commandArguments }),
+      // What is looked at is written as the page is left.
+      keepalive: name === "save_board",
     });
     if (!response.ok) {
       throw new Error(new Json(await response.json()).field("error").text());
@@ -111,14 +113,18 @@ export class BrowserBackend implements Backend {
   }
 
   /** Lets the browser ask before the page is left with work not saved. */
-  public guardClosing(unsaved: () => boolean): () => void {
+  public guardClosing(unsaved: () => boolean, settled: () => Promise<void>): () => void {
     const listener = (event: BeforeUnloadEvent): void => {
       if (unsaved()) {
         event.preventDefault();
       }
     };
+    // A page that goes asks for what has to be written as it leaves.
+    const leaving = (): void => void settled();
     window.addEventListener("beforeunload", listener);
+    window.addEventListener("pagehide", leaving);
     return () => {
+      window.removeEventListener("pagehide", leaving);
       window.removeEventListener("beforeunload", listener);
     };
   }

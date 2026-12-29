@@ -107,6 +107,18 @@ const PAST: Calls = Calls {
     definitions: false,
 };
 
+/// The events that come by their time alone.
+const TIMERS: Calls = Calls {
+    names: &["every"],
+    definitions: true,
+};
+
+/// The integral that a phase is.
+const PHASE: Calls = Calls {
+    names: &["idt"],
+    definitions: false,
+};
+
 /// The events that come by themselves: timers, and the crossings of the analog circuit.
 const EVENTS: Calls = Calls {
     names: &["every", "at", "above", "cross"],
@@ -164,8 +176,10 @@ pub struct ModuleSpec {
     pub params: Vec<ParamSpec>,
     /// Whether it reads what its quantities were some time before, as a line does.
     pub keeps_past: bool,
-    /// Whether it gives logic that its own timers or crossings switch, as a clock does.
-    pub makes_events: bool,
+    /// Whether its own timers switch it, or its own crossings switch logic it gives, as a clock and a comparator do.
+    pub switches_itself: bool,
+    /// Whether it gives logic switched by events of a phase it integrates, which never comes back.
+    pub phase_grows: bool,
 }
 
 impl ModuleSpec {
@@ -794,9 +808,11 @@ impl Piperine {
     fn module(module: ReflectedModule<'_>, enums: &[EnumSpec]) -> ModuleSpec {
         let ports: Vec<PortSpec> = module.ports().into_iter().map(Piperine::port).collect();
         let gives_logic = ports.iter().any(|port| port.direction == Some(PortDirection::Out));
+        let events = gives_logic && EVENTS.made_by(module, CALL_DEPTH);
         ModuleSpec {
             keeps_past: PAST.made_by(module, CALL_DEPTH),
-            makes_events: gives_logic && EVENTS.made_by(module, CALL_DEPTH),
+            switches_itself: TIMERS.made_by(module, CALL_DEPTH) || events,
+            phase_grows: events && PHASE.made_by(module, CALL_DEPTH),
             name: module.name().unwrap_or_default().to_string(),
             namespace: Piperine::namespace(&module.qualified_name()),
             ports,

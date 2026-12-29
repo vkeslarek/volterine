@@ -207,3 +207,150 @@ Only D5-8, against the two counts. **PASS with the repair 5fc00e1**, which the v
 
 Core `measure` tests: 14 passed in 16 s. Clippy and format clean. The browser tests were not run again: the change is in the
 core alone.
+
+## Delivery 6, the board (84ff4bb)
+
+**FAIL**, on seven findings. The numbers are right, the page leaks nothing, and saving, reopening and running again hold.
+
+### Findings
+
+| # | What | How it was seen |
+| --- | --- | --- |
+| D6-1 | **Looking asks to save.** The wheel, F and a cursor count as changes of the person: the tab gets its dot, and closing asks "It has changes that are not saved". Hovering, going to another analysis and running again do not | Open a project, one turn of the wheel, close |
+| D6-2 | **A board of a newer version is written over after one turn of the wheel and a save** (AR-48 leaves the file until the person saves a board). Same cause as D6-1: a view counts as a board of one's own | `plots.json` with `version` 9, open, wheel, Ctrl+S |
+| D6-3 | **`Fewer bins` breaks the histogram.** 500 bins halve to 250, 125, 62.5, 31.25: the core refuses the fraction, the bars stay those of 125 under "62.5 bins", and the status line shows `invalid type: floating point`. It is saved, so it comes back at the next open. `bins` read from the file is not checked either | `More bins` four times, `Fewer bins` three |
+| D6-4 | **A refused count is asked again for ever**: 84 refusals in 5 s with nobody touching the page, each asking for all the results again. The refusal refreshes the results, whose new summary runs the effect of `useStatistics` once more | The state of D6-3, left alone |
+| D6-5 | **A histogram or a scatter of 10 million rows takes 0.9 to 1 GB in the app for each request, and requests pile up.** Every column is read whole and then copied twice, as rows and as pieces, even for a hundredth of the run. Dragging a cursor asks at each move without waiting: 2.8 GB. AR-43 allows 15 MB a signal | Six plots and a histogram of 10 million rows: 391 MB before, 1306 one histogram, 1382 one scatter, 2177 three at once, 2803 in a drag of B |
+| D6-6 | **Undo and redo of the board lose curves.** (a) Carry `vb` to a plot, press `va` in the signal list, undo, redo: `va` is gone. (b) Add a plot, take a curve out, undo, redo: the plot is again as first made, and by the code its measurements and cursors go the same way. The step keeps whole lists and the plot as it was when added | Model `Board.undone` |
+| D6-7 | **A plot dropped on the one below goes back where it was.** The top one has to be dragged 14 rows, past the whole of the next, before anything changes; 4, 7 and 8 rows do nothing. Nothing shows during the drag where it will stand | Two plots of the whole width, drag the first onto the second |
+
+### Frictions
+
+- Under the sheet a plot added goes below what is in view and the board does not scroll to it: nothing seems to happen.
+- A curve let go on a plot of another analysis does nothing and says nothing.
+- A histogram and a scatter of an AC run offer `wrap phase`.
+- In a half-width plot the corner that sizes it covers the button that removes the last measurement.
+- A probe renamed `vc` to `vout` and then deleted is said as "`vc` removed from the drawing".
+- A scatter takes one row in N, so a peak of one sample is not in it (5 V in 100 000 rows: 0 V shown). It says how many of the
+  points it shows. With A and B between two rows it says that the curve has no value there.
+- Places are not checked when `plots.json` is read: a negative width and row 1 000 000 are taken and saved again.
+
+### Memory
+
+No leak was found in the page. Ten times open, a board of six, zoom, run, save, close (headless Chrome, after collecting):
+
+| | Before | Closed once | Closed 10 times |
+| --- | --- | --- | --- |
+| Script heap | 6.5 MB | 9.7 MB | 11.0 MB |
+| Elements | 442 | 446 | 446 |
+| Listeners | 222 | 235 | 235 |
+| Canvases | 0 | 0 | 0 |
+| Renderer | 115 MB | 126 MB | 154 MB |
+
+The renderer stood at 147 MB after the third time and 154 after the ninth; the heap grows by about 0.15 MB each time.
+
+Six plots of three curves over 10 million rows: script heap 6.5 to 10.7 MB, renderer 96 to 153 MB from the empty page, 20 MB of
+it for the last five plots, and 163 after twenty zooms. The app grew by 30 MB. AR-43 holds for curves; D6-5 is what breaks it.
+
+The browser suite in one run, one worker, under the same 3 GB: **133 passed in 443 s, with at most 850 MB**. The kill at 3 GB
+did not come back, so its cause is not known; nothing seen here points at the board. Chrome was not always counted in that scope.
+
+### What holds
+
+- Histogram against closed forms: a sine on uneven steps within 4e-7 of the arcsine law in 40 bins; a square at 30 % gives 0.700
+  and 0.300; a DC level is all in one bin; a ramp on uneven steps gives ten equal bins; a gap of a quarter is said as 0.25; a
+  logarithmic scale is weighed by decades.
+- Scatter: `2x + 1` gives 2, 1 and r = 1; a circle r under 1e-8; `t²` against `t` the slope, height and r = 0.96825 of the
+  integral; a vertical cloud and a single point have no line; a flat one has no r.
+- Smith: 0.9388 at -156.6 degrees with 75 ohm reads 2.47 - j15.5 ohm, worked by hand; polar gives the same point. Both kept.
+- Add, title, size, duplicate, delete, a curve carried, linked and unlinked range and cursors; the drawing's undo leaves the board.
+- The board in dark and light, under the sheet and over the window, reopened the same; two projects each with their own.
+- A probe renamed, deleted and brought back by Undo; another analysis added; measurements, an expression, CSV, SVG and PNG
+  from the fourth plot.
+- `plots.json` broken, of another kind or newer is named and left by a save with no change; gone, the project opens with the plots
+  of its results. A save that fails is said, keeps the dot, and the next one clears both.
+
+### Tests
+
+The two of browser `board` take 8.8 and 3.5 s, and none of delivery 6 repeats another. Over 20 s, both already on `main`: browser
+`scale`, "keeps in sight, in a low area, what has to be said of a result" (61 s) and "is worked by the wheel, the axes, the bar and
+the keys, and shows the wave the peaks hide" (23 s). Not run: the native window, and the rest of the gate.
+
+## Delivery 6, second time (9b00897)
+
+**FAIL**, on two findings. D6-1 to D6-6 are repaired, D6-7 for the pointer only.
+
+### Findings
+
+| # | What | How it was seen |
+| --- | --- | --- |
+| D6-8 | **Undo after a run puts two plots in one place, one over the other.** The plot a run makes is added to every remembered board where it is free on the board of now, not on those. Undo of a delete brings the old plot back under it; redo of an add does the same | Page: delete the AC plot, run AC, undo: both at column 1, row 8, 12 by 7. Model: `started` after `removed` and `undone` |
+| D6-9 | **ArrowDown never moves a plot past the one below** (what is left of D6-7). The handle still calls `Board.placed`, a row at a time, and the plot rises back. Each press adds an undo step that shows nothing and marks the project unsaved. ArrowUp works, by taking the place | Page: nine ArrowDown on the top plot, nothing. Model: nine presses, same places, nine undo steps |
+
+### The seven
+
+| # | Now |
+| --- | --- |
+| D6-1 | Zoom and cursors leave no dot, closing a tab does not ask, and both come back at reopen, after closing the tab and after closing the window. A write refused by the folder does not hold the closing and is said in the status line |
+| D6-2 | A newer file is left by a look with Ctrl+S and by closing. After a change the dialog asks: `Keep the file` leaves it, `Replace it` writes, Escape leaves the file and the dot, `Save and close` asks before the tab goes. A broken file is left by a look too |
+| D6-3 | Bins are whole numbers from 5 to 500, also from the file |
+| D6-4 | A refused request is made once: with the core made to refuse 80 bins, one request in 3 s; 40 bins draws again |
+| D6-5 | 10 million rows: the app stays at its 304 MB for a histogram, a scatter and three at once; in the page, dragging B for 60 moves with both shown stays at 395 MB with one request out at a time, and the last position is the one counted. The numbers are those of the first verdict |
+| D6-6 | 400 random boards of 40 changes (add, copy, delete, move, size, carry, curves, zoom) and 8000 undos: each gives the board that was, and nothing overlaps |
+| D6-7 | A plot gives way past half its height, over several plots, with a preview; let go outside the window it lands at the end or the top; Escape and a run that ends during the drag leave a whole board |
+
+Fields still open at Ctrl+S enter the save: the title of a plot, a param, the name of a part, of a probe and of a net. A
+measurement typed and not yet added stays in its field.
+
+### Frictions
+
+- While a new count is made the old numbers stand under the new label: "between A and B" over those of the whole run, for
+  about ten seconds at 10 million rows in this unoptimised build. A refused count likewise leaves 40 bars under "80 bins".
+- What was refused once is refused until the next run, even when the cause has passed.
+- Going to another project and back moves the board to its selected plot instead of where it was scrolled.
+
+### The board's journey
+
+20.4 s here with the machine at a load of 16:
+
+| Part | Time |
+| --- | --- |
+| The first page, which waits for the catalog | 9.5 s |
+| Drawing the circuit and its first run | 3.9 s |
+| Everything done to the board | 3.3 s |
+| Save, open again | 2.1 s |
+| Run again | 1.6 s |
+
+The first page can go to `beforeAll`, as `scale` now does: that is half of it and no behaviour. Without losing one, the third
+plot made and deleted can go too, the one added under the sheet being deleted the same way: about 0.3 s. The rest is each held
+nowhere else in a browser. In "a histogram and a scatter" the AC run
+serves only the absence of `wrap phase`.
+
+`scale` now takes 9.7 and 9.0 s and passes; the model tests of the board and of the results pass. The native window and the rest
+of the gate were not run.
+
+## Delivery 6, third time (075bcd4)
+
+**FAIL**, on two cases left; D6-8 and D6-9 as reported are repaired. Checked in the model alone: 600 random boards, 30 000 changes,
+1266 runs in between, 10 536 undos each redone.
+
+- **D6-10: a run of S parameters can still put a plot over another.** `Board.started` looks for a free place for the first plot,
+  7 wide, and puts the Smith chart in the 5 columns beside it without looking. With a transient plot at column 9, row 1, 4 by 7,
+  the chart lands on it. It is the
+  only cause: without S parameters 800 more boards, 1727 runs and 20 507 undos gave no overlap; with them all 36 began at such a run. The place to look for is one of the two together, 12
+  wide.
+- **D6-11: ArrowDown does nothing where there is a gap under the plot** (174 of 1717 presses with a neighbour below; ArrowUp 19 of
+  2084). A plot 14 high at the left, one 7 high at its right, one of the whole width below: ArrowDown on the right one gives the
+  same board. `nudged` goes down by the height of the next plot, from where the plot stands and not from where the next one is.
+
+What holds: redo brings back every content; the arrows pass neighbours stacked without gaps, of six sizes, one a press, both ways
+to the end; the 3180 presses with nowhere to go, a side step at the edge and a size at its limit give the same board, with no
+undo step and nothing to save.
+
+## Delivery 6, fourth time (4de31ec)
+
+**PASS.** D6-10 and D6-11 are repaired in 4de31ec, written by the verifier. The two plots of S parameters take one place of the whole
+width, and every change that adds or places plots, every run and every undo ends in the settling that lets none cover another. An
+arrow takes a plot to the far side of its neighbour, measured from the neighbour. The model row "no plot ever covers another, and
+an arrow passes the neighbour or does nothing" (60 random boards, 0.3 s) replaces the fixed one; it failed for each cause alone,
+and holds over 4000 boards. All model tests, lint and the two browser tests of the board pass.

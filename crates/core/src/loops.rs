@@ -9,7 +9,7 @@ use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design};
 use crate::netlist::{GROUND, NaturalOrder, Netlist};
 use crate::quantity::Quantity;
-use crate::wire_types::Drivers;
+use crate::wire_types::{Drivers, Records};
 
 /// How a part holds a level through the start of a run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +225,8 @@ impl Loops {
 pub struct Loops {
     /// The places.
     places: Vec<Place>,
+    /// The ways that are a wire of logic, each from a place to one that reads it.
+    logic: BTreeSet<(usize, usize)>,
 }
 
 impl Loops {
@@ -256,8 +258,17 @@ impl Loops {
             let driven = each.outputs.iter().filter(|_| !each.part.memory);
             drivers.extend(driven.map(|net| (place, *net)));
         }
+        let changing = netlist.nets.iter().filter(|net| {
+            let found = catalog.wire_types.of(&net.wire_type);
+            found.is_some_and(|kind| kind.records == Records::Changes)
+        });
+        let changing: BTreeSet<&str> = changing.map(|net| net.name.as_str()).collect();
         for (place, net) in drivers {
-            loops.places[place].next.extend(readers.get(net).into_iter().flatten());
+            let read = readers.get(net).into_iter().flatten();
+            loops.places[place].next.extend(read.clone());
+            if changing.contains(net) {
+                loops.logic.extend(read.map(|reader| (place, *reader)));
+            }
             // A terminal of the circuit may read the net too, as that of a converter on a signal does.
             let around = islands.island(net).and_then(|island| circuit.get(island));
             loops.places[place].next.extend(around);
@@ -361,11 +372,15 @@ impl Loops {
         places.map(|place| self.places[*place].kind.as_str()).collect()
     }
 
-    /// The names of the parts on closed loops.
-    pub(crate) fn looped_names(&self) -> BTreeSet<&str> {
-        let rounds = self.rounds(&BTreeSet::new());
-        let places = rounds.iter().flatten();
-        let names = places.map(|place| self.places[*place].name.as_str());
+    /// The names of the parts on closed loops that a wire of logic is part of: those that can keep a level by
+    /// themselves, as the gates of a latch do. A loop of signals or of the circuit holds none.
+    pub(crate) fn latching_names(&self) -> BTreeSet<&str> {
+        let rounds = self.rounds(&BTreeSet::new()).into_iter();
+        let latching = rounds.filter(|round| {
+            let within = |(from, to): &(usize, usize)| round.contains(from) && round.contains(to);
+            self.logic.iter().any(within)
+        });
+        let names = latching.flatten().map(|place| self.places[place].name.as_str());
         names.filter(|name| !name.is_empty()).collect()
     }
 

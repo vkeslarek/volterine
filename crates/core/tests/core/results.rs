@@ -894,6 +894,7 @@ fn a_column_is_measured_in_pieces_and_a_newer_request_ends_an_older_one() {
         logarithmic,
         first: 0,
         count: 0,
+        plot: 0,
     };
     // Opens the store, so that what follows is the measure alone.
     reader.values(&query(false)).expect("a value");

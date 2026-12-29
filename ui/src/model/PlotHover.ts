@@ -6,7 +6,8 @@ import { Plot } from "./Plot";
 import { PlotGestures } from "./PlotGestures";
 import { PlotLayout, type Frame } from "./PlotLayout";
 import { PlotLimits, type Extents } from "./PlotLimits";
-import { Results } from "./Results";
+import type { ResultAnalysis } from "./ResultAnswers";
+import type { Results } from "./Results";
 import type { Store } from "./Store";
 
 /** What a plot shows now, as the pointer meets it. */
@@ -14,6 +15,8 @@ export interface PlotSight {
   readonly frames: readonly Frame[];
   readonly panes: readonly PanePicture[];
   readonly data?: Extents;
+  /** The analysis the plot is of. */
+  readonly analysis?: ResultAnalysis;
 }
 
 /** The arrows: which axis each moves, and which way. */
@@ -30,10 +33,10 @@ export class PlotHover {
   private readonly store: Store;
   /** For the values under a cursor. */
   private readonly results: Results;
-  /** The pointer on the plot; absent while it is elsewhere. */
-  private pointer: Point | undefined;
-  /** What the plot shows. */
-  private sight: PlotSight = { frames: [], panes: [] };
+  /** The pointer on a plot and the number of that plot; absent while it is elsewhere. */
+  private pointer: { readonly at: Point; readonly card: number } | undefined;
+  /** What each plot shows, by its number. */
+  private readonly sights = new Map<number, PlotSight>();
 
   /** The keys over a plot of the results. */
   public constructor(store: Store, results: Results) {
@@ -41,70 +44,75 @@ export class PlotHover {
     this.results = results;
   }
 
-  /** Takes where the pointer is over the plot, or that it left. */
-  public at(pointer: Point | undefined): void {
-    this.pointer = pointer;
+  /** Takes where the pointer is over the plot `card`, or that it left. */
+  public at(pointer: Point | undefined, card: number): void {
+    this.pointer = pointer && { at: pointer, card };
   }
 
-  /** Takes what the plot shows. */
-  public seeing(sight: PlotSight): void {
-    this.sight = sight;
+  /** Takes what the plot `card` shows. */
+  public seeing(card: number, sight: PlotSight): void {
+    this.sights.set(card, sight);
   }
 
-  /** Carries out the key `name` when the pointer is over the plot and the key is one of its own. */
+  /** Carries out the key `name` when the pointer is over a plot and the key is one of its own. */
   public press(name: string): boolean {
-    const at = this.pointer;
-    if (at === undefined) {
+    const { at, card } = this.pointer ?? {};
+    if (at === undefined || card === undefined) {
       return false;
     }
     const arrow = ARROWS[name];
     if (arrow !== undefined) {
-      this.nudge(at, ...arrow);
+      this.nudge(card, at, ...arrow);
     } else if (name === "f") {
-      this.results.change((plot) => Plot.fitted(plot));
+      this.results.change((plot) => Plot.fitted(plot), card);
     } else if (name === "a" || name === "b") {
-      void this.place(name, at);
+      void this.place(card, name, at);
     } else if (name === "m") {
-      void this.mark(at);
+      void this.mark(card, at);
     } else {
       return false;
     }
     return true;
   }
 
-  /** Moves what the pane under `at` shows. */
-  private nudge(at: Point, zone: "x" | "y", share: number): void {
-    const spot = PlotGestures.spot(this.sight.panes, at);
-    const view = this.sight.panes[spot?.pane ?? 0];
-    if (view !== undefined) {
-      const data = this.sight.data ?? PlotLimits.NONE;
-      this.results.change((plot) => PlotGestures.nudged(plot, view, zone, share, data));
+  /** Stands the cursor `which` of the plot `card` at the pointer, on the curve nearest to it. */
+  public async place(card: number, which: "a" | "b", at: Point): Promise<void> {
+    const cursor = await this.cursorAt(card, at);
+    if (cursor !== undefined) {
+      this.results.change((plot) => ({ ...plot, [which]: cursor }), card);
     }
   }
 
-  /** Stands the cursor `which` at the pointer, on the curve nearest to it. */
-  public async place(which: "a" | "b", at: Point): Promise<void> {
-    const cursor = await this.cursorAt(at);
-    if (cursor !== undefined) {
-      this.results.change((plot) => ({ ...plot, [which]: cursor }));
+  /** What the plot `card` shows. */
+  private sight(card: number): PlotSight {
+    return this.sights.get(card) ?? { frames: [], panes: [] };
+  }
+
+  /** Moves what the pane under `at` shows. */
+  private nudge(card: number, at: Point, zone: "x" | "y", share: number): void {
+    const { panes, data = PlotLimits.NONE } = this.sight(card);
+    const view = panes[PlotGestures.spot(panes, at)?.pane ?? 0];
+    if (view !== undefined) {
+      this.results.change((plot) => PlotGestures.nudged(plot, view, zone, share, data), card);
     }
   }
 
   /** Leaves a marker where the pointer is. */
-  private async mark(at: Point): Promise<void> {
-    const cursor = await this.cursorAt(at);
+  private async mark(card: number, at: Point): Promise<void> {
+    const cursor = await this.cursorAt(card, at);
     if (cursor !== undefined) {
-      this.results.change((plot) => Plot.marked(plot, cursor));
+      this.results.change((plot) => Plot.marked(plot, cursor), card);
     }
   }
 
   /** The curve nearest to `at` in its pane and the place of the scale there. */
-  private async cursorAt(at: Point) {
+  private async cursorAt(card: number, at: Point) {
     const tab = this.store.tab();
-    const summary = Results.shown(tab);
-    const spot = PlotGestures.spot(this.sight.panes, at);
-    const view = spot === undefined ? undefined : this.sight.panes[spot.pane];
-    const frame = spot === undefined ? undefined : this.sight.frames[spot.pane];
+    const sight = this.sight(card);
+    const summary = tab?.results.list.find((each) => each.analysis === sight.analysis);
+    const spot = PlotGestures.spot(sight.panes, at);
+    const view = spot === undefined ? undefined : sight.panes[spot.pane];
+    const frame = spot === undefined ? undefined : sight.frames[spot.pane];
     if (tab === undefined || summary === undefined || view === undefined || frame === undefined) {
       return undefined;
     }

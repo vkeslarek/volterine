@@ -313,17 +313,17 @@ Volterine is at the start. Today:
   point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
-  switches by itself (a clock, a logic input, a PWM, a bit pattern, a comparator or the oscillator), or with logic that
-  keeps a value (a D flip-flop, or gates in a closed loop); the dialog says which part.
+  keeps a value (a D flip-flop, or gates in a closed loop) or with the oscillator set by a signal; and it finds no periodic
+  state for most circuits that switch by themselves (a clock, a PWM, a bit pattern, a pulse train, the sampled blocks) or
+  that drive a logic output from a level that changes; the dialog says which part.
 - The operating point is read off the drawing: `Values` in the top bar writes voltages and currents on the sheet, and
   Properties lists those of a part, with its gm, output conductance, region and every value its model reports.
 - No subcircuits, no symbols of your own, no library of real parts by number.
-- Expressions and measurements are kept while the project is open, not after; they are made when a run has ended.
+- Expressions and measurements are made when a run has ended; the plots that hold them are kept with the project.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): the rest of the library of logic and conversion blocks; a board of
-plots that is kept with the project; and a release to download. None of these
-is in the program yet.
+Planned, in the order of the [roadmap](ROADMAP.md): the rest of the library of logic and conversion blocks, and a release
+to download. Neither is in the program yet.
 
 ## For developers
 

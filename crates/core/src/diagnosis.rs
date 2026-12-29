@@ -45,6 +45,9 @@ const WIRING: &[(&str, &str)] = &[
     ("E0251", "Terminals of kinds that do not fit are joined."),
 ];
 
+/// What the message of a periodic steady state that failed has from the simulator.
+const PERIODIC: &str = "PSS:";
+
 /// The faults of a run of one drawing.
 pub(crate) struct Diagnosis<'a> {
     /// The drawing that ran.
@@ -55,6 +58,8 @@ pub(crate) struct Diagnosis<'a> {
     source: &'a GeneratedSource,
     /// The ways of its values.
     loops: Loops,
+    /// The parts that switch by themselves, each with its model.
+    switching: Vec<(String, String)>,
 }
 
 /// What a text names on the drawing.
@@ -74,12 +79,33 @@ impl<'a> Diagnosis<'a> {
             netlist,
             source,
             loops: Loops::default(),
+            switching: Vec::new(),
         }
     }
 
     /// The same, told the closed loops of the drawing by `loops`.
     pub(crate) fn with_loops(self, loops: Loops) -> Diagnosis<'a> {
         Diagnosis { loops, ..self }
+    }
+
+    /// The same, told which parts switch by themselves, each with its model.
+    pub(crate) fn with_switching(self, switching: Vec<(String, String)>) -> Diagnosis<'a> {
+        Diagnosis { switching, ..self }
+    }
+
+    /// What is said of a periodic run that failed with parts that switch by themselves on the sheet.
+    fn unsettled(&self) -> String {
+        let named: Vec<String> = self
+            .switching
+            .iter()
+            .map(|(name, model)| format!("{name} (a {model})"))
+            .collect();
+        let switches = if named.len() == 1 { "switches" } else { "switch" };
+        format!(
+            "No periodic state was found. {} {switches} by itself, and Piperine finds none with most of what does: \
+             use a long transient.",
+            named.join(", ")
+        )
     }
 
     /// `fault` as it is shown.
@@ -91,6 +117,10 @@ impl<'a> Diagnosis<'a> {
         let by_line = fault
             .line
             .and_then(|line| self.source.line_elements.get(line.checked_sub(1)?)?.clone());
+        let periodic = fault.message.contains(PERIODIC) && !self.switching.is_empty();
+        if periodic {
+            named.parts = self.switching.iter().map(|(name, _)| name.clone()).collect();
+        }
         let element = by_line.or_else(|| named.parts.first().cloned());
         let mut what: Vec<String> = Vec::new();
         for said in fault.names.iter().filter_map(|name| self.said(name)) {
@@ -109,6 +139,7 @@ impl<'a> Diagnosis<'a> {
         let unsolved = self.unsolved(fault, &named);
         let (message, detail) = match (sentence, wiring) {
             _ if unsolved.is_some() => (unsolved.unwrap_or_default(), Some(own)),
+            _ if periodic => (self.unsettled(), Some(own)),
             _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
             _ if restless && !named.parts.is_empty() => (self.restless(fault, &mut named.parts), Some(own)),
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),

@@ -102,7 +102,7 @@ Departures of delivery 2 from the design:
 4. Noise, S parameters, poles and zeros, transfer, sensitivity, periodic; Smith and polar; ticked analyses (AR-16, AR-26 to AR-34):
    below.
 5. Expressions, measurements, export to CSV, PNG and SVG (AR-19 to AR-21, AR-45): below.
-6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing).
+6. The board of many plots, `plots.json`; histogram, scatter, families (AR-05, AR-06 board, AR-48, AR-10 others, AR-12 sharing): see delivery 6 below.
 
 ## Delivery 3: carried modules, transformers and the numbered port
 
@@ -263,3 +263,29 @@ Departures and measures:
   nothing again, a renamed net does.
 - AR-45, core built with optimisation: on 100 000 rows every curve and measurement takes under 20 ms; on 10 million, a
   curve 0.8 s, a measurement 0.8 to 1 s, and `delay` between two curves 2.3 s.
+
+## Delivery 6: the board
+
+`board` is `crates/core/tests/core/board.rs`; model `board` is `ui/tests/model/board.test.ts`; browser `board` is
+`ui/tests/browser/board.test.ts`. A plot of the board is one analysis, one kind, a place on twelve columns and what the
+person chose in it. The kinds are `curves`, `histogram`, `scatter` and `reflection` (Smith or polar); logic tracks are a
+later kind, so the kind is a name and every kind goes through the same places, titles, saving and undo.
+
+| Task | What | Behaviour | Test |
+| --- | --- | --- | --- |
+| T29 | `plots.json` (`crates/core/src/plots_file.rs`), written and read with the project by the same save | 6.1 A save writes the board, one curve to a line; opening gives it back whole; a board the person changed marks the project unsaved (AR-06) | board: `the_board_goes_and_comes_one_curve_to_a_line`; browser `board`: `make a board, close, reopen, run again` |
+| | | 6.2 A `plots.json` that is not valid or is newer is named, the project opens with an empty board and the file is left until the person changes the board and saves (AR-48) | board: `a_board_that_cannot_be_read_is_named_and_left` |
+| T30 | `ui/src/model/Board.ts`: the plots, their places and what is done with them | 6.3 Add, title, move, resize, duplicate, remove, and a curve dragged from one legend to another plot; places never overlap; all of it undone and redone apart from the drawing, leaving zoom and cursors as they are (AR-05) | model `board`: `arranging is undone apart from the view`; browser `board` |
+| | | 6.4 A run that ends makes a plot for an analysis that has none; a plot the person removed stays removed at reopen (AR-03) | browser `board` |
+| | | 6.5 Curve plots of one analysis share x range and cursors unless one is unlinked (AR-12) | model `board`: `linked plots share the scale and the cursors` |
+| T31 | The page: the grid, the handles, the buttons of a plot | 6.6 Under the sheet the plots of the analysis in view; over the whole window the whole board; a curve that the result no longer has says so in its plot (AR-08) | browser `board` |
+| T32 | Histogram and scatter, computed in the core | 6.7 A histogram gives each bin the share of the scale that the curve spends in it, linear between points; a level held in one bin gives it all; gaps are left out and said | board: `a_histogram_shares_the_scale_between_the_levels` |
+| | | 6.8 A scatter gives the points of one curve against another at the same instants, thinned to what a plot shows and saying so, with the least squares line and the correlation weighed as the histogram | board: `a_scatter_has_the_line_and_the_correlation_of_its_points` |
+| | | 6.9 Both over the whole run, or between cursors A and B when both are set | browser `board`: `a histogram and a scatter` |
+| T33 | Families of curves | 6.10 Curves that carry one varied value are drawn in one colour scale with one legend entry that gives its range | model `board`: `a family is one scale and one legend` |
+
+Not in delivery 6:
+
+- Logic tracks (delivery 4 of `typed-wires-and-library`): a kind of plot when they come.
+- What fills a family, and histograms of the values of many runs: the sweeps and Monte Carlo of the next feature.
+- Polar, Smith and pole-zero pictures on a scale of the person's choice; the tables of an analysis stay beside the plots.

@@ -2,7 +2,7 @@ import { PenLine, Ruler, X } from "lucide-react";
 import { useState } from "react";
 
 import { useFunctions, useTarget } from "../../hooks/useComputed";
-import { useStudio } from "../../hooks/useStudio";
+import { Board, CARRIED } from "../../model/Board";
 import { Computed } from "../../model/Computed";
 import { Curves } from "../../model/Curve";
 import type { LegendEntry } from "../../model/Legend";
@@ -10,10 +10,12 @@ import { Plot, type PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { ExpressionField } from "./ExpressionField";
 import { MeasurePicker } from "./MeasurePicker";
+import { useCard, useChange } from "../../hooks/useCard";
 
 /** One curve of the legend: its name, a button that measures it, one that writes it anew and one that takes it out. */
 export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState; entry: LegendEntry }) {
-  const studio = useStudio();
+  const change = useChange();
+  const card = useCard();
   const { summary, plot, entry } = props;
   const [open, setOpen] = useState<"measure" | "edit" | undefined>(undefined);
   const functions = useFunctions();
@@ -26,8 +28,14 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
     setOpen(open === which ? undefined : which);
   };
   return (
-    <li className={entry.missing === undefined ? "" : "missing"}>
-      <span className={`swatch trace-${String(curve.colour % 6)}`} />
+    <li
+      className={entry.missing === undefined ? "" : "missing"}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData(CARRIED, Board.carrying(card, curve));
+      }}
+    >
+      <span className={entry.family === undefined ? `swatch trace-${String(curve.colour % 6)}` : "swatch family"} />
       <span>{name}</span>
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}
       {entry.signal === undefined ? null : (
@@ -66,7 +74,7 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
           target={target}
           initial={name}
           accept={(text) => {
-            studio.results.change((current) => Plot.rewritten(current, curve, Curves.computed(text)));
+            change((current) => Plot.rewritten(current, curve, Curves.computed(text)));
             close();
           }}
         />
@@ -76,7 +84,9 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
         className="tool"
         aria-label={`Remove ${name}`}
         onClick={() => {
-          studio.results.change((current) => Plot.removed(current, curve));
+          change((current) =>
+            (entry.family?.curves ?? [curve]).reduce((left, each) => Plot.removed(left, each), current),
+          );
         }}
       >
         <X size={12} />

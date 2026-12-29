@@ -8,6 +8,7 @@ use crate::design_file::DesignFile;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
 use crate::library::{CarriedFile, Library};
+use crate::plots_file::{BoardFault, PlotsFile, SavedBoard};
 use crate::refusal::Refusal;
 
 /// The source of a project whose design is empty.
@@ -90,6 +91,31 @@ impl ProjectFolder {
         let path = self.directory.join("design.json");
         let text = std::fs::read_to_string(&path).map_err(|error| Refusal::file(&path, &error))?;
         DesignFile::read(&text)
+    }
+
+    /// The board; none where the project has no `plots.json`.
+    pub fn board(&self) -> Result<Option<SavedBoard>, BoardFault> {
+        let path = self.directory.join(PlotsFile::NAME);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => PlotsFile::read(&text).map(Some),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(BoardFault {
+                refusal: Refusal::file(&path, &error),
+                newer: false,
+            }),
+        }
+    }
+
+    /// Writes `board`, and answers whether the file was left as it is: one of a newer Volterine is written over only
+    /// when `replace` says the person chose to, and one that cannot be read only when the board was `changed`.
+    pub fn save_board(&self, board: &SavedBoard, changed: bool, replace: bool) -> Result<bool, Refusal> {
+        let kept = self
+            .board()
+            .is_err_and(|fault| if fault.newer { !replace } else { !changed });
+        if !kept {
+            self.write(PlotsFile::NAME, &PlotsFile::write(board)?)?;
+        }
+        Ok(kept)
     }
 
     /// The package name in `Piperine.toml`.

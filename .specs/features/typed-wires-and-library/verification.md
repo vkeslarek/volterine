@@ -658,3 +658,43 @@ periodic state", which is loud but does not name them as the Clock is named.
 
 Tests: `interfaces` 16 s (20 to 27 before), the loop test 9 s (16), `signals`, `logic`, `generator` and the browser file `converters` pass; none is over 20 s.
 Not checked: the whole gate, noise, the other browser files.
+
+# The join of power electronics, converters and the board: verification
+
+Verdict: **FAIL**, for one grave finding, X1, which came with the power electronics and which its PASS did not see. L1 is closed for memory, but the
+periodic run still refuses loops and motors that hold no logic (X2). The three parts live together with no other fault.
+
+Judged: `c9b5510`, on sheets of the verifier's own, at 2 GB.
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+| --- | --- | --- | --- | --- |
+| X1 | grave, silent | Three-phase PWM, 5 kHz, no dead time, a constant reference of 0.85 | High 92.5 % of the time | **99.75 %**: the leg never switches. A reference of -0.85 gives 0 for 7.5 % |
+| X2 | medium, loud but untrue | Periodic steady state of a DC motor on a sine, with nothing else; or of a Sum and a First-order lag in a loop | It runs, or fails in true words | Refused before it starts: "M (on a closed loop of logic): it keeps a value". There is no logic on the sheet |
+
+- **X1.** Each reference beyond about 0.8 loses its pulses: 0.75 and 0.79 are exact, 0.81 gives 0.997 for 0.905. The pulse left is then
+  shorter than the longest step, a tenth of a period, and lies across the corner of the carrier; the comment says that the solver lands on the corner,
+  and `on turns {}` does nothing there. An inverter with an amplitude of 0.9 loses the pulses of 16 periods in 100 in each phase; its line
+  voltage is 292 V RMS where 282 is due, on 400 V. The PWM of one phase, with a triangle and the same references, is right.
+- **X2.** The rule was made for latches of gates. Since the numbers of signals joined the search for loops, it takes any loop of signals, and a
+  motor alone counts as one. The filter of the smallest case drawn as one part, with no loop, runs. Refused so: DC, induction and
+  permanent-magnet motors, a lag or an integrator with feedback.
+
+## What holds
+
+| What | Seen |
+| --- | --- |
+| L1 | The oscillator is refused by name, driving the circuit or aside from it. A comparator, one with hysteresis, a PWM, a bit pattern, a clock and a zero-order hold, each through a filter, fail in 5 to 52 s and are named, with "use a long transient"; an integrator of a sine runs and agrees with a long transient to 0.1 mV. No run passes 335 MB |
+| Buck | Half bridge, gate driver, PWM at 100 kHz, 10-bit ADC, PID, sensors, mean, duty and edge meters, closed loop at 5 V: 4.94 V at 4 ms and still closing, 400 edges counted of 400, the duty meter equal to the controller's output |
+| Inverter | Induction motor and motor with magnets run and turn; no leg has both switches on. Its voltage is wrong by X1 |
+| All on one sheet | 30 parts, with an S-parameter network: S parameters exact to 14 digits at 1 MHz, 100 MHz and 1 GHz; operating point; transient |
+| Board | Three analyses, histogram of a PWM (two bars, 89.5 % and the rest), scatter, curves; saved, closed, reopened and run again: the same plots, in the same places. Undo on the sheet leaves the board alone. No error of the page |
+| Palette | 18 words with parts that sound alike (comparator, PWM, switch, delay, hold, sensor, bridge, transformer, counter...): each finds all its parts, the plain one first |
+
+## Light
+
+- "driver" finds the Gate driver third, after the Logic output and the Voltage from a signal.
+
+Tests asked for: a reference of 0.95 in the test of the three-phase PWM that exists, and a DC motor in the one of the periodic run.
+Not checked: the whole gate (green by its author), the native window, the undo button of the board.

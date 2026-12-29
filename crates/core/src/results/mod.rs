@@ -17,6 +17,7 @@ pub mod reader;
 pub mod recording;
 mod spread;
 mod state_notes;
+pub mod statistics;
 pub mod store;
 pub mod table;
 

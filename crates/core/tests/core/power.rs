@@ -57,6 +57,42 @@ impl Sheet {
         self
     }
 
+    /// The three-phase PWM near all and near nothing of a period, where the pulses are shorter than a step.
+    fn narrow() -> Sheet {
+        let reference = |sheet: Sheet, name: &str, value: &str, net: &str| {
+            sheet.part(name, "signal-constant", &[("value", value)], &[("y", net)])
+        };
+        let sheet = Sheet::new().part("Vs", "voltage-dc", &[("dc", "12")], &[("p", "vcc"), ("n", "gnd")]);
+        let sheet = reference(sheet, "M1", "0.95", "ref_a");
+        let sheet = reference(sheet, "M2", "-0.95", "ref_b");
+        let sheet = reference(sheet, "M3", "0", "ref_c");
+        sheet
+            .part(
+                "Pm",
+                "three-phase-pwm",
+                &[("frequency", "5k"), ("dead_time", "0")],
+                &[("a", "ref_a"), ("b", "ref_b"), ("c", "ref_c"), ("gates", "gates")],
+            )
+            .part(
+                "H3",
+                "three-phase-bridge",
+                &[],
+                &[
+                    ("plus", "vcc"),
+                    ("minus", "gnd"),
+                    ("a", "legu"),
+                    ("b", "legv"),
+                    ("c", "legw"),
+                    ("gates", "gates"),
+                ],
+            )
+            .load("Ru", "100", "legu")
+            .load("Rv", "100", "legv")
+            .load("Rw", "100", "legw")
+            .read("near_all", "Ru.p")
+            .read("near_nothing", "Rv.p")
+    }
+
     /// The switches: each on the direct supply or on signals that stand for themselves.
     fn switches(self) -> Sheet {
         self.part("Vs", "voltage-dc", &[("dc", "12")], &[("p", "vcc"), ("n", "gnd")])
@@ -548,6 +584,14 @@ impl Held {
         }
     }
 
+    /// Each pulse of a reference near 1 or -1 is there: the leg is high for the share the reference asks.
+    fn narrow(&mut self) {
+        for (name, share) in [("near_all", 0.975), ("near_nothing", 0.025)] {
+            let mean = self.mean(name, 0.4e-3, 1.4e-3);
+            self.near(name, mean, SUPPLY * share * 100.0 / 100.01, 5e-4);
+        }
+    }
+
     /// The machines.
     fn machines(&mut self) {
         // With next to no inductance the DC motor is of the first order: 6 V give 119.5 rad/s after some ms.
@@ -637,6 +681,12 @@ fn every_switch_and_power_part_does_what_it_says() {
     held.supplies();
     held.bridges();
     held.machines();
+    let mut narrow = Held {
+        curves: Curves::of(Sheet::narrow().drawing.design, "1.4m"),
+        wrong: Vec::new(),
+    };
+    narrow.narrow();
+    held.wrong.extend(narrow.wrong);
     let read = Motors::read(&resting, &["Md", "Mi", "P2"]);
     let damping = 0.05 * 0.05 + 10e-6;
     for (title, unit, wanted) in [

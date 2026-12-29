@@ -32,6 +32,8 @@ export interface Signal {
   readonly unwrapped: number | undefined;
   /** What it holds, when it is one of a few things, as written. */
   readonly states?: readonly string[] | undefined;
+  /** The varied value of a curve of a family. */
+  readonly varied?: number;
 }
 
 /** One value of an operating point. */
@@ -231,7 +233,9 @@ export class ResultAnswers {
 
   /** One signal. */
   public static signal(json: Json): Signal {
+    const varied = json.field("varied").optional((value) => value.number());
     return {
+      ...(varied === undefined ? {} : { varied }),
       name: json.field("name").text(),
       unit: json.field("unit").text(),
       kind: json.field("kind").choice(SIGNAL_KINDS),

@@ -2,6 +2,7 @@
 //! they turn. The switches change at their instant and lose only what their resistance and diode drop while they
 //! conduct.
 
+use crate::interfaces::{Carrier, Pwm};
 use crate::sources::paced;
 
 const TURN: f64 = 6.283185307179586;
@@ -144,87 +145,37 @@ digital for GateDriver {
     }
 }
 
-/// The height of the carrier: a triangle from -1 to 1, at its top when the run starts.
-pub fn carrier(turns: f64) -> f64 {
-    let part = turns - turns.floor();
-    1.0 - 4.0 * (if part < 0.5 { part } else { 1.0 - part })
-}
-
-/// The gates of a three-phase bridge from three references between -1 and 1, each compared with one triangle carrier,
-/// with a dead time.
+/// The gates of a three-phase bridge from three references between -1 and 1, each a leg's `Pwm` with a triangle carrier:
+/// the reference is taken at the start of each period, and the high side is on in the middle of it.
 pub module ThreePhasePwm(a: VSignal, b: VSignal, c: VSignal, out gates: Bit<UInt<6>>) {
     /// Frequency of the carrier [Hz].
     frequency: f64 = 10k where frequency > 0.0;
     /// Time both switches of a leg are off between them [s].
     dead_time: f64 = 100n where dead_time >= 0.0;
-    signal over_a: Tracked;
-    signal over_b: Tracked;
-    signal over_c: Tracked;
-    signal under_a: Tracked;
-    signal under_b: Tracked;
-    signal under_c: Tracked;
-    signal pulse_a: Bit = false;
-    signal pulse_b: Bit = false;
-    signal pulse_c: Bit = false;
-    signal late_a: Bit = false;
-    signal late_b: Bit = false;
-    signal late_c: Bit = false;
-    let rises_a = above(over_a);
-    let rises_b = above(over_b);
-    let rises_c = above(over_c);
-    let falls_a = above(under_a);
-    let falls_b = above(under_b);
-    let falls_c = above(under_c);
-    // The corners of the carrier, where the solver lands.
-    let turns = every(0.5 / frequency, 0.5 / frequency);
-    gates = (if pulse_a && late_a { 1 as UInt<6> } else { 0 as UInt<6> })
-        | (if !pulse_a && !late_a { 2 as UInt<6> } else { 0 as UInt<6> })
-        | (if pulse_b && late_b { 4 as UInt<6> } else { 0 as UInt<6> })
-        | (if !pulse_b && !late_b { 8 as UInt<6> } else { 0 as UInt<6> })
-        | (if pulse_c && late_c { 16 as UInt<6> } else { 0 as UInt<6> })
-        | (if !pulse_c && !late_c { 32 as UInt<6> } else { 0 as UInt<6> });
+    signal share_a: VSignal;
+    signal share_b: VSignal;
+    signal share_c: VSignal;
+    signal high_a: Bit;
+    signal high_b: Bit;
+    signal high_c: Bit;
+    signal low_a: Bit;
+    signal low_b: Bit;
+    signal low_c: Bit;
+    let leg_a = Pwm(share_a, high_a, low_a) { frequency: frequency, carrier: Carrier::Triangle, full: 2.0, dead_time: dead_time };
+    let leg_b = Pwm(share_b, high_b, low_b) { frequency: frequency, carrier: Carrier::Triangle, full: 2.0, dead_time: dead_time };
+    let leg_c = Pwm(share_c, high_c, low_c) { frequency: frequency, carrier: Carrier::Triangle, full: 2.0, dead_time: dead_time };
+    gates = (if high_a { 1 as UInt<6> } else { 0 as UInt<6> })
+        | (if low_a { 2 as UInt<6> } else { 0 as UInt<6> })
+        | (if high_b { 4 as UInt<6> } else { 0 as UInt<6> })
+        | (if low_b { 8 as UInt<6> } else { 0 as UInt<6> })
+        | (if high_c { 16 as UInt<6> } else { 0 as UInt<6> })
+        | (if low_c { 32 as UInt<6> } else { 0 as UInt<6> });
 }
 
 analog for ThreePhasePwm {
-    let height = carrier(frequency * now());
-    potential(over_a) +> v(a) - height;
-    potential(over_b) +> v(b) - height;
-    potential(over_c) +> v(c) - height;
-    potential(under_a) +> height - v(a);
-    potential(under_b) +> height - v(b);
-    potential(under_c) +> height - v(c);
-    bound_step(paced(0.1 / frequency));
-}
-
-digital for ThreePhasePwm {
-    on turns {}
-    on rises_a {
-        pulse_a <- true;
-    }
-    on falls_a {
-        pulse_a <- false;
-    }
-    on rises_b {
-        pulse_b <- true;
-    }
-    on falls_b {
-        pulse_b <- false;
-    }
-    on rises_c {
-        pulse_c <- true;
-    }
-    on falls_c {
-        pulse_c <- false;
-    }
-    on pulse_a.changed() {
-        late_a <- pulse_a after (if now() > 0.0 { dead_time } else { 0.0 });
-    }
-    on pulse_b.changed() {
-        late_b <- pulse_b after (if now() > 0.0 { dead_time } else { 0.0 });
-    }
-    on pulse_c.changed() {
-        late_c <- pulse_c after (if now() > 0.0 { dead_time } else { 0.0 });
-    }
+    potential(share_a) +> v(a) + 1.0;
+    potential(share_b) +> v(b) + 1.0;
+    potential(share_c) +> v(c) + 1.0;
 }
 
 /// Three sine voltages a third of a turn apart, from a neutral, behind a resistance and an inductance.

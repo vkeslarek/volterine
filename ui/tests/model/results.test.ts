@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AxisForm } from "../../src/model/AxisForm";
+import { Board } from "../../src/model/Board";
 import { Curves, type CurveName } from "../../src/model/Curve";
 import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
@@ -247,7 +248,7 @@ describe("a curve", () => {
       ...tab.results,
       list: [Results.of(Drawn.signals())],
       shown: "transient" as const,
-      plots: { transient: Plot.of([]) },
+      board: Board.added(tab.results.board, "transient", "curves", Plot.of([])),
     };
     studio.store.set({ catalog: ModelBench.catalog(), tabs: [{ ...tab, results }], active: "/p" });
     const [part] = Drawn.design.components;
@@ -277,6 +278,9 @@ describe("a curve", () => {
     const [entry] = Legend.entries([{ ...vout, colour: 2 }], signals, Drawn.subjects(deleted));
     expect([entry?.name, entry?.missing, entry?.curve.colour]).toEqual(["vout", "removed from the drawing", 2]);
     expect(Legend.entries([{ ...vout, colour: 2 }], signals, subjects)[0]?.missing).toBeUndefined();
+    // A probe renamed and then deleted is said by the name it had last.
+    const renamed = Plot.named(Plot.of([{ ...vout, called: "old", colour: 0 }]), subjects);
+    expect(renamed.curves[0]?.called).toBe("vout");
   });
 
   it("stays in the legend, said to be missing, when the result lacks it", () => {
