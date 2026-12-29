@@ -66,6 +66,10 @@ export class Screen {
     if (gesture?.kind === "slide") {
       return "slide";
     }
+    // A part in hand keeps one look: its pins pass under the pointer, and each change of look restyles the whole sheet.
+    if (gesture?.kind === "move") {
+      return tool;
+    }
     return onConnector && tool !== "place" ? "connect" : tool;
   }
 

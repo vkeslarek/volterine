@@ -5,11 +5,12 @@ import { describe, expect, it } from "vitest";
 import { Caption } from "../../src/model/Caption";
 import { Catalog } from "../../src/model/Catalog";
 import type { Component } from "../../src/model/Design";
-import { Geometry } from "../../src/model/Geometry";
+import { Geometry, type Point } from "../../src/model/Geometry";
 import { PartText } from "../../src/model/PartText";
-import { Bench } from "./support";
+import { Bench, CatalogFiles } from "./support";
 
 describe("captions", () => {
+  const pair = (x: unknown, y: unknown): Point => [Number(x), Number(y)];
   const data = Bench.catalog().data;
   const [two] = data.parts;
   if (two === undefined) {
@@ -31,6 +32,63 @@ describe("captions", () => {
     mirror: false,
     params: { number: "2", impedance: "50" },
   };
+
+  it("no name, value or word of a symbol stands on a pin of any part, in any turn", () => {
+    const { parts, symbols } = CatalogFiles.read();
+    const covered: string[] = [];
+    for (const part of parts) {
+      const written = symbols[part.symbol];
+      if (written === undefined) {
+        throw new Error(`no symbol ${part.symbol}`);
+      }
+      const [left = 0, top = 0, width = 0, height = 0] = written.box;
+      const bounds = [left, top, left + width, top + height] as const;
+      const pins = written.pins.map(([x = 0, y = 0]): Point => [x, y]);
+      const words = written.draw.flatMap(([kind, x, y, text]) =>
+        kind === "text" ? [{ kind, at: pair(x, y), text: String(text) }] : [],
+      );
+      const drawn = new Catalog({
+        ...data,
+        parts: [{ ...port, caption: ["{number:}"] }],
+        symbols: { [port.symbol]: { pins, bounds, draw: [], repeat: undefined } },
+      });
+      for (const [turn, mirror] of [0, 1, 2, 3].flatMap((turn) => [[turn, false] as const, [turn, true] as const])) {
+        const component = { ...placed, name: "U12", turn, mirror, params: { number: "4.7 k" } };
+        const taken = PartText.pins([component], drawn);
+        const { name, values } = PartText.of(component, drawn);
+        const said = words.map(({ at, text }) => {
+          const [x, y] = Geometry.placed(at, component, component.at);
+          const half = (text.length * 0.45) / 2;
+          return { text, box: [x - half, y - 0.35, x + half, y + 0.35] as const };
+        });
+        const lines = [name, ...values].map((line) => ({ text: line.text, box: PartText.box(line) }));
+        for (const { text, box } of [...lines, ...said]) {
+          if (!taken.free(box)) {
+            covered.push(`${part.id} ${String(turn)}${mirror ? "m" : ""}: ${text}`);
+          }
+        }
+      }
+    }
+    expect(covered).toEqual([]);
+  });
+
+  it("the words on a pin are those the symbol shows at it", () => {
+    const { symbols } = CatalogFiles.read();
+    const shown = (id: string, pin: number) => {
+      const written = symbols[id];
+      const [left = 0, top = 0, width = 0, height = 0] = written?.box ?? [];
+      const words = (written?.draw ?? []).map(([kind, x, y, text]) => ({
+        kind: String(kind),
+        at: pair(x, y),
+        text: String(text),
+      }));
+      const [x = 0, y = 0] = written?.pins[pin] ?? [];
+      return Geometry.said(words, [x, y], [left, top, left + width, top + height]);
+    };
+    expect([shown("duty-meter", 0), shown("edge-counter", 0), shown("stop-run", 0)]).toEqual(["in", "in", "in"]);
+    // A sign in the middle of a body is of the whole part, not of a pin.
+    expect([shown("gain", 0), shown("sum", 2), shown("signal-selector", 2)]).toEqual([undefined, undefined, undefined]);
+  });
 
   it("a port keeps its number under a waveform", () => {
     expect(Caption.lines(placed, catalog)).toEqual(["#2 50 Ω"]);

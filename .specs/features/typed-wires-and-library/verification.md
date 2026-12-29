@@ -903,3 +903,38 @@ Repaired by the verifier, with a line each in the test of `measure` or of `track
 Left, light: `bit(v(q8) + 1, 8)` and a bit of a voltage are not refused, since neither has a width; the legend keeps a colour for each track.
 
 Tests: 15 of `measure` 12 s, model 325, browser `tracks`, `measure` and `results` pass, clippy, lint and format clean. Not run: the whole gate.
+
+# Marks of open pins: verification
+
+On 4ee5817. **Verdict: FAIL**, for P1 alone. The rule is right in every part; the mark hides names.
+
+## Findings
+
+| # | Weight | Case | Expected | Found |
+| --- | --- | --- | --- | --- |
+| P1 | medium | Place a Multiplexer; a D flip-flop turned once; a DC motor | No mark over a name | The arrowhead, now solid and drawn after the parts, covers half of "U1", and the end of the pin's name "load". The outline of before ran under the same names, which could be read |
+| P2 | low | A label, or a voltage probe, alone on an open pin | Still open: nothing is wired | The mark goes and a full square stands there, while the footer says "Nothing drives this net: `U1.a[0]`" |
+| P3 | low | Drag one of 200 AND gates, all pins open | As before | About 58 ms of work a move against 35 to 43 before, one run each on a machine at work; twice the nodes on the page |
+| P4 | low | Duty meter, Edge counter, Stop the run | One name | The symbol says "in" now, the words on hover say "d: digital, input" |
+
+- **P1**, over the 184 parts in the eight turns, by the boxes of the drawn page at 16 pixels a step: an arrowhead over the name of its own
+  part in 23 parts (2 as placed, up to 15 turned), a dot in 27; the signs of Sum and of the sensors are touched in some turns. No mark
+  touches another mark. Drawing the names after the marks gives back what there was; moving a name off a pin above the part cures it.
+
+## What holds
+
+- **Form, type and way**: 184 parts, 288 models, eight turns, 7104 marks against the ports of the modules and the lead drawn in each symbol: none
+  wrong. Three colours, one a type; a bus is larger. One rule from the ports, with no part named in it. The application has no circuits of one's own or
+  written models yet, so those were not tried.
+- **Joined or not**: a wire that ends one step away leaves the mark; two pins on one point lose theirs; pins one step apart keep both, their
+  broken rings just touching.
+- **Start of a wire**: from a marked pin at up to 0.49 of a step at 16 pixels, and 0.8 at 3.8 pixels, on every side tried; 0.6 at 16 pixels selects.
+- **Words**: every pin of an AND and a PWM answers on hover. "duty" on the PWM and "Value for 100 %" are right: it is the input that gives the whole
+  period.
+- 500 parts pan and zoom as before.
+
+## Tests
+
+320 of the model; `typed`, `usability` and `buses` (27) and `app` (17) in the browser: all pass, none over 20 s. For P1, one line in the
+test of the terminals on an AND is enough: no mark over the name of a Multiplexer.
+Not checked: the whole gate, the native window, the ghost beyond the author's picture.

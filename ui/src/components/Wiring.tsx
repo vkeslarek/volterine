@@ -3,6 +3,7 @@ import { memo } from "react";
 import { Geometry } from "../model/Geometry";
 import { Ink } from "../model/Ink";
 import { Keys, type Selection } from "../model/Keys";
+import { OpenPins } from "../model/OpenPins";
 import { NetTypes } from "../model/NetTypes";
 import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
@@ -19,6 +20,14 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
   const ends = sheet.connections();
   const types = NetTypes.of(sheet);
   const ground = catalog.symbol("ground");
+  // A pin that nothing wires has a mark of its own.
+  const wired = OpenPins.wired(sheet);
+  const open = new Set(
+    sheet
+      .terminals()
+      .map((terminal) => Geometry.key(terminal.at))
+      .filter((key) => !wired.has(key)),
+  );
   return (
     <>
       {Readout.wires(sheet, selection).map(({ wire, state, type, width }) => (
@@ -41,9 +50,11 @@ export const Wiring = memo(function Wiring(props: { sheet: Sheet; selection: Sel
               <SymbolStrokes shape={ground} orientation={{ turn: 0, mirror: false }} at={at} />
             </g>
           ))}
-      {ends.map(({ at, joined }) => (
-        <TerminalGlyph key={Geometry.key(at)} at={at} joined={joined} look={types.look(at)} />
-      ))}
+      {ends
+        .filter(({ at }) => !open.has(Geometry.key(at)))
+        .map(({ at, joined }) => (
+          <TerminalGlyph key={Geometry.key(at)} at={at} joined={joined} look={types.look(at)} />
+        ))}
       {dots.map((at) => (
         <circle
           key={Geometry.key(at)}
