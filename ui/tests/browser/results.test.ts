@@ -144,7 +144,7 @@ describe("the results area", () => {
     const lines = () => bench.results.locator('[data-mark="A"] line').getAttribute("x1");
     const before = Number(await lines());
     await Area.over(0.5, 0.5);
-    await bench.page.mouse.wheel(0, -400);
+    await bench.page.mouse.wheel(0, -120);
     await expect.poll(async () => Number(await lines())).toBeLessThan(before);
     await bench.page.keyboard.press("f");
     await expect.poll(async () => Number(await lines())).toBeCloseTo(before, 0);
