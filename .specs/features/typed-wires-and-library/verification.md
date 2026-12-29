@@ -101,3 +101,76 @@ of the model (S6); the browser journey of this delivery, passes.
 
 The whole gate; the other browser journeys; the native window; the dark theme by eye; noise, sensitivity and S parameters with signal blocks; the
 values of Random number and Chirp by my own sheets (the author's test holds them to a formula); speed of large sheets of blocks.
+
+# Verification 2
+
+Verdict: **PASS**. S1 to S6 are repaired, on the cases of verification 1 and on harder ones. One smaller finding is new (S7): what a
+sampled block takes from an edge that falls on its own instant depends on its sample time, and the user is not told.
+
+Judged: `feature/signal-blocks` at 61ffb82, by the author of verification 1, who wrote none of the program. Narrow: the six findings, what
+the new rule of sampled blocks touches, and the sheets of verification 1 again.
+
+## The six findings
+
+| | Now | Seen |
+| --- | --- | --- |
+| S1 | repaired | every chain and loop of verification 1 follows its recurrence; the plant, hold and PID too |
+| S2 | repaired | `1m 1` over `1m 0` with input 2 rests at 2; in the loop it rests at 0.667 and then runs as the PID does; the DC sweep follows the input |
+| S3 | repaired | Sign and Friction go to 0 from either side when the input rests there |
+| S4 | repaired | the rules stand as a hint in Properties and in the palette, on each part they concern |
+| S5 | repaired | power 0 is 1 at 0; power 1 has gain 1 there; powers 0 to 3 right on both sides of 0; what has no answer still stops the run |
+| S6 | repaired | 0.35 and 0.38 s under the same load; one part for each shape and room is what a turn depends on |
+
+## S1, further
+
+- **Through blocks with no memory:** hold, gain, square, hold, then derivative, and mean and unit delay: right at each sample.
+- **Loops:** discrete PID (derivative, clamped at a limit) around a discrete transfer function; a transfer function with a direct part
+  closed on itself, which has to be solved within the instant; the map 3.2 x (1 - x), within 4e-16 after 39 samples.
+- **Two periods:** 0.1 with 0.3 ms and 0.25 with 0.1 ms, each way round, through holds, delays and integrators; two backward integrators of
+  0.1 and 0.3 ms in one loop. All right: the order of closing does not show.
+- **An offset of the sample time:** no block has one, so there is nothing to judge.
+- **Late in a run:** 9001 s at 1 s a sample: counter, two holds and a PID loop stepped at 8990.5 s, all right to the last sample.
+- **Fast:** 10 ns, and 22.675736961451 µs, which is no whole number of femtoseconds, over 170 samples: right.
+- **Against AC:** a loop of PID, hold, transfer function and unit delay at 700 Hz: its settled samples give the AC run's phasor within 1e-6.
+
+## S7. An edge that falls on a sample instant (smaller, silent)
+
+A block takes its input a ten-millionth of its period after the instant, and the sources put an edge 1 ps after its time. So a
+step at 5 sample times, read by a hold, gives at sample 5:
+
+| Sample time | Step that jumps | Step as placed (rise 1 µs) |
+| --- | --- | --- |
+| 1 µs, 5 µs | 0, the value before | 0 |
+| 20 µs, 1 ms | 1, the value after | 2e-6, 1e-4 |
+| 1 s | not run | **0.1** |
+| 10 s | not run | 0.999999 |
+
+At 1 s the sample is neither the value before nor the one after, and a discrete integrator keeps the 0.1 (2.1 where 2 or 3 is
+right). It is one sample at most, and any edge off the instants is right, so it does not fail the delivery.
+
+- **The edges moved in the old sheet:** the step of 1 ms, on an instant of 0.5 ms, became one of 1.2 ms for the
+  transfer function and the PID. No grave error hid there: at that sample time the block reads 5e-5 of the step. But that is over the
+  test's 1e-6, and it is the same effect that is 10 % at 1 s.
+- **A sheet of verification 1 changed by it:** a pulse that falls at 2 ms, on a sample of 0.1 ms, was read before the fall and
+  is now read after it. Both are defensible; the recurrence with the edge taken fits at every sample.
+- **Where it is written:** in the head of `discrete.msl` and in `tasks.md`. No hint of a part, no note and not the README says it.
+  At least a sentence in the hint of the sampled blocks is due, such as: "An edge at a sample instant may be read before, after or
+  on its way: move it off the instant."
+
+## Earlier sheets
+
+The sheets of verification 1 were run again. The continuous blocks, sources, corners, circuit nodes, converters and refusals give what they gave,
+apart from the pulse above. The drawings the tests keep and their expected source are unchanged. Run: 41 tests of the core (types, logic, drawing,
+netlist, titles, files) and the 3 of `signals`, all pass.
+
+## Frictions
+
+- A mass that friction brings to rest goes on trembling (0.0036 where 0 is right, after a speed of 0.45): a sign that jumps
+  has no state in which it sticks. The part does what its formula says; the hint could say so.
+- `signals::every_block...` takes 22 s, over the user's 20: its run went from 4 to 11 ms for one sample of 10 ms. Periods of
+  0.5 and 2 ms would share an instant sooner. The test late in a run takes 6 s and repeats nothing.
+
+## Not judged
+
+The whole gate, the browser journeys and the hints by eye (read in the code that draws them); the operating point on the sheet that came with
+main; what verification 1 left.
