@@ -234,9 +234,12 @@ impl Value {
             Some(rows) => Data::Real((0..rows).map(|row| join(left.at(row), right.at(row)).held()).collect()),
         };
         let note = left.note.clone().or_else(|| right.note.clone());
-        // What is made of a count counts too; what is made of bits alone is left to its levels.
-        let counted = [left.steps, right.steps].into_iter().flatten().any(Steps::counts);
-        let steps = counted.then_some(Steps::Count);
+        // What is made of a count counts too; what is made of bits alone is left to its levels, and what has a curve
+        // without steps in it is such a curve.
+        let mut curves = [left, right].into_iter().filter(|side| side.is_curve());
+        let stepped = curves.clone().all(|side| side.steps.is_some());
+        let counted = curves.any(|side| side.steps.is_some_and(Steps::counts));
+        let steps = (stepped && counted).then_some(Steps::Count);
         Value {
             data,
             unit,

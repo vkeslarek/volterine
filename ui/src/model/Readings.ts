@@ -30,8 +30,8 @@ export interface Fact {
   readonly text: string;
 }
 
-/** The most letters of a value in a column of the readout. */
-const WIDEST = 12;
+/** The most letters of the value of a digital signal in a column of the readout: 32 bits in hexadecimal. */
+const WIDEST = 10;
 
 /** Writing what the cursors read. */
 export class CursorFacts {
@@ -51,9 +51,10 @@ export class CursorFacts {
     return Number.isFinite(value) ? Levels.written(value, level.bits, level.form, level.states) : "—";
   }
 
-  /** A value too long for its column, with its middle left out: both ends are what tells two apart. */
-  public static short(text: string): string {
-    return text.length <= WIDEST ? text : `${text.slice(0, WIDEST / 2)}…${text.slice(1 - WIDEST / 2)}`;
+  /** A value of a digital signal too long for its column, with its middle left out: both ends tell two apart. */
+  public static short(text: string, { level }: Pick<CurveReading, "level">): string {
+    const cut = level !== undefined && text.length > WIDEST;
+    return cut ? `${text.slice(0, WIDEST / 2)}…${text.slice(1 - WIDEST / 2)}` : text;
   }
 
   /** Whether a unit is written without a prefix. */

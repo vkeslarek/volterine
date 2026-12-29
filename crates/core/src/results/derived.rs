@@ -12,7 +12,7 @@ use crate::expression::Fault;
 use crate::expression::evaluation::{Evaluation, Stop};
 use crate::expression::names::{Columns, Names};
 use crate::expression::syntax::{Node, Parser};
-use crate::expression::value::{Data, Value};
+use crate::expression::value::{Data, Steps, Value};
 use crate::netlist::Netlist;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
@@ -131,7 +131,11 @@ impl ResultReader {
         }
         let unit = value.unit.written();
         let samples = ResultReader::samples(&value);
-        let found = self.with(&columns, |store| store.derive(key, unit, &samples))?;
+        let bits = match value.steps {
+            Some(Steps::Signal(bits)) => Some(bits),
+            _ => None,
+        };
+        let found = self.with(&columns, |store| store.derive(key, unit, bits, &samples))?;
         Ok(Answered::Signal(ResultReader::entry(query, &found)))
     }
 
@@ -234,8 +238,7 @@ impl ResultReader {
     fn entry(query: &ExpressionQuery, computed: &Computed) -> SignalEntry {
         let columns = &computed.columns;
         SignalEntry {
-            // A bit taken of a bus is a level as any other.
-            bits: query.text.starts_with("bit(").then_some(1),
+            bits: computed.bits,
             name: query.text.clone(),
             unit: computed.unit.clone(),
             kind: SignalKind::Quantity,

@@ -213,14 +213,21 @@ impl Evaluation<'_> {
                 if let Some(Steps::Signal(bits)) = value.steps
                     && which >= f64::from(bits)
                 {
-                    let last = bits.saturating_sub(1);
-                    let message = format!("asks for a bit that is not there: the signal has bits 0 to {last}.");
+                    let held = match bits {
+                        1 => "the one bit 0".to_string(),
+                        _ => format!("bits 0 to {}", bits - 1),
+                    };
+                    let message = format!("asks for a bit that is not there: the signal has {held}.");
                     return Err(arguments.wrong(1, message));
                 }
                 let step = which.exp2();
-                value.mapped(Unit::NONE, false, |number| {
+                let taken = value.mapped(Unit::NONE, false, |number| {
                     Complex::real((number.real / step).floor().rem_euclid(2.0))
-                })
+                });
+                Value {
+                    steps: Some(Steps::Signal(1)),
+                    ..taken
+                }
             }
             "real" => value.mapped(unit, false, |number| Complex::real(number.real)),
             "imag" => value.mapped(unit, false, |number| Complex::real(number.imaginary)),

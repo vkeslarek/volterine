@@ -48,10 +48,10 @@ export function CursorReadout(props: {
                 </span>
               </th>
               <td className={reading.holdsA ? "held" : ""} title={CursorFacts.read(reading.a, reading)}>
-                {CursorFacts.short(CursorFacts.read(reading.a, reading))}
+                {CursorFacts.short(CursorFacts.read(reading.a, reading), reading)}
               </td>
               <td className={reading.holdsB ? "held" : ""} title={CursorFacts.read(reading.b, reading)}>
-                {CursorFacts.short(CursorFacts.read(reading.b, reading))}
+                {CursorFacts.short(CursorFacts.read(reading.b, reading), reading)}
               </td>
             </tr>
           ))}

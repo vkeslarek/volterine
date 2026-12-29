@@ -97,7 +97,9 @@ describe("tracks", () => {
   });
 
   it("shorten a long value in its middle, and hold a level from row to row", () => {
-    expect(CursorFacts.short("0b10000000000000000000000000000101")).toBe("0b1000…00101");
+    const level = { bits: 32, form: "binary" as const };
+    expect(CursorFacts.short("0b10000000000000000000000000000101", { level })).toBe("0b100…0101");
+    expect(CursorFacts.short("-3.594 kV/s", {})).toBe("-3.594 kV/s");
     const swept: Trace = { kind: "samples", x: new Float64Array([0, 1, 2]), y: new Float64Array([0, 1, 1]) };
     expect(Tracks.stepped(swept)).toMatchObject({
       x: new Float64Array([0, 1, 1, 2, 2]),

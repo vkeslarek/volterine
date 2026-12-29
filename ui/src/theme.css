@@ -1703,7 +1703,7 @@ progress {
 
 .readout {
   flex: none;
-  width: 300px;
+  width: 320px;
   overflow: auto;
   padding: var(--s2);
   border-left: 1px solid var(--line);

@@ -262,6 +262,8 @@ pub(crate) struct Computed {
     pub(crate) columns: Vec<usize>,
     /// The unit.
     pub(crate) unit: String,
+    /// The bits, when they are the levels of a digital signal.
+    pub(crate) bits: Option<u32>,
 }
 
 /// A result being read.
@@ -324,7 +326,13 @@ impl ResultStore {
 
     /// Writes `columns`, computed from others, as columns of their own with their pyramids, and keeps them under `key`;
     /// answers their numbers, with the `unit` of the first.
-    pub(crate) fn derive(&mut self, key: String, unit: String, columns: &[Vec<f64>]) -> Result<Computed, Refusal> {
+    pub(crate) fn derive(
+        &mut self,
+        key: String,
+        unit: String,
+        bits: Option<u32>,
+        columns: &[Vec<f64>],
+    ) -> Result<Computed, Refusal> {
         let mut numbers = Vec::with_capacity(columns.len());
         for samples in columns {
             let number = self.series.len();
@@ -339,7 +347,11 @@ impl ResultStore {
             self.series.push(series);
             numbers.push(number);
         }
-        let computed = Computed { columns: numbers, unit };
+        let computed = Computed {
+            columns: numbers,
+            unit,
+            bits,
+        };
         self.derived.insert(key, computed.clone());
         Ok(computed)
     }
