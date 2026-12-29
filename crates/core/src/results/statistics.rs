@@ -7,6 +7,8 @@
 
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use serde::{Deserialize, Serialize};
 
@@ -166,12 +168,14 @@ struct Scan {
     range: Option<[f64; 2]>,
     /// Whether a piece is as wide as the logarithm of the scale.
     logarithmic: bool,
+    /// Where what is read is counted.
+    counted: Arc<AtomicU64>,
 }
 
 impl Scan {
     /// Gives `seen` each row in order.
     fn rows(&self, mut seen: impl FnMut(Row)) -> Result<(), Refusal> {
-        Rows::each(&self.files, self.rows, |values| {
+        Rows::each(&self.files, self.rows, &self.counted, |values| {
             let first = values[1];
             seen(Row {
                 at: values[0],
@@ -401,6 +405,7 @@ impl ResultReader {
                 .map(|column| ResultFolder::column(&folder, *column)),
         );
         let scan = Scan {
+            counted: Arc::clone(&self.counted),
             files,
             rows: manifest.rows,
             range: query.from.zip(query.to).map(|(from, to)| [from.min(to), from.max(to)]),

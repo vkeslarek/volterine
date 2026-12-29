@@ -19,6 +19,7 @@ use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
 };
 
+use crate::expression::waveform::{COARSE_NOISE, Points};
 use crate::generator::{GUARDED, WATCHED};
 use crate::library::Library;
 use crate::quantity::Quantity;
@@ -1166,6 +1167,9 @@ impl Piperine {
         );
         let density = |unit: &str| format!("{unit}/\u{221a}Hz");
         let mut output = Piperine::curves(&result.frequencies, curves, &density("V"), table);
+        if Points::may_hide_a_peak(result.out_noise_squared.iter().copied()) {
+            output.notes.push(COARSE_NOISE.to_string());
+        }
         for column in &mut output.columns {
             if let Some((signal, unit)) = &mut column.named
                 && signal == "Input noise"

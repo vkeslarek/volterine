@@ -10,8 +10,10 @@ pub enum Needs {
     Any,
     /// Time.
     Time,
-    /// Frequency.
-    Frequency,
+    /// A response over frequency, which a noise spectrum is not.
+    Response,
+    /// A noise spectrum over frequency.
+    Density,
 }
 
 /// One function.
@@ -120,10 +122,10 @@ pub const FUNCTIONS: &[Function] = &[
         most: 2,
         ..Function::measure("delay", "Delay to another curve", Needs::Time)
     },
-    Function::measure("gain", "Greatest gain", Needs::Frequency),
-    Function::measure("bandwidth", "Bandwidth, -3 dB", Needs::Frequency),
-    Function::measure("unity_gain_frequency", "Unity-gain frequency", Needs::Frequency),
-    Function::measure("phase_margin", "Phase margin", Needs::Frequency),
-    Function::measure("gain_margin", "Gain margin", Needs::Frequency),
-    Function::measure("total", "Total noise", Needs::Frequency).with(&["from", "to"], 0),
+    Function::measure("gain", "Greatest gain", Needs::Response),
+    Function::measure("bandwidth", "Bandwidth, -3 dB", Needs::Response),
+    Function::measure("unity_gain_frequency", "Unity-gain frequency", Needs::Response),
+    Function::measure("phase_margin", "Phase margin", Needs::Response),
+    Function::measure("gain_margin", "Gain margin", Needs::Response),
+    Function::measure("total", "Total noise", Needs::Density).with(&["from", "to"], 0),
 ];
