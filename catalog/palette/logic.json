@@ -168,7 +168,7 @@
       "delay_param": "delay",
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "starts": {"inputs": "2", "delay": "0"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "nor",
@@ -185,7 +185,7 @@
       "delay_param": "delay",
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "starts": {"inputs": "2", "delay": "0"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "xor",
@@ -202,7 +202,7 @@
       "delay_param": "delay",
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "starts": {"inputs": "2", "delay": "0"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "xnor",
@@ -219,7 +219,7 @@
       "delay_param": "delay",
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "starts": {"inputs": "2", "delay": "0"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "d-flip-flop-enable-set",
@@ -233,7 +233,7 @@
       "delay_param": "delay",
       "clock_port": "clk",
       "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "1n"},
-      "common": ["edge", "reset_at", "delay"]
+      "common": ["edge", "reset_at", "delay"], "followed": ["delay"]
     },
     {
       "id": "jk-flip-flop",
@@ -247,7 +247,7 @@
       "delay_param": "delay",
       "clock_port": "clk",
       "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "1n"},
-      "common": ["edge", "reset_at", "delay"]
+      "common": ["edge", "reset_at", "delay"], "followed": ["delay"]
     },
     {
       "id": "t-flip-flop",
@@ -261,7 +261,7 @@
       "delay_param": "delay",
       "clock_port": "clk",
       "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "1n"},
-      "common": ["edge", "reset_at", "delay"]
+      "common": ["edge", "reset_at", "delay"], "followed": ["delay"]
     },
     {
       "id": "sr-latch",
@@ -274,7 +274,7 @@
       "memory": true,
       "delay_param": "delay",
       "starts": {"delay": "1n"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "d-latch",
@@ -287,7 +287,7 @@
       "memory": true,
       "delay_param": "delay",
       "starts": {"delay": "1n"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "counter",
@@ -304,7 +304,7 @@
       "sizes": {"N": "bits"},
       "caption": ["{bits:} bits"],
       "starts": {"bits": "4", "start": "0", "delay": "1n"},
-      "common": ["counts_to", "start", "delay"]
+      "common": ["counts_to", "start", "delay"], "followed": ["delay"]
     },
     {
       "id": "counter-load",
@@ -321,7 +321,7 @@
       "sizes": {"N": "bits"},
       "caption": ["{bits:} bits"],
       "starts": {"bits": "4", "start": "0", "delay": "1n"},
-      "common": ["counts_to", "start", "delay"]
+      "common": ["counts_to", "start", "delay"], "followed": ["delay"]
     },
     {
       "id": "register",
@@ -338,7 +338,7 @@
       "sizes": {"N": "bits"},
       "caption": ["{bits:} bits"],
       "starts": {"bits": "8", "delay": "1n"},
-      "common": ["delay"]
+      "common": ["delay"], "followed": ["delay"]
     },
     {
       "id": "shift-register",
@@ -355,7 +355,7 @@
       "sizes": {"N": "bits"},
       "caption": ["{bits:} bits"],
       "starts": {"bits": "8", "direction": "ToHigh", "delay": "1n"},
-      "common": ["direction", "delay"]
+      "common": ["direction", "delay"], "followed": ["delay"]
     },
     {
       "id": "multiplexer",
@@ -517,7 +517,7 @@
       "ports": ["q"],
       "starts": {"starts_at": "1m", "width": "1m"},
       "caption": ["{width:s}"],
-      "common": ["starts_at", "width"]
+      "common": ["starts_at", "width"], "followed": ["starts_at", "width"]
     },
     {
       "id": "bit-pattern",
@@ -530,7 +530,7 @@
       "sizes": {"N": {"length": "pattern"}},
       "starts": {"pattern": "0110", "bit_time": "1m", "repeat": "true"},
       "caption": ["{pattern:}"],
-      "common": ["pattern", "bit_time", "repeat"]
+      "common": ["pattern", "bit_time", "repeat"], "followed": ["bit_time"]
     },
     {
       "id": "pseudo-random",
@@ -544,10 +544,10 @@
       "delay_param": "delay",
       "clock_port": "clk",
       "starts": {"length": "7", "seed": "1", "delay": "1n"},
-      "common": ["length", "seed", "delay"]
+      "common": ["length", "seed", "delay"], "followed": ["delay"]
     },
     {
-      "id": "delay",
+      "id": "delay-line",
       "names": ["wait", "propagation"],
       "title": "Delay",
       "letter": "U",
@@ -560,7 +560,7 @@
       "level_signal": "value",
       "delay_param": "delay",
       "starts": {"delay": "10n", "kind": "EveryPulse"},
-      "common": ["delay", "kind"]
+      "common": ["delay", "kind"], "followed": ["delay"]
     },
     {
       "id": "edge-detector",
@@ -573,7 +573,7 @@
       "memory": true,
       "delay_param": "delay",
       "starts": {"edge": "Rising", "width": "1n", "delay": "1n"},
-      "common": ["edge", "width", "delay"]
+      "common": ["edge", "width", "delay"], "followed": ["width", "delay"]
     },
     {
       "id": "monostable",
@@ -586,7 +586,7 @@
       "memory": true,
       "delay_param": "delay",
       "starts": {"width": "1m", "retrigger": "false", "delay": "1n"},
-      "common": ["width", "retrigger", "delay"]
+      "common": ["width", "retrigger", "delay"], "followed": ["width", "delay"]
     }
   ]
 }
