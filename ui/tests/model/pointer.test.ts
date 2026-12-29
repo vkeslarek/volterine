@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Json } from "../../src/model/Json";
+import { Keys } from "../../src/model/Keys";
 import type { Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
 import { Forms } from "../../src/model/Forms";
@@ -281,6 +282,17 @@ describe("a step to undo", () => {
     expect(desk.design.wires.length).toBeGreaterThan(2);
     desk.studio.editing.undo();
     expect(desk.design.wires).toEqual([]);
+  });
+
+  it("gives back a deleted probe", () => {
+    const made = Circuit.make();
+    const desk = new Desk(made);
+    const [probe] = made.probes;
+    desk.studio.store.update({ selection: new Set(probe === undefined ? [] : [Keys.probe(probe)]) }, "/p");
+    desk.studio.editing.remove();
+    expect(desk.design.probes).toHaveLength(made.probes.length - 1);
+    desk.studio.editing.undo();
+    expect(desk.design.probes).toEqual(made.probes);
   });
 
   it("leaves the settings of the run", () => {

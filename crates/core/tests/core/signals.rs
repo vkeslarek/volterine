@@ -868,6 +868,30 @@ fn a_chain_of_sampled_blocks_is_on_time_after_a_thousand_samples_late_in_a_run()
 }
 
 #[test]
+fn a_sum_and_a_product_of_a_voltage_and_a_signal_have_an_operating_point() {
+    // A terminal on a node is metered, so its name takes the port's, brackets and all.
+    let sheet = Blocks::new()
+        .part("S4", "signal-constant", &[("value", "2")], &[("y", "two")])
+        .part("V1", "voltage-dc", &[("dc", "5")], &[("p", "level"), ("n", "gnd")])
+        .part("Su", "sum", &[], &[("u[0]", "level"), ("u[1]", "two"), ("y", "suy")])
+        .read("Su", "Su.y")
+        .part(
+            "Pr",
+            "product",
+            &[],
+            &[("u[0]", "two"), ("u[1]", "level"), ("y", "pry")],
+        )
+        .read("Pr", "Pr.y")
+        .part("R1", "resistor", &[], &[("p", "suy"), ("n", "gnd")]);
+    let rest = Bench::at_rest(sheet.drawing.design);
+    let found = (rest["pSu"], rest["pPr"]);
+    assert!(
+        (found.0 - 3.0).abs() < 1e-9 && (found.1 - 10.0).abs() < 1e-9,
+        "{found:?}"
+    );
+}
+
+#[test]
 fn what_a_drawing_or_a_run_of_signals_cannot_be_is_refused_by_name() {
     let sampled = Bench::catalog()
         .palette

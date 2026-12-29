@@ -1325,6 +1325,8 @@ mod tests {
 
     #[test]
     fn a_periodic_run_that_fails_is_tried_again_with_a_finer_step() {
+        // Every run also goes with the application's limit of steps when its order names none.
+        assert_eq!(Piperine::overrides(&RunOrder::default()).max_steps, Some(100_000_000));
         assert_eq!(Piperine::periodic_steps(1.0, None), vec![2e-3, 5e-4]);
         assert_eq!(Piperine::periodic_steps(1.0, Some(1e-3)), vec![1e-3, 5e-4]);
         assert_eq!(Piperine::periodic_steps(1.0, Some(1e-4)), vec![1e-4]);

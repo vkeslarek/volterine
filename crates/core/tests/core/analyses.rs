@@ -732,6 +732,9 @@ fn poles_and_zeros_of_rc_and_rlc_and_a_pole_that_grows() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     Trial::holds_root(&rows[0], "pole", -1e6, 0.0);
     assert_eq!(rows[0][5], "");
+    let columns = summary["table"]["columns"].as_array().expect("columns");
+    let units: Vec<&Value> = columns.iter().map(|column| &column["unit"]).collect();
+    assert_eq!(units, ["", "rad/s", "rad/s", "Hz", "", ""]);
 
     let series = Drawing::new()
         .part("V1", "voltage-ac", [0, 0])

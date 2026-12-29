@@ -47,6 +47,9 @@ cargo run -p volterine-browser            # the same app in a browser: open the 
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                    # core, and the guards of crates/guards
 cd ui && npm run lint && npm test         # ESLint, Prettier, the model
+cargo test --release -p volterine-core --test proofs -- quick   # when models, readings or their rules change, and
+                                          # before a release: `catalog/readings.json`, the pin of Piperine (`heavy` too)
+cd ui && npm run proofs                   # the random cases in full: at the end of a feature that touches the model
 ```
 
 - Zero warnings is the bar. `cargo test -p <crate>` while working; the whole once at the end of a feature.
