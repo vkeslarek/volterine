@@ -219,6 +219,15 @@ impl Shape {
         height * ((part / 0.02).clamp(0.0, 1.0) - ((part - 0.5) / 0.02).clamp(0.0, 1.0))
     }
 
+    /// A square of 10 kHz, 0 to 1 V, that rings by 40 % at 150 kHz after each edge and dies in 8 µs.
+    fn ringing(time: f64) -> f64 {
+        let since = (time * 1e4 + 0.75).fract() * 1e-4;
+        let high = since < 5e-5;
+        let edge = if high { since } else { since - 5e-5 };
+        let ring = 0.4 * (-edge / 8e-6).exp() * (TAU * 150e3 * edge).cos();
+        if high { 1.0 - ring } else { ring }
+    }
+
     /// The step of a second order of damping 0.2 at 1 kHz.
     fn step(time: f64) -> f64 {
         let (damping, natural) = (0.2_f64, TAU * 1e3);
@@ -472,6 +481,12 @@ fn periods_of_uneven_curves_are_all_counted() {
         let since = (time - 1e-5).max(0.0);
         5.0 / (ringing * 1e-3) * (-decay * since).exp() * (ringing * since).sin()
     };
+    // Noise of a twentieth of the amplitude, the same at each run.
+    let noisy = at
+        .iter()
+        .enumerate()
+        .map(|(row, time)| fast(*time) + 0.05 * (2.0 * (43758.5453 * (12.9898 * row as f64).sin()).fract().abs() - 1.0))
+        .collect();
     let written = Written::timed(
         &at,
         vec![
@@ -492,6 +507,8 @@ fn periods_of_uneven_curves_are_all_counted() {
             Signal::of("sloped", "V", shaped(&|time| fast(time) + 5e3 * time)),
             Signal::of("ring", "V", shaped(&ring)),
             Signal::of("coil", "A", shaped(&coil)),
+            Signal::of("ringing", "V", shaped(&Shape::ringing)),
+            Signal::of("noisy", "V", noisy),
             Signal::of("mixed", "V", shaped(&|time| fast(time) + (TAU * 27e3 * time).sin())),
         ],
     );
@@ -503,6 +520,15 @@ fn periods_of_uneven_curves_are_all_counted() {
     // curve move no period.
     written.holds("frequency(missed)", 10e3, "Hz", 1e-3);
     written.holds("duty(missed)", 50.0, "%", 1e-2);
+    written.holds("duty(ringing)", 50.0, "%", 1e-2);
+    for text in ["ringing", "noisy"] {
+        let rate = if text == "noisy" { 20e3 } else { 10e3 };
+        written.holds(&format!("frequency({text})"), rate, "Hz", 1e-3);
+        assert!(
+            written.answer(&format!("frequency({text})"), None)["number"]["note"].is_null(),
+            "{text}"
+        );
+    }
     for text in ["dying", "raised", "riding", "sloped"] {
         written.holds(&format!("frequency({text})"), 20e3, "Hz", 1e-3);
         assert!(

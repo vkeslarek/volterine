@@ -14,6 +14,10 @@ const DWELL: f64 = 0.05;
 /// The least swing that counts as one, as a share of the distance between the least and the greatest value, so that
 /// noise makes none.
 const SWING: f64 = 0.05;
+/// A swing inside two others is ringing or noise on them when it is under this share of the larger one,
+const INNER: f64 = 0.5;
+/// and under this share of the smaller one: a pulse, whose two swings are alike, is none.
+const UNLIKE: f64 = 0.9;
 /// The difference of the longest and the shortest period, as a share of the mean, past which it is said.
 const UNEVEN: f64 = 0.1;
 /// The last part of a range that a settled curve keeps within its band.
@@ -55,6 +59,8 @@ struct Turn {
     row: usize,
     /// Whether it is a top.
     top: bool,
+    /// Whether the curve is seen on both sides of it: an end of the range is not, and times no rise or fall.
+    real: bool,
 }
 
 /// When each rise and each fall of a curve is half way.
@@ -347,12 +353,13 @@ impl Points {
         Ok(first.end - first.start)
     }
 
-    /// The turns of the curve: where it has moved by `swing` or more to an extreme and then as much back. The ends of
-    /// the range are none, the curve not being seen on both sides of them.
+    /// The turns of the curve, from one end of the range to the other: between the ends, where it has moved by `swing`
+    /// or more to an extreme and then as much back.
     fn turns(&self, swing: f64) -> Vec<Turn> {
         let mut turns = Vec::new();
         let (mut low, mut high) = (0, 0);
         let mut rising = None;
+        let turn = |row, top, real| Turn { row, top, real };
         for (row, &value) in self.y.iter().enumerate() {
             if value < self.y[low] {
                 low = row;
@@ -362,16 +369,55 @@ impl Points {
             }
             let (up, down) = (value - self.y[low] >= swing, self.y[high] - value >= swing);
             if up && rising != Some(true) {
-                if rising.is_some() {
-                    turns.push(Turn { row: low, top: false });
-                }
+                turns.push(turn(low, false, rising.is_some()));
                 (rising, high) = (Some(true), row);
             } else if down && rising != Some(false) {
-                if rising.is_some() {
-                    turns.push(Turn { row: high, top: true });
-                }
+                turns.push(turn(high, true, rising.is_some()));
                 (rising, low) = (Some(false), row);
             }
+        }
+        if let Some(rising) = rising {
+            turns.push(turn(if rising { high } else { low }, rising, false));
+        }
+        turns
+    }
+
+    /// How far the curve goes between two turns.
+    fn swing(&self, from: Turn, to: Turn) -> f64 {
+        (self.y[to.row] - self.y[from.row]).abs()
+    }
+
+    /// `turns` without the swings inside larger ones: ringing after an edge and noise. The swings of a dying ring, each
+    /// between a larger and a smaller one, stay. One pass, each turn taken up and out once at most.
+    fn outer(&self, turns: &[Turn]) -> Vec<Turn> {
+        let mut kept: Vec<Turn> = Vec::with_capacity(turns.len());
+        for &turn in turns {
+            kept.push(turn);
+            while let [.., one, two, three, four] = kept[..] {
+                let (before, inside, after) = (self.swing(one, two), self.swing(two, three), self.swing(three, four));
+                if inside >= INNER * before.max(after) || inside >= UNLIKE * before.min(after) {
+                    break;
+                }
+                kept.truncate(kept.len() - 3);
+                kept.push(four);
+            }
+        }
+        kept
+    }
+
+    /// `turns` up to the last large swing, when the large ones alone hold a whole period: what rings after the last edge
+    /// has no larger swing behind it to be inside of.
+    fn ended(&self, mut turns: Vec<Turn>) -> Vec<Turn> {
+        let sizes = turns.windows(2).map(|pair| self.swing(pair[0], pair[1]));
+        let large = INNER * sizes.fold(0.0, f64::max);
+        let is_large = |pair: &[Turn]| self.swing(pair[0], pair[1]) >= large;
+        let rises = turns
+            .windows(2)
+            .filter(|pair| pair[0].real && pair[1].real && pair[1].top && is_large(pair));
+        if rises.count() >= 2
+            && let Some(last) = turns.windows(2).rposition(is_large)
+        {
+            turns.truncate(last + 2);
         }
         turns
     }
@@ -397,7 +443,8 @@ impl Points {
             up: Vec::new(),
             down: Vec::new(),
         };
-        for pair in self.turns(SWING * span).windows(2) {
+        let turns = self.ended(self.outer(&self.turns(SWING * span)));
+        for pair in turns.windows(2).filter(|pair| pair[0].real && pair[1].real) {
             let way = if pair[1].top { &mut passes.up } else { &mut passes.down };
             way.extend(self.halfway(pair[0], pair[1]));
         }
