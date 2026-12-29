@@ -12,7 +12,7 @@ fn a_new_project_holds_four_files() {
     let application = Bench::application();
     let parent = tempfile::tempdir().expect("a folder");
     let made = Bench::call(
-        &application,
+        application,
         "create_project",
         json!({ "parent": parent.path(), "name": "Low-Pass 2" }),
     );
@@ -64,7 +64,7 @@ fn a_second_save_changes_no_byte() {
     let application = Bench::application();
     let parent = tempfile::tempdir().expect("a folder");
     let design = volterine_core::design_file::DesignFile::read(&Bench::fixture("low_pass.json")).expect("a design");
-    let directory = Bench::project(&application, parent.path(), "low_pass", &design);
+    let directory = Bench::project(application, parent.path(), "low_pass", &design);
     let read = |name: &str| std::fs::read(format!("{directory}/{name}")).expect("read");
     assert_eq!(
         String::from_utf8(read("design.json")).expect("text"),
@@ -74,9 +74,9 @@ fn a_second_save_changes_no_byte() {
     let manifest = format!("{}\n# mine\n", String::from_utf8(read("Piperine.toml")).expect("text"));
     std::fs::write(format!("{directory}/Piperine.toml"), &manifest).expect("written");
     let first = (read("design.json"), read("src/lib.msl"));
-    let opened = Bench::call(&application, "open_project", json!({ "directory": directory }));
+    let opened = Bench::call(application, "open_project", json!({ "directory": directory }));
     Bench::call(
-        &application,
+        application,
         "save_project",
         json!({ "directory": directory, "design": opened["design"] }),
     );
@@ -174,13 +174,13 @@ fn the_identities_given_at_an_opening_are_written_at_the_next_save() {
     let application = Bench::application();
     let parent = tempfile::tempdir().expect("a folder");
     let arguments = json!({ "parent": parent.path(), "name": "twins" });
-    Bench::call(&application, "create_project", arguments);
+    Bench::call(application, "create_project", arguments);
     let directory = parent.path().join("twins");
     let text = HandEdited::of(&[("R1", Some("x")), ("R2", Some("x"))], &[("v", Some("x"))]).to_string();
     std::fs::write(directory.join("design.json"), text).expect("the file is edited");
-    let opened = Bench::call(&application, "open_project", json!({ "directory": directory }));
+    let opened = Bench::call(application, "open_project", json!({ "directory": directory }));
     let save = json!({ "directory": directory, "design": opened["design"] });
-    Bench::call(&application, "save_project", save);
+    Bench::call(application, "save_project", save);
     let written = std::fs::read_to_string(directory.join("design.json")).expect("the file");
     let written: serde_json::Value = serde_json::from_str(&written).expect("JSON");
     let ids = [

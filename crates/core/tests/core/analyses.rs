@@ -30,7 +30,7 @@ impl Trial {
     fn of(design: &Design) -> Trial {
         let application = Bench::application();
         let parent = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&application, parent.path(), "trial", design);
+        let directory = Bench::project(application, parent.path(), "trial", design);
         Trial {
             application,
             directory,
@@ -42,10 +42,10 @@ impl Trial {
     fn ran(drawing: Drawing, output: &str, analysis: Analysis, fields: &[(&str, &str)]) -> (Trial, Value) {
         let design = Trial::asked(drawing, output, analysis, fields);
         let trial = Trial::of(&design);
-        let start = Bench::call(&trial.application, "start_run", json!({ "directory": trial.directory }));
-        let answer = Bench::finish(&trial.application, &start);
+        let start = Bench::call(trial.application, "start_run", json!({ "directory": trial.directory }));
+        let answer = Bench::finish(trial.application, &start);
         assert_eq!(answer["state"], "done", "{analysis:?}: {answer}");
-        let summary = Bench::summary(&trial.application, &trial.directory, analysis.simulator_name());
+        let summary = Bench::summary(trial.application, &trial.directory, analysis.simulator_name());
         (trial, summary)
     }
 
@@ -75,7 +75,7 @@ impl Trial {
         let signal = found.unwrap_or_else(|| panic!("no {name} in {summary}"));
         let mut wanted = vec![signal["column"].as_u64().expect("a column")];
         wanted.extend(signal["phase"].as_u64());
-        Bench::columns(&self.application, &self.directory, summary, &wanted)
+        Bench::columns(self.application, &self.directory, summary, &wanted)
     }
 
     /// The row of the table that starts with `first`.
@@ -108,7 +108,7 @@ impl Trial {
     /// What the form of `analysis` of `design` says.
     fn form(design: &Design, analysis: &str) -> Value {
         let application = Bench::application();
-        let answer = Bench::call(&application, "analysis_forms", json!({ "design": design }));
+        let answer = Bench::call(application, "analysis_forms", json!({ "design": design }));
         let forms = answer["forms"].as_array().expect("forms");
         let found = forms.iter().find(|form| form["analysis"] == analysis);
         found.expect("the analysis").clone()
@@ -312,10 +312,10 @@ fn a_periodic_run_with_a_line_is_refused_on_the_line() {
     let source = design.components[0].waveform.as_mut().expect("a sine");
     source.params.insert("freq".to_string(), "1M".to_string());
     let trial = Trial::of(&design);
-    let start = Bench::call(&trial.application, "start_run", json!({ "directory": trial.directory }));
-    let answer = Bench::finish(&trial.application, &start);
+    let start = Bench::call(trial.application, "start_run", json!({ "directory": trial.directory }));
+    let answer = Bench::finish(trial.application, &start);
     if answer["state"] == "done" {
-        let summary = Bench::summary(&trial.application, &trial.directory, "pss");
+        let summary = Bench::summary(trial.application, &trial.directory, "pss");
         let curve = trial.signal(&summary, "vout");
         let worst = curve[0]
             .iter()
@@ -878,8 +878,8 @@ fn a_periodic_failure_says_what_to_try() {
     // A period that the sine does not repeat in.
     let design = Trial::asked(Circuits::rectifier(), "R1.p", Analysis::Pss, &[("period", "0.7m")]);
     let trial = Trial::of(&design);
-    let start = Bench::call(&trial.application, "start_run", json!({ "directory": trial.directory }));
-    let answer = Bench::finish(&trial.application, &start);
+    let start = Bench::call(trial.application, "start_run", json!({ "directory": trial.directory }));
+    let answer = Bench::finish(trial.application, &start);
     assert_eq!(answer["state"], "failed", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a fault");
     assert!(message.contains("did not settle into a periodic state"), "{message}");
@@ -964,8 +964,8 @@ fn a_form_names_what_stops_the_run() {
         "{found:?}"
     );
     let trial = Trial::of(&design);
-    let start = Bench::call(&trial.application, "start_run", json!({ "directory": trial.directory }));
-    let answer = Bench::finish(&trial.application, &start);
+    let start = Bench::call(trial.application, "start_run", json!({ "directory": trial.directory }));
+    let answer = Bench::finish(trial.application, &start);
     assert_eq!(answer["issues"][0]["element"], "Q1", "it is refused before it is run");
 }
 
@@ -976,16 +976,16 @@ fn a_version_1_file_is_read_and_version_2_keeps_the_ticks() {
     let written = std::fs::read_to_string(&file).expect("the file");
     assert!(written.contains("\"version\": 2"), "{written}");
     std::fs::write(&file, written.replace("\"version\": 2", "\"version\": 1")).expect("written");
-    let mut design = Bench::design(&trial.application, &trial.directory);
+    let mut design = Bench::design(trial.application, &trial.directory);
     assert_eq!(design["version"], 1);
     design["run"]["ticked"] = json!(["ac", "noise"]);
     design["run"]["fields"] = json!({ "noise": { "from": "100" } });
     Bench::call(
-        &trial.application,
+        trial.application,
         "save_project",
         json!({ "directory": trial.directory, "design": design }),
     );
-    let read = Bench::design(&trial.application, &trial.directory);
+    let read = Bench::design(trial.application, &trial.directory);
     assert_eq!(read["run"]["ticked"], json!(["ac", "noise"]));
     assert_eq!(read["run"]["fields"]["noise"]["from"], "100");
     let written = std::fs::read_to_string(&file).expect("the file");

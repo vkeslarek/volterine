@@ -18,7 +18,7 @@ impl Sheets {
     fn source(design: &Design) -> String {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "told", design);
+        let directory = Bench::project(application, folder.path(), "told", design);
         std::fs::read_to_string(format!("{directory}/src/lib.msl")).expect("the source")
     }
 
@@ -435,8 +435,8 @@ fn a_largest_step_above_a_hundredth_of_the_run_is_told() {
         design.run.transient.max_step = step.to_string();
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "coarse", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "coarse", &design);
+        let result = Bench::result(application, &directory);
         let notes = result["summary"]["notes"].as_array().expect("notes");
         let said = notes.iter().any(|note| {
             note.as_str()
@@ -473,7 +473,7 @@ impl Alone {
     /// of the first fault.
     fn edges(design: &Design, net: &str, stop: f64, held: &[&str]) -> Result<Vec<(f64, bool)>, String> {
         let folder = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&Bench::application(), folder.path(), "alone", design);
+        let directory = Bench::project(Bench::application(), folder.path(), "alone", design);
         let order = RunOrder {
             analysis: "transient".to_string(),
             stop: Some(stop),
@@ -646,8 +646,8 @@ impl Loops {
     fn notes(design: &Design) -> Vec<String> {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "told", design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "told", design);
+        let result = Bench::result(application, &directory);
         let notes = result["summary"]["notes"].as_array().expect("notes").iter();
         notes.map(|note| note.as_str().expect("a note").to_string()).collect()
     }
@@ -839,9 +839,9 @@ fn a_long_chain_with_no_loop_is_not_called_one() {
     design.run.analysis = Analysis::Op;
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "chain", &design);
-    let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
-    let answer = Bench::finish(&application, &start);
+    let directory = Bench::project(application, folder.path(), "chain", &design);
+    let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+    let answer = Bench::finish(application, &start);
     let message = answer["issues"][0]["message"].as_str().expect("a fault");
     assert!(
         message.starts_with("The simulator gave up before the values settled"),

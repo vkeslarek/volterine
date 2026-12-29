@@ -42,7 +42,7 @@ fn a_transistor_that_is_linear_inside_is_not_told_saturated() {
         .design;
     let names = ["X1".to_string(), "X2".to_string()];
     let solved = Solved::of(&design, &names);
-    for place in 0..names.len() {
-        assert_eq!(solved.readout(place)["region"]["say"], "linear", "{}", names[place]);
+    for (place, name) in names.iter().enumerate() {
+        assert_eq!(solved.readout(place)["region"]["say"], "linear", "{name}");
     }
 }

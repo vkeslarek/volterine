@@ -334,9 +334,9 @@ fn a_fault_of_a_metered_circuit_names_no_meter() {
         .net("gnd", &["V1.n", "M1.s", "M2.s"])
         .design;
     design.run.analysis = Analysis::Op;
-    let directory = Bench::project(&application, folder.path(), "p", &design);
-    let start = Bench::call(&application, "start_run", json!({ "directory": directory }));
-    let answer = Bench::finish(&application, &start);
+    let directory = Bench::project(application, folder.path(), "p", &design);
+    let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+    let answer = Bench::finish(application, &start);
     let said = answer.to_string();
     assert!(!said.contains("_meter"), "{said}");
     // A terminal that has its meter is still said once.

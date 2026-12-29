@@ -281,8 +281,8 @@ fn a_latch_at_rest_runs_in_every_analysis() {
     let application = Bench::application();
     for (analysis, name) in [(Analysis::Op, "op"), (Analysis::Dc, "dc"), (Analysis::Ac, "ac")] {
         design.run.analysis = analysis;
-        let directory = Bench::project(&application, folder.path(), name, &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), name, &design);
+        let result = Bench::result(application, &directory);
         let level = |probe: &str| -> Vec<f64> {
             let list = result[if name == "op" { "readings" } else { "traces" }]
                 .as_array()
@@ -326,8 +326,8 @@ fn a_flip_flop_of_gates_takes_its_clock_from_a_swept_source() {
     design.run.dc.step = "1".to_string();
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "swept", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "swept", &design);
+    let result = Bench::result(application, &directory);
     let curves = result["traces"].as_array().expect("traces");
     let of = |name: &str| curves.iter().find(|each| each["name"] == name).expect("the probe")["values"].clone();
     assert_eq!(of("QA"), serde_json::json!([1.0, 1.0, 1.0, 0.0, 0.0, 0.0]));
@@ -379,9 +379,9 @@ fn an_oscillator_whose_only_delay_is_that_of_the_logic_output_runs() {
         drawing.design.run.analysis = analysis;
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "still", &drawing.design);
-        let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
-        let answer = Bench::finish(&application, &start);
+        let directory = Bench::project(application, folder.path(), "still", &drawing.design);
+        let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+        let answer = Bench::finish(application, &start);
         let message = answer["issues"][0]["message"].as_str().expect("a fault");
         assert!(message.contains(said), "{message}");
         if analysis == Analysis::Op {

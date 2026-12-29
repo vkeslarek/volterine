@@ -75,8 +75,8 @@ impl Bench {
         design.run.analysis = Analysis::Op;
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "rest", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "rest", &design);
+        let result = Bench::result(application, &directory);
         let readings = result["readings"].as_array().expect("readings");
         let value = |reading: &Value| {
             let name = reading["name"].as_str().expect("a name").to_string();
