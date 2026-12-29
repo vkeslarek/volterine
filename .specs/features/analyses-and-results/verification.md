@@ -178,3 +178,32 @@ than half would say it in all of them.
 ### Tests
 
 The 15 browser tests of `curves` and `measure` pass in 103 s, the slowest 15 s on a loaded machine; the 14 of `measure` in the core pass in 8 s.
+
+## Delivery 5, fourth time (3036f4e)
+
+Only D5-8, against the two counts. **PASS with the repair 5fc00e1**, which the verifier wrote and another agent is to look at.
+
+- D5-8 as reported is repaired: a sine with 45 to 90 % of third harmonic reads 20 kHz (also from a run at 60 %), 20 kHz on
+  1 kHz three and four times larger is right and on five to nine times larger has a note or a reason, and the 95 % pulse
+  with long ringing has its note.
+- **D5-9, found and repaired in 5fc00e1.** Passes of the middle can be evenly spaced without the curve repeating by them:
+
+  | Curve | 3036f4e, no note | 5fc00e1 |
+  | --- | --- | --- |
+  | 1 V 20 kHz on 2 V 5 kHz (run) | 10 kHz | 10 kHz with the note |
+  | 1 V 20 kHz on 3 V 1 kHz, 5 ms (run) | 2 kHz | 20 kHz |
+  | the same on 5 V (forged) | 2 kHz | 2 kHz with the note |
+  | 20 kHz and 0.8 of 40 kHz (forged) | 40 kHz | 20 kHz |
+
+  A count now also needs the curve, one of its periods later, to be within a quarter of its range of itself on the mean.
+  `periods_of_uneven_curves_are_all_counted` holds the first and the last, and failed before the change. Every other case
+  tried gives what it gave.
+- Over thirty further curves for frequency, period or duty (discontinuous coil current and switch node, sine PWM,
+  alternating duty, spikes, staircase, beat, FM, frequency step, class D, RC charge, rectified, gated clock): no other wrong
+  frequency without a note.
+- Left as it is: the duty of a curve that rests at a third level half way between the other two. A sine with an exactly flat
+  dead zone of 0.15 reads 69.5 % with no note, the rest being taken as the high level. Its duty is 45, 50 or 55 % by how the
+  rest is counted, so there is no one right number; the dead zone of two real diodes, run, reads 50 %.
+
+Core `measure` tests: 14 passed in 16 s. Clippy and format clean. The browser tests were not run again: the change is in the
+core alone.
