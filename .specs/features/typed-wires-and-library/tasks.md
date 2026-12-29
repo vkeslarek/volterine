@@ -128,3 +128,32 @@ there yet (6), digital logic tracks (4).
 | T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
 | T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
 | T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Delivery 7: tables
+
+## Behaviours of this delivery
+
+TW-25 to TW-29 and TW-41 for: Lookup table, Lookup table of two inputs, Nonlinear resistor, From table, State space,
+ROM, Truth table, State machine. The grid and file editors of Properties.
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| A table in `design.json` | The text of its param, as today: pairs `x y, x y`; numbers `1 2`; rows of numbers `1 2; 3 4`; levels `0110`, where `?` is a row with no output and `!` one with two |
+| A file | Copied to `tables/` of the project; the param holds `file:tables/name.csv#digest`. Volterine reads it and writes its numbers into the source, so the project runs alone and the units of a header (`time [ms]`) are taken, which `parse_table` cannot |
+| A file gone, or that does not read | A fault of the part, with the file and the line; the project opens |
+| A file changed since it was chosen | Told under the field; the run takes what it holds |
+| Unsorted rows, equal abscissas | Refused: abscissas must grow. A jump is two points a little apart |
+| A state with no way out | Refused: both its next states are itself |
+| Where a part stands | All in groups of their own, `tables` and `logic-tables` |
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | `tables.msl`, two palette, symbol and title files; kinds of rows of numbers and words; sizes by the entries of a table; the faults of a table | TW-25 to TW-29 | core `tables`: one sheet with every part against closed forms; the refusals by text |
+| T35 | Files: taken into the project with their units, read, gone, changed, unreadable | TW-28, TW-41 | core `tables` |
+| T36 | The grid: cells, paste, rows added and dropped, faults at the cell, curve and state diagram, file | TW-28 | vitest `grids` |
+| T37 | A journey in headless Chrome; README | TW-28 | browser `tables` |
+| T38 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
