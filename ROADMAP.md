@@ -51,30 +51,65 @@ large drawings, long results and big libraries. What is found is put in order of
 
 ### Piece 11: a program to download
 
-It waits for Piperine to be ready: the first release stands on a released Piperine with its faster analog solver and its libraries of
-modules compiled beforehand, so that a downloaded Volterine does not make a person wait for models to compile. Until then it is built
-from source.
+It comes right after Piperine 0.5.0, on which it stands, and it is release 0.1.0. Making models compile beforehand comes to Piperine
+later and is not waited for. Until then Volterine is built from source.
 
 It closes the feature.
 
 - **Checks on every change.** The same gate that is run by hand today (format, lint, tests, front end, browser) on each branch, and
   nothing reaches `main` without it.
-- **Releases.** A version tag builds the packages and puts them on the releases page with their checksums. Linux first; Windows and
-  macOS depend on Piperine running there.
+- **Releases.** A version tag builds the packages and puts them on the releases page with their checksums. Linux first, in 0.1.0;
+  Windows and macOS follow in 0.1.1, for Piperine already runs there.
 - **Stands alone.** Unpack the zip and start: no Rust, no Node, no compiler to install. This is the hard part. Piperine turns each
   circuit into native code, so it needs a Rust compiler and a linker on the machine. The package has to carry them, which makes it
   large, or fetch them once at the first run. Models compiled ahead of time would shorten the first run. The choice is made when the
   piece is specified, after measuring size and start time, and with the licences of what is carried.
 - **An entry in the menu of applications**, with the icon (`assets/icon.svg`, already on the window and the page).
 
-## Later
+## Releases
 
-- **Variations:** sweeps of a param, Monte Carlo, optimisation, Fourier and distortion, variables on the sheet, live tuning.
-- **Documentation:** texts and shapes on the sheet, printing to PDF.
-- **Sources by equation**, and import of SPICE models.
-- **Your own parts:** one library tied to the models, with their symbols, once Piperine can hold them.
-- **Harmonic balance**, when Piperine has it.
+| Release | What it is |
+| --- | --- |
+| 0.1.0 | The first to download, for Linux, right after Piperine 0.5.0 |
+| 0.1.1 | The same for Windows and macOS |
+| 0.2 | The workspace: modules of your own beside the drawing |
+| 0.3 | Firmware on the sheet, the live bench, documenting, daily use |
+| 0.4 | Working together with KiCad |
+
+## Release 0.2: the workspace
+
+One window with a tab for each file, modules of your own, and code and drawing that follow each
+other. Ideas only, one folder each, listed in [`workspace-improvements`](.specs/features/workspace-improvements/idea.md).
+
+| | Piece | What you can do with it | State |
+| --- | --- | --- | --- |
+| 1 | Workspace tabs | Several files of a project open in one window, drawings and MSL | Later |
+| 2 | Custom modules | Write a module, place it as a block, double click it to change it | Later |
+| 3 | Code and drawing | Change the code and see it on the drawing, and the other way round | Later |
+| 4 | Drawing as component | Place a whole drawing inside another | Later |
+| 5 | Symbols | Give your module a symbol of its own | Later |
+| 6 | Code help | Completion, errors while you type, go to the definition, rename | Later |
+
+## Release 0.3: the circuit alive
+
+Ideas only. The microcontroller comes first.
+
+| | Piece | What you can do with it | State |
+| --- | --- | --- | --- |
+| 1 | [Microcontroller](.specs/features/microcontroller/idea.md) | Run your firmware together with the circuit | Later |
+| 2 | [Live bench](.specs/features/live-bench/idea.md) | Turn a knob while it runs, for as long as you like | Later |
+| 3 | [Documenting](.specs/features/documenting/idea.md) | Texts and a frame on the sheet, and PDF | Later |
+| 4 | [Daily use](.specs/features/daily-use/idea.md) | Draw by keyboard, make room, read names that mean something | Later |
+
+## Release 0.4: with KiCad
+
+Room is made in the parts for footprints, and a design goes to KiCad for its board. Volterine works with KiCad and does not replace it.
+
+## Without a release yet
+
+- **Design by variation:** sweeps of a param, Monte Carlo, optimisation, Fourier and distortion, variables on the sheet.
+- **Parts:** a real op amp, sources by equation, import of SPICE models.
 
 ## Not planned now
 
-Subcircuits, RF and microstrip parts, Verilog-A, board layout, and a catalogue of real parts by number.
+RF and microstrip parts, Verilog-A, a board editor of its own, and a catalogue of real parts by number.
