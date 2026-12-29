@@ -330,6 +330,8 @@ fn arithmetic_follows_the_units() {
         ],
     );
     written.holds("maximum(u * flow)", 18.0, "W", 1e-15);
+    // A name that is not a plain word stands between quotes wherever a name does.
+    written.holds("maximum(\"u\" * \"flow\")", 18.0, "W", 1e-15);
     written.holds("mean(u / flow)", 2.0, "\u{3a9}", 1e-15);
     written.holds("maximum(u - 2.5) + 1m", 3.501, "V", 1e-15);
     written.holds("maximum(-u^2 / 4k)", -0.001, "V\u{b2}", 1e-15);
@@ -391,6 +393,7 @@ fn a_wrong_expression_says_where_and_why() {
         ("maximum(bandwidth(u))", "u", "`bandwidth` is of a run over frequency."),
         ("u^u", "u^u", "A power is one number without unit."),
         ("3.3.3", "3.3.3", "`3.3.3` is no number."),
+        ("maximum(\"u)", "\"", "A `\"` is missing."),
     ];
     for (text, part, message) in faults {
         assert_eq!(written.fault(text), (part.to_string(), message.to_string()), "{text}");
@@ -821,18 +824,21 @@ fn the_total_of_a_noise_density() {
         .map(|place| 10.0 * 10f64.powf(f64::from(place) / 10.0))
         .collect();
     let white = vec![4e-9; frequencies.len()];
-    let pink = frequencies.iter().map(|each| 1e-6 / each.sqrt()).collect();
+    let pink: Vec<f64> = frequencies.iter().map(|each| 1e-6 / each.sqrt()).collect();
     let written = Written::of(
         Design::empty(),
         ("frequency", "Hz", true),
         &frequencies,
         vec![
             Signal::of("white", "V/\u{221a}Hz", white),
-            Signal::of("pink", "V/\u{221a}Hz", pink),
+            Signal::of("pink", "V/\u{221a}Hz", pink.clone()),
+            Signal::of("Output noise", "V/\u{221a}Hz", pink),
         ],
     );
     written.holds("total(white)", 4e-9 * (1e5 - 10.0_f64).sqrt(), "V", 1e-9);
     written.holds("total(pink)", 1e-6 * (1e4_f64).ln().sqrt(), "V", 1e-9);
+    // As the list of measurements writes a curve whose name has a space.
+    written.holds("total(\"Output noise\")", 1e-6 * (1e4_f64).ln().sqrt(), "V", 1e-9);
     written.holds("total(white, 100, 1k)", 4e-9 * 900f64.sqrt(), "V", 1e-9);
     // A band the sweep does not hold is refused, not answered for the part it holds.
     for band in ["1, 10", "1, 1k", "100, 1G"] {

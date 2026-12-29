@@ -1,7 +1,8 @@
 //! The text of an expression as a tree, each node with the place of the text it came from.
 //!
 //! `sum := product (('+' | '-') product)*`, `product := signed (('*' | '/') signed)*`, `signed := '-' signed | power`,
-//! `power := atom ('^' signed)?`, `atom := number | name | name '(' sum (',' sum)* ')' | '(' sum ')'`.
+//! `power := atom ('^' signed)?`, `atom := number | name | name '(' sum (',' sum)* ')' | '(' sum ')'`. A name that
+//! is not a plain word, as one with a space, is written between `"` quotes.
 
 use crate::expression::Fault;
 use crate::quantity::Quantity;
@@ -196,6 +197,7 @@ impl<'text> Parser<'text> {
             return Ok(self.node(inner.term, from));
         }
         match self.rest().chars().next() {
+            Some('"') => self.quoted(from),
             Some(first) if first.is_ascii_digit() || first == '.' => self.number(from),
             Some(first) if first.is_alphabetic() || first == '_' => self.named(from),
             _ => {
@@ -241,6 +243,17 @@ impl<'text> Parser<'text> {
             term: Term::Number(number.value()),
             span,
         })
+    }
+
+    /// A name between quotes.
+    fn quoted(&mut self, from: usize) -> Result<Node, Fault> {
+        self.at += 1;
+        let Some((name, _)) = self.rest().split_once('"') else {
+            let span = Span { from, to: from + 1 };
+            return Err(Fault::at(span, "A `\"` is missing."));
+        };
+        self.at += name.len() + 1;
+        Ok(self.node(Term::Name(name.to_string()), from))
     }
 
     /// A name, and its arguments when a bracket follows.

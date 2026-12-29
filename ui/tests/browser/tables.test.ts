@@ -165,7 +165,9 @@ describe("tables", () => {
     await bench.click(40, 0);
     await bench.enter(Hand.cell("Output of each row", 1, "y"), "1");
     await expect.poll(async () => (await Hand.params("truth-table"))["outputs"], SAVED).toBe("1001");
-    const three = Array.from({ length: 8 }, (_, place) => [...place.toString(2).padStart(3, "0"), "0"].join("\t"));
+    const three = Array.from({ length: 8 }, (_, place) =>
+      [...Array.from(place.toString(2).padStart(3, "0")), "0"].join("\t"),
+    );
     await Hand.paste("Output of each row", 1, "y", three.join("\n"));
     await bench.page.getByText("pasted row 1 has 4 columns", { exact: false }).first().waitFor();
     const cells = async () => {

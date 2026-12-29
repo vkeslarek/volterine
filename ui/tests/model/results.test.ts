@@ -9,6 +9,7 @@ import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
 import { Subjects } from "../../src/model/Subjects";
 import { Plot } from "../../src/model/Plot";
+import { Measures } from "../../src/model/Measures";
 import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
@@ -307,6 +308,14 @@ describe("a curve", () => {
     const both = await Promise.all([1, 2].map(() => studio.computing.measure(target, "mean(vout)")));
     await studio.computing.measure(target, "mean(vout)", [0, 0.5]);
     expect([asked, both.map((answer) => answer.kind)]).toEqual([2, ["number", "number"]]);
+  });
+
+  it("is written between quotes in a text when its name is not a plain word", () => {
+    const probes = Drawn.design.probes.map((each) => (each.name === "vout" ? { ...each, name: "my out [1]" } : each));
+    const subjects = Drawn.subjects({ ...Drawn.design, probes });
+    const curve = { subject: { kind: "probe", id: "p1" }, called: "vout", colour: 0 } as const;
+    const asked = { kind: "picked", name: "rms", curves: [curve], numbers: [] } as const;
+    expect(Measures.text({ id: 1, between: false, asked }, subjects)).toBe('rms("my out [1]")');
   });
 
   it("is said to be gone with its probe, and is back at undo", () => {

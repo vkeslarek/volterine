@@ -182,12 +182,18 @@ export class Subjects {
     const name = this.name(curve);
     if (subject.kind === "net") {
       const found = this.found(subject);
-      return found === undefined ? name : `v(${this.netName(found) ?? name})`;
+      return found === undefined ? Subjects.quoted(name) : `v(${Subjects.quoted(this.netName(found) ?? name)})`;
     }
     if (subject.kind === "terminal") {
-      return `i(${this.names.get(subject.terminal) ?? subject.terminal})`;
+      return `i(${Subjects.quoted(this.names.get(subject.terminal) ?? subject.terminal)})`;
     }
-    return subject.kind === "expression" ? `(${name})` : name;
+    return subject.kind === "expression" ? `(${name})` : Subjects.quoted(name);
+  }
+
+  /** `name` as a text writes it: between quotes when it is not a plain word, which the reader takes anywhere. */
+  private static quoted(name: string): string {
+    const plain = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) || /^[iv]\([\p{L}\p{N}_.]+\)$/u.test(name);
+    return plain ? name : `"${name}"`;
   }
 
   /** What a recorded signal that no probe reads any more is called: by its net or its terminal as they are now. */
