@@ -84,10 +84,12 @@ describe("the results area", () => {
     await bench.click(3, 0);
     await expect.poll(() => Area.legend()).toHaveLength(1);
     const before = await bench.page.locator('.symbol.placed[data-name="R1"]').boundingBox();
+    // Three grid steps of the sheet as it is fitted.
+    const [[start], [end]] = [await bench.at(20, 10), await bench.at(23, 10)];
     await bench.drag([20, 10], [23, 10]);
     await bench.page.keyboard.up("Control");
     const after = await bench.page.locator('.symbol.placed[data-name="R1"]').boundingBox();
-    expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(48, 0);
+    expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(end - start, 0);
     expect(await Area.legend()).toHaveLength(1);
   });
 

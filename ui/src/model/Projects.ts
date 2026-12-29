@@ -333,10 +333,6 @@ export class Projects {
     const { board, fault } = BoardDocument.opened(answer);
     const added = present ? tabs : [...tabs, States.tab(project.directory, project.design, undefined, board)];
     const recent = Sessions.latest(this.store.get().recent, project.directory);
-    // The first tab brings the sheet to the window: it is fitted again once its size is known.
-    if (tabs.length === 0) {
-      this.editing.fitWhenSized();
-    }
     this.store.set({ tabs: added, recent, dialog: { kind: "none" } });
     this.activate(project.directory);
     if (!present && fault !== undefined) {
