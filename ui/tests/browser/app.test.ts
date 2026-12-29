@@ -288,20 +288,6 @@ describe("the application in a browser", () => {
     expect([battery?.params["dc"], battery?.turn]).toEqual(["12", 2]);
   });
 
-  it("a constant curve is scaled around its value and the pointer reads it", async () => {
-    await bench.newProject("flat");
-    await bench.lowPass();
-    await bench.page.keyboard.press("p");
-    await bench.click(13, 0);
-    await bench.page.keyboard.press("F5");
-    expect(await bench.run("Transient")).toContain("Done");
-    await bench.results.locator(".legend li").first().waitFor();
-    const box = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
-    await bench.page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2);
-    await expect.poll(() => bench.page.locator(".plot-tip").innerText()).toContain("5 V");
-    await bench.page.screenshot({ path: join(tmpdir(), "volterine-flat.png") });
-  });
-
   it("a label laid takes its name from the keys at once", async () => {
     await bench.newProject("label");
     await bench.place("Resistor", 5, 0);

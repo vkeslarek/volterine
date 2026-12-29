@@ -2,6 +2,7 @@
 
 import type { Range } from "../plot/AxisScale";
 import { Curves, type Curve, type CurveName } from "./Curve";
+import type { Measure } from "./Measures";
 import type { Subjects } from "./Subjects";
 
 /** A cursor: a place of the scale, on a curve. */
@@ -40,6 +41,8 @@ export interface PlotState {
   readonly a: Cursor | undefined;
   readonly b: Cursor | undefined;
   readonly markers: readonly Marker[];
+  /** The measurements of the plot. */
+  readonly measures: readonly Measure[];
   /** Whether a phase is kept within one turn. */
   readonly wrapped: boolean;
   /** Whether the rows are shown as a table. */
@@ -62,6 +65,7 @@ export class Plot {
       a: undefined,
       b: undefined,
       markers: [],
+      measures: [],
       wrapped: false,
       table: false,
     };
@@ -147,6 +151,19 @@ export class Plot {
       a: plot.a === undefined ? undefined : retargeted(plot.a),
       b: plot.b === undefined ? undefined : retargeted(plot.b),
       markers: plot.markers.map((marker) => retargeted(marker)),
+    };
+  }
+
+  /** `plot` with the curve `next` where `old` stood, its colour and what stands on it kept. */
+  public static rewritten(plot: PlotState, old: CurveName, next: CurveName): PlotState {
+    const moved = <Held extends Cursor>(cursor: Held): Held =>
+      Curves.same(cursor.curve, old) ? { ...cursor, curve: next } : cursor;
+    return {
+      ...plot,
+      curves: plot.curves.map((curve) => (Curves.same(curve, old) ? { ...next, colour: curve.colour } : curve)),
+      a: plot.a && moved(plot.a),
+      b: plot.b && moved(plot.b),
+      markers: plot.markers.map(moved),
     };
   }
 

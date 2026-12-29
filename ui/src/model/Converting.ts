@@ -4,13 +4,15 @@
  * two the converter stands between.
  */
 
-import type { Component } from "./Design";
+import type { Terminal } from "./Catalog";
+import type { Component, Params } from "./Design";
 import { Connectivity } from "./Connectivity";
 import { Geometry, type Box, type Orientation, type Point } from "./Geometry";
 import { Joining } from "./Joining";
 import { Keys } from "./Keys";
 import { Reachable } from "./Reachable";
 import { Sheet, type Edited } from "./Sheet";
+import type { WireType } from "./WireTypes";
 
 /** The grid steps a converter is tried at from the end, back along the wire, and to each side of it. */
 const BACK: readonly number[] = [4, 6, 8, 10, 13, 16, 20];
@@ -53,8 +55,8 @@ export class Converting {
   }
 
   /** The part `id` wired between the two; nothing when no place near the end takes it. */
-  public place(id: string): Converted | undefined {
-    const places = this.places(id).sort((left, right) => left.cost - right.cost);
+  public place(id: string, fitted: Params = {}): Converted | undefined {
+    const places = this.places(id, fitted).sort((left, right) => left.cost - right.cost);
     for (const place of places.slice(0, TRIED)) {
       const wired = this.wired(place);
       if (wired !== undefined) {
@@ -65,21 +67,22 @@ export class Converting {
   }
 
   /** Every free place for the part `id` around the end of the wire. */
-  private places(id: string): Place[] {
+  private places(id: string, fitted: Params): Place[] {
     const part = this.sheet.catalog.part(id);
     const wire = Reachable.sideAt(this.sheet, this.from)?.type;
     if (part === undefined || wire === undefined) {
       return [];
     }
-    const sample = this.sheet.newComponent(part, [0, 0], { turn: part.turn, mirror: false });
+    const made = this.sheet.newComponent(part, [0, 0], { turn: part.turn, mirror: false });
+    const sample = { ...made, params: { ...made.params, ...fitted } };
     const taken = this.sheet.design.components.map((component) => this.sheet.catalog.bounds(component));
     const found: Place[] = [];
     for (const center of this.centers()) {
       for (const orientation of Converting.orientations()) {
         const component = { ...sample, ...orientation, at: center };
         const terminals = this.sheet.catalog.terminals(component);
-        const own = terminals.find((terminal) => terminal.wireType === wire.id);
-        const other = terminals.find((terminal) => terminal !== own && terminal.wireType !== wire.id);
+        const sides = this.sides(terminals, wire);
+        const [own, other] = [sides?.[0], sides?.[1]];
         const box = Converting.grown(this.sheet.catalog.bounds(component));
         const pins = own === undefined || other === undefined ? undefined : { wire: own.at, end: other.at };
         if (pins !== undefined && this.isFree(box, taken, pins)) {
@@ -88,6 +91,22 @@ export class Converting {
       }
     }
     return found;
+  }
+
+  /**
+   * The terminal of a converter on the wire's side and the one on the other: by their types, or for two widths of one
+   * type by their widths, a source taken by an input and given by an output.
+   */
+  private sides(terminals: readonly Terminal[], wire: WireType): [Terminal, Terminal] | undefined {
+    const [from, to] = [Reachable.sideAt(this.sheet, this.from), Reachable.sideAt(this.sheet, this.to)];
+    if (from === undefined || to === undefined || to.type.id !== wire.id) {
+      const own = terminals.find((terminal) => terminal.wireType === wire.id);
+      const other = terminals.find((terminal) => terminal !== own && terminal.wireType !== wire.id);
+      return own === undefined || other === undefined ? undefined : [own, other];
+    }
+    const own = terminals.find((each) => each.width === from.width && each.drives !== from.driven);
+    const other = terminals.find((each) => each !== own && each.width === to.width && each.drives !== to.driven);
+    return own === undefined || other === undefined ? undefined : [own, other];
   }
 
   /** The points around the end where a converter may have its middle: back towards the start, and to either side. */

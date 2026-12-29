@@ -1,3 +1,4 @@
+import { useDerived } from "../../hooks/useComputed";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Results } from "../../model/Results";
 import { States } from "../../model/State";
@@ -20,6 +21,8 @@ export function ResultsArea() {
   const area = useView((state) => state.results);
   const tab = useView((state) => States.active(state));
   const visible = useView((state) => Results.visible(state));
+  const shown = tab === undefined ? undefined : Results.shown(tab);
+  const derived = useDerived(shown, tab === undefined ? undefined : Results.plot(tab));
   if (!visible || tab === undefined) {
     return null;
   }
@@ -47,14 +50,25 @@ export function ResultsArea() {
               <SignalList summary={summary} plot={plot} />
               {summary.analysis === "sp" ? <ReflectionChart key={summary.run} summary={summary} /> : null}
               {plot.table ? (
-                <TableView key={summary.run} summary={summary} plot={plot} />
+                <TableView
+                  key={summary.run}
+                  summary={derived.summary ?? summary}
+                  plot={plot}
+                  directory={tab.directory}
+                />
               ) : (
-                <PlotView key={`${tab.directory} ${summary.analysis}`} summary={summary} plot={plot} />
+                <PlotView
+                  key={`${tab.directory} ${summary.analysis}`}
+                  summary={derived.summary ?? summary}
+                  plot={plot}
+                  directory={tab.directory}
+                  lacking={derived.lacking}
+                />
               )}
             </>
           )}
           {summary.analysis === "pz" && summary.table !== undefined ? <PoleZeroMap table={summary.table} /> : null}
-          {summary.table === undefined ? null : <TablePanel table={summary.table} />}
+          {summary.table === undefined ? null : <TablePanel table={summary.table} name={summary.analysis} />}
         </div>
       ) : null}
     </section>

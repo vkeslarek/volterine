@@ -40,7 +40,7 @@ export function OperatingPoint(props: { summary: ResultSummary }) {
           {ReadingsOrder.sorted(readings, order).map((reading, place) => (
             <tr key={`${String(place)} ${reading.signal.name}`}>
               <td>{reading.signal.name}</td>
-              <td>{ReadingsOrder.written(reading)}</td>
+              <td>{ReadingsOrder.written(reading, subjects.wire(reading.signal))}</td>
             </tr>
           ))}
         </tbody>

@@ -109,7 +109,7 @@ export class Peaks {
         if (spread === undefined) {
           continue;
         }
-        const shown = (value: number) => PlotLayout.shown(frame.kind, value);
+        const shown = (value: number) => PlotLayout.shown(drawn.shownAs, value);
         const [least, greatest] = [shown(spread.least), shown(spread.greatest)];
         const [lower, upper] = [shown(spread.lower), shown(spread.upper)];
         // Zero in decibels has no place: the axis starts where the rest does.
@@ -140,7 +140,7 @@ export class Peaks {
         const [low, high] =
           trace === undefined
             ? [Infinity, -Infinity]
-            : Traces.extent(Traces.mapped(trace, (value) => PlotLayout.shown(frame.kind, value)));
+            : Traces.extent(Traces.mapped(trace, (value) => PlotLayout.shown(drawn.shownAs, value)));
         const held = reaches.get(drawn.unit) ?? { from: Infinity, to: -Infinity };
         reaches.set(drawn.unit, { from: Math.min(held.from, low), to: Math.max(held.to, high) });
       }

@@ -1,13 +1,10 @@
 //! How a run of logic starts, by simulation: every gate with a delay starts settled, and only on a loop that does not
-//! settle one gate is held, so that rings turn at their own period and latches rest; clocks set to meet do meet; and on
-//! random sheets a transient starts at the operating point.
+//! settle one gate is held, so that rings turn at their own period and latches rest; clocks set to meet do meet.
+//! The same on random sheets is proved by the target `proofs`.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 
-use serde_json::Value;
 use volterine_core::design::{Analysis, Design};
-use volterine_core::netlist::Netlist;
 use volterine_core::piperine::{OutputColumn, Piperine, PortDirection, RowSink, RunOrder};
 
 use crate::logic::Curves;
@@ -17,26 +14,11 @@ use crate::support::{Bench, Drawing};
 struct Sheets;
 
 impl Sheets {
-    /// The values at rest of the probes of `design`, by name.
-    fn at_rest(mut design: Design) -> BTreeMap<String, f64> {
-        design.run.analysis = Analysis::Op;
-        let folder = tempfile::tempdir().expect("a folder");
-        let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "rest", &design);
-        let result = Bench::result(&application, &directory);
-        let readings = result["readings"].as_array().expect("readings");
-        let value = |reading: &Value| {
-            let name = reading["name"].as_str().expect("a name").to_string();
-            (name, reading["value"].as_f64().expect("a number"))
-        };
-        readings.iter().map(value).collect()
-    }
-
     /// The source that is written for `design`.
     fn source(design: &Design) -> String {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "told", design);
+        let directory = Bench::project(application, folder.path(), "told", design);
         std::fs::read_to_string(format!("{directory}/src/lib.msl")).expect("the source")
     }
 
@@ -87,70 +69,6 @@ impl Sheets {
             drawing = drawing.net(&format!("r{place}"), &[&from, &to]);
         }
         drawing.voltage("R", "U1.y")
-    }
-
-    /// Whether some gate `U1`, `U2`... of `design` can be reached from its own output.
-    fn closes(design: &Design) -> bool {
-        let nets = Netlist::of(design, Bench::catalog()).terminal_nets;
-        let gates: Vec<&str> = design.components.iter().map(|each| each.name.as_str()).collect();
-        let gates: Vec<&str> = gates.into_iter().filter(|name| name.starts_with('U')).collect();
-        let reads = |gate: &str, net: &String| {
-            let inputs = format!("{gate}.a");
-            nets.iter().any(|(id, found)| id.starts_with(&inputs) && found == net)
-        };
-        gates.iter().any(|start| {
-            let (mut seen, mut open) = (BTreeSet::new(), vec![*start]);
-            while let Some(gate) = open.pop() {
-                let net = &nets[&format!("{gate}.y")];
-                open.extend(gates.iter().filter(|next| reads(next, net) && seen.insert(**next)));
-            }
-            seen.contains(start)
-        })
-    }
-
-    /// A sheet with no loop: constants, then `gates` gates of one or two inputs, each fed by what is before it, with
-    /// a delay or none, all drawn from `seed`.
-    fn acyclic(seed: u64, gates: usize) -> Drawing {
-        let mut state = seed;
-        let mut next = move |below: usize| {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            (state >> 33) as usize % below
-        };
-        let mut drawing = Drawing::new();
-        let mut given = Vec::new();
-        for place in 0..3 {
-            let name = format!("H{place}");
-            drawing =
-                drawing
-                    .part(&name, "logic-constant", [0, 10 * place])
-                    .set(&name, "level", ["Low", "High"][next(2)]);
-            let net = format!("h{place}");
-            drawing = drawing.net(&net, &[&format!("{name}.q")]);
-            given.push(net);
-        }
-        for place in 0..gates {
-            let name = format!("U{}", place + 1);
-            let part = ["buffer", "inverter", "and", "or"][next(4)];
-            drawing =
-                drawing
-                    .part(&name, part, [20 + 10 * place as i32, 0])
-                    .set(&name, "delay", ["0", "1u", "2u"][next(3)]);
-            let inputs: &[&str] = if part == "and" || part == "or" {
-                &["a[0]", "a[1]"]
-            } else {
-                &["a"]
-            };
-            for port in inputs {
-                let net = given[next(given.len())].clone();
-                drawing = drawing.net(&net, &[&format!("{name}.{port}")]);
-            }
-            let net = format!("g{place}");
-            drawing = drawing
-                .net(&net, &[&format!("{name}.y")])
-                .voltage(&format!("P{place}"), &format!("{name}.y"));
-            given.push(net);
-        }
-        drawing
     }
 }
 
@@ -212,7 +130,7 @@ fn a_delayed_inverter_starts_a_load_at_its_operating_point() {
         .net("loaded", &["X.y", "R.p"])
         .net("gnd", &["R.n"])
         .voltage("V", "R.p");
-    assert!(Sheets::at_rest(drawing.design.clone())["V"].abs() < 1e-9);
+    assert!(Bench::at_rest(drawing.design.clone())["V"].abs() < 1e-9);
     let curves = Curves::of(drawing.design, "3u");
     assert!(
         curves.values("V").iter().all(|each| each.abs() < 1e-6),
@@ -485,25 +403,6 @@ fn clocks_set_to_meet_do_meet() {
 }
 
 #[test]
-fn on_random_sheets_with_no_loop_a_transient_starts_at_the_operating_point() {
-    for seed in 1..=8 {
-        let design = Sheets::acyclic(seed, 7).design;
-        assert!(!Sheets::closes(&design), "seed {seed}");
-        let rest = Sheets::at_rest(design.clone());
-        let curves = Curves::of(design, "20u");
-        for place in 0..7 {
-            let name = format!("P{place}");
-            let expected = rest[&name];
-            assert!(
-                curves.values(&name).iter().all(|each| *each == expected),
-                "seed {seed}, {name}: at rest {expected}, {:?}",
-                curves.values(&name)
-            );
-        }
-    }
-}
-
-#[test]
 fn every_gate_with_a_delay_is_told_of_a_loop_or_keeps_its_memory() {
     let catalog = Bench::catalog();
     let digital = |module: &str, out: bool| {
@@ -536,8 +435,8 @@ fn a_largest_step_above_a_hundredth_of_the_run_is_told() {
         design.run.transient.max_step = step.to_string();
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "coarse", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "coarse", &design);
+        let result = Bench::result(application, &directory);
         let notes = result["summary"]["notes"].as_array().expect("notes");
         let said = notes.iter().any(|note| {
             note.as_str()
@@ -574,7 +473,7 @@ impl Alone {
     /// of the first fault.
     fn edges(design: &Design, net: &str, stop: f64, held: &[&str]) -> Result<Vec<(f64, bool)>, String> {
         let folder = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&Bench::application(), folder.path(), "alone", design);
+        let directory = Bench::project(Bench::application(), folder.path(), "alone", design);
         let order = RunOrder {
             analysis: "transient".to_string(),
             stop: Some(stop),
@@ -743,80 +642,14 @@ impl Loops {
         }
     }
 
-    /// Gates of one or two inputs fed by constants and by any gate, itself and those after it too, so that loops close,
-    /// each with a delay or none, and a flip-flop that halves the output of each of three, all drawn from `seed`.
-    fn knotted(seed: u64, gates: usize) -> Drawing {
-        let mut state = seed;
-        let mut next = move |below: usize| {
-            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            (state >> 33) as usize % below
-        };
-        let mut drawing = Drawing::new()
-            .part("H0", "logic-constant", [0, 0])
-            .set("H0", "level", "High")
-            .part("H1", "logic-constant", [0, 10]);
-        let mut given = vec!["h0".to_string(), "h1".to_string()];
-        given.extend((0..gates).map(|place| format!("g{place}")));
-        let mut read: Vec<Vec<String>> = vec![Vec::new(); given.len()];
-        read[0].push("H0.q".to_string());
-        read[1].push("H1.q".to_string());
-        for place in 0..gates {
-            let name = format!("U{}", place + 1);
-            let part = ["buffer", "inverter", "and", "or"][next(4)];
-            drawing =
-                drawing
-                    .part(&name, part, [20 + 10 * place as i32, 0])
-                    .set(&name, "delay", ["0", "1u", "2u"][next(3)]);
-            let inputs: &[&str] = if part == "and" || part == "or" {
-                &["a[0]", "a[1]"]
-            } else {
-                &["a"]
-            };
-            for port in inputs {
-                read[next(given.len())].push(format!("{name}.{port}"));
-            }
-            read[place + 2].push(format!("{name}.y"));
-        }
-        for place in 0..3 {
-            let name = format!("F{place}");
-            drawing = drawing
-                .part(&name, "d-flip-flop", [20 + 10 * place, 40])
-                .net(&format!("d{place}"), &[&format!("{name}.q_bar"), &format!("{name}.d")]);
-            read[2 + place as usize].push(format!("{name}.clk"));
-            read[1].push(format!("{name}.reset"));
-        }
-        for (net, ids) in given.iter().zip(&read) {
-            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            drawing = drawing.net(net, &ids);
-        }
-        for place in 0..gates {
-            drawing = drawing.voltage(&format!("P{place}"), &format!("U{}.y", place + 1));
-        }
-        for place in 0..3 {
-            drawing = drawing.voltage(&format!("Q{place}"), &format!("F{place}.q"));
-        }
-        drawing
-    }
-
     /// What is told with the result of `design`.
     fn notes(design: &Design) -> Vec<String> {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "told", design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "told", design);
+        let result = Bench::result(application, &directory);
         let notes = result["summary"]["notes"].as_array().expect("notes").iter();
         notes.map(|note| note.as_str().expect("a note").to_string()).collect()
-    }
-
-    /// The values at rest of `design`, when it has them.
-    fn settled(mut design: Design) -> Option<BTreeMap<String, f64>> {
-        design.run.analysis = Analysis::Op;
-        let folder = tempfile::tempdir().expect("a folder");
-        let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "knot", &design);
-        let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
-        let answer = Bench::finish(&application, &start);
-        (answer["state"] == "done").then(|| Sheets::at_rest(design))
     }
 }
 
@@ -984,58 +817,6 @@ fn a_synchronous_counter_with_gates_in_its_data_counts() {
 }
 
 #[test]
-fn on_random_sheets_with_loops_that_settle_nothing_moves_from_the_operating_point() {
-    let (mut judged, mut closed) = (0, 0);
-    for seed in 1..=24 {
-        let design = Loops::knotted(seed, 6).design;
-        let Some(rest) = Loops::settled(design.clone()) else {
-            continue;
-        };
-        judged += 1;
-        closed += usize::from(Sheets::closes(&design));
-        let curves = Curves::of(design, "20u");
-        assert_eq!(curves.notes, Vec::<String>::new(), "seed {seed}");
-        for place in 0..6 {
-            let name = format!("P{place}");
-            let expected = rest[&name];
-            assert!(
-                curves.values(&name).iter().all(|each| *each == expected),
-                "seed {seed}, {name}: at rest {expected}, {:?}",
-                curves.values(&name)
-            );
-        }
-        for place in 0..3 {
-            let name = format!("Q{place}");
-            assert!(
-                curves.values(&name).iter().all(|each| *each == 0.0),
-                "seed {seed}, {name} counts: {:?}",
-                curves.values(&name)
-            );
-        }
-    }
-    assert!(judged >= 12 && closed >= 8, "{judged} settle, {closed} with a loop");
-}
-
-#[test]
-fn random_knots_that_do_not_settle_start_with_few_gates_held() {
-    let (mut started, mut most) = (0, 0);
-    for seed in 1..=10 {
-        let mut design = Loops::knotted(seed, 6).design;
-        if Loops::settled(design.clone()).is_some() {
-            continue;
-        }
-        for gate in design.components.iter_mut().filter(|each| each.name.starts_with('U')) {
-            gate.params.insert("delay".to_string(), "1u".to_string());
-        }
-        let curves = Curves::of(design, "20u");
-        let held = curves.notes.first().map_or(0, |note| note.matches(',').count());
-        started += 1;
-        most = most.max(held);
-    }
-    assert!(started >= 3 && most <= 3, "{started} started, at most {most} held");
-}
-
-#[test]
 fn a_long_chain_with_no_loop_is_not_called_one() {
     let mut drawing = Drawing::new().part("H", "logic-constant", [0, 0]);
     let mut from = "H.q".to_string();
@@ -1058,9 +839,9 @@ fn a_long_chain_with_no_loop_is_not_called_one() {
     design.run.analysis = Analysis::Op;
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "chain", &design);
-    let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
-    let answer = Bench::finish(&application, &start);
+    let directory = Bench::project(application, folder.path(), "chain", &design);
+    let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+    let answer = Bench::finish(application, &start);
     let message = answer["issues"][0]["message"].as_str().expect("a fault");
     assert!(
         message.starts_with("The simulator gave up before the values settled"),

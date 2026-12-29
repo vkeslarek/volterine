@@ -136,7 +136,7 @@ export class RangeBar {
       if (frame === undefined || fetched === undefined) {
         return [];
       }
-      const shown = (value: number) => PlotLayout.shown(frame.kind, value);
+      const shown = (value: number) => PlotLayout.shown(drawn.shownAs, value);
       const trace = Traces.mapped(fetched, shown);
       const spread = spreads.get(drawn.column);
       const [low, high] = Traces.reach(trace, whole);

@@ -8,6 +8,7 @@ import { Cover } from "./Cover";
 import type { Component } from "./Design";
 import type { Box, Point, Segment } from "./Geometry";
 import { PartText } from "./PartText";
+import { Readout } from "./Readout";
 import type { Sheet } from "./Sheet";
 
 /** The width of a letter of a value's text, in grid steps. */
@@ -140,7 +141,7 @@ export class Placement {
     }
   }
 
-  /** Covers the wires, grounds, labels and probes. */
+  /** Covers the wires with the widths written on them, grounds, labels and probes. */
   private coverWiring(): void {
     const nets = Connectivity.of(this.sheet);
     const { design } = this.sheet;
@@ -153,6 +154,9 @@ export class Placement {
         Math.max(y1, y2) + 0.15,
       ];
       this.cover.add(box, nets.netOfWire(wire));
+    }
+    for (const mark of Readout.buses(this.sheet)) {
+      this.cover.add(Readout.busBox(mark));
     }
     for (const ground of design.grounds) {
       this.cover.add(this.sheet.groundExtent(ground));

@@ -35,8 +35,14 @@ pub enum ParamKind {
     Boolean,
     /// A variant of an enum.
     Choice,
-    /// A list of `(time, value)` pairs.
+    /// A list of pairs, such as of time and value.
     Points,
+    /// A list of levels, written as `0110`.
+    Bits,
+    /// A list of numbers, such as the coefficients of a polynomial.
+    Numbers,
+    /// One sign, `+` or `-`, for each of a list of inputs.
+    Signs,
     /// The waveform of a source.
     Waveform,
     /// A type a form cannot hold.
@@ -256,6 +262,10 @@ pub struct RunOrder {
     pub input_unit: Option<String>,
     /// The signals to print.
     pub print: Vec<String>,
+    /// The steps a transient may take, `MOST_STEPS` when not given: a test gives a few to see that the limit is the
+    /// one Piperine holds.
+    #[serde(default)]
+    pub max_steps: Option<u32>,
     /// Whether to keep what the design emits, to compare with the table.
     pub keep_emitted: bool,
     /// Flags of the source, such as `U1.looped`, that this run sets true; what is compiled is the same.
@@ -434,10 +444,13 @@ struct Watch<'events, 'rows> {
     emitted: Vec<Vec<(String, f64)>>,
     /// Whether records are kept.
     keep: bool,
+    /// Why a model stopped the run, when one did: its instance and what it said.
+    fatal: Option<(String, String)>,
 }
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
+        self.fatal = self.fatal.take().or_else(|| Watch::stopped_by(record));
         self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
@@ -471,6 +484,25 @@ impl RunSink for Watch<'_, '_> {
 }
 
 impl Watch<'_, '_> {
+    /// The instance and the words of a model that ended the run as failed, when `record` is of that.
+    fn stopped_by(record: &Record) -> Option<(String, String)> {
+        let field = |wanted: &str| {
+            record
+                .fields
+                .iter()
+                .find(|(name, _)| name == wanted)
+                .map(|(_, value)| value)
+        };
+        if record.stream != "sim" || !matches!(field("failed"), Some(RecordField::Bool(true))) {
+            return None;
+        }
+        let said = match field("msg") {
+            Some(RecordField::Text(said)) => said.clone(),
+            _ => "the run was stopped".to_string(),
+        };
+        Some((record.instance.clone(), said))
+    }
+
     /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
     fn changed(&mut self, record: &Record) {
         let (Some(time), [(name, value)]) = (record.time, record.fields.as_slice()) else {
@@ -494,6 +526,10 @@ impl Watch<'_, '_> {
 /// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
+const _: () = assert!(
+    MOST_STEPS > 2_000_000,
+    "a run goes past the limit Piperine has by itself"
+);
 
 /// The steps of the finest an edge of a source asks for, to a run or a period.
 const FINEST_EDGE_PARTS: f64 = 1e6;
@@ -688,8 +724,28 @@ impl Piperine {
                 .params()
                 .into_iter()
                 .map(|param| Piperine::param(param, enums))
+                .map(|param| Piperine::sized(param, &module))
                 .collect(),
         }
+    }
+
+    /// A list of `bool` as long as a list of terminals says which way each of them is taken: its signs. One whose
+    /// length sizes no port is the levels of a pattern.
+    fn sized(mut param: ParamSpec, module: &ReflectedModule<'_>) -> ParamSpec {
+        if param.kind == ParamKind::Signs {
+            let length = param
+                .written_type
+                .rsplit_once("; ")
+                .map(|(_, length)| format!("; {length}"));
+            let sizes_a_port = module.ports().into_iter().any(|port| {
+                let written = port.value_type().text().to_string();
+                length.as_deref().is_some_and(|length| written.ends_with(length))
+            });
+            if !sizes_a_port {
+                param.kind = ParamKind::Bits;
+            }
+        }
+        param
     }
 
     /// The spec of one reflected port.
@@ -721,6 +777,8 @@ impl Piperine {
             "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
             _ if choice.is_some() => ParamKind::Choice,
             _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
+            _ if base.starts_with("[f64;") => ParamKind::Numbers,
+            _ if base.starts_with("[bool;") => ParamKind::Signs,
             _ => ParamKind::Unsupported,
         };
         let default = param.default().map(|expression| expression.text().to_string());
@@ -886,11 +944,23 @@ impl Piperine {
             cancel,
             emitted: Vec::new(),
             keep: order.keep_emitted,
+            fatal: None,
         };
         let ran = session.run(&mut watch);
         let Watch {
-            rows, cancel, emitted, ..
+            rows,
+            cancel,
+            emitted,
+            fatal,
+            ..
         } = watch;
+        if let Some((instance, said)) = fatal {
+            let name = instance.strip_prefix("Top.").unwrap_or(&instance);
+            return Err(vec![SimulationFault {
+                names: vec![instance.clone()],
+                ..SimulationFault::new("solver", format!("{name}: {said}"))
+            }]);
+        }
         let table = match ran {
             Ok(table) => table,
             Err(_) if cancel.is_cancelled() => return Ok(RunOutput::without_rows(emitted)),
@@ -1072,7 +1142,7 @@ impl Piperine {
             simparam: ports.into_iter().chain(edges).collect(),
             params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
-            max_steps: Some(MOST_STEPS),
+            max_steps: Some(order.max_steps.unwrap_or(MOST_STEPS)),
             ..RequestOverrides::default()
         }
     }
@@ -1255,6 +1325,8 @@ mod tests {
 
     #[test]
     fn a_periodic_run_that_fails_is_tried_again_with_a_finer_step() {
+        // Every run also goes with the application's limit of steps when its order names none.
+        assert_eq!(Piperine::overrides(&RunOrder::default()).max_steps, Some(100_000_000));
         assert_eq!(Piperine::periodic_steps(1.0, None), vec![2e-3, 5e-4]);
         assert_eq!(Piperine::periodic_steps(1.0, Some(1e-3)), vec![1e-3, 5e-4]);
         assert_eq!(Piperine::periodic_steps(1.0, Some(1e-4)), vec![1e-4]);

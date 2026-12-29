@@ -67,6 +67,26 @@ pub struct Converters {
     pub to: Vec<String>,
 }
 
+/// The part that holds a bus at a number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WideConstant {
+    /// The id of the part.
+    pub part: String,
+    /// The setting of it that takes the number of bits.
+    pub bits: String,
+}
+
+/// The parts between two widths of one type, the first offered first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resize {
+    /// When the value goes from the wider wire to the narrower.
+    pub wider: Vec<String>,
+    /// When it goes from the narrower to the wider.
+    pub narrower: Vec<String>,
+}
+
 /// One type of wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -77,6 +97,10 @@ pub struct WireType {
     pub title: String,
     /// The types Piperine gives its ports; the first is what a net is declared as.
     pub natures: Vec<String>,
+    /// Whether a port of this type is written with neither `in` nor `out`, so that the part says which of its ports
+    /// drive: its `outputs` in the palette.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direction_by_part: bool,
     /// A net takes the highest rank among its terminals.
     pub rank: u8,
     /// The types a net of this type may hold.
@@ -91,6 +115,11 @@ pub struct WireType {
     pub line: String,
     /// How thick its wires are drawn, in percent of the plain wire.
     pub line_percent: u32,
+    /// How much thicker a wire of several bits is, in percent of its own thickness.
+    pub wide_percent: u32,
+    /// Whether what a wire of it carries is a whole number of its bits, written in full.
+    #[serde(default)]
+    pub whole: bool,
     /// The least side of its terminals on the screen, in pixels, so that their shape still reads from far; 0 leaves them
     /// to the zoom.
     pub terminal_pixels: u32,
@@ -105,12 +134,36 @@ pub struct WireType {
     /// The part that holds an undriven net of this type at a value, if there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constant: Option<String>,
+    /// The constant of a wire of several bits, and the setting of it that takes their number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wide_constant: Option<WideConstant>,
+    /// The parts that join wires of this type of two widths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resize: Option<Resize>,
+    /// The part of one input and one output through which a terminal of a list reads a net of another type.
+    #[serde(default)]
+    pub reader: Option<String>,
     /// The converters between this type and others, by the id of the other.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub converters: IndexMap<String, Converters>,
 }
 
 impl WireType {
+    /// Whether a port written as `nature` has this type: a `{width}` in a written nature stands for any.
+    pub fn names(&self, nature: &str) -> bool {
+        self.natures.iter().any(|name| match name.split_once("{width}") {
+            Some((before, after)) => nature.starts_with(before) && nature.ends_with(after),
+            None => name == nature,
+        })
+    }
+
+    /// What a net of this type and of `width` bits is declared as.
+    pub fn declared(&self, width: u32) -> String {
+        let wide = (width > 1).then(|| self.natures.iter().find(|name| name.contains("{width}")));
+        let nature = wide.flatten().or_else(|| self.natures.first());
+        nature.map_or_else(String::new, |nature| nature.replace("{width}", &width.to_string()))
+    }
+
     /// Whether a net of this type may hold a terminal of the type `id`.
     pub fn holds(&self, id: &str) -> bool {
         self.joins.iter().any(|each| each == id)
@@ -158,9 +211,7 @@ impl WireTypes {
 
     /// The type a port written as `nature` has.
     pub fn named_by(&self, nature: &str) -> Option<&WireType> {
-        self.types
-            .iter()
-            .find(|each| each.natures.iter().any(|name| name == nature))
+        self.types.iter().find(|each| each.names(nature))
     }
 
     /// The type of a net whose members have the types `members`: the highest rank among them.

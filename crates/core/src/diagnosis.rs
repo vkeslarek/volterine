@@ -23,6 +23,9 @@ const SENTENCES: &[(&str, &str, &str)] = &[(
 /// The codes of values that change without end at one instant.
 const RESTLESS: &[&str] = &["E0501", "E0506"];
 
+/// The code of values that each give the next at once, through parts that have no delay of their own.
+const UNDELAYED: &str = "E0339";
+
 /// The plain sentence of each code of a join or a drive: the drawing is checked for these before a run, so one that
 /// comes from a run is said whole, on the element of its line.
 const WIRING: &[(&str, &str)] = &[
@@ -99,7 +102,9 @@ impl<'a> Diagnosis<'a> {
         let own = self.unnamed(&fault.message);
         let wiring = WIRING.iter().find(|(code, _)| fault.code.as_deref() == Some(*code));
         let restless = Diagnosis::is_restless(fault);
+        let undelayed = fault.code.as_deref() == Some(UNDELAYED) || fault.message.contains(UNDELAYED);
         let (message, detail) = match (sentence, wiring) {
+            _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
             _ if restless && !named.parts.is_empty() => (self.restless(fault, named.parts.clone()), Some(own)),
             (Some((_, before, after)), _) => (format!("{before}{}{after}", what.join("; ")), Some(own)),
             (None, Some((_, said))) => (said.to_string(), Some(own)),
@@ -119,6 +124,20 @@ impl<'a> Diagnosis<'a> {
             detail,
             ..Issue::sheet(message)
         }
+    }
+
+    /// What is said of a loop through `parts` none of which has a delay to give it.
+    fn undelayed(mut parts: Vec<String>) -> String {
+        parts.sort_by_key(|name| NaturalOrder::key(name));
+        let (feed, own) = if parts.len() == 1 {
+            ("feeds itself", "it has no delay")
+        } else {
+            ("feed one another", "none of them has a delay")
+        };
+        format!(
+            "{} {feed} without time passing, and {own}: put a buffer with a delay, such as 10n, in the loop.",
+            parts.join(", ")
+        )
     }
 
     /// What is said of `fault`, of values that change without end at one instant, on `parts`: that they are on a loop,
@@ -201,6 +220,18 @@ impl<'a> Diagnosis<'a> {
         found.map(|meter| meter.terminal.as_str())
     }
 
+    /// The element that wrote the instance `name`, for one that is not called as its element is: one of the several
+    /// that a part is written as.
+    fn writer(&self, name: &str) -> Option<&'a str> {
+        let declared = format!("let {name} = ");
+        let line = self
+            .source
+            .text
+            .lines()
+            .position(|line| line.trim_start().starts_with(&declared))?;
+        self.source.line_elements.get(line)?.as_deref()
+    }
+
     /// Adds what `text` names: a part with the net of the terminal named, or a net with its parts.
     fn read(&self, text: &str, named: &mut Named<'a>) {
         for (first, port) in Diagnosis::paths(text) {
@@ -215,6 +246,8 @@ impl<'a> Diagnosis<'a> {
             } else if let Some(net) = self.net(first) {
                 let owners = net.terminals.iter().filter_map(|id| id.split('.').next());
                 (owners.map(str::to_string).collect(), Some(net))
+            } else if let Some(part) = self.writer(first) {
+                (vec![part.to_string()], None)
             } else {
                 continue;
             };

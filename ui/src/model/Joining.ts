@@ -1,6 +1,6 @@
 /** What an edit may not join: nets of types that do not join, said in words with what would join them. */
 
-import { NetTypes, type Clash, type Member } from "./NetTypes";
+import { NetTypes, type Clash, type Member, type Mismatch } from "./NetTypes";
 import { Sheet } from "./Sheet";
 
 /** The check of an edit's joins. */
@@ -16,7 +16,27 @@ export class Joining {
     const made = NetTypes.of(to)
       .clashes()
       .find((clash) => !known.has(Joining.pair(clash)));
-    return made === undefined ? undefined : Joining.said(to, made);
+    return made === undefined ? Joining.widths(from, to) : Joining.said(to, made);
+  }
+
+  /** Why the widths of `after` may not follow `before`: the first pair it puts on one net that differ. */
+  private static widths(before: Sheet, after: Sheet): string | undefined {
+    const key = (each: Mismatch): string => `${each.source.id} ${each.other.id}`;
+    const known = new Set(NetTypes.of(before).mismatches().map(key));
+    const made = NetTypes.of(after)
+      .mismatches()
+      .find((each) => !known.has(key(each)));
+    if (made === undefined) {
+      return undefined;
+    }
+    const { source, other } = made;
+    const resize = after.catalog.data.wireTypes.of(source.wireType)?.resize;
+    const part = (source.width > other.width ? resize?.wider : resize?.narrower)?.[0];
+    const title = part === undefined ? undefined : after.catalog.part(part)?.title;
+    const said = (member: Member): string =>
+      `\`${member.id}\` is ${String(member.width)} ${member.width === 1 ? "bit" : "bits"} wide`;
+    const way = title === undefined ? "" : `; put ${title} between them`;
+    return `${said(source)} and ${said(other)}: a wire cannot join them${way}.`;
   }
 
   /** `sheet` with the names the author chose taken away: one name on two types is flagged, never refused. */

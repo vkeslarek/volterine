@@ -109,6 +109,22 @@ impl ColumnWriter {
         })
     }
 
+    /// Writes into `folder` the whole column `number` of `samples`, with its pyramid.
+    pub(crate) fn whole(folder: &Path, number: usize, samples: &[f64]) -> std::io::Result<()> {
+        let mut column = Column {
+            source: ColumnSource::Value(0),
+            values: BufWriter::new(File::create(ResultFolder::column(folder, number))?),
+            pyramid: BufWriter::new(File::create(ResultFolder::pyramid(folder, number))?),
+            block: Extent::EMPTY,
+            last: None,
+        };
+        for (place, sample) in samples.iter().enumerate() {
+            column.push(*sample, place + 1)?;
+        }
+        column.values.flush()?;
+        column.pyramid.flush()
+    }
+
     /// Ends the result in `folder` whose run was stopped from outside, its writer gone: every file is cut to the rows
     /// all of them hold, and `manifest` is written stopped with that many.
     pub fn settle(folder: &Path, mut manifest: Manifest) -> Result<(), Refusal> {

@@ -23,8 +23,8 @@ impl Curves {
         design.run.transient.stop = stop.to_string();
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "logic", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "logic", &design);
+        let result = Bench::result(application, &directory);
         let numbers = |list: &Value| -> Vec<f64> {
             let values = list.as_array().expect("a list").iter();
             values.map(|value| value.as_f64().expect("a number")).collect()
@@ -58,6 +58,31 @@ impl Curves {
     pub fn at(&self, name: &str, time: f64) -> f64 {
         let row = self.time.partition_point(|each| *each <= time);
         self.values(name)[row.saturating_sub(1)]
+    }
+
+    /// The value of `name` at `time`, on the line between the rows around it.
+    pub fn between(&self, name: &str, time: f64) -> f64 {
+        let row = self
+            .time
+            .partition_point(|each| *each <= time)
+            .clamp(1, self.time.len() - 1);
+        let (from, to) = (self.time[row - 1], self.time[row]);
+        let values = self.values(name);
+        let along = if to > from { (time - from) / (to - from) } else { 1.0 };
+        values[row - 1] + (values[row] - values[row - 1]) * along.clamp(0.0, 1.0)
+    }
+
+    /// The times at which `name` jumps: by more than 0.4 within 2 us.
+    pub fn jumps(&self, name: &str) -> Vec<f64> {
+        let values = self.values(name);
+        let jumps = (1..values.len())
+            .filter(|row| (values[*row] - values[row - 1]).abs() > 0.4 && self.time[*row] - self.time[row - 1] < 2e-6);
+        jumps.map(|row| self.time[row]).collect()
+    }
+
+    /// Whether a row is within `close` of `time`.
+    pub fn has_row(&self, time: f64, close: f64) -> bool {
+        self.time.iter().any(|each| (each - time).abs() < close)
     }
 
     /// Asserts that `name` changes every `half` of time and at no other moment, to a tenth of a nanosecond.
@@ -504,8 +529,8 @@ fn a_gate_with_a_delay_shows_its_settled_output_in_an_operating_point() {
     let application = Bench::application();
     let mut design = Circuits::delayed_gates().design;
     design.run.analysis = Analysis::Op;
-    let directory = Bench::project(&application, folder.path(), "rest", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "rest", &design);
+    let result = Bench::result(application, &directory);
     let value = |name: &str| {
         let readings = result["readings"].as_array().expect("readings");
         let found = readings.iter().find(|reading| reading["name"] == name);
@@ -534,8 +559,8 @@ fn a_gate_with_a_delay_follows_its_input_in_a_dc_sweep() {
     design.run.dc.from = "0".to_string();
     design.run.dc.to = "5".to_string();
     design.run.dc.step = "1".to_string();
-    let directory = Bench::project(&application, folder.path(), "sweep", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "sweep", &design);
+    let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
     let found = traces.iter().find(|trace| trace["name"] == "OUT").expect("OUT");
     let values: Vec<f64> = found["values"]
@@ -584,8 +609,8 @@ fn no_edge_is_lost_at_time_nought_or_in_a_dc_sweep() {
     design.run.dc.step = "1".to_string();
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "counted", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "counted", &design);
+    let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
     let found = traces.iter().find(|trace| trace["name"] == "Q").expect("Q");
     let values: Vec<f64> = found["values"]
@@ -609,8 +634,8 @@ fn an_ac_run_leaves_logic_out_of_its_curves_and_says_so_of_a_probe_on_it() {
         design.run.record = record;
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "small", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "small", &design);
+        let result = Bench::result(application, &directory);
         let traces = result["traces"].as_array().expect("traces");
         let names: Vec<&str> = traces.iter().filter_map(|trace| trace["name"].as_str()).collect();
         assert!(
@@ -630,8 +655,8 @@ fn a_digital_probe_alone_does_not_fail_an_ac_run() {
     design.run.record = Some(RecordChoice::Probes);
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
-    let directory = Bench::project(&application, folder.path(), "alone", &design);
-    let result = Bench::result(&application, &directory);
+    let directory = Bench::project(application, folder.path(), "alone", &design);
+    let result = Bench::result(application, &directory);
     let traces = result["traces"].as_array().expect("traces");
     assert!(!traces.is_empty(), "the circuit is shown in its place");
 }
@@ -675,9 +700,9 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         design.run.analysis = analysis;
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "ring", &design);
-        let start = Bench::call(&application, "start_run", serde_json::json!({ "directory": directory }));
-        let answer = Bench::finish(&application, &start);
+        let directory = Bench::project(application, folder.path(), "ring", &design);
+        let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+        let answer = Bench::finish(application, &start);
         let issue = &answer["issues"][0];
         let message = issue["message"].as_str().expect("a message");
         assert!(
@@ -685,5 +710,52 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
             "{message}"
         );
         assert_eq!(issue["parts"].as_array().map(Vec::len), Some(3), "{issue}");
+    }
+    // Parts with no delay to type: what has one is put in the loop. A part written as one instance to each element of a
+    // port, on itself or with another, is named as any other.
+    let mux = || {
+        Drawing::new()
+            .part("H", "logic-constant", [0, 0])
+            .part("M", "multiplexer", [20, 0])
+    };
+    let alone = mux()
+        .net("low", &["H.q", "M.a[1]", "M.select"])
+        .net("round", &["M.y", "M.a[0]"]);
+    let demultiplexer = Drawing::new()
+        .part("H", "logic-constant", [0, 0])
+        .part("D", "demultiplexer", [20, 0])
+        .net("low", &["H.q", "D.select"])
+        .net("round", &["D.y[0]", "D.a"]);
+    let decoder = Drawing::new()
+        .part("E", "decoder", [20, 0])
+        .set("E", "bits", "1")
+        .net("round", &["E.y[0]", "E.a"]);
+    let both = mux()
+        .part("D", "demultiplexer", [40, 0])
+        .net("low", &["H.q", "M.a[1]", "M.select", "D.select"])
+        .net("there", &["M.y", "D.a"])
+        .net("back", &["D.y[0]", "M.a[0]"]);
+    let cases = [(alone, "M"), (demultiplexer, "D"), (decoder, "E"), (both, "D M")];
+    let application = Bench::application();
+    for (drawing, parts) in cases {
+        let folder = tempfile::tempdir().expect("a folder");
+        let directory = Bench::project(application, folder.path(), "round", &drawing.design);
+        let start = Bench::call(
+            application,
+            "start_check",
+            serde_json::json!({ "directory": directory }),
+        );
+        let answer = Bench::finish(application, &start);
+        let issue = &answer["issues"][0];
+        let message = issue["message"].as_str().expect("a message");
+        assert!(message.contains("put a buffer with a delay"), "{parts}: {answer}");
+        let mut named: Vec<&str> = issue["parts"]
+            .as_array()
+            .expect("the parts")
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        named.sort_unstable();
+        assert_eq!(named.join(" "), parts, "{message}");
     }
 }

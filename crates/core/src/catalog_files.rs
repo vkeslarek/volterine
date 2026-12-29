@@ -68,6 +68,9 @@ struct GroupFile {
     /// The module that bounds the step while a source moves; one group gives it.
     #[serde(default)]
     edge_step: Option<String>,
+    /// What is said of every part of the file, after its own help.
+    #[serde(default)]
+    help: Option<String>,
     /// Its parts, in the order shown.
     parts: Vec<Part>,
 }
@@ -121,6 +124,10 @@ impl Gathered {
                 return Err(Refusal::new(message));
             }
             part.group = group.to_string();
+            if let Some(shared) = &file.help {
+                let own = part.help.take().into_iter();
+                part.help = Some(own.chain([shared.clone()]).collect::<Vec<_>>().join(" "));
+            }
             self.parts.push(part);
         }
         Ok(())

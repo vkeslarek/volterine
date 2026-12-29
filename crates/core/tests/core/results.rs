@@ -1,6 +1,7 @@
 //! The files of a result and what is read of them: windows held to the plain computation, a peak of one sample in ten
 //! million, damaged files, the mark of a changed drawing, and the runs that record less, stop or run out of disk.
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use volterine_core::sample_result::SampleResult;
@@ -8,7 +9,7 @@ use volterine_core::sample_result::SampleResult;
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design, RecordChoice};
 use volterine_core::design_file::DesignFile;
-use volterine_core::piperine::RunOrder;
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
@@ -269,7 +270,7 @@ fn a_result_that_lost_rows_is_named_damaged() {
 /// The project of the low-pass, run once.
 struct LowPass {
     /// The application.
-    application: volterine_core::application::Application,
+    application: &'static volterine_core::application::Application,
     /// Holds the folder.
     _parent: tempfile::TempDir,
     /// The project.
@@ -286,7 +287,7 @@ impl LowPass {
     fn of(design: &Design) -> LowPass {
         let application = Bench::application();
         let parent = tempfile::tempdir().expect("a folder");
-        let directory = Bench::project(&application, parent.path(), "filter", design);
+        let directory = Bench::project(application, parent.path(), "filter", design);
         LowPass {
             application,
             _parent: parent,
@@ -297,7 +298,7 @@ impl LowPass {
     /// The summary of the transient told against `design`.
     fn told(&self, design: &Design) -> Value {
         let arguments = json!({ "directory": self.directory, "design": design });
-        let listed = Bench::call(&self.application, "results", arguments);
+        let listed = Bench::call(self.application, "results", arguments);
         listed["results"][0].clone()
     }
 }
@@ -305,7 +306,7 @@ impl LowPass {
 #[test]
 fn a_result_is_marked_when_the_circuit_or_its_settings_change_and_not_for_a_probe() {
     let project = LowPass::of(&LowPass::design());
-    Bench::result(&project.application, &project.directory);
+    Bench::result(project.application, &project.directory);
     let design = LowPass::design();
     assert_eq!(project.told(&design)["stale"], false);
 
@@ -335,11 +336,11 @@ fn a_result_is_marked_when_the_circuit_or_its_settings_change_and_not_for_a_prob
 fn a_project_reopened_has_its_results_and_an_old_one_none() {
     let project = LowPass::of(&LowPass::design());
     let arguments = json!({ "directory": project.directory, "design": LowPass::design() });
-    let listed = Bench::call(&project.application, "results", arguments.clone());
+    let listed = Bench::call(project.application, "results", arguments.clone());
     assert_eq!(listed["results"], json!([]), "nothing ran yet");
 
-    Bench::result(&project.application, &project.directory);
-    let again = Bench::application();
+    Bench::result(project.application, &project.directory);
+    let again = Bench::own_application();
     let listed = Bench::call(&again, "results", arguments);
     assert_eq!(listed["results"][0]["analysis"], "transient");
     assert_eq!(listed["results"][0]["state"], "done");
@@ -382,7 +383,7 @@ fn over_thirty_two_nets_only_probes_are_recorded() {
     let mut design = drawing.voltage("tap", "R3.n").design;
     design.run.analysis = Analysis::Transient;
     let project = LowPass::of(&design);
-    let result = Bench::result(&project.application, &project.directory);
+    let result = Bench::result(project.application, &project.directory);
     let names = |result: &Value| -> Vec<String> {
         let traces = result["traces"].as_array().expect("traces");
         traces
@@ -395,7 +396,7 @@ fn over_thirty_two_nets_only_probes_are_recorded() {
 
     design.run.record = Some(RecordChoice::All);
     let project = LowPass::of(&design);
-    let result = Bench::result(&project.application, &project.directory);
+    let result = Bench::result(project.application, &project.directory);
     assert_eq!(names(&result).len(), 35, "the probe and the 34 nets");
 }
 
@@ -406,14 +407,14 @@ fn a_run_cancelled_half_way_keeps_what_came() {
     design.run.transient.stop = "1".to_string();
     let project = LowPass::of(&design);
     let start = Bench::call(
-        &project.application,
+        project.application,
         "start_run",
         json!({ "directory": project.directory }),
     );
     let since = Instant::now();
     loop {
         let found = Bench::call(
-            &project.application,
+            project.application,
             "results",
             json!({ "directory": project.directory, "design": design }),
         );
@@ -425,7 +426,7 @@ fn a_run_cancelled_half_way_keeps_what_came() {
         assert!(since.elapsed() < Duration::from_secs(300), "no rows: {found}");
         std::thread::sleep(Duration::from_millis(100));
     }
-    Bench::call(&project.application, "cancel_job", json!({ "job": start["job"] }));
+    Bench::call(project.application, "cancel_job", json!({ "job": start["job"] }));
     let found = project.told(&design);
     assert_eq!(found["state"], "stopped", "{found}");
     let rows = found["rows"].as_u64().expect("rows");
@@ -435,13 +436,13 @@ fn a_run_cancelled_half_way_keeps_what_came() {
         "directory": project.directory, "analysis": "transient", "run": found["run"], "columns": [column],
         "from": 0.0, "to": found["reach"][1], "pixels": 100,
     });
-    let window = Bench::numbers(&project.application, "window", arguments);
+    let window = Bench::numbers(project.application, "window", arguments);
     assert!(window[1] > 0.0);
 }
 
 #[test]
 fn a_run_that_would_fill_the_disk_stops_and_says_so() {
-    let mut application = Bench::application();
+    let mut application = Bench::own_application();
     application.set_disk_floor(u64::MAX);
     let parent = tempfile::tempdir().expect("a folder");
     let directory = Bench::project(&application, parent.path(), "filter", &LowPass::design());
@@ -457,7 +458,7 @@ fn the_sample_of_the_speed_measure_reads_as_a_result() {
     let folder = tempfile::tempdir().expect("a folder");
     let directory = SampleResult::write(folder.path(), 5_000, Bench::catalog()).expect("the sample is written");
     let application = Bench::application();
-    let summary = Bench::summary(&application, directory.to_str().expect("a path"), "transient");
+    let summary = Bench::summary(application, directory.to_str().expect("a path"), "transient");
     assert_eq!(summary["rows"], 5_000);
     assert_eq!(summary["signals"].as_array().map(Vec::len), Some(6));
     let design = std::fs::read_to_string(directory.join("design.json")).expect("the drawing");
@@ -527,7 +528,7 @@ fn a_file_that_disagrees_with_the_rows_is_named_damaged() {
 #[test]
 fn a_cut_index_is_told_from_the_project_without_the_path_of_the_machine() {
     let project = LowPass::of(&LowPass::design());
-    Bench::result(&project.application, &project.directory);
+    Bench::result(project.application, &project.directory);
     let folder = ResultFolder::of(Path::new(&project.directory), "transient");
     let index = std::fs::OpenOptions::new()
         .write(true)
@@ -546,41 +547,50 @@ fn a_cut_index_is_told_from_the_project_without_the_path_of_the_machine() {
 fn the_analysis_asked_for_runs_whatever_the_settings_are_on() {
     let project = LowPass::of(&LowPass::design());
     let arguments = json!({ "directory": project.directory, "analysis": "ac" });
-    let start = Bench::call(&project.application, "start_run", arguments);
+    let start = Bench::call(project.application, "start_run", arguments);
     assert_eq!(start["analysis"], "ac", "the settings are on the transient");
-    let answer = Bench::finish(&project.application, &start);
+    let answer = Bench::finish(project.application, &start);
     assert_eq!(answer["state"], "done", "{answer}");
 }
 
-#[test]
-fn a_transient_goes_past_the_two_million_steps_of_the_simulator() {
-    let mut design = LowPass::design();
-    design.run.transient.stop = "1000".to_string();
-    let project = LowPass::of(&design);
-    let start = Bench::call(
-        &project.application,
-        "start_run",
-        json!({ "directory": project.directory }),
-    );
-    let since = Instant::now();
-    loop {
-        let found = project.told(&design);
-        if found["rows"].as_u64().unwrap_or(0) > 2_100_000 {
-            break;
-        }
-        let answer = Bench::call(&project.application, "poll_job", json!({ "job": start["job"] }));
-        assert_eq!(answer["state"], "running", "{answer}");
-        assert!(since.elapsed() < Duration::from_secs(600), "too slow: {found}");
-        std::thread::sleep(Duration::from_millis(500));
+/// Counts the rows of a run.
+#[derive(Default)]
+struct Counted(usize);
+
+impl RowSink for Counted {
+    fn columns(&mut self, _columns: &[OutputColumn]) {}
+
+    fn row(&mut self, _values: &[f64]) -> ControlFlow<()> {
+        self.0 += 1;
+        ControlFlow::Continue(())
     }
-    Bench::call(&project.application, "cancel_job", json!({ "job": start["job"] }));
-    // The run was ended from outside: its files are cut to the rows all of them hold, and it opens as any other.
-    let found = Bench::summary(&Bench::application(), &project.directory, "transient");
-    assert_eq!(found["state"], "stopped", "{found}");
-    assert!(
-        found["gone"].is_null() && found["rows"].as_u64().expect("rows") > 2_000_000,
-        "{found}"
-    );
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+}
+
+#[test]
+fn a_transient_stops_at_the_steps_the_application_allows_and_not_before() {
+    let project = LowPass::of(&LowPass::design());
+    let run = |max_steps| {
+        let order = RunOrder {
+            analysis: "transient".to_string(),
+            stop: Some(2e-3),
+            max_steps: Some(max_steps),
+            ..RunOrder::default()
+        };
+        let mut rows = Counted::default();
+        let ran = Piperine::run(Path::new(&project.directory), &order, &mut |_| {}, &mut rows);
+        (ran.map(|_| ()).map_err(|faults| faults[0].message.clone()), rows.0)
+    };
+    // 200 periods of the pulse: thousands of steps.
+    let (ran, rows) = run(500);
+    let said = ran.expect_err("the limit ends the run");
+    assert!(said.contains("step") && rows <= 501, "{rows} rows: {said}");
+    let (ran, rows) = run(100_000);
+    assert_eq!(ran, Ok(()));
+    assert!(rows > 500, "{rows} rows");
 }
 
 #[test]

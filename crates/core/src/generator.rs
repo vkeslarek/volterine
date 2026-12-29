@@ -11,10 +11,11 @@ use crate::issue::Issue;
 use crate::kept_names::KeptNames;
 use crate::library::{CarriedFile, Library};
 use crate::loops::Loops;
-use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
+use crate::netlist::{GROUND, NaturalOrder, Net, Netlist, Terminal};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
 use crate::results::manifest::SignalKind;
+use crate::sizing::Sizing;
 use crate::wire_types::{Records, WireType, WireTypes};
 
 /// The first line of every generated source.
@@ -93,10 +94,58 @@ struct Wiring<'design> {
     types: &'design WireTypes,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
+    /// The terminals of lists that read a net of another type through a part, by their ids.
+    readings: BTreeMap<String, Reading>,
     /// The meter of each terminal that has one, by terminal.
     meters: BTreeMap<String, TerminalMeter>,
     /// How the drawing says that the first point has settled, when a part of it waits for that.
     settled: Option<Settled>,
+}
+
+/// The lines of one component.
+#[derive(Default)]
+struct Instances {
+    /// Signals and instances that its own instances need first.
+    signals: Vec<String>,
+    /// Its instances.
+    lines: Vec<String>,
+}
+
+/// A component being written, with its part.
+struct Placing<'design> {
+    /// The component.
+    component: &'design Component,
+    /// Its part.
+    part: &'design Part,
+    /// Its shape.
+    sizing: Sizing<'design>,
+}
+
+/// The element of an array of outputs that one instance is for.
+struct Element<'part> {
+    /// The array port.
+    array: &'part str,
+    /// The param that says where its bits begin, and where they do.
+    at: (&'part str, u32),
+    /// Its place in the array.
+    place: u32,
+}
+
+/// One part placed by the generator between a net and a terminal of a list, whose elements MSL takes of one nature
+/// only, where a terminal alone takes any that is compatible.
+struct Reading {
+    /// The net read.
+    from: String,
+    /// The net the terminal is joined to instead, which is also named `instance`'s.
+    net: String,
+    /// The name of the instance that reads.
+    instance: String,
+    /// What the new net is declared as.
+    nature: String,
+    /// The part that reads, from the data of the terminal's type.
+    part: String,
+    /// The component the terminal is of.
+    component: String,
 }
 
 /// What joins the parts that wait for the first point to settle.
@@ -114,7 +163,8 @@ impl Wiring<'_> {
         if let Some(meter) = self.meters.get(terminal) {
             return Some(&meter.metered);
         }
-        self.upstream(terminal)
+        let read = self.readings.get(terminal).map(|reading| reading.net.as_str());
+        read.or_else(|| self.upstream(terminal))
     }
 
     /// The net a terminal is reached from, a meter aside.
@@ -140,8 +190,15 @@ impl Wiring<'_> {
 
     /// What a net is declared as.
     fn nature(&self, name: &str) -> String {
-        let nature = self.kind_of(name).and_then(|found| found.natures.first());
-        nature.cloned().unwrap_or_default()
+        let width = self.width(name);
+        self.kind_of(name)
+            .map_or_else(String::new, |found| found.declared(width))
+    }
+
+    /// The bits the wire of the net `name` carries.
+    fn width(&self, name: &str) -> u32 {
+        let net = self.netlist.nets.iter().find(|each| each.name == name);
+        net.map_or(1, |net| net.width)
     }
 
     /// What the wire of the net `name` is called, when a small-signal analysis gives it no curve.
@@ -283,19 +340,19 @@ impl<'catalog> Generator<'catalog> {
             return Generator::stub(issues);
         }
         let senses = Generator::senses(design, &netlist);
-        let meters = if variant == Variant::Metered {
-            self.meters(design, &netlist)
-        } else {
-            BTreeMap::new()
-        };
-        let wiring = Wiring {
+        let mut wiring = Wiring {
+            readings: BTreeMap::new(),
             quiet: variant == Variant::Quiet,
             senses,
-            meters,
+            meters: BTreeMap::new(),
             settled: self.settled(design, &netlist),
             netlist: &netlist,
             types: &self.catalog.wire_types,
         };
+        wiring.readings = self.readings(design, &wiring);
+        if variant == Variant::Metered {
+            wiring.meters = self.meters(design, &wiring);
+        }
         let mut source = self.write(design, package, &wiring);
         source.meters = wiring.meters.values().cloned().collect();
         source.probe_signals = Generator::probe_signals(design, &wiring);
@@ -324,28 +381,24 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The meters of a design: one for each terminal that carries a current, of a part that has not one current of its
-    /// own.
-    fn meters(&self, design: &Design, netlist: &Netlist) -> BTreeMap<String, TerminalMeter> {
+    /// own. A terminal that is read as a signal draws none and has no meter.
+    fn meters(&self, design: &Design, wiring: &Wiring<'_>) -> BTreeMap<String, TerminalMeter> {
+        let netlist = wiring.netlist;
         let mut taken: BTreeSet<String> = netlist.nets.iter().map(|net| net.name.clone()).collect();
         taken.extend(design.components.iter().map(|component| component.name.clone()));
-        let mut free = |wanted: String| {
-            let mut name = wanted;
-            while !taken.insert(name.clone()) {
-                name.push('_');
-            }
-            name
-        };
         let mut meters = BTreeMap::new();
         for component in &design.components {
             if netlist.has_one_current(component, self.catalog) {
                 continue;
             }
             let terminals = Netlist::terminals(component, self.catalog).into_iter();
-            for terminal in terminals.filter(|terminal| netlist.carries_current(&terminal.id, self.catalog)) {
-                let stem = format!("{}_{}", terminal.component, terminal.port);
+            let drawing = |terminal: &Terminal| {
+                netlist.carries_current(&terminal.id, self.catalog) && !wiring.readings.contains_key(&terminal.id)
+            };
+            for terminal in terminals.filter(drawing) {
                 let meter = TerminalMeter {
-                    instance: free(format!("{stem}_meter")),
-                    metered: free(format!("{stem}_metered")),
+                    instance: Generator::port_name(&terminal.id, "meter", &mut taken),
+                    metered: Generator::port_name(&terminal.id, "metered", &mut taken),
                     terminal: terminal.id.clone(),
                 };
                 meters.insert(terminal.id.clone(), meter);
@@ -437,20 +490,19 @@ impl<'catalog> Generator<'catalog> {
             .catalog
             .module(&component.model)
             .ok_or_else(|| format!("Piperine has no model `{}`", component.model))?;
-        let mut faults = Vec::new();
+        let mut faults = Sizing::of(part, &component.params).faults();
         let mut params = component.params.clone();
-        if let Some(repeats) = &part.repeats {
-            if repeats.count(&component.params, &part.starts).is_none() {
-                let (least, most) = (repeats.least, repeats.most);
-                faults.push(format!("{} goes from {least} to {most}", repeats.title));
-            }
-            params.shift_remove(&repeats.param);
-        }
-        faults.extend(self.check_params(module, &params, &part.sets));
+        params.retain(|name, _| module.param(name).is_some() || !part.shapes(name));
+        let mut fixed = part.sets.clone();
+        fixed.extend(part.empty.iter().map(|name| (name.clone(), Vec::new())));
+        faults.extend(self.check_params(module, &params, &fixed));
         if let Some(waveform) = &component.waveform {
             let known = part.has_waveform && self.catalog.palette.waveforms.models.contains(&waveform.model);
             match self.catalog.module(&waveform.model).filter(|_| known) {
-                Some(shape) => faults.extend(self.check_params(shape, &waveform.params, &IndexMap::new())),
+                Some(shape) => {
+                    faults.extend(self.check_params(shape, &waveform.params, &IndexMap::new()));
+                    faults.extend(Generator::points_out_of_order(shape, &waveform.params));
+                }
                 None => faults.push(format!("no waveform `{}`", waveform.model)),
             }
         }
@@ -466,7 +518,6 @@ impl<'catalog> Generator<'catalog> {
                 Some(param) if self.value(param, value).is_none() => {
                     faults.push(format!("`{value}` is not a value for `{name}`"));
                 }
-                Some(param) if param.kind == ParamKind::Points => faults.extend(Generator::out_of_order(name, value)),
                 Some(_) => {}
             }
         }
@@ -476,6 +527,17 @@ impl<'catalog> Generator<'catalog> {
             .filter(|param| param.required && !params.contains_key(&param.name) && !fixed.contains_key(&param.name));
         faults.extend(missing.map(|param| format!("`{}` is required", param.name)));
         faults
+    }
+
+    /// The faults of the points of a waveform, whose first numbers are times; the pairs of other modules, such as
+    /// the poles of a system, are in no order.
+    fn points_out_of_order(shape: &ModuleSpec, params: &Params) -> Vec<String> {
+        let points = params
+            .iter()
+            .filter(|(name, _)| shape.param(name).is_some_and(|param| param.kind == ParamKind::Points));
+        points
+            .filter_map(|(name, value)| Generator::out_of_order(name, value))
+            .collect()
     }
 
     /// What is wrong with the times of the points `text`, which must grow.
@@ -509,12 +571,64 @@ impl<'catalog> Generator<'catalog> {
         let text = text.trim();
         match param.kind {
             ParamKind::Real => Quantity::read(text).map(|quantity| quantity.msl()),
-            ParamKind::Integer => text.parse::<u64>().ok().map(|number| number.to_string()),
+            ParamKind::Integer => Generator::whole(text).map(|number| number.to_string()),
+            ParamKind::Bits => Generator::bits(text),
             ParamKind::Boolean => matches!(text, "true" | "false").then(|| text.to_string()),
             ParamKind::Choice => self.variant(param, text),
             ParamKind::Points => Generator::points(text),
+            ParamKind::Numbers => Generator::numbers(text),
+            ParamKind::Signs => Generator::signs(text),
             ParamKind::Waveform | ParamKind::Unsupported => None,
         }
+    }
+
+    /// A whole number, written in decimal, in hexadecimal after `0x` or in binary after `0b`.
+    pub(crate) fn whole(text: &str) -> Option<u64> {
+        let radix = |prefix: &str, radix: u32| {
+            let digits = text.strip_prefix(prefix)?;
+            Some(u64::from_str_radix(digits, radix).ok())
+        };
+        radix("0x", 16)
+            .or_else(|| radix("0b", 2))
+            .unwrap_or_else(|| text.parse().ok())
+    }
+
+    /// `[false, true]` for `01`: the levels in order.
+    fn bits(text: &str) -> Option<String> {
+        let levels: Option<Vec<&str>> = text
+            .chars()
+            .map(|each| match each {
+                '0' => Some("false"),
+                '1' => Some("true"),
+                _ => None,
+            })
+            .collect();
+        let levels = levels.filter(|levels| !levels.is_empty())?;
+        Some(format!("[{}]", levels.join(", ")))
+    }
+
+    /// `[a, b]` for `a b`, the numbers set apart by blanks or commas.
+    fn numbers(text: &str) -> Option<String> {
+        let words = text.split(|each: char| each.is_whitespace() || each == ',');
+        let numbers = words.filter(|word| !word.is_empty());
+        let numbers: Option<Vec<String>> = numbers
+            .map(|word| Quantity::read(word).map(|quantity| quantity.msl()))
+            .collect();
+        let numbers = numbers.filter(|numbers| !numbers.is_empty())?;
+        Some(format!("[{}]", numbers.join(", ")))
+    }
+
+    /// `[false, true]` for `+-`: whether each input is taken away.
+    fn signs(text: &str) -> Option<String> {
+        let signs: Option<Vec<&str>> = text
+            .chars()
+            .map(|sign| match sign {
+                '+' => Some("false"),
+                '-' => Some("true"),
+                _ => None,
+            })
+            .collect();
+        Some(format!("[{}]", signs?.join(", ")))
     }
 
     /// The type of a param without its `Option`.
@@ -558,25 +672,70 @@ impl<'catalog> Generator<'catalog> {
         pairs.map(|pairs| format!("[{}]", pairs.join(", ")))
     }
 
+    /// The reading part of every terminal of a list that is on a net of another nature than its own.
+    fn readings(&self, design: &Design, wiring: &Wiring<'_>) -> BTreeMap<String, Reading> {
+        let nets = wiring.netlist.nets.iter().map(|net| net.name.clone());
+        let parts = design.components.iter().map(|component| component.name.clone());
+        let mut taken: BTreeSet<String> = nets.chain(parts).collect();
+        let mut readings = BTreeMap::new();
+        for component in &design.components {
+            let Some(module) = self.catalog.module(&component.model) else {
+                continue;
+            };
+            let pins = self.catalog.pins(component);
+            for port in module.ports.iter().filter(|port| port.array) {
+                let kind = wiring.types.named_by(&port.nature);
+                let Some(part) = kind.and_then(|kind| kind.reader.clone()) else {
+                    continue;
+                };
+                let prefix = format!("{}[", port.name);
+                for (pin, _) in pins.iter().filter(|(pin, _)| pin.starts_with(&prefix)) {
+                    let terminal = format!("{}.{pin}", component.name);
+                    let Some(from) = wiring.pin(&terminal).filter(|net| wiring.nature(net) != port.nature) else {
+                        continue;
+                    };
+                    let net = Generator::port_name(&terminal, "read", &mut taken);
+                    let reading = Reading {
+                        from: from.to_string(),
+                        instance: Generator::taken_name(&format!("{net}_by"), &mut taken),
+                        net,
+                        nature: port.nature.clone(),
+                        part: part.clone(),
+                        component: component.name.clone(),
+                    };
+                    readings.insert(terminal, reading);
+                }
+            }
+        }
+        readings
+    }
+
+    /// `let Su_u1_read_by = Gain(cap, Su_u1_read);` for each reading, by the component it is for.
+    fn reader_lines<'wiring>(&self, wiring: &'wiring Wiring<'_>, imports: &mut Imports) -> Vec<(&'wiring str, String)> {
+        let readings = wiring.readings.values().filter_map(|reading| {
+            let part = self.catalog.part(&reading.part)?;
+            let module = self.catalog.module(part.models.first()?)?;
+            Generator::import(module, imports);
+            let written = Generator::written_name(module);
+            let (instance, from, net) = (&reading.instance, &reading.from, &reading.net);
+            let line = format!("    let {instance} = {written}({from}, {net});");
+            Some((reading.component.as_str(), line))
+        });
+        readings.collect()
+    }
+
     /// The sense net of every terminal that a current probe reads.
     fn senses(design: &Design, netlist: &Netlist) -> BTreeMap<String, String> {
-        let taken: BTreeSet<&str> = netlist
-            .nets
-            .iter()
-            .map(|net| net.name.as_str())
-            .chain(design.components.iter().map(|component| component.name.as_str()))
-            .collect();
+        let nets = netlist.nets.iter().map(|net| net.name.clone());
+        let parts = design.components.iter().map(|component| component.name.clone());
+        let mut taken: BTreeSet<String> = nets.chain(parts).collect();
         design
             .probes
             .iter()
             .filter(|probe| probe.measures == Measures::Current)
             .filter_map(|probe| probe.terminal.clone())
             .map(|terminal| {
-                let stem: String = terminal
-                    .chars()
-                    .map(|each| if each.is_ascii_alphanumeric() { each } else { '_' })
-                    .collect();
-                let name = Generator::free_name(&format!("{stem}_sense"), &taken);
+                let name = Generator::port_name(&terminal, "sense", &mut taken);
                 (terminal, name)
             })
             .collect()
@@ -601,6 +760,15 @@ impl<'catalog> Generator<'catalog> {
         Some(Settled { net, driver })
     }
 
+    /// The one rule for a name made from a port: the component, port and element of `terminal`, such as `B1.u[0]`,
+    /// joined by `_` (`B1_u_0`), then `_` and `what` it names; legal, and apart from the names `taken`, which it
+    /// then is one of.
+    fn port_name(terminal: &str, what: &str, taken: &mut BTreeSet<String>) -> String {
+        let pieces = terminal.split(|each: char| !(each.is_ascii_alphanumeric() || each == '_'));
+        let stem: Vec<&str> = pieces.filter(|piece| !piece.is_empty()).collect();
+        Generator::taken_name(&format!("{}_{what}", stem.join("_")), taken)
+    }
+
     /// `stem`, with as many `_` after it as keep it apart from the names `taken`.
     fn free_name(stem: &str, taken: &BTreeSet<&str>) -> String {
         let mut name = stem.to_string();
@@ -615,13 +783,15 @@ impl<'catalog> Generator<'catalog> {
         let mut imports = Imports::new();
         let mut components: Vec<&Component> = design.components.iter().collect();
         components.sort_by_key(|component| NaturalOrder::key(&component.name));
-        let instances: Vec<(&str, String)> = components
+        let mut names = Generator::names_in_use(design, wiring);
+        let instances: Vec<(&str, Instances)> = components
             .iter()
             .filter_map(|component| {
-                let line = self.instance(component, wiring, &mut imports)?;
-                Some((component.name.as_str(), line))
+                let written = self.instance(component, wiring, &mut imports, &mut names)?;
+                Some((component.name.as_str(), written))
             })
             .collect();
+        let readers = self.reader_lines(wiring, &mut imports);
         if !wiring.meters.is_empty()
             && let Some(module) = self.catalog.module(&self.catalog.palette.meter.model)
         {
@@ -643,7 +813,15 @@ impl<'catalog> Generator<'catalog> {
         writing.line(format!("/// The design `{package}`."));
         writing.line("pub module Top() {");
         self.write_signals(&mut writing, wiring);
-        for (name, line) in instances {
+        for (name, written) in &instances {
+            for line in &written.signals {
+                writing.element_line(name, line.clone());
+            }
+        }
+        let lines = instances
+            .into_iter()
+            .flat_map(|(name, written)| written.lines.into_iter().map(move |line| (name, line)));
+        for (name, line) in lines.chain(readers) {
             writing.element_line(name, line);
         }
         self.write_meters(&mut writing, wiring);
@@ -749,6 +927,10 @@ impl<'catalog> Generator<'catalog> {
             let nature = net.map(|net| wiring.nature(net)).unwrap_or_default();
             writing.element_line(component, format!("    signal {name}: {nature};"));
         }
+        for reading in wiring.readings.values() {
+            let line = format!("    signal {}: {};", reading.net, reading.nature);
+            writing.element_line(&reading.component, line);
+        }
         for (terminal, meter) in &wiring.meters {
             let component = terminal.split('.').next().unwrap_or_default();
             writing.element_line(component, format!("    signal {}: Electrical;", meter.metered));
@@ -762,13 +944,108 @@ impl<'catalog> Generator<'catalog> {
         }
     }
 
-    /// `let R1 = Resistor(a, b) { r: 1k };`
-    fn instance(&self, component: &Component, wiring: &Wiring<'_>, imports: &mut Imports) -> Option<String> {
+    /// The names of the source that an instance or a signal of its own may not take.
+    fn names_in_use(design: &Design, wiring: &Wiring<'_>) -> BTreeSet<String> {
+        let nets = wiring.netlist.nets.iter().map(|net| net.name.clone());
+        let parts = design.components.iter().map(|component| component.name.clone());
+        let settled = wiring.settled.iter().flat_map(|settled| {
+            [Some(settled.net.clone()), settled.driver.clone()]
+                .into_iter()
+                .flatten()
+        });
+        nets.chain(parts)
+            .chain(wiring.senses.values().cloned())
+            .chain(settled)
+            .collect()
+    }
+
+    /// A name from `stem` that nothing has, which it then has.
+    fn taken_name(stem: &str, names: &mut BTreeSet<String>) -> String {
+        let taken: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+        let name = Generator::free_name(stem, &taken);
+        names.insert(name.clone());
+        name
+    }
+
+    /// The instances of one component: `let R1 = Resistor(a, b) { r: 1k };`, or one to each element of an array of
+    /// outputs.
+    fn instance(
+        &self,
+        component: &Component,
+        wiring: &Wiring<'_>,
+        imports: &mut Imports,
+        names: &mut BTreeSet<String>,
+    ) -> Option<Instances> {
         let part = self.catalog.part(&component.part)?;
-        let module = self.catalog.module(&component.model)?;
+        let placing = Placing {
+            component,
+            part,
+            sizing: Sizing::of(part, &component.params),
+        };
+        let mut written = Instances::default();
+        let Some(each) = &part.each else {
+            let name = component.name.clone();
+            written
+                .lines
+                .push(self.one(&placing, &name, None, wiring, imports, names, &mut written.signals)?);
+            return Some(written);
+        };
+        for place in 0..placing.sizing.count() {
+            let name = Generator::taken_name(&format!("{}_{place}", component.name), names);
+            let element = Element {
+                array: &each.array,
+                at: (&each.at, placing.sizing.offset(place)),
+                place,
+            };
+            let line = self.one(
+                &placing,
+                &name,
+                Some(&element),
+                wiring,
+                imports,
+                names,
+                &mut written.signals,
+            )?;
+            written.lines.push(line);
+        }
+        Some(written)
+    }
+
+    /// One `let` of an instance called `name`: of the whole component, or of its `element`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a distinct part of the source being written"
+    )]
+    fn one(
+        &self,
+        placing: &Placing<'_>,
+        name: &str,
+        element: Option<&Element<'_>>,
+        wiring: &Wiring<'_>,
+        imports: &mut Imports,
+        names: &mut BTreeSet<String>,
+        signals: &mut Vec<String>,
+    ) -> Option<String> {
+        let Placing {
+            component,
+            part,
+            sizing,
+        } = placing;
+        let place = element.map_or(0, |element| element.place);
+        let single = part.one_bit.as_ref().filter(|one| {
+            part.sizes
+                .get(&one.size)
+                .is_some_and(|size| sizing.value(size, place) == 1)
+        });
+        let model = single.map_or(&component.model, |one| &one.model);
+        let module = self.catalog.module(model)?;
         Generator::import(module, imports);
-        let (nets, length) = self.connections(component, part, module, wiring)?;
-        let written = self.written_params(component, part, module, imports)?;
+        let (nets, length) = self.connections(placing, module, element, wiring, imports, names, signals)?;
+        let generics = self.generics(placing, module, single.map(|one| one.size.as_str()), place, length);
+        let mut written = self.written_params(component, part, module, imports)?;
+        if let Some(element) = element {
+            written.insert(module.param(element.at.0)?.name.as_str(), element.at.1.to_string());
+        }
         for param in module
             .params
             .iter()
@@ -791,44 +1068,120 @@ impl<'catalog> Generator<'catalog> {
         };
         let nets = nets.join(", ");
         let written = Generator::written_name(module);
-        let generic = length.map_or_else(String::new, |length| format!("::<{length}>"));
-        Some(format!(
-            "    let {} = {written}{generic}({nets}){body};",
-            component.name
-        ))
+        Some(format!("    let {name} = {written}{generics}({nets}){body};"))
+    }
+
+    /// `::<4>`: what the module takes as generics. A part that says none gives the length of its array port.
+    fn generics(
+        &self,
+        placing: &Placing<'_>,
+        module: &ModuleSpec,
+        left_out: Option<&str>,
+        place: u32,
+        length: Option<usize>,
+    ) -> String {
+        if placing.part.sizes.is_empty() {
+            return length.map_or_else(String::new, |length| format!("::<{length}>"));
+        }
+        let sizes = placing.part.sizes.iter();
+        let values: Vec<String> = sizes
+            .filter(|(name, _)| left_out != Some(name.as_str()))
+            .map(|(name, size)| {
+                let value = placing.sizing.value(size, place);
+                // A generic that a port is written with is the type of its value, not a number.
+                let typed = module.ports.iter().any(|port| port.nature == format!("Bit<{name}>"));
+                match (typed, value) {
+                    (false, _) => value.to_string(),
+                    (true, 1) => "bool".to_string(),
+                    (true, _) => format!("UInt<{value}>"),
+                }
+            })
+            .collect();
+        format!("::<{}>", values.join(", "))
     }
 
     /// What is written between the brackets of an instance, port by port, and the length of its array ports: an array
-    /// is written from the pins named `port[0]`, `port[1]`... in order, and that count is the module's `N`.
+    /// is written from the pins named `port[0]`, `port[1]`... in order, and that count is the module's `N`. A wire of
+    /// several bits on a port of single ones is taken apart into signals of its own.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a distinct part of the source being written"
+    )]
     fn connections(
         &self,
-        component: &Component,
-        part: &Part,
+        placing: &Placing<'_>,
         module: &ModuleSpec,
+        element: Option<&Element<'_>>,
         wiring: &Wiring<'_>,
+        imports: &mut Imports,
+        names: &mut BTreeSet<String>,
+        signals: &mut Vec<String>,
     ) -> Option<(Vec<String>, Option<usize>)> {
+        let Placing { component, part, .. } = placing;
         let pins: Vec<String> = self.catalog.pins(component).into_iter().map(|(port, _)| port).collect();
         let mut written = Vec::new();
         let mut length = None;
         for port in &module.ports {
             if port.array {
-                let places: Vec<&str> = pins
-                    .iter()
-                    .filter(|pin| {
-                        pin.strip_prefix(port.name.as_str())
-                            .is_some_and(|rest| rest.starts_with('['))
-                    })
-                    .map(|pin| Generator::port_net(&component.name, part, pin, wiring))
-                    .collect::<Option<_>>()?;
-                length = Some(places.len());
-                written.push(format!("[{}]", places.join(", ")));
+                let mut bits = Vec::new();
+                let places = pins.iter().filter(|pin| {
+                    pin.strip_prefix(port.name.as_str())
+                        .is_some_and(|rest| rest.starts_with('['))
+                });
+                for pin in places {
+                    let net = Generator::port_net(&component.name, part, pin, wiring)?;
+                    match &part.bit_model {
+                        Some(model) if wiring.width(net) > 1 => {
+                            bits.extend(self.opened(placing, model, net, wiring, imports, names, signals)?);
+                        }
+                        _ => bits.push(net.to_string()),
+                    }
+                }
+                length = Some(bits.len());
+                written.push(format!("[{}]", bits.join(", ")));
             } else if part.settled_port.as_ref() == Some(&port.name) {
                 written.push(wiring.settled.as_ref()?.net.clone());
+            } else if let Some(element) = element.filter(|element| element.array == port.name) {
+                let pin = format!("{}[{}]", port.name, element.place);
+                written.push(Generator::port_net(&component.name, part, &pin, wiring)?.to_string());
             } else {
                 written.push(Generator::port_net(&component.name, part, &port.name, wiring)?.to_string());
             }
         }
         Some((written, length))
+    }
+
+    /// The bits of the wire `net`, low first, each a signal of its own that one instance of `model` gives.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a distinct part of the source being written"
+    )]
+    fn opened(
+        &self,
+        placing: &Placing<'_>,
+        model: &str,
+        net: &str,
+        wiring: &Wiring<'_>,
+        imports: &mut Imports,
+        names: &mut BTreeSet<String>,
+        signals: &mut Vec<String>,
+    ) -> Option<Vec<String>> {
+        let module = self.catalog.module(model)?;
+        Generator::import(module, imports);
+        let width = wiring.width(net);
+        let written = Generator::written_name(module);
+        let found = self.catalog.wire_types.named_by(&module.ports.last()?.nature)?;
+        let mut bits = Vec::new();
+        for bit in 0..width {
+            let name = Generator::taken_name(&format!("{}_{net}_{bit}", placing.component.name), names);
+            let instance = Generator::taken_name(&format!("{name}_of"), names);
+            signals.push(format!("    signal {name}: {};", found.declared(1)));
+            signals.push(format!(
+                "    let {instance} = {written}::<{width}>({net}, {name}) {{ from: {bit} }};"
+            ));
+            bits.push(name);
+        }
+        Some(bits)
     }
 
     /// The values written in an instance, by param: what the user set, what the part fixes and the waveform.
@@ -840,11 +1193,10 @@ impl<'catalog> Generator<'catalog> {
         imports: &mut Imports,
     ) -> Option<HashMap<&'spec str, String>> {
         let mut written = HashMap::new();
-        let counted = part.repeats.as_ref().map(|repeats| repeats.param.as_str());
         for (name, value) in component
             .params
             .iter()
-            .filter(|(name, _)| counted != Some(name.as_str()))
+            .filter(|(name, _)| module.param(name).is_some() || !part.shapes(name))
         {
             let param = module.param(name)?;
             written.insert(param.name.as_str(), self.value(param, value)?);
@@ -854,6 +1206,9 @@ impl<'catalog> Generator<'catalog> {
                 let value = choices.iter().find_map(|choice| self.value(param, choice))?;
                 written.insert(param.name.as_str(), value);
             }
+        }
+        for param in part.empty.iter().filter_map(|name| module.param(name)) {
+            written.entry(param.name.as_str()).or_insert_with(|| "[]".to_string());
         }
         if let Some(waveform) = &component.waveform {
             let value = self.waveform(&waveform.model, &waveform.params, imports)?;

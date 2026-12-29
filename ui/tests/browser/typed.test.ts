@@ -214,7 +214,7 @@ describe("typed wires", () => {
   });
 
   it("keeps the types apart in the dark", async () => {
-    await bench.page.keyboard.press("Control+s");
+    await bench.saved("typed");
     await bench.open("dark", 1500, 900);
     await bench.page.getByRole("button", { name: "Open", exact: true }).click();
     await bench.page.getByRole("textbox", { name: "Folder" }).fill(`${bench.folder}/typed`);

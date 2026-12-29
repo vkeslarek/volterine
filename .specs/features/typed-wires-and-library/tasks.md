@@ -59,3 +59,72 @@ the filter and the headings read `types.json` and the catalog, so those parts ta
 | T25 | Repair of verification 1: a search with a wire in hand sets apart what it cannot join, and no click leaves a loose piece in silence; the marked hit stays in sight, a key lays one part, a missing file is named, an offer goes with its drawing | TW-35, TW-07, TW-13 | vitest `offering`; browser `palette`; core `catalog_files` |
 | T26 | Search names a person uses, whole words first, the tools with their own buttons; a second output marked as the checks judge it | TW-33, TW-06 | vitest `palette`, `offering` |
 | T27 | Buttons in place of key names: place, next and close beside the offer, the x of the filtered palette, one thing in the wiring hint | TW-07, TW-35 | browser `palette` |
+
+# Typed wires and library, delivery 3: tasks
+
+Bounds: design.md section 9, the row of the logic library (tables and shared nets apart), buses with a width, splitter and
+joiner. Branch `feature/logic-library`, on `feature/palette-and-converters`.
+
+## Behaviours of this delivery
+
+In: the parts of design.md section 6 "Logic" that need neither a table nor a shared net (NAND, NOR, XOR, XNOR, the flip-flops
+and latches, the counters and registers, the choosing and arithmetic parts, the bus parts, the sources of levels and the
+time parts), each held against its table or sequence (TW-29) with no edge made by the start; a bus whose width is that of
+what joins it, drawn apart from a single wire with the width written on it (TW-03); two widths refused by a word that says
+both, the splitter or the joiner offered (TW-09); splitter and joiner with groups chosen by buttons; params of widths and
+counts with their titles (TW-26); a terminal that a smaller width would remove not removed in silence (TW-27, TW-40).
+
+Not in: ROM, truth table and state machine (tables, delivery 7), shared nets (delivery 9), logic tracks and hex display
+(delivery 4: a probe and a plot show a bus as steps of a number), signal parts (delivery 5). A bus dropped on the terminals
+of several single inputs does not open onto them by itself: the splitter is placed for it. It needs a way to say which
+terminals are meant and wires routed from outputs two steps apart to inputs at any pitch, which design.md does not give.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T28 | The logic library in MSL, its parts, symbols (IEEE shapes for gates, else a box with named pins) and titles | TW-25, TW-26, TW-29 | core `logic_library`: the parts with no memory in one design, those with a memory in another |
+| T29 | The width of a bus: from the params to the terminals, the nets, the checks, the source written and the parts that shape the sheet | TW-09, TW-27, TW-40 | core `logic_library`: refused joins, groups and bits that do not add up, saved and opened again |
+| T30 | On the sheet: a bus drawn thicker with its width, the splitter or joiner offered and set to fit, the groups by buttons | TW-03, TW-09 | browser `buses`: draw, split, join |
+| T31 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 5: tasks
+
+Bounds: design.md section 9, the delivery "The signal type; sources, maths, continuous, discontinuities, discrete".
+Branch `feature/signal-blocks`, on `feature/palette-and-converters`. Behaviours are those of spec.md.
+
+## Behaviours of this delivery
+
+In: for the signal type TW-01 to TW-05, TW-07, TW-08, TW-11, TW-14, TW-15, TW-21; TW-23 to TW-27, TW-29, TW-40, TW-45 (the
+type is a row of `types.json`); 49 parts of design.md section 6: 9 sources, 16 of maths, 10 continuous, 7 discontinuities,
+7 discrete.
+
+Not in: From table and Three-phase sine (deliveries 7 and 8), State space (7), the converters of section 4 that are not
+there yet (6), digital logic tracks (4).
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| Which terminal drives | A port of `VSignal` takes no `in` or `out` (`E0310`): the part's `outputs` in the palette says it, for a type marked `direction_by_part` |
+| Outputs on a circuit node | An output on a ground or a supply, and two outputs on one net of any type, are faults while drawing |
+| Operating point and DC sweep | An integrator, a PID's integral and a discrete part with a pole at z = 1 hold their initial value; a transfer function with a pole at s = 0 holds its states at 0 and gives its direct part; every other state rests; a transport delay gives its input |
+| A loop with no delay | Solved by the simulator with the circuit; one with no answer fails and names the parts |
+| A value with no answer | A divisor of 0, the root or logarithm of what has none, stop the run with the part's name (`fatal`); the run fails |
+| Sampled parts that share an instant | One difference equation: each opens at the instant, giving g(x, u) of its input as it is, so that chains and loops are solved together; a ten-millionth of its period later (4 fs at least) each takes its next state and closes. An edge within that time after an instant is seen at it |
+| Small signal of a discrete part | The difference equation at z = exp(jwT), without the droop of the hold |
+| Stimulus | Constant, Step and Sine wave have an AC magnitude and phase, as the electrical sources do |
+| A list terminal on a circuit node | MSL takes no `Electrical` node as an element of a `VSignal` array (`E0180`), though it does at a terminal alone: the source reads the node through one gain, the `reader` of the type |
+| A list that may be empty | MSL takes no length from a default, so a param named in the part's `empty` is written `[]` |
+| Edges and corners | A source says each jump and corner at its instant and bounds the step while it moves (never finer than `finest_edge_step`); a discontinuity is located with `cross`; a transport delay bounds the step to a fiftieth of its delay |
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T28 | The signal type: its row, `direction_by_part`, `outputs`, the converters to and from digital, the colour; the faults of outputs on a mark or doubled | TW-01 to TW-05, TW-07, TW-08, TW-11 | core `signals` (refusals); browser `signals` |
+| T29 | The five library files, their palette, symbols and titles; params of lists and of signs | TW-23 to TW-27, TW-29 | core `signals`: every part of the five groups in one transient against its closed form, those with a response in one AC run |
+| T30 | A run that a model ends with `fatal` fails with the part's name, where it was reported done | TW-15, fail loud | core `signals` (refusals) |
+| T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
+| T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
+| T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |

@@ -205,7 +205,7 @@ impl ResultReader {
     }
 
     /// Does `work` on the store a query names.
-    fn with<T>(
+    pub(crate) fn with<T>(
         &self,
         query: &ColumnQuery,
         work: impl FnOnce(&mut ResultStore) -> Result<T, Refusal>,

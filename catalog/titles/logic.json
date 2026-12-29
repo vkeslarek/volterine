@@ -1,17 +1,20 @@
 [
-  {
-    "modules": ["Clock"],
-    "params": {
-      "frequency": "Frequency (Hz)", "duty": "Duty (%)", "delay": "Delay of the first edge (s)", "starts": "Starts"
-    }
-  },
+  {"modules": ["Clock"], "params": {"frequency": "Frequency (Hz)", "duty": "Duty (%)", "delay": "Delay of the first edge (s)", "starts": "Starts"}},
   {"modules": ["LogicConstant"], "params": {"level": "Level"}},
-  {
-    "modules": ["Buffer", "Inverter", "AndGate", "OrGate"],
-    "params": {"delay": "Delay (s)"}
-  },
-  {
-    "modules": ["DFlipFlop"],
-    "params": {"edge": "Clock edge", "reset_at": "Reset acts", "delay": "Delay (s)"}
-  }
+  {"modules": ["Buffer", "Inverter", "AndGate", "OrGate"], "params": {"delay": "Delay (s)"}},
+  {"modules": ["DFlipFlop"], "params": {"edge": "Clock edge", "reset_at": "Reset acts", "delay": "Delay (s)"}},
+  {"modules": ["NandGate", "NorGate", "XorGate", "XnorGate", "SrLatch", "DLatch", "Register", "PseudoRandom"], "params": {"delay": "Delay (s)"}},
+  {"modules": ["DFlipFlopEnableSet", "JkFlipFlop", "TFlipFlop"], "params": {"edge": "Clock edge", "reset_at": "Reset acts", "delay": "Delay (s)"}},
+  {"modules": ["Counter", "CounterWithLoad"], "params": {"counts_to": "Counts to", "start": "Start value", "delay": "Delay (s)"}},
+  {"modules": ["ShiftRegister"], "params": {"direction": "Direction", "delay": "Delay (s)"}},
+  {"modules": ["DemultiplexerOutput", "DecoderOutput"], "params": {"at": "Output number", "active": "Chosen output is"}},
+  {"modules": ["MagnitudeComparator"], "params": {"signed": "Signed (two's complement)"}},
+  {"modules": ["BusBit", "BusSlice"], "params": {"from": "From bit"}},
+  {"modules": ["BusConstant"], "params": {"value": "Value"}},
+  {"modules": ["OneShot"], "params": {"starts_at": "Starts at (s)", "width": "Width (s)"}},
+  {"modules": ["BitPattern"], "params": {"pattern": "Pattern", "bit_time": "Bit time (s)", "repeat": "Repeat"}},
+  {"modules": ["PseudoRandom"], "params": {"length": "Length (bits)", "seed": "Seed"}},
+  {"modules": ["Delay"], "params": {"delay": "Delay (s)", "kind": "Pulses"}},
+  {"modules": ["EdgeDetector"], "params": {"edge": "Edges", "width": "Pulse width (s)"}},
+  {"modules": ["Monostable"], "params": {"width": "Pulse width (s)", "retrigger": "Starts again while high"}}
 ]

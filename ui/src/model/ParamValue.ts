@@ -14,15 +14,27 @@ export class ParamValue {
       case "real":
         return Quantity.read(text) === undefined ? "a number, with a suffix T G M k m u n p f a" : undefined;
       case "integer":
-        return /^\d+$/.test(text.trim()) ? undefined : "a whole number";
+        return /^(\d+|0x[\da-fA-F]+|0b[01]+)$/.test(text.trim()) ? undefined : "a whole number, or 0x.. or 0b..";
+      case "bits":
+        return /^[01]+$/.test(text.trim()) ? undefined : "levels in order, such as 0110";
       case "points":
         return ParamValue.isPoints(text) ? undefined : "pairs of time and value: 0 0, 1u 5";
+      case "numbers":
+        return ParamValue.isNumbers(text) ? undefined : "numbers, from the highest power: 1m 1";
+      case "signs":
+        return /^[+-]+$/.test(text) ? undefined : "a + or a - for each input";
       case "boolean":
       case "choice":
       case "waveform":
       case "unsupported":
         return undefined;
     }
+  }
+
+  /** Whether `text` is numbers set apart by blanks or commas. */
+  private static isNumbers(text: string): boolean {
+    const words = text.split(/[\s,]+/).filter((word) => word !== "");
+    return words.length > 0 && words.every((word) => Quantity.read(word) !== undefined);
   }
 
   /** Whether `text` is `t v, t v, ...`. */

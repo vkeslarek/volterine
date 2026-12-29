@@ -9,8 +9,9 @@ use crate::catalog_files::CatalogFiles;
 use crate::design::{Component, Params};
 use crate::kept_names::KeptNames;
 use crate::param_title::ParamTitle;
-use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
+use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, PortDirection, Reflection};
 use crate::refusal::Refusal;
+use crate::sizing::Sizing;
 use crate::wire_types::{Drivers, WireTypes};
 
 /// One part of the palette.
@@ -35,6 +36,13 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// The ports that drive their nets, among those whose type cannot say it in the module (`direction_by_part`);
+    /// the others of such a type read theirs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<String>,
+    /// The list params that may be left empty: `[]` is then written, as MSL takes no length from a default.
+    #[serde(default)]
+    pub empty: Vec<String>,
     /// -1 for the part whose voltages and currents conduct the other way, such as a P-type transistor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<i8>,
@@ -44,6 +52,24 @@ pub struct Part {
     /// The array port whose length a param of the part sets, one terminal for each element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeats: Option<Repeats>,
+    /// The const and type generics of its modules, in the order they declare them, and what each is for a component.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub sizes: IndexMap<String, Size>,
+    /// Whole numbers that shape the part and that its modules take as generics, not as params: a width in bits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<Setting>,
+    /// The params that hold a number of some bits, each with the setting or param that says how many.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub below_two_to: IndexMap<String, String>,
+    /// An array of outputs that is written one instance of the module to each element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<Each>,
+    /// The module in place of the first when a size is 1, which a bus of one bit is not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one_bit: Option<OneBit>,
+    /// The module that takes one bit of a bus, for a port of single bits that a wider wire reaches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bit_model: Option<String>,
     /// The times its params speak of, which the largest step of a run in time is taken from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub times: Vec<TimeRule>,
@@ -129,9 +155,26 @@ pub struct Part {
 }
 
 impl Part {
+    /// Whether `param` shapes the part, being a setting or the param of its repeated port.
+    pub fn shapes(&self, param: &str) -> bool {
+        let repeated = self.repeats.as_ref().is_some_and(|repeats| repeats.param == param);
+        repeated || self.settings.iter().any(|setting| setting.param == param)
+    }
+
     /// Whether the part has two terminals and no tie, so that one current tells of both.
     pub fn has_two_terminals(&self) -> bool {
         self.ports.len() == 2 && self.ties.is_empty()
+    }
+}
+
+impl Repeats {
+    /// The number of elements `written` asks for: a number, or one for each sign of a text such as `+-`.
+    pub fn counted(written: &str) -> Option<u32> {
+        let written = written.trim();
+        if !written.is_empty() && written.chars().all(|each| matches!(each, '+' | '-')) {
+            return u32::try_from(written.len()).ok();
+        }
+        written.parse().ok()
     }
 }
 
@@ -141,39 +184,120 @@ impl Part {
 pub struct Repeats {
     /// The array port.
     pub array: String,
-    /// The param that counts its elements, kept in the component's params.
+    /// The param that says how many elements, kept in the component's params.
     pub param: String,
     /// What the panel calls that param.
     pub title: String,
-    /// The fewest elements.
+    /// The fewest elements, or with `of_two` the least value of the param.
     pub least: u32,
-    /// The most elements.
+    /// The most elements, or with `of_two` the greatest value of the param.
+    pub most: u32,
+    /// The only counts allowed, when not every one between the two is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub among: Vec<u32>,
+    /// Whether the elements are two to the power of the param.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub of_two: bool,
+    /// The setting whose bits the elements share: the param then lists the width of each, low bits first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups_of: Option<String>,
+}
+
+/// A whole number of a part that no module takes as a param.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    /// Its name in the component's params.
+    pub param: String,
+    /// What the panel calls it.
+    pub title: String,
+    /// The least it may be.
+    pub least: u32,
+    /// The most it may be.
     pub most: u32,
 }
 
-impl Repeats {
-    /// How many elements `component` asks for, `starts` saying it when the component does not.
-    pub fn count(&self, component: &Params, starts: &Params) -> Option<u32> {
-        let written = component.get(&self.param).or_else(|| starts.get(&self.param));
-        let count = written.map_or(Some(self.least), |text| text.trim().parse().ok())?;
-        (self.least..=self.most).contains(&count).then_some(count)
-    }
+/// An array of outputs written one instance to each element.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Each {
+    /// The array port, which each instance has as a single one.
+    pub array: String,
+    /// The param of the module that says where the element begins: the widths of those before it.
+    pub at: String,
 }
 
-/// How the pins of a repeated port are laid out on a symbol: two apart, alternately above and below the first two, so
-/// that no pin moves when more are asked for, each with a lead to the body.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+/// The module used when a size is 1.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OneBit {
+    /// The generic that is 1, which the module in place does not declare.
+    pub size: String,
+    /// The module.
+    pub model: String,
+}
+
+/// What a generic of a module is for a component.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Size {
+    /// The value of a setting, or the elements of the repeated port.
+    Param(String),
+    /// The bits that number the values of a param: 1 for 2, 2 for 3 and 4.
+    Log2 {
+        /// The param.
+        log2: String,
+    },
+    /// The bits from one setting to another, both included.
+    Span {
+        /// The settings of the lowest and the highest.
+        span: [String; 2],
+        /// The setting whose bits both are.
+        of: String,
+    },
+    /// The characters of a param.
+    Length {
+        /// The param.
+        length: String,
+    },
+    /// The width of the element of the repeated port that an instance is for.
+    Element {
+        /// The array port.
+        element: String,
+    },
+}
+
+/// How the pins of a repeated port are laid out on a symbol. Without `down`, two apart, alternately above and below the
+/// first two, so that no pin moves when more are asked for, each with a lead to the body. With `down`, two apart from
+/// the first one downwards, in order, inside a frame that grows with them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PinRepeat {
     /// Where each pin's lead ends on the body.
     pub to: f64,
+    /// Whether the pins run downwards in order.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub down: bool,
+    /// The body of a `down` layout: left, top, right and the least bottom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<[f64; 4]>,
+    /// Where the name of each element is written: across, and above its lead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_at: Option<[f64; 2]>,
+    /// The param whose characters are written one beside each pin, such as the signs of a sum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
 }
 
 impl PinRepeat {
-    /// The height of pin `place` from the height of the symbol's one: -1, 1, -3, 3 and so on.
-    pub fn height(place: u32) -> i32 {
-        let out = 2 * i32::try_from(place / 2).unwrap_or_default() + 1;
-        if place.is_multiple_of(2) { -out } else { out }
+    /// The height of pin `place` from the height of the symbol's one.
+    pub fn height(&self, place: u32) -> i32 {
+        let place = i32::try_from(place).unwrap_or_default();
+        if self.down {
+            return 2 * place;
+        }
+        let out = 2 * (place / 2) + 1;
+        if place % 2 == 0 { -out } else { out }
     }
 }
 
@@ -387,6 +511,7 @@ impl Catalog {
         }
         let enums = enums.into_iter().map(|choice| (choice.name.clone(), choice)).collect();
         let wire_types = WireTypes::written()?;
+        Catalog::direct(&palette, &wire_types, &mut modules);
         let mut catalog = Catalog {
             palette,
             symbols,
@@ -401,6 +526,26 @@ impl Catalog {
         let imported = names.filter(|name| catalog.is_taken(name)).cloned().collect();
         catalog.kept_names = KeptNames::of(values, &catalog.wire_types, imported);
         Ok(catalog)
+    }
+
+    /// Gives each port whose type says no direction in MSL the one its part says.
+    fn direct(palette: &Palette, types: &WireTypes, modules: &mut BTreeMap<String, ModuleSpec>) {
+        for part in &palette.parts {
+            for model in &part.models {
+                let Some(module) = modules.get_mut(model) else {
+                    continue;
+                };
+                for port in &mut module.ports {
+                    if types
+                        .named_by(&port.nature)
+                        .is_some_and(|found| found.direction_by_part)
+                    {
+                        let drives = part.outputs.contains(&port.name);
+                        port.direction = Some(if drives { PortDirection::Out } else { PortDirection::In });
+                    }
+                }
+            }
+        }
     }
 
     /// Takes from `modules` the params that a run sets, with the defaults they have.
@@ -459,9 +604,11 @@ impl Catalog {
         for (pin, port) in symbol.pins.iter().zip(&part.ports) {
             match &part.repeats {
                 Some(repeats) if repeats.array == *port => {
-                    let count = repeats.count(&component.params, &part.starts).unwrap_or(repeats.least);
+                    let count = Sizing::of(part, &component.params).count();
+                    let layout = symbol.repeat.as_ref();
                     let each = (0..count).map(|place| {
-                        let at = [pin[0], pin[1] + PinRepeat::height(place)];
+                        let down = layout.map_or(0, |layout| layout.height(place));
+                        let at = [pin[0], pin[1] + down];
                         (format!("{port}[{place}]"), at)
                     });
                     pins.extend(each);

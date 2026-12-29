@@ -112,9 +112,39 @@ impl<'drawing> WireCheck<'drawing> {
                 .any(|place| named.contains_key(&self.design.labels[*place].name));
             if !explained && self.mixed(group) {
                 issues.extend(self.join_fault(group));
+            } else if !self.mixed(group) {
+                issues.extend(self.width_fault(group));
             }
         }
         issues
+    }
+
+    /// The fault of a net whose terminals carry different numbers of bits: both are said, and the part that would join
+    /// them.
+    fn width_fault(&self, group: &Group) -> Option<Issue> {
+        let members = group.terminals.iter().map(|place| &self.terminals[*place]);
+        let types = &self.catalog.wire_types;
+        let buses = members.filter(|each| types.of(&each.wire_type).is_some_and(|found| found.resize.is_some()));
+        let buses: Vec<&Terminal> = buses.collect();
+        let first = buses.iter().find(|each| each.drives).or_else(|| buses.first())?;
+        let other = buses.iter().find(|each| each.width != first.width)?;
+        let resize = types.of(&first.wire_type)?.resize.as_ref()?;
+        let parts = if first.width > other.width {
+            &resize.wider
+        } else {
+            &resize.narrower
+        };
+        let part = parts.first().and_then(|id| self.catalog.part(id));
+        let way_out = part.map_or_else(String::new, |part| format!("; put {} between them", part.title));
+        let said = |terminal: &Terminal| {
+            let noun = if terminal.width == 1 { "bit" } else { "bits" };
+            format!("`{}` is {} {noun} wide", terminal.id, terminal.width)
+        };
+        let message = format!("{} and {}: a wire cannot join them{way_out}", said(first), said(other));
+        let mut issue = self.on_net(group, message);
+        issue.at = Some(other.at);
+        issue.element = Some(other.component.clone());
+        Some(issue)
     }
 
     /// The names whose labels lie on nets that may not be one, each with the titles of their types.
@@ -282,13 +312,16 @@ impl<'drawing> WireCheck<'drawing> {
             let Some(net) = self.net_type(group) else {
                 continue;
             };
-            if net.drivers != Drivers::One || self.mixed(group) || group.terminals.is_empty() {
+            if self.mixed(group) || group.terminals.is_empty() {
                 continue;
             }
             let members: Vec<&Terminal> = group.terminals.iter().map(|place| &self.terminals[*place]).collect();
+            // An output drives whatever its net is: two on one circuit node are two ideal sources.
             let drivers: Vec<&Terminal> = members.iter().copied().filter(|terminal| terminal.drives).collect();
             match drivers.as_slice() {
-                [] => issues.extend(self.undriven(group, net, &members)),
+                [] if net.drivers == Drivers::One => issues.extend(self.undriven(group, net, &members)),
+                [] => {}
+                [only] if self.marked(group) => issues.push(self.shorted(group, only)),
                 [_] => {}
                 [_, second, ..] => {
                     let names: Vec<String> = drivers.iter().map(|each| format!("`{}`", each.id)).collect();
@@ -301,6 +334,16 @@ impl<'drawing> WireCheck<'drawing> {
             }
         }
         issues
+    }
+
+    /// The fault of an output joined to a ground or a supply, which it would have to hold at another voltage.
+    fn shorted(&self, group: &Group, output: &Terminal) -> Issue {
+        let mark = if group.grounded { "the ground" } else { "a supply" };
+        let message = format!("`{}` is an output on {mark}: it would be shorted", output.id);
+        let mut issue = self.on_net(group, message);
+        issue.at = Some(output.at);
+        issue.element = Some(output.component.clone());
+        issue
     }
 
     /// The fault of a net that nothing drives, with the offer of a constant.
@@ -319,9 +362,16 @@ impl<'drawing> WireCheck<'drawing> {
         let mut issue = self.on_net(group, message);
         issue.at = Some(first.at);
         issue.element = Some(first.component.clone());
-        issue.offer = net.constant.clone().map(|part| Offer {
+        let widest = members.iter().map(|each| each.width).max().unwrap_or(1);
+        let wide = net.wide_constant.as_ref().filter(|_| widest > 1);
+        let part = wide.map(|each| each.part.clone()).or_else(|| net.constant.clone());
+        issue.offer = part.map(|part| Offer {
             part,
             terminal: first.id.clone(),
+            params: wide
+                .map(|each| (each.bits.clone(), widest.to_string()))
+                .into_iter()
+                .collect(),
         });
         Some(issue)
     }

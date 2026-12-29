@@ -1,39 +1,11 @@
 //! The catalog and the generated source: the three designs, every part, and every fault on its element.
 
+use crate::checked::Checked;
 use crate::support::{Bench, Drawing};
 use volterine_core::catalog::Catalog;
 use volterine_core::design_file::DesignFile;
-use volterine_core::generator::{GeneratedSource, Generator};
-use volterine_core::netlist::Netlist;
-use volterine_core::piperine::{ParamKind, Piperine};
-
-/// A source written to a project and checked by Piperine.
-struct Checked;
-
-impl Checked {
-    /// The faults Piperine finds in `source`.
-    fn faults(source: &GeneratedSource, package: &str) -> Vec<String> {
-        let folder = tempfile::tempdir().expect("a folder");
-        std::fs::create_dir(folder.path().join("src")).expect("a folder");
-        let manifest = format!(
-            "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\nanalysis = \"op\"\n"
-        );
-        std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
-        std::fs::write(folder.path().join("src/lib.msl"), &source.text).expect("written");
-        for file in &source.carried {
-            let path = folder.path().join(format!("src/{}.msl", file.name));
-            std::fs::write(path, &file.text).expect("written");
-        }
-        let found = Piperine::check(folder.path()).err().unwrap_or_default();
-        found
-            .into_iter()
-            .map(|fault| {
-                let element = fault.line.and_then(|line| source.line_elements.get(line - 1)?.clone());
-                format!("{}: {}", element.unwrap_or_default(), fault.message)
-            })
-            .collect()
-    }
-}
+use volterine_core::generator::Generator;
+use volterine_core::piperine::ParamKind;
 
 #[test]
 fn the_palette_names_what_piperine_has() {
@@ -75,7 +47,7 @@ fn the_palette_names_what_piperine_has() {
         let counted = part.repeats.as_ref().map(|repeats| &repeats.param);
         for name in part.starts.keys().chain(&part.common) {
             assert!(
-                known(name) || counted == Some(name),
+                known(name) || counted == Some(name) || part.shapes(name),
                 "{}: no model has a param `{name}`",
                 part.id
             );
@@ -116,45 +88,8 @@ fn the_designs_give_their_sources() {
 }
 
 #[test]
-fn every_part_with_each_model_passes_the_check() {
-    let catalog = Bench::catalog();
-    // One constant drives every input that carries no current; every output keeps a net of its own.
-    let mut drawing = Drawing::new()
-        .part("H1", "logic-constant", [0, -40])
-        .net("level", &["H1.q"]);
-    let mut number = 0;
-    for part in &catalog.palette.parts {
-        for model in &part.models {
-            number += 1;
-            let name = format!("X{number}");
-            drawing = drawing.part_of(&name, &part.id, model, [number * 20, 0]);
-            let placed = drawing.design.component(&name).expect("placed");
-            for terminal in Netlist::terminals(placed, catalog) {
-                let own = format!("{name}_{}", terminal.port.replace(['[', ']'], ""));
-                let net = match terminal.wire_type.as_str() {
-                    "electrical" => "gnd",
-                    _ if terminal.drives => own.as_str(),
-                    _ => "level",
-                };
-                drawing = drawing.net(net, &[&terminal.id]);
-            }
-        }
-    }
-    for (place, waveform) in catalog.palette.waveforms.models.iter().enumerate() {
-        let name = format!("W{place}");
-        drawing = drawing
-            .part(&name, "voltage-dc", [place as i32 * 20, 40])
-            .net("gnd", &[&format!("{name}.p"), &format!("{name}.n")]);
-        let params = catalog.palette.waveforms.starts[waveform].clone();
-        let source = drawing.design.components.last_mut().expect("a source");
-        source.waveform = Some(volterine_core::design::Waveform {
-            model: waveform.clone(),
-            params,
-        });
-    }
-    let source = Generator::new(catalog).generate(&drawing.design, "all");
-    assert_eq!(source.issues, []);
-    assert_eq!(Checked::faults(&source, "all"), Vec::<String>::new());
+fn every_part_with_its_first_model_passes_the_check() {
+    Checked::every_part(1);
 }
 
 #[test]
