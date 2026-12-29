@@ -14,6 +14,8 @@ export interface Target {
 
 /** The requests of computations. */
 export class Computing {
+  /** The most measurements held: a view that is dragged asks each at every place. */
+  private static readonly MOST = 200;
   /** The core. */
   private readonly backend: Backend;
   /** The functions, asked once. */
@@ -48,6 +50,10 @@ export class Computing {
     }
     const answer = this.backend.call("measurement", ranged).then((json) => Computed.answered(json));
     this.asked.set(key, answer);
+    const [oldest] = this.asked.keys();
+    if (this.asked.size > Computing.MOST && oldest !== undefined) {
+      this.asked.delete(oldest);
+    }
     // One that was refused may be asked again: the refusal is kept where the requests are.
     answer.catch(() => this.asked.delete(key));
     return answer;
