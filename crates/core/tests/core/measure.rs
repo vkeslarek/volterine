@@ -458,20 +458,66 @@ fn periods_of_uneven_curves_are_all_counted() {
         .map(|time| (1.0 + 0.15 * (TAU * 3e3 * time).sin()) * (TAU * 20e3 * time + 0.3).sin())
         .collect();
     let pulses = |lower: f64| at.iter().map(|time| Shape::pulses(*time, lower)).collect();
+    let shaped = |shape: &dyn Fn(f64) -> f64| at.iter().map(|time| shape(*time)).collect();
+    let fast = |time: f64| (TAU * 20e3 * time).sin();
+    let dying = |time: f64| (-time / 1e-4).exp();
+    // A step of 5 V at 10 µs into 30 Ω, 1 mH and 63.3 nF: the voltage of the capacitor and the current of the coil.
+    let (decay, ringing) = (15e3_f64, (1.0 / (1e-3 * 63.3e-9) - 15e3_f64 * 15e3).sqrt());
+    let ring = |time: f64| {
+        let since = (time - 1e-5).max(0.0);
+        let turned = (ringing * since).cos() + decay / ringing * (ringing * since).sin();
+        5.0 * (1.0 - (-decay * since).exp() * turned)
+    };
+    let coil = |time: f64| {
+        let since = (time - 1e-5).max(0.0);
+        5.0 / (ringing * 1e-3) * (-decay * since).exp() * (ringing * since).sin()
+    };
     let written = Written::timed(
         &at,
         vec![
             Signal::of("modulated", "V", modulated),
             Signal::of("lower", "V", pulses(0.7)),
             Signal::of("missed", "V", pulses(0.3)),
+            Signal::of("dying", "V", shaped(&|time| dying(time) * fast(time))),
+            Signal::of(
+                "raised",
+                "V",
+                shaped(&|time| 5.0 - dying(time) * (TAU * 20e3 * time).cos()),
+            ),
+            Signal::of(
+                "riding",
+                "V",
+                shaped(&|time| fast(time) + 3.0 * (TAU * 1e3 * time).sin()),
+            ),
+            Signal::of("sloped", "V", shaped(&|time| fast(time) + 5e3 * time)),
+            Signal::of("ring", "V", shaped(&ring)),
+            Signal::of("coil", "A", shaped(&coil)),
+            Signal::of("mixed", "V", shaped(&|time| fast(time) + (TAU * 27e3 * time).sin())),
         ],
     );
     written.holds("frequency(modulated)", 20e3, "Hz", 1e-3);
     written.holds("frequency(lower)", 10e3, "Hz", 1e-3);
     written.holds("duty(lower)", 50.0, "%", 1e-2);
     assert!(written.answer("frequency(lower)", None)["number"]["note"].is_null());
-    // A pulse that does not reach the middle leaves a period of twice the length, which is said.
-    for text in ["frequency(missed)", "period(missed) * 2", "duty(missed)"] {
+    // Each rise is timed where it passes its own middle, so a low pulse, a dying ring and a slower swing under the
+    // curve move no period.
+    written.holds("frequency(missed)", 10e3, "Hz", 1e-3);
+    written.holds("duty(missed)", 50.0, "%", 1e-2);
+    for text in ["dying", "raised", "riding", "sloped"] {
+        written.holds(&format!("frequency({text})"), 20e3, "Hz", 1e-3);
+        assert!(
+            written.answer(&format!("frequency({text})"), None)["number"]["note"].is_null(),
+            "{text}"
+        );
+    }
+    for text in ["frequency(ring)", "frequency(coil)"] {
+        let answer = written.answer(text, Some([1e-5, 1.6e-4]));
+        let found = answer["number"]["value"]
+            .as_f64()
+            .unwrap_or_else(|| panic!("{text}: {answer}"));
+        assert!((found / (ringing / TAU) - 1.0).abs() < 1e-3, "{text}: {answer}");
+    }
+    for text in ["frequency(mixed)", "period(mixed) * 2", "duty(mixed)"] {
         let note = written.answer(text, None)["number"]["note"].clone();
         let note = note.as_str().unwrap_or_else(|| panic!("{text}: no note"));
         assert!(note.contains("uneven"), "{text}: {note}");
@@ -658,6 +704,18 @@ fn the_total_of_a_noise_density() {
         assert!(reason.contains("from 1e1 Hz to 1e5 Hz"), "{band}: {reason}");
     }
     assert!(written.fault("total(db20(white))").1.contains("not its dB"));
+    assert!(written.reason("total(white, 100, 100)").contains("no width"));
+    // An edge is compared by its own size, however far the sweep goes.
+    let wide: Vec<f64> = (0..=90)
+        .map(|place| 10.0 * 10f64.powf(f64::from(place) / 10.0))
+        .collect();
+    let flat = vec![4e-9; wide.len()];
+    let signal = Signal::of("white", "V/\u{221a}Hz", flat);
+    let widest = Written::of(Design::empty(), ("frequency", "Hz", true), &wide, vec![signal]);
+    for band in ["1, 10", "1, 20"] {
+        let reason = widest.reason(&format!("total(white, {band})"));
+        assert!(reason.contains("from 1e1 Hz"), "{band}: {reason}");
+    }
 }
 
 #[test]

@@ -239,10 +239,10 @@ Repairs after the first verdict, each one rule:
 
 | Rule | Test |
 | --- | --- |
-| A period is every pass of the middle of the levels and back, with a small hysteresis; frequency and duty are over the whole periods, and periods that differ by more than a tenth are said beside the number | measure: `periods_of_uneven_curves_are_all_counted` |
+| A rise goes from a low turn to the next high one (a swing of at least 5 % of the largest counts) and is timed where it passes its own middle; frequency and duty are over the whole periods, and periods that differ by more than a tenth are said beside the number. Ringing on a square wave that swings more than the 5 % counts as swings, with that note | measure: `periods_of_uneven_curves_are_all_counted` |
 | A real value with no real result (root or broken power or logarithm of a negative) is a gap, which a measurement names; complex values have their complex root and logarithm | measure: `a_measurement_the_curve_does_not_hold_says_why`, `the_frequency_measurements_of_a_two_pole_amplifier` |
 | `i(R1)` is what enters the first terminal of the part, `i(R1.p)` what enters that one, wherever the probe sits | measure: `names_are_those_of_the_drawing` |
-| A typed band of `total` lies within the sweep, and `total` takes a density, not its dB | measure: `the_total_of_a_noise_density` |
+| A typed band of `total` has a width and lies within the sweep, each edge compared by its own size, and `total` takes a density, not its dB | measure: `the_total_of_a_noise_density` |
 | What was asked of a result that a new run replaced is dropped with nothing said | browser `curves`: `says nothing of a result replaced by the run that the person started` |
 
 Not in delivery 5:

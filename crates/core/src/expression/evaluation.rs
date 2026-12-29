@@ -366,6 +366,14 @@ impl Evaluation<'_> {
         } else {
             self.range
         };
+        if name == "total"
+            && let Some([one, two]) = range
+            && (one - two).abs() <= 1e-9 * one.abs().max(two.abs())
+        {
+            return Err(Stop::Missing(format!(
+                "The band from {one:e} Hz to {two:e} Hz has no width."
+            )));
+        }
         let points = |place: usize| -> Result<Points, Stop> {
             let value = arguments.real(place)?;
             let samples: Vec<f64> = (0..scale.len()).map(|row| value.at(row).real).collect();
@@ -435,9 +443,9 @@ impl Evaluation<'_> {
         let greatest = scale.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let from = arguments.number(1, unit, least)?;
         let to = arguments.number(2, unit, greatest)?;
-        // As far as a typed number and a computed frequency can differ.
-        let slack = 1e-9 * greatest.abs();
-        if from.min(to) < least - slack || from.max(to) > greatest + slack {
+        // An edge and the sweep's edge differ as far as a typed number and a computed frequency can, by its own size.
+        let (low, high) = (from.min(to), from.max(to));
+        if low < least - 1e-9 * low.abs() || high > greatest + 1e-9 * high.abs() {
             return Err(Stop::Missing(format!(
                 "The sweep goes from {least:e} Hz to {greatest:e} Hz and holds no total of a band beyond it. \
                  `total()` without a band takes all of it."

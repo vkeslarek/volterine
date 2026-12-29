@@ -11,8 +11,9 @@
 const BANDS: usize = 256;
 /// The share of the time of the range that a band must hold to be a level.
 const DWELL: f64 = 0.05;
-/// How far past its middle, as a share of the step between its levels, a curve goes for a pass to count.
-const HYSTERESIS: f64 = 0.05;
+/// The least swing that counts as one, as a share of the distance between the least and the greatest value, so that
+/// noise makes none.
+const SWING: f64 = 0.05;
 /// The difference of the longest and the shortest period, as a share of the mean, past which it is said.
 const UNEVEN: f64 = 0.1;
 /// The last part of a range that a settled curve keeps within its band.
@@ -47,11 +48,20 @@ pub struct Periodic {
     pub note: Option<String>,
 }
 
-/// Where a curve passes its middle, each way in turn.
+/// Where a curve turns from rising to falling or back.
+#[derive(Debug, Clone, Copy)]
+struct Turn {
+    /// Its row.
+    row: usize,
+    /// Whether it is a top.
+    top: bool,
+}
+
+/// When each rise and each fall of a curve is half way.
 struct Passes {
-    /// Upwards.
+    /// The rises.
     up: Vec<f64>,
-    /// Downwards.
+    /// The falls.
     down: Vec<f64>,
 }
 
@@ -222,13 +232,20 @@ impl Points {
         found
     }
 
-    /// The levels the curve dwells at.
-    pub fn levels(&self) -> Result<Levels, String> {
+    /// The least value and the distance to the greatest, refused for a curve that does not move.
+    fn span(&self) -> Result<(f64, f64), String> {
         let (least, greatest) = (self.minimum(), self.maximum());
         let span = greatest - least;
         if span <= 1e-9 * greatest.abs().max(least.abs()) || span <= 0.0 {
             return Err("The curve is flat in this range: it has no edges.".to_string());
         }
+        Ok((least, span))
+    }
+
+    /// The levels the curve dwells at.
+    pub fn levels(&self) -> Result<Levels, String> {
+        let (least, span) = self.span()?;
+        let greatest = self.maximum();
         let mut time = [0.0; BANDS];
         let mut held = [0.0; BANDS];
         let band = |value: f64| (((value - least) / span * BANDS as f64) as usize).min(BANDS - 1);
@@ -330,39 +347,66 @@ impl Points {
         Ok(first.end - first.start)
     }
 
-    /// Where the curve passes the middle of `levels`: a pass counts once the curve has gone a little beyond, so that
-    /// noise on the middle makes none.
-    fn passes(&self, levels: Levels) -> Passes {
-        let middle = (levels.low + levels.high) / 2.0;
-        let beyond = HYSTERESIS * (levels.high - levels.low);
+    /// The turns of the curve: where it has moved by `swing` or more to an extreme and then as much back. The ends of
+    /// the range are none, the curve not being seen on both sides of them.
+    fn turns(&self, swing: f64) -> Vec<Turn> {
+        let mut turns = Vec::new();
+        let (mut low, mut high) = (0, 0);
+        let mut rising = None;
+        for (row, &value) in self.y.iter().enumerate() {
+            if value < self.y[low] {
+                low = row;
+            }
+            if value > self.y[high] {
+                high = row;
+            }
+            let (up, down) = (value - self.y[low] >= swing, self.y[high] - value >= swing);
+            if up && rising != Some(true) {
+                if rising.is_some() {
+                    turns.push(Turn { row: low, top: false });
+                }
+                (rising, high) = (Some(true), row);
+            } else if down && rising != Some(false) {
+                if rising.is_some() {
+                    turns.push(Turn { row: high, top: true });
+                }
+                (rising, low) = (Some(false), row);
+            }
+        }
+        turns
+    }
+
+    /// When the curve is half way from the turn `from` to the turn `to`: the middle of the first and the last time it
+    /// passes there.
+    fn halfway(&self, from: Turn, to: Turn) -> Option<f64> {
+        let middle = (self.y[from.row] + self.y[to.row]) / 2.0;
+        let passes = |row: &usize| (self.y[*row] <= middle) != (self.y[row + 1] <= middle);
+        let place = |row: usize| {
+            let (one, two) = (self.y[row], self.y[row + 1]);
+            self.x[row] + (self.x[row + 1] - self.x[row]) * (middle - one) / (two - one)
+        };
+        let first = (from.row..to.row).find(passes)?;
+        let last = (from.row..to.row).rfind(passes)?;
+        Some((place(first) + place(last)) / 2.0)
+    }
+
+    /// Each rise and each fall between two turns, timed where it is half way.
+    fn passes(&self) -> Result<Passes, String> {
+        let (_, span) = self.span()?;
         let mut passes = Passes {
             up: Vec::new(),
             down: Vec::new(),
         };
-        let (mut high, mut rose, mut fell) = (None, None, None);
-        for (at, value) in self.x.windows(2).zip(self.y.windows(2)) {
-            let place = || at[0] + (at[1] - at[0]) * (middle - value[0]) / (value[1] - value[0]);
-            if value[0] <= middle && value[1] > middle {
-                rose = Some(place());
-            }
-            if value[0] >= middle && value[1] < middle {
-                fell = Some(place());
-            }
-            if value[1] > middle + beyond && high != Some(true) {
-                passes.up.extend(rose.take());
-                high = Some(true);
-            }
-            if value[1] < middle - beyond && high != Some(false) {
-                passes.down.extend(fell.take());
-                high = Some(false);
-            }
+        for pair in self.turns(SWING * span).windows(2) {
+            let way = if pair[1].top { &mut passes.up } else { &mut passes.down };
+            way.extend(self.halfway(pair[0], pair[1]));
         }
-        passes
+        Ok(passes)
     }
 
     /// The whole periods, from rise to rise when there are two rises, else from fall to fall.
     fn periods(&self) -> Result<Periods, String> {
-        let passes = self.passes(self.levels()?);
+        let passes = self.passes()?;
         let falling = passes.up.len() < 2;
         let (starts, back) = if falling {
             (passes.down, passes.up)
@@ -370,9 +414,7 @@ impl Points {
             (passes.up, passes.down)
         };
         if starts.len() < 2 {
-            return Err(
-                "Less than one period in this range: it needs two passes of the middle the same way.".to_string(),
-            );
+            return Err("Less than one period in this range: it needs two whole swings the same way.".to_string());
         }
         Ok(Periods { starts, back, falling })
     }
