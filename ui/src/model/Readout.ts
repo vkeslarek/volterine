@@ -1,7 +1,7 @@
 /** What the sheet and the panel say of the nets: which are ground, what a net is called, what the keys do now. */
 
 import { Connectivity } from "./Connectivity";
-import type { Point, Segment } from "./Geometry";
+import type { Box, Point, Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
 import { NetTypes } from "./NetTypes";
 import { Offers } from "./Offered";
@@ -103,6 +103,12 @@ export class Readout {
       const at: Point = [(x1 + x2) / 2 + (x1 === x2 ? 0.6 : 0), (y1 + y2) / 2 - (x1 === x2 ? 0 : 0.6)];
       return type === undefined ? [] : [{ at, width: types.widthOf(net), type }];
     });
+  }
+
+  /** What the width written at `mark` covers. */
+  public static busBox({ at: [x, y], width }: BusMark): Box {
+    const half = String(width).length * 0.3 + 0.1;
+    return [x - half, y - 0.45, x + half, y + 0.45];
   }
 
   /** The net of `wire`: its name is that of its labels, and none without one. */

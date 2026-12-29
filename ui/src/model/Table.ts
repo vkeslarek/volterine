@@ -6,6 +6,7 @@ import type { ResultSummary } from "./ResultAnswers";
 import type { Subjects } from "./Subjects";
 import { CursorFacts } from "./Readings";
 import { PlotLayout, type PaneKind } from "./PlotLayout";
+import { NetValue, type Wired } from "./NetValue";
 
 /** The height of a row, in CSS pixels; the theme draws rows to it. */
 export const ROW = 22;
@@ -20,6 +21,8 @@ export interface TableColumn {
   readonly kind: PaneKind;
   /** The unit of the signal itself. */
   readonly own: string;
+  /** The wire whose value the column holds, to write it by its type. */
+  readonly wire?: Wired | undefined;
 }
 
 /** Laying out a table. */
@@ -32,7 +35,8 @@ export class Table {
         return [];
       }
       if (signal.phase === undefined) {
-        return [{ title: entry.name, unit: signal.unit, column: signal.column, kind: "curves", own: signal.unit }];
+        const own = { title: entry.name, unit: signal.unit, column: signal.column, own: signal.unit };
+        return [{ ...own, kind: "curves", wire: subjects.wire(signal) }];
       }
       const phase = (plot.wrapped ? signal.phase : signal.unwrapped) ?? signal.phase;
       return [
@@ -61,8 +65,11 @@ export class Table {
   }
 
   /** A cell as written on the screen. */
-  public static cell(value: number, unit: string, kind: PaneKind): string {
-    return CursorFacts.written(PlotLayout.shown(kind, value), unit);
+  public static cell(value: number, column: Pick<TableColumn, "unit" | "kind" | "wire">): string {
+    const { unit, kind, wire } = column;
+    return wire !== undefined && Number.isFinite(value)
+      ? NetValue.written(wire, value, "panel")
+      : CursorFacts.written(PlotLayout.shown(kind, value), unit);
   }
 
   /** The text of a copy: a head, then a row for each, every number at full precision, divided by tabs. */

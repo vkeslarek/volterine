@@ -3,8 +3,10 @@
 import { Connectivity } from "./Connectivity";
 import type { Component, Design } from "./Design";
 import { Operating, type OperatingResult } from "./Operating";
-import { Geometry, type Box } from "./Geometry";
+import { Geometry, type Box, type Segment } from "./Geometry";
 import { Placement, type Spot } from "./Placement";
+import { NetTypes } from "./NetTypes";
+import { NetValue, type Room } from "./NetValue";
 import { Quantity } from "./Quantity";
 import type { Sheet } from "./Sheet";
 
@@ -66,6 +68,22 @@ export class SheetValues {
     return arrows[forward === value >= 0 ? 0 : 1] ?? "";
   }
 
+  /** The value of the net `net`, written by its type. */
+  public static ofNet(sheet: Sheet, net: string, value: number, room: Room): string {
+    const types = NetTypes.of(sheet);
+    const type = types.typeOf(net);
+    return type === undefined
+      ? SheetValues.volts(value)
+      : NetValue.written({ type, width: types.widthOf(net) }, value, room, 3);
+  }
+
+  /** The value of the net of `wire` at the operating point; none when it has none. */
+  public static ofWire(sheet: Sheet, operating: Operating, wire: Segment, room: Room): string | undefined {
+    const net = Connectivity.of(sheet).netOfWire(wire);
+    const value = operating.voltages.get(net);
+    return value === undefined ? undefined : SheetValues.ofNet(sheet, net, value, room);
+  }
+
   /** A voltage as the sheet writes it: what is left of a solver's nought is nought. */
   public static volts(value: number): string {
     return Quantity.written(Math.abs(value) < 1e-9 ? 0 : value, "V", 3);
@@ -91,7 +109,7 @@ export class SheetValues {
       if (value === undefined) {
         return [];
       }
-      const text = SheetValues.volts(value);
+      const text = SheetValues.ofNet(sheet, net, value, "sheet");
       return [{ key: `voltage ${net}`, measures: "voltage", text, at: placement.voltage(net, text) }];
     });
     const currents = sheet.design.components.flatMap((component): SheetValue[] => {

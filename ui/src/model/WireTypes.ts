@@ -43,6 +43,8 @@ export interface WireType {
   readonly linePercent: number;
   /** How much thicker a wire of several bits is, in percent of its own thickness. */
   readonly widePercent?: number | undefined;
+  /** Whether what a wire of it carries is a whole number of its bits, written in full. */
+  readonly whole?: boolean | undefined;
   /** The least side of its terminals on the screen, in pixels; 0 leaves them to the zoom. */
   readonly terminalPixels: number;
   /** The colour token of its labels. */

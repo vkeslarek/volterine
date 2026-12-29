@@ -117,6 +117,9 @@ pub struct WireType {
     pub line_percent: u32,
     /// How much thicker a wire of several bits is, in percent of its own thickness.
     pub wide_percent: u32,
+    /// Whether what a wire of it carries is a whole number of its bits, written in full.
+    #[serde(default)]
+    pub whole: bool,
     /// The least side of its terminals on the screen, in pixels, so that their shape still reads from far; 0 leaves them
     /// to the zoom.
     pub terminal_pixels: u32,

@@ -472,6 +472,7 @@ export class CatalogReader {
         line: each.field("line").text(),
         linePercent: each.field("line_percent").number(),
         widePercent: each.field("wide_percent").number(),
+        whole: each.field("whole").optional((value) => value.boolean()) ?? false,
         terminalPixels: each.field("terminal_pixels").number(),
         label: each.field("label").text(),
         probe: {

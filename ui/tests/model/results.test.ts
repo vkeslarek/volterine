@@ -302,7 +302,10 @@ describe("a value that is not there", () => {
     expect(PlotLayout.shown("magnitude", 0)).toBe(-Infinity);
     expect(CursorFacts.written(-Infinity, "dB")).toBe("-inf dB");
     // A number without end reads apart from no number at all.
-    expect([Infinity, Number.NaN].map((value) => Table.cell(value, "V", "curves"))).toEqual(["inf V", "—"]);
+    expect([Infinity, Number.NaN].map((value) => Table.cell(value, { unit: "V", kind: "curves" }))).toEqual([
+      "inf V",
+      "—",
+    ]);
     const reading = { key: "a", name: "a", unit: "V", colour: 0, a: 1, b: Number.NaN, holdsA: true, holdsB: true };
     const facts = CursorFacts.between(1e-3, 3e-3, "s", [reading]);
     expect(facts.map((fact) => fact.text)).toEqual(["2 ms", "—", "—", "500 Hz"]);
