@@ -74,6 +74,12 @@ impl ResultFolder {
         folder.join(format!("s{number}.f64"))
     }
 
+    /// The path of what was measured of where the column `number` in `folder` spends the scale.
+    pub fn spread(folder: &Path, number: usize, logarithmic: bool) -> PathBuf {
+        let across = if logarithmic { "decades" } else { "linear" };
+        folder.join(format!("s{number}.spread.{across}.f64"))
+    }
+
     /// The path of the level `level` of the pyramid of the column `number` in `folder`; the finest is level 0.
     pub fn pyramid(folder: &Path, number: usize, level: usize) -> PathBuf {
         if level == 0 {

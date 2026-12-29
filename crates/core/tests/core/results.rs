@@ -13,7 +13,6 @@ use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
-use volterine_core::results::reader::{ColumnQuery, ResultReader};
 use volterine_core::results::store::{ResultStore, Span};
 
 use crate::support::{Bench, Drawing};
@@ -686,6 +685,18 @@ fn a_spread_of_a_slope_leaves_half_a_percent_out_at_each_end_and_of_no_number_is
         (spread[2] - 0.005).abs() < 1e-6 && (spread[3] - 0.995).abs() < 1e-6,
         "{spread:?}"
     );
+    // A long curve is measured on the blocks of its pyramid, and what was found is kept beside the result.
+    let long = Written::of(1_000_000, |place| place as f64, |place| place as f64 / 999_999.0);
+    let mut store = long.store();
+    let spread = store.spread(&[0], false).expect("a spread");
+    assert!(
+        (spread[2] - 0.005).abs() < 2e-5 && (spread[3] - 0.995).abs() < 2e-5,
+        "{spread:?}"
+    );
+    assert!(store.numbers_read() < 300_000, "{} read", store.numbers_read());
+    let mut again = long.store();
+    assert_eq!(again.spread(&[0], false).expect("a spread"), spread);
+    assert!(again.numbers_read() < 100, "{} read", again.numbers_read());
     let nothing = Written::of(10, |place| place as f64, |_| f64::NAN);
     let spread = nothing.store().spread(&[0], false).expect("a spread");
     assert!(spread.iter().all(|value| value.is_nan()), "{spread:?}");
@@ -907,65 +918,6 @@ fn the_bounds_of_any_signal_are_inside_it_hold_where_it_rests_and_hold_most_of_i
         let held = Signal::within(&rows, lower - slack, upper + slack);
         assert!(held > 0.98, "only {held} inside: {told}");
     }
-}
-
-#[test]
-fn a_column_is_measured_in_pieces_and_a_newer_request_ends_an_older_one() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let analysis = Analysis::Transient.simulator_name();
-    let results = ResultFolder::of(folder.path(), analysis);
-    std::fs::create_dir_all(&results).expect("the folder");
-    let rows = 3_000_000;
-    let mut writer = ColumnWriter::new(&results, &[ColumnSource::Value(0)]).expect("a writer");
-    for place in 0..rows {
-        writer.row(place as f64, &[Noise::at(place)]).expect("a row");
-    }
-    writer.flush().expect("written");
-    let mut manifest = Manifest::new(analysis, RunOrder::default(), String::new());
-    manifest.state = ResultState::Done;
-    manifest.rows = rows;
-    manifest.run = "one".to_string();
-    manifest.signals = Written::signals();
-    manifest.write(&results).expect("a manifest");
-    let reader = ResultReader::default();
-    let query = |logarithmic| ColumnQuery {
-        directory: folder.path().to_path_buf(),
-        analysis: analysis.to_string(),
-        run: "one".to_string(),
-        columns: vec![0],
-        from: 1.0,
-        to: 0.0,
-        pixels: 0,
-        logarithmic,
-        first: 0,
-        count: 0,
-        plot: 0,
-    };
-    // Opens the store, so that what follows is the measure alone.
-    reader.values(&query(false)).expect("a value");
-    let older_done = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let older = scope.spawn(|| {
-            let answer = reader.spread(&query(false)).expect("an answer");
-            older_done.store(true, std::sync::atomic::Ordering::SeqCst);
-            answer
-        });
-        std::thread::sleep(Duration::from_millis(100));
-        let asked = Instant::now();
-        reader.values(&query(false)).expect("a value while measuring");
-        assert!(
-            !older_done.load(std::sync::atomic::Ordering::SeqCst),
-            "a value waited {:?} for the measure",
-            asked.elapsed()
-        );
-        let newer = reader.spread(&query(true)).expect("the newer answer");
-        assert_eq!(newer.len(), 4);
-        assert_eq!(
-            older.join().expect("no panic"),
-            Vec::<f64>::new(),
-            "the older request went on"
-        );
-    });
 }
 
 #[test]

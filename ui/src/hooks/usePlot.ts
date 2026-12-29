@@ -140,8 +140,8 @@ export function useTraces(
 }
 
 /**
- * Where the columns of the panes spend the scale, by column, over the whole run. Every row is read for it, so it is asked
- * when the run has ended and not while it grows. A newer request is sent at once, and ends the older one in the core.
+ * Where the columns of the panes spend the scale, by column, over the whole run: asked when the run has ended and not
+ * while it grows.
  */
 export function useSpreads(
   summary: ResultSummary,

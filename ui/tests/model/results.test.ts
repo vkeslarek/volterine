@@ -273,6 +273,24 @@ describe("a curve", () => {
     expect(curves()).toBe(1);
   });
 
+  it("asks where it spends its scale once: a curve added to a plot asks for itself alone", async () => {
+    const asked: unknown[] = [];
+    const studio = new Studio({
+      call: () => Promise.reject(new Error("no core")),
+      chooseFolder: undefined,
+      bytes: (_, commandArguments) => {
+        asked.push(commandArguments["columns"]);
+        const columns = Array.isArray(commandArguments["columns"]) ? commandArguments["columns"].length : 0;
+        return Promise.resolve(new Float64Array(4 * columns));
+      },
+      guardClosing: () => () => undefined,
+    });
+    const summary = Results.of(Drawn.signals());
+    const first = await studio.results.spreads("/p", summary, [0], false, 1);
+    const both = await studio.results.spreads("/p", summary, [0, 1], false, 1);
+    expect([asked, [...first.keys()], [...both.keys()]]).toEqual([[[0], [1]], [0], [0, 1]]);
+  });
+
   it("is said to be gone with its probe, and is back at undo", () => {
     const deleted = { ...Drawn.design, probes: [] };
     const [entry] = Legend.entries([{ ...vout, colour: 2 }], signals, Drawn.subjects(deleted));

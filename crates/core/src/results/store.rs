@@ -14,7 +14,7 @@ use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent, LEVELS, Pyramid, Sample};
-use crate::results::spread::{PASSES, SpreadSearch};
+use crate::results::spread::{Line, PASSES, SpreadSearch};
 
 /// The most columns of pixels a window may ask for.
 const MOST_PIXELS: usize = 8192;
@@ -27,6 +27,12 @@ const MOST_ROWS: usize = 100_000;
 
 /// Entries of the index read at once.
 const INDEX_PART: usize = 512;
+
+/// Rows up to which where a curve spends the scale is measured on the rows themselves.
+const EXACT_ROWS: usize = 1 << 18;
+
+/// The most blocks of a pyramid that a longer curve is measured on.
+const MOST_BLOCKS: usize = 1 << 17;
 
 /// The numbers read of the files of results, counted.
 pub(crate) type Read = Arc<AtomicU64>;
@@ -280,12 +286,26 @@ pub(crate) enum Measuring {
     Due(Measure),
 }
 
-/// The measure of one column: it reads every row from files it opened itself, so that nothing waits for it.
+/// The level of a pyramid that a long curve is measured on.
+struct Blocks {
+    /// The extents of the level.
+    extents: Numbers,
+    /// Every sixteenth value of the scale.
+    index: Numbers,
+    /// The rows of a block.
+    size: usize,
+}
+
+/// The measure of one column: it reads from files it opened itself, so that nothing waits for it. A short curve is
+/// measured on its rows; a long one on the blocks of its pyramid, each taken as spread evenly from its least to its
+/// greatest sample, so that the bounds are values of the curve within what one block spans.
 pub(crate) struct Measure {
     /// The scale.
     scale: Numbers,
     /// The samples.
     values: Numbers,
+    /// For a long curve, what it is measured on in their place.
+    blocks: Option<Blocks>,
     /// The rows measured.
     rows: usize,
     /// Which column.
@@ -297,44 +317,81 @@ pub(crate) struct Measure {
 }
 
 impl Measure {
-    /// The spread, `least, greatest, lower, upper`; none when `wanted` said no, which is asked between the pieces.
-    pub(crate) fn run(&self, wanted: impl Fn() -> bool) -> Result<Option<[f64; 4]>, Refusal> {
+    /// The spread, `least, greatest, lower, upper`.
+    pub(crate) fn run(&self) -> Result<[f64; 4], Refusal> {
         let [least, greatest] = self.extent;
         // A constant, or a lone row, has nothing to leave out.
         if greatest <= least || self.rows < 2 {
-            return Ok(Some([least, greatest, least, greatest]));
+            return Ok([least, greatest, least, greatest]);
         }
         let mut search = SpreadSearch::over(least, greatest, self.logarithmic);
+        // The blocks of a long curve are read once and passed over in memory; its rows are read at each pass.
+        let held = self.blocks.as_ref().map(|blocks| self.lines(blocks)).transpose()?;
         for pass in 0..PASSES {
             if pass > 0 {
                 search.narrow();
             }
-            if !self.pieces(&wanted, |at, values| search.take(at, values))? {
-                return Ok(None);
+            match &held {
+                Some(lines) => lines.iter().for_each(|line| search.add(*line)),
+                None => self.pieces(0, |at, values| search.take(at, values))?,
             }
         }
         search.narrow();
         let mut bounds = search.finish();
-        if !self.pieces(&wanted, |at, values| bounds.take(at, values))? {
-            return Ok(None);
+        match &held {
+            Some(lines) => lines.iter().for_each(|line| bounds.add(*line)),
+            None => self.pieces(0, |at, values| bounds.take(at, values))?,
         }
         let [lower, upper] = bounds.found(self.extent);
-        Ok(Some([least, greatest, lower, upper]))
+        Ok([least, greatest, lower, upper])
     }
 
-    /// Hands the rows to `take` a piece at a time; answers whether all of them were.
-    fn pieces(&self, wanted: &impl Fn() -> bool, mut take: impl FnMut(&[f64], &[f64])) -> Result<bool, Refusal> {
-        let mut first = 0;
-        while first + 1 < self.rows {
-            if !wanted() {
-                return Ok(false);
+    /// The blocks of a long curve, and the rows after the last, as lines: the least and the greatest value of each and
+    /// the length of the scale it spans.
+    fn lines(&self, blocks: &Blocks) -> Result<Vec<Line>, Refusal> {
+        let count = self.rows / blocks.size;
+        let pairs = blocks.extents.read(0, count * 2)?;
+        let entries = blocks.index.read(0, self.rows.div_ceil(BLOCK))?;
+        // The last block ends where the rows after it begin, which is measured with them.
+        let last = self.scale.read(
+            (count * blocks.size).min(self.rows - 1),
+            self.rows.min(count * blocks.size + 1),
+        )?;
+        let place = |block: usize| match entries.get(block * blocks.size / BLOCK) {
+            Some(at) if block < count => *at,
+            _ => last.first().copied().unwrap_or(f64::NAN),
+        };
+        let (pairs, _) = pairs.as_chunks::<2>();
+        let mut lines = Vec::with_capacity(pairs.len());
+        for (number, &[least, greatest]) in pairs.iter().enumerate() {
+            let length = SpreadSearch::length_of(self.logarithmic, place(number), place(number + 1));
+            let block = Extent { least, greatest };
+            if !block.is_plain() {
+                // A block written with a number without end is measured on its rows.
+                let (first, end) = (number * blocks.size, (number + 1) * blocks.size);
+                lines.extend(SpreadSearch::lines(
+                    self.logarithmic,
+                    &self.scale.read(first, end)?,
+                    &self.values.samples(first, end)?,
+                ));
+            } else if !block.is_empty() && length.is_finite() {
+                lines.push((least, greatest, length));
             }
+        }
+        let tail = |at: &[f64], values: &[f64]| lines.extend(SpreadSearch::lines(self.logarithmic, at, values));
+        self.pieces(count * blocks.size, tail)?;
+        Ok(lines)
+    }
+
+    /// Hands the rows from `first` to `take` a piece at a time.
+    fn pieces(&self, mut first: usize, mut take: impl FnMut(&[f64], &[f64])) -> Result<(), Refusal> {
+        while first + 1 < self.rows {
             let end = (first + CHUNK + 1).min(self.rows);
             let at = self.scale.read(first, end)?;
             take(&at, &self.values.samples(first, end)?);
             first = end - 1;
         }
-        Ok(true)
+        Ok(())
     }
 }
 
@@ -724,7 +781,7 @@ impl ResultStore {
             let spread = match self.measuring(*column, logarithmic)? {
                 Measuring::Known(spread) => spread,
                 Measuring::Due(measure) => {
-                    let spread = measure.run(|| true)?.unwrap_or([f64::NAN; 4]);
+                    let spread = measure.run()?;
                     self.keep(&measure, spread);
                     spread
                 }
@@ -741,12 +798,29 @@ impl ResultStore {
         if let Some((_, spread)) = known.filter(|(of, _)| *of == self.rows) {
             return Ok(Measuring::Known(*spread));
         }
+        if let Some(spread) = self.kept(column, logarithmic) {
+            self.spreads.insert((column, logarithmic), (self.rows, spread));
+            return Ok(Measuring::Known(spread));
+        }
         let Some(extent) = self.extent(column)? else {
             return Ok(Measuring::Known([f64::NAN; 4]));
+        };
+        let blocks = if self.rows > EXACT_ROWS {
+            let level = (0..LEVELS)
+                .find(|level| self.rows / Pyramid::samples_of(*level) <= MOST_BLOCKS)
+                .unwrap_or(LEVELS - 1);
+            Some(Blocks {
+                extents: Numbers::open(ResultFolder::pyramid(&self.folder, column, level), &self.counted)?,
+                index: Numbers::open(ResultFolder::index(&self.folder), &self.counted)?,
+                size: Pyramid::samples_of(level),
+            })
+        } else {
+            None
         };
         Ok(Measuring::Due(Measure {
             scale: Numbers::open(ResultFolder::scale(&self.folder), &self.counted)?,
             values: Numbers::open(ResultFolder::column(&self.folder, column), &self.counted)?,
+            blocks,
             rows: self.rows,
             column,
             extent,
@@ -758,6 +832,35 @@ impl ResultStore {
     pub(crate) fn keep(&mut self, measure: &Measure, spread: [f64; 4]) {
         let key = (measure.column, measure.logarithmic);
         self.spreads.insert(key, (measure.rows, spread));
+        if self.is_kept(measure.column) {
+            let rows = f64::from(u32::try_from(measure.rows).unwrap_or(u32::MAX));
+            let numbers: Vec<u8> = std::iter::once(rows).chain(spread).flat_map(f64::to_le_bytes).collect();
+            // What is kept only saves measuring again: a folder that cannot be written is measured at each opening.
+            let path = ResultFolder::spread(&self.folder, measure.column, measure.logarithmic);
+            let _unwritten = std::fs::write(path, numbers);
+        }
+    }
+
+    /// Whether what is measured of `column` is kept beside the result: a column of the run that has ended, not one
+    /// computed later, whose number another expression may take another day.
+    fn is_kept(&self, column: usize) -> bool {
+        self.manifest.state != ResultState::Running && column < self.manifest.columns()
+    }
+
+    /// What was kept of where `column` spends the scale, when it was made of the rows there are.
+    fn kept(&self, column: usize, logarithmic: bool) -> Option<[f64; 4]> {
+        if !self.is_kept(column) {
+            return None;
+        }
+        let bytes = std::fs::read(ResultFolder::spread(&self.folder, column, logarithmic)).ok()?;
+        let (chunks, _) = bytes.as_chunks::<8>();
+        let numbers: Vec<f64> = chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect();
+        match numbers[..] {
+            [rows, least, greatest, lower, upper] if rows.to_bits() == (self.rows as f64).to_bits() => {
+                Some([least, greatest, lower, upper])
+            }
+            _ => None,
+        }
     }
 
     /// The rows from `first`, `count` of them: `n, x..., y of the first column..., y of the next...`.
