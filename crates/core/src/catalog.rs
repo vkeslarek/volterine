@@ -169,6 +169,9 @@ pub struct Waveforms {
     /// The params in seconds or hertz of each that bound no step: the simulator lands on the corners they make.
     #[serde(default)]
     pub followed: IndexMap<String, Vec<String>>,
+    /// The edges the params of each make, on which a run in time is stepped finer.
+    #[serde(default)]
+    pub edges: IndexMap<String, EdgeRule>,
     /// What is written under a source that has each, as a part's caption; the unit `*` is the source's.
     pub captions: IndexMap<String, Vec<String>>,
 }
@@ -201,6 +204,16 @@ impl TimeRule {
         };
         found.iter().map(String::as_str)
     }
+}
+
+/// How params say the edges of a waveform.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeRule {
+    /// A pulse train: its delay, rise time, width, fall time, period and number of pulses.
+    Train([String; 6]),
+    /// Points, each a time and a value; their delay, and the time of one of them that they repeat from.
+    Points([String; 3]),
 }
 
 /// A supply symbol: a net label drawn as a bar.
@@ -241,6 +254,8 @@ pub struct Palette {
     pub model_starts: IndexMap<String, Params>,
     /// The element that reads the current into a terminal.
     pub meter: Meter,
+    /// The module placed beside a source for each edge of its waveform, which bounds the step while it lasts.
+    pub edge_step: String,
     /// The supply symbols.
     pub supplies: Vec<Supply>,
     /// The parts.

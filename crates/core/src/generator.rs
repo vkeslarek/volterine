@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 
 use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Measures, Params, Probe};
+use crate::edges::Edge;
 use crate::issue::Issue;
 use crate::library::{CarriedFile, Library};
 use crate::loops::Loops;
@@ -624,6 +625,12 @@ impl<'catalog> Generator<'catalog> {
         {
             Generator::import(module, &mut imports);
         }
+        let edges = self.edges(design, wiring);
+        if !edges.is_empty()
+            && let Some(module) = self.catalog.module(&self.catalog.palette.edge_step)
+        {
+            Generator::import(module, &mut imports);
+        }
         let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix(CARRIED)));
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
@@ -637,6 +644,9 @@ impl<'catalog> Generator<'catalog> {
             writing.element_line(name, line);
         }
         self.write_meters(&mut writing, wiring);
+        for (component, line) in edges {
+            writing.element_line(component, line);
+        }
         writing.line("}");
         Generator::write_branches(&mut writing, design, wiring);
         Generator::write_digital(&mut writing, design, wiring);
@@ -644,6 +654,39 @@ impl<'catalog> Generator<'catalog> {
             carried,
             ..writing.finish()
         }
+    }
+
+    /// The instances that step finer on the edges of the sources, each with the source it is for.
+    fn edges<'design>(&self, design: &'design Design, wiring: &Wiring<'_>) -> Vec<(&'design str, String)> {
+        let Some(module) = self.catalog.module(&self.catalog.palette.edge_step) else {
+            return Vec::new();
+        };
+        let mut taken: BTreeSet<String> = wiring.netlist.nets.iter().map(|net| net.name.clone()).collect();
+        taken.extend(design.components.iter().map(|component| component.name.clone()));
+        let written = Generator::written_name(module);
+        let mut components: Vec<&Component> = design.components.iter().collect();
+        components.sort_by_key(|component| NaturalOrder::key(&component.name));
+        let mut lines = Vec::new();
+        for component in components {
+            let Some(waveform) = &component.waveform else {
+                continue;
+            };
+            let Some(rule) = self.catalog.palette.waveforms.edges.get(&waveform.model) else {
+                continue;
+            };
+            for (place, edge) in Edge::of(rule, &waveform.params).into_iter().enumerate() {
+                let mut name = format!("{}_edge{}", component.name, place + 1);
+                while !taken.insert(name.clone()) {
+                    name.push('_');
+                }
+                let line = format!(
+                    "    let {name} = {written}() {{ start: {:?}, length: {:?}, period: {:?}, count: {} }};",
+                    edge.start, edge.length, edge.period, edge.count
+                );
+                lines.push((component.name.as_str(), line));
+            }
+        }
+        lines
     }
 
     /// The meters, one instance each.

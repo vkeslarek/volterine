@@ -359,6 +359,8 @@ fn a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source() {
             .find(|message| message.contains("V1") && message.contains("cannot treat"));
         let message = named.unwrap_or_else(|| panic!("{model}: {problems:?}"));
         assert!(message.contains("sine") && message.contains("transient"), "{message}");
+        let told = problems.iter().filter(|message| message.contains("V1")).count();
+        assert_eq!(told, 1, "one reason for one source: {problems:?}");
     }
     let drawing = Drawing::new().part("R1", "resistor", [10, 0]).net("gnd", &["R1.n"]);
     let design = Trial::asked(drawing, "R1.p", Analysis::Pss, &[]);

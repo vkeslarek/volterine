@@ -67,6 +67,16 @@ export class Forms {
     };
   }
 
+  /** The problems of a form that no field of it says already. */
+  public static under(form: AnalysisForm): readonly Issue[] {
+    return form.problems.filter((problem) => form.fields.every((field) => field.fault !== problem.message));
+  }
+
+  /** Whether a fault is on a field kept under `More`, which then stands open. */
+  public static hidden(form: AnalysisForm): boolean {
+    return form.fields.some((field) => field.more && field.fault !== undefined);
+  }
+
   /** The analyses a run does, in the order it does them: the ticked ones, else the one the dialog is on. */
   public static ticked(settings: RunSettings): Analysis[] {
     const chosen = settings.ticked ?? [];

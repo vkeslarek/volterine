@@ -137,6 +137,8 @@ impl<'design> Forms<'design> {
         };
         for (component, what, why) in self.excepted(&spec.refuses) {
             let message = format!("{} cannot treat {} ({what}): {why}", spec.title, component.name);
+            // One reason for one part: what keeps it out of the analysis is said, and no lesser fault of it.
+            problems.retain(|problem| problem.element.as_deref() != Some(component.name.as_str()));
             problems.push(Issue::element(&component.name, message));
         }
         let warnings = self

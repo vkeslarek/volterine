@@ -74,7 +74,9 @@
     "Bsim4Soi": "soi"
   },
   "meter": {"model": "VoltageSource", "params": {"dc": "0"}},
+  "edge_step": "EdgeStep",
   "carried": {
+    "EdgeStep": "edge_step",
     "Transformer": "transformer",
     "CentreTappedTransformer": "centre_tapped_transformer",
     "Port": "port",
@@ -104,6 +106,10 @@
       "exponential": [{"time": "tau1"}, {"time": "tau2"}],
       "frequency_modulated": [{"modulated": ["fc", "mdi", "fm"]}],
       "amplitude_modulated": [{"frequency": "fc"}, {"frequency": "fm"}]
+    },
+    "edges": {
+      "pulse": {"train": ["td", "tr", "pw", "tf", "per", "np"]},
+      "piecewise_linear": {"points": ["points", "td", "r"]}
     },
     "followed": {
       "pulse": ["td", "tr", "tf", "pw", "per"],

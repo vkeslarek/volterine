@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Json } from "../../src/model/Json";
 import type { Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
+import { Forms } from "../../src/model/Forms";
 import { Geometry, type Point } from "../../src/model/Geometry";
 import { Pointing } from "../../src/model/Pointing";
 import { RunWords } from "../../src/model/RunWords";
@@ -358,5 +359,32 @@ describe("one analysis of several that is cancelled", () => {
     await queue.studio.runner.start("start_run", run?.left);
     expect(queue.ran).toEqual(["op", "ac", "noise"]);
     expect(queue.studio.store.get().run?.left).toBeUndefined();
+  });
+});
+
+describe("the faults of a form", () => {
+  const field = { id: "from", title: "From", unit: "Hz", kind: "number", more: true, optional: false } as const;
+  const form = {
+    analysis: "noise",
+    title: "Noise",
+    about: "",
+    fields: [{ ...field, value: "1x", choices: [], fault: "`From`: `1x` is not a number" }],
+    problems: ["`From`: `1x` is not a number", "Another"].map((message) => ({
+      message,
+      element: undefined,
+      at: undefined,
+      parts: [],
+      wires: [],
+      detail: undefined,
+      offer: undefined,
+    })),
+    warnings: [],
+    ports: [],
+  } as const;
+
+  it("are told once, on their field, and open the fields kept closed", () => {
+    expect(Forms.under(form).map((problem) => problem.message)).toEqual(["Another"]);
+    expect(Forms.hidden(form)).toBe(true);
+    expect(Forms.hidden({ ...form, fields: [] })).toBe(false);
   });
 });

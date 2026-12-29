@@ -1,0 +1,28 @@
+//! The step a run in time takes while an edge of a source lasts: a ramp into a part that bends and stores nothing is
+//! drawn by the points on it, and nothing else would ask for one there. It joins no net.
+
+/// Bounds the step to a two-hundredth of an edge while the edge lasts, and nowhere else. The run setting
+/// `finest_edge_step` keeps the step no finer than a millionth of the run, so an edge too short to be seen costs nothing.
+pub module EdgeStep() {
+    /// When the first edge starts [s].
+    start: f64 = 0.0;
+    /// How long it lasts [s].
+    length: f64 where length > 0.0;
+    /// The time between one and the next [s]; 0 for an edge that comes once.
+    period: f64 = 0.0;
+    /// How many come; 0 for no end of them.
+    count: u32 = 0;
+}
+
+analog for EdgeStep {
+    let slack = length * 1.0e-6;
+    let since = now() - start;
+    let repeats = period > 0.0 && since >= -slack;
+    let phase = if repeats { (since + slack) % period - slack } else { since };
+    let passed = if repeats { (since - phase) / period } else { 0.0 };
+    if since >= -slack && (count == 0 || passed < count as f64 - 0.5) && phase < length - slack {
+        let part = length / 200.0;
+        let finest = simparam("finest_edge_step").unwrap_or(0.0);
+        bound_step(if finest > part { finest } else { part });
+    }
+}

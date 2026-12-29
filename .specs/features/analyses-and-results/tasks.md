@@ -171,6 +171,13 @@ T23 and 4.17 are replaced by 4.25.
 | friction 4 | 4.30 Each part of a complex value has its own prefix and unit | model: `charts.test.ts` |
 | frictions 5, 9, 11 | 4.31 A faulty number marks its field; a period is filled in as `10u`; the gain from a current is in ohms | analyses: `a_value_that_is_no_number_is_marked_on_its_field`, `a_period_is_filled_in_as_a_person_writes_it`, `the_gain_from_a_current_is_in_ohms` |
 
+### Repairs after verdict 2 (`verification-analyses-2.md`)
+
+| Fault | Behaviour | Test |
+| --- | --- | --- |
+| F8 | 4.32 While an edge of a source or a logic output lasts the run is stepped at a two-hundredth of it, and no finer than a millionth of the run; nothing elsewhere | steps: `a_slow_ramp_is_drawn_through_the_bend_of_a_part_that_stores_nothing`, `the_segments_of_points_are_drawn_through_a_bend`, `the_slow_edge_of_a_logic_output_is_drawn_through_a_bend`, `a_narrow_pulse_in_a_long_run_costs_no_points_of_its_own` |
+| frictions 1 to 4 | 4.33 A number and its unit stay on one line; a fault is told once, on its field, which stands open; one reason for one source; a too fine step says what to change | model: `pointer.test.ts`; analyses: `a_periodic_run_with_a_repeating_edge_source_is_refused_on_the_source`; steps: `a_step_that_asks_for_too_many_points_is_left_to_the_person` |
+
 ### Left of verdict 1
 
 - Friction 3: totals of noise over a narrow resonance are far off at 10 points a decade, as in ngspice; nothing says so.

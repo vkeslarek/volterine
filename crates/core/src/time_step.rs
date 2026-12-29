@@ -128,10 +128,11 @@ impl TimeStep {
         let problem = (points > MOST_POINTS).then(|| {
             format!(
                 "The fastest thing here, {} ({}), asks for a step of {written} and so for {:.0} million points: set \
-                 the largest step, or a shorter time",
+                 the largest step or a shorter time, or give {} a longer one",
                 fastest.from,
                 Quantity::said(fastest.paced.time, "s"),
                 points / 1e6,
+                fastest.from,
             )
         });
         TimeStep {

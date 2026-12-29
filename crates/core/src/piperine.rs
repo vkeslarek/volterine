@@ -473,6 +473,9 @@ impl Watch<'_, '_> {
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
 
+/// The steps of the finest an edge of a source asks for, to a run or a period.
+const FINEST_EDGE_PARTS: f64 = 1e6;
+
 /// The analyses whose rows are curves over a scale, which go to the sink as they are.
 const CURVES: [&str; 4] = ["dc", "ac", "sp", "pss"];
 
@@ -991,6 +994,9 @@ impl Piperine {
         let transient = order.analysis == "transient";
         let some = |list: &[String]| (!list.is_empty()).then(|| list.to_vec());
         let ports = (order.analysis == "sp").then(|| ("port_measurement".to_string(), 1.0));
+        // No edge of a source is stepped finer than a millionth of the run, or of a period.
+        let span = order.stop.filter(|_| transient).or(order.period);
+        let edges = span.map(|span| ("finest_edge_step".to_string(), span / FINEST_EDGE_PARTS));
         RequestOverrides {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
@@ -1009,7 +1015,7 @@ impl Piperine {
             tstab: order.tstab,
             ports: some(&order.ports),
             z0: (!order.z0.is_empty()).then(|| order.z0.clone()),
-            simparam: ports.into_iter().collect(),
+            simparam: ports.into_iter().chain(edges).collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()

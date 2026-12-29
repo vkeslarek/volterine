@@ -10,6 +10,73 @@ use volterine_core::time_step::TimeStep;
 
 use crate::support::{Bench, Drawing};
 
+/// Circuits whose parts bend and store nothing, and what they give.
+struct Exact;
+
+impl Exact {
+    /// `source` into the gate of an NMOS with 10 kohm from 5 V to its drain.
+    fn inverter(source: &str) -> Drawing {
+        let drawing = Drawing::new()
+            .part("V1", source, [0, 0])
+            .part("V2", "voltage-dc", [20, 0])
+            .part("R1", "resistor", [30, 0])
+            .set("R1", "r", "10k")
+            .part("M1", "nmos", [40, 0])
+            .net("g", &["V1.p", "M1.g"])
+            .net("vdd", &["V2.p", "R1.p"])
+            .net("vo", &["R1.n", "M1.d"])
+            .net("gnd", &["V1.n", "V2.n", "M1.s"]);
+        Exact::sized(drawing)
+    }
+
+    /// The transistor of the closed form.
+    fn sized(drawing: Drawing) -> Drawing {
+        drawing
+            .set("M1", "w", "10u")
+            .set("M1", "l", "1u")
+            .set("M1", "vto", "0.7")
+            .set("M1", "kp", "110u")
+    }
+
+    /// `source` through 1 kohm into a diode.
+    fn clipper(source: &str) -> Drawing {
+        Drawing::new()
+            .part("V1", source, [0, 0])
+            .part("R1", "resistor", [10, 0])
+            .part("D1", "diode", [20, 0])
+            .net("a", &["V1.p", "R1.p"])
+            .net("vo", &["R1.n", "D1.a"])
+            .net("gnd", &["V1.n", "D1.k"])
+    }
+
+    /// The drain at a gate voltage: the square law of level 1.
+    fn drain(gate: f64) -> f64 {
+        let (beta, load, over) = (1.1e-3, 1e4, (gate - 0.7).max(0.0));
+        let saturated = 5.0 - load * beta / 2.0 * over * over;
+        if saturated >= over {
+            return saturated;
+        }
+        let (square, linear) = (beta * load / 2.0, 1.0 + beta * load * over);
+        (linear - (linear * linear - 20.0 * square).sqrt()) / (2.0 * square)
+    }
+
+    /// The node between 1 kohm and the diode, by halving.
+    fn clipped(source: f64) -> f64 {
+        let thermal = 1.380_648_52e-23 * 300.15 / 1.602_176_620_8e-19;
+        let (mut low, mut high) = (source.min(0.0), source.max(0.0));
+        for _ in 0..60 {
+            let node = (low + high) / 2.0;
+            let through = 1e-14 * ((node / thermal).exp() - 1.0) + 1e-12 * node;
+            if (source - node) / 1e3 > through {
+                low = node;
+            } else {
+                high = node;
+            }
+        }
+        low
+    }
+}
+
 /// A modulated source, and what it gives at a time.
 struct Modulated<'case> {
     /// Its waveform.
@@ -51,6 +118,19 @@ impl Timed {
         Timed { design }
     }
 
+    /// Adds a voltage probe on the net `net`, beside the part at `at`.
+    fn probe(&mut self, name: &str, at: [i32; 2], net: &str) {
+        let label = self.design.labels.iter().find(|label| label.name == net);
+        let at = label.map_or(at, |label| label.at);
+        self.design.probes.push(Probe {
+            id: String::new(),
+            name: name.to_string(),
+            measures: Measures::Voltage,
+            terminal: None,
+            at: Some(at),
+        });
+    }
+
     /// Gives the source an exponential edge of the time constant `tau`, which then stays.
     fn exponential(mut self, tau: &str) -> Timed {
         let waveform = self.design.components[0].waveform.as_mut().expect("a waveform");
@@ -72,8 +152,37 @@ impl Timed {
         self
     }
 
+    /// Makes the source a piecewise-linear one of `points`.
+    fn points(mut self, points: &str) -> Timed {
+        let waveform = self.design.components[0].waveform.as_mut().expect("a waveform");
+        waveform.model = "piecewise_linear".to_string();
+        waveform.params = [("points".to_string(), points.to_string())].into_iter().collect();
+        self
+    }
+
+    /// Holds the drawn line against `exact` over the first and the last millisecond or two of the run to `stop`.
+    fn follows(&self, stop: f64, allowed: f64, exact: &dyn Fn(f64) -> f64) {
+        let (times, values) = self.run();
+        for from in [0.0, stop - 2e-3] {
+            for k in 0..4_000 {
+                let at = from + f64::from(k) * 5e-7;
+                let found = Timed::at(&times, &values, at);
+                let expected = exact(at);
+                assert!(
+                    (found - expected).abs() < allowed,
+                    "to {stop} at {at}: {found} is not {expected}"
+                );
+            }
+        }
+    }
+
     /// Runs it, and answers the times and the values of the probe.
     fn run(&self) -> (Vec<f64>, Vec<f64>) {
+        self.run_of("vout")
+    }
+
+    /// Runs it, and answers the times and the values of the probe `name`.
+    fn run_of(&self, name: &str) -> (Vec<f64>, Vec<f64>) {
         let application = Bench::application();
         let parent = tempfile::tempdir().expect("a folder");
         let directory = Bench::project(&application, parent.path(), "timed", &self.design);
@@ -82,7 +191,7 @@ impl Timed {
         assert_eq!(answer["state"], "done", "{answer}");
         let summary = Bench::summary(&application, &directory, "transient");
         let signals = summary["signals"].as_array().expect("signals");
-        let found = signals.iter().find(|signal| signal["name"] == "vout");
+        let found = signals.iter().find(|signal| signal["name"] == name);
         let column = found.expect("the probe")["column"].as_u64().expect("a column");
         let mut read = Bench::columns(&application, &directory, &summary, &[column]).into_iter();
         (read.next().expect("the scale"), read.next().expect("the probe"))
@@ -223,7 +332,8 @@ fn the_reflections_of_a_line_are_where_they_belong_with_the_field_empty() {
         .zip(&values)
         .find(|(_, value)| **value > 0.8)
         .expect("the wave arrives");
-    assert!((first.0 - 5.05e-9).abs() < 0.3e-9, "half way at {}", first.0);
+    // Nothing lands on a delayed edge: it is drawn within a step, a tenth of the delay, and its own length.
+    assert!((first.0 - 5.05e-9).abs() < 0.6e-9, "half way at {}", first.0);
 }
 
 #[test]
@@ -318,6 +428,75 @@ fn every_time_of_a_waveform_or_part_is_known_to_the_rule() {
 }
 
 #[test]
+fn a_slow_ramp_is_drawn_through_the_bend_of_a_part_that_stores_nothing() {
+    // A triangle into a gate: the drain falls where the ramp crosses the knee of the transistor.
+    for stop in [5e-3, 20e-3, 100e-3] {
+        let timed = Timed::of(Exact::inverter("voltage-pulse"), "M1.d", &format!("{stop}")).waveform(&[
+            ("v2", "5"),
+            ("tr", "0.5m"),
+            ("tf", "0.5m"),
+            ("pw", "0"),
+            ("per", "1m"),
+        ]);
+        let gate = |t: f64| 5.0 * (1.0 - ((t % 1e-3) / 0.5e-3 - 1.0).abs());
+        timed.follows(stop, 0.05, &|t| Exact::drain(gate(t)));
+        let timed = Timed::of(Exact::clipper("voltage-pulse"), "D1.a", &format!("{stop}")).waveform(&[
+            ("v2", "5"),
+            ("tr", "0.5m"),
+            ("tf", "0.5m"),
+            ("pw", "0"),
+            ("per", "1m"),
+        ]);
+        timed.follows(stop, 0.007, &|t| Exact::clipped(gate(t)));
+    }
+}
+
+#[test]
+fn the_segments_of_points_are_drawn_through_a_bend() {
+    let timed = Timed::of(Exact::clipper("voltage-pulse"), "D1.a", "200m");
+    let timed = timed.points("0 -5, 1m 5, 2m -5");
+    let source = |t: f64| {
+        if t < 1e-3 {
+            -5.0 + 10e3 * t
+        } else {
+            (5.0 - 10e3 * (t - 1e-3)).max(-5.0)
+        }
+    };
+    // The diode blocks below nothing, where the node follows the source.
+    timed.follows(200e-3, 0.1, &|t| Exact::clipped(source(t)));
+}
+
+#[test]
+fn the_slow_edge_of_a_logic_output_is_drawn_through_a_bend() {
+    let drawing = Drawing::new()
+        .part("U1", "clock", [0, 0])
+        .set("U1", "frequency", "1k")
+        .part("U2", "logic-output", [10, 0])
+        .set("U2", "edge_time", "0.4m")
+        .part("V1", "voltage-dc", [20, 0])
+        .part("R1", "resistor", [30, 0])
+        .set("R1", "r", "10k")
+        .part("M1", "nmos", [40, 0])
+        .net("q", &["U1.q", "U2.d"])
+        .net("g", &["U2.y", "M1.g"])
+        .net("vdd", &["V1.p", "R1.p"])
+        .net("vo", &["R1.n", "M1.d"])
+        .net("gnd", &["V1.n", "M1.s"]);
+    let drawing = Exact::sized(drawing);
+    let mut timed = Timed::of(drawing, "M1.d", "20m");
+    timed.probe("vg", [40, 0], "g");
+    let (times, drain) = timed.run_of("vout");
+    let (_, gate) = timed.run_of("vg");
+    assert!(gate.iter().fold(0.0_f64, |most, value| most.max(*value)) > 4.99);
+    for k in 0..40_000 {
+        let at = f64::from(k) * 5e-7;
+        let exact = Exact::drain(Timed::at(&times, &gate, at));
+        let found = Timed::at(&times, &drain, at);
+        assert!((found - exact).abs() < 0.05, "at {at}: {found} is not {exact}");
+    }
+}
+
+#[test]
 fn a_circuit_with_no_waveform_keeps_the_simulators_own_step() {
     let timed = Timed::of(Timed::loaded("voltage-dc"), "R1.n", "10m");
     let found = timed.step(10e-3);
@@ -334,7 +513,7 @@ fn a_step_that_asks_for_too_many_points_is_left_to_the_person() {
     let timed = Timed::of(Timed::loaded("voltage-sine"), "R1.n", "10").exponential("10n");
     let problem = timed.step(10.0).problem.expect("a problem");
     assert!(
-        problem.contains("V1") && problem.contains("million points"),
+        problem.contains("V1") && problem.contains("million points") && problem.contains("give V1 a longer one"),
         "{problem}"
     );
     let application = Bench::application();

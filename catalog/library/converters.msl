@@ -39,8 +39,17 @@ pub module LogicOutput(in d: Bit, y: Electrical) {
     /// Rise and fall time of the voltage [s].
     edge_time: f64 = 1n where edge_time > 0.0;
     let ramp = transition(if d { high } else { low }, delay, edge_time, edge_time);
+    /// The level the edge now under way goes to: the ramp is away from it only while it lasts.
+    signal delayed: Bit<f64> = 0.0;
+    delayed = (if d { high } else { low }) after delay;
 }
 
 analog for LogicOutput {
     i(y) +> (v(y) - ramp) / output_resistance;
+    // While the edge lasts, the points on it are what draws a part that bends; `EdgeStep` says the same of a source.
+    if ramp != delayed {
+        let part = edge_time / 200.0;
+        let finest = simparam("finest_edge_step").unwrap_or(0.0);
+        bound_step(if finest > part { finest } else { part });
+    }
 }

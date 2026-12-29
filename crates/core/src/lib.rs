@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod design;
 pub mod design_file;
 mod diagnosis;
+mod edges;
 pub mod generator;
 mod identities;
 pub mod issue;

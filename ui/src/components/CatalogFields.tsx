@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { useStudio, useView } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { Forms, type AnalysisForm, type FormField } from "../model/Forms";
@@ -9,6 +11,7 @@ export function CatalogFields(props: { settings: RunSettings }) {
   const { settings } = props;
   const studio = useStudio();
   const form = useView((state) => state.forms.find((each) => each.analysis === settings.analysis));
+  const [opened, setOpened] = useState(false);
   if (form === undefined) {
     return null;
   }
@@ -30,12 +33,18 @@ export function CatalogFields(props: { settings: RunSettings }) {
       {drawn(form, usual)}
       <PortList form={form} />
       {more.length === 0 ? null : (
-        <details className="more">
+        <details
+          className="more"
+          open={opened || Forms.hidden(form)}
+          onToggle={(event) => {
+            setOpened(event.currentTarget.open);
+          }}
+        >
           <summary>More</summary>
           {drawn(form, more)}
         </details>
       )}
-      {form.problems.map((problem) => (
+      {Forms.under(form).map((problem) => (
         <p key={problem.message} className="note fault-item">
           {problem.message}
         </p>

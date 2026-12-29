@@ -1784,3 +1784,8 @@ rect.mark {
 rect.mark.terminal {
   stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));
 }
+
+/* A number and its unit are one word in a table of an analysis; the table scrolls sideways when it must. */
+.table-view .readings td {
+  white-space: nowrap;
+}
