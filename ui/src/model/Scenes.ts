@@ -36,7 +36,8 @@ export class Scenes {
       const answer = answers.get(measure.id);
       const said =
         answer?.kind === "number" ? CursorFacts.written(answer.value, answer.unit) : CursorFacts.lack(answer);
-      return `${Measures.text(measure, subjects)} = ${said}`;
+      const note = answer?.kind === "number" && answer.note !== undefined ? ` (${answer.note})` : "";
+      return `${Measures.text(measure, subjects)} = ${said}${note}`;
     });
   }
 }

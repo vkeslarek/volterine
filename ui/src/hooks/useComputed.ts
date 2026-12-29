@@ -50,11 +50,17 @@ export function useDerived(summary: ResultSummary | undefined, plot: PlotState |
       return undefined;
     }
     let wanted = true;
-    const asked: unknown = JSON.parse(texts);
+    const written: unknown = JSON.parse(texts);
     void studio.projects.attempt(async () => {
       const answers = new Map<string, Answered>();
-      for (const text of Array.isArray(asked) ? asked.map(String) : []) {
-        answers.set(text, await studio.computing.curve(target, text));
+      for (const text of Array.isArray(written) ? written.map(String) : []) {
+        const { directory, summary: asked } = target;
+        const answer = await studio.results.read(directory, asked, () => studio.computing.curve(target, text));
+        // None of a result that a run has replaced meanwhile: the next one is asked in its turn.
+        if (answer === undefined) {
+          return;
+        }
+        answers.set(text, answer);
       }
       if (wanted) {
         setFetched({ run: target.summary.run, answers });
@@ -85,7 +91,13 @@ export function useMeasured(summary: ResultSummary, plot: PlotState) {
     void studio.projects.attempt(async () => {
       const answers = new Map<number, Answered>();
       for (const [id, text, range] of Results.requests(requests)) {
-        answers.set(id, await studio.computing.measure(target, text, range));
+        const { directory, summary: asked } = target;
+        const ask = () => studio.computing.measure(target, text, range);
+        const answer = await studio.results.read(directory, asked, ask);
+        if (answer === undefined) {
+          return;
+        }
+        answers.set(id, answer);
       }
       if (wanted) {
         setFetched({ run: target.summary.run, answers });

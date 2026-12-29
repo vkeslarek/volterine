@@ -55,6 +55,9 @@ pub enum Answered {
         value: f64,
         /// Its unit.
         unit: String,
+        /// What is to be said beside it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
     },
     /// The text is wrong.
     Fault(Fault),
@@ -156,6 +159,7 @@ impl ResultReader {
         Ok(Answered::Number {
             value: number.real,
             unit: value.unit.written(),
+            note: value.note,
         })
     }
 
@@ -217,6 +221,7 @@ impl ResultReader {
         let names = Names {
             manifest,
             design: &query.design,
+            catalog,
             netlist: &netlist,
             columns: &files,
         };

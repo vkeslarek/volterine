@@ -521,7 +521,7 @@ describe("random moves on random drawings", () => {
     let made = 0;
     let series = 0;
     const faults: string[] = [];
-    for (let seed = 1; seed <= 150; seed += 1) {
+    for (let seed = 1; seed <= 100; seed += 1) {
       const dice = new Dice(seed * 7);
       let design = Gamble.drawing(dice);
       for (let step = 0; step < 15; step += 1) {

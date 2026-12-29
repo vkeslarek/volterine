@@ -13,7 +13,7 @@ export interface Fault {
 /** What a text gave: a curve, a number, a fault of the text, or why there is no value. */
 export type Answered =
   | { readonly kind: "signal"; readonly signal: Signal }
-  | { readonly kind: "number"; readonly value: number; readonly unit: string }
+  | { readonly kind: "number"; readonly value: number; readonly unit: string; readonly note: string | undefined }
   | { readonly kind: "fault"; readonly fault: Fault }
   | { readonly kind: "reason"; readonly reason: string };
 
@@ -42,7 +42,9 @@ export class Computed {
     }
     if ("number" in fields) {
       const number = json.field("number");
-      return { kind: "number", value: number.field("value").number(), unit: number.field("unit").text() };
+      const value = number.field("value").number();
+      const note = number.field("note").optional((each) => each.text());
+      return { kind: "number", value, unit: number.field("unit").text(), note };
     }
     if ("fault" in fields) {
       const fault = json.field("fault");

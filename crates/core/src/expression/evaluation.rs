@@ -8,7 +8,7 @@ use crate::expression::response::Response;
 use crate::expression::syntax::{Node, Operator, Span, Term};
 use crate::expression::unit::Unit;
 use crate::expression::value::{Complex, Data, Value};
-use crate::expression::waveform::Points;
+use crate::expression::waveform::{Periodic, Points};
 
 /// Why an expression gave no value.
 #[derive(Debug, Clone, PartialEq)]
@@ -216,6 +216,14 @@ impl Evaluation<'_> {
                     Complex::real(factor * number.magnitude().log10())
                 })
             }
+            "ln" | "log10" if complex => {
+                if !unit.is_dimensionless() {
+                    let message = format!("takes a number without unit, not {}.", unit.written());
+                    return Err(arguments.wrong(0, message));
+                }
+                let base = if name == "ln" { std::f64::consts::E } else { 10.0 };
+                value.mapped(Unit::NONE, true, |number| number.logarithm(base))
+            }
             "sqrt" => {
                 let unit = unit
                     .raised(0.5)
@@ -243,7 +251,8 @@ impl Evaluation<'_> {
                 let unit = Evaluation::common(one, two).map_err(|message| arguments.wrong(1, message))?;
                 let pick: fn(f64, f64) -> f64 = if name == "min" { f64::min } else { f64::max };
                 Value::joined(one, two, unit, false, |one, two| {
-                    Complex::real(pick(one.real, two.real))
+                    let gap = one.real.is_nan() || two.real.is_nan();
+                    Complex::real(if gap { f64::NAN } else { pick(one.real, two.real) })
                 })
             }
             _ => self.along_scale(arguments)?,
@@ -352,9 +361,8 @@ impl Evaluation<'_> {
     /// A measurement of the points of a real curve.
     fn of_points(&self, arguments: &Arguments, scale: &[f64], scale_unit: Unit) -> Result<Value, Stop> {
         let name = arguments.function.name;
-        let range = if name == "total" && arguments.values.len() > 1 {
-            let from = arguments.number(1, scale_unit, f64::NEG_INFINITY)?;
-            Some([from, arguments.number(2, scale_unit, f64::INFINITY)?])
+        let range = if name == "total" {
+            self.band(arguments, scale, scale_unit)?
         } else {
             self.range
         };
@@ -388,9 +396,9 @@ impl Evaluation<'_> {
                 });
                 number(at, scale_unit)
             }
-            "frequency" => number(curve.period().map(|period| 1.0 / period), Unit::HERTZ),
-            "period" => number(curve.period(), scale_unit),
-            "duty" => number(curve.duty(), Unit::PERCENT),
+            "frequency" => Evaluation::periodic(curve.period(), |period| 1.0 / period, Unit::HERTZ),
+            "period" => Evaluation::periodic(curve.period(), |period| period, scale_unit),
+            "duty" => Evaluation::periodic(curve.duty(), |share| share, Unit::PERCENT),
             "rise_time" => number(curve.transition(false), scale_unit),
             "fall_time" => number(curve.transition(true), scale_unit),
             "overshoot" => number(curve.overshoot(), Unit::PERCENT),
@@ -404,6 +412,38 @@ impl Evaluation<'_> {
                 Ok(Value::number(curve.total_of_density(), unit.times(root)))
             }
         }
+    }
+
+    /// A number read from whole periods, with what is to be said of them.
+    fn periodic(found: Result<Periodic, String>, turn: impl Fn(f64) -> f64, unit: Unit) -> Result<Value, Stop> {
+        let found = found.map_err(Stop::Missing)?;
+        let mut value = Value::number(turn(found.number), unit);
+        value.note = found.note;
+        Ok(value)
+    }
+
+    /// The band of a total: the one typed, which the sweep must hold, else the range of the measurement.
+    fn band(&self, arguments: &Arguments, scale: &[f64], unit: Unit) -> Result<Option<[f64; 2]>, Stop> {
+        let density = arguments.value(0)?.unit;
+        if density.is_decibel() || density == Unit::DEGREE {
+            return Err(arguments.wrong(0, "takes the density itself, not its dB or its phase."));
+        }
+        if arguments.values.len() < 2 {
+            return Ok(self.range);
+        }
+        let least = scale.iter().copied().fold(f64::INFINITY, f64::min);
+        let greatest = scale.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let from = arguments.number(1, unit, least)?;
+        let to = arguments.number(2, unit, greatest)?;
+        // As far as a typed number and a computed frequency can differ.
+        let slack = 1e-9 * greatest.abs();
+        if from.min(to) < least - slack || from.max(to) > greatest + slack {
+            return Err(Stop::Missing(format!(
+                "The sweep goes from {least:e} Hz to {greatest:e} Hz and holds no total of a band beyond it. \
+                 `total()` without a band takes all of it."
+            )));
+        }
+        Ok(Some([from, to]))
     }
 
     /// From the first edge of `one` to the next edge of `two`, each half way.

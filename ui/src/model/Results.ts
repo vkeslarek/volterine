@@ -396,7 +396,7 @@ export class Results {
    * What `ask` answers about the result `summary`. A refusal asks for the results again: when the result has been
    * replaced or cannot be read, the area says that itself and there is no answer.
    */
-  private async read<Answer>(
+  public async read<Answer>(
     directory: string,
     summary: ResultSummary,
     ask: () => Promise<Answer>,

@@ -24,6 +24,7 @@ export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: A
       ) : (
         <em>{CursorFacts.lack(answer)}</em>
       )}
+      {answer?.kind === "number" && answer.note !== undefined ? <small>{answer.note}</small> : null}
       <button
         type="button"
         className="tool"

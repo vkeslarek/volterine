@@ -76,6 +76,23 @@ impl Complex {
         }
     }
 
+    /// The logarithm in base `base`.
+    pub fn logarithm(self, base: f64) -> Complex {
+        Complex {
+            real: self.magnitude().ln() / base.ln(),
+            imaginary: self.imaginary.atan2(self.real) / base.ln(),
+        }
+    }
+
+    /// The number where only real ones are held: one with an imaginary part, as the root of a negative number, is none.
+    pub fn held(self) -> f64 {
+        if self.imaginary.abs() > 0.0 {
+            f64::NAN
+        } else {
+            self.real
+        }
+    }
+
     /// The power of a real exponent.
     pub fn raised(self, power: f64) -> Complex {
         if self.imaginary == 0.0 && (self.real >= 0.0 || power.fract() == 0.0) {
@@ -105,6 +122,8 @@ pub struct Value {
     pub unit: Unit,
     /// Whether only typed numbers made it: in a sum it takes the unit of the other side, as in `v(out) - 2.5`.
     pub bare: bool,
+    /// What is to be said beside it: how much a mean hides.
+    pub note: Option<String>,
 }
 
 impl Value {
@@ -114,6 +133,7 @@ impl Value {
             data: Data::Number(Complex::real(number)),
             unit: Unit::NONE,
             bare: true,
+            note: None,
         }
     }
 
@@ -123,6 +143,7 @@ impl Value {
             data: Data::Number(Complex::real(number)),
             unit,
             bare: false,
+            note: None,
         }
     }
 
@@ -132,6 +153,7 @@ impl Value {
             data: Data::Real(samples),
             unit,
             bare: false,
+            note: None,
         }
     }
 
@@ -179,7 +201,8 @@ impl Value {
     ) -> Value {
         let bare = left.bare && right.bare;
         let data = match left.rows().or(right.rows()) {
-            None => Data::Number(join(left.at(0), right.at(0))),
+            None if complex => Data::Number(join(left.at(0), right.at(0))),
+            None => Data::Number(Complex::real(join(left.at(0), right.at(0)).held())),
             Some(rows) if complex => {
                 let (real, imaginary) = (0..rows)
                     .map(|row| join(left.at(row), right.at(row)))
@@ -187,9 +210,10 @@ impl Value {
                     .unzip();
                 Data::Complex(real, imaginary)
             }
-            Some(rows) => Data::Real((0..rows).map(|row| join(left.at(row), right.at(row)).real).collect()),
+            Some(rows) => Data::Real((0..rows).map(|row| join(left.at(row), right.at(row)).held()).collect()),
         };
-        Value { data, unit, bare }
+        let note = left.note.clone().or_else(|| right.note.clone());
+        Value { data, unit, bare, note }
     }
 
     /// The value made row by row with `change`; complex when `complex` says so.

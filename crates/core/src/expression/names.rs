@@ -1,6 +1,7 @@
 //! The names of an expression as the drawing has them: `v(out)` is the net labelled `out`, the terminal `R1.p` or a
 //! probe; `i(R1)` a current of the part; a bare name a probe, a quantity of the result or its scale.
 
+use crate::catalog::Catalog;
 use crate::design::{Design, Measures};
 use crate::expression::unit::Unit;
 use crate::expression::value::{Complex, Data, Value};
@@ -21,6 +22,8 @@ pub struct Names<'result> {
     pub manifest: &'result Manifest,
     /// The drawing.
     pub design: &'result Design,
+    /// The parts, which tell the terminals of each.
+    pub catalog: &'result Catalog,
     /// Its nets.
     pub netlist: &'result Netlist,
     /// Its columns.
@@ -52,6 +55,7 @@ impl Names<'_> {
             data,
             unit,
             bare: false,
+            note: None,
         })
     }
 
@@ -114,7 +118,8 @@ impl Names<'_> {
         }
     }
 
-    /// The current that `name` names: of a part of two terminals, of a terminal or of a probe.
+    /// The current that `name` names: of a probe, as it reads; of a part or one of its terminals, what enters that
+    /// terminal, the first one for a part of two, wherever the probe sits.
     pub fn current(&self, name: &str) -> Result<Value, String> {
         if let Some(signal) = self.probed(name) {
             return self.read(signal?);
@@ -126,29 +131,41 @@ impl Names<'_> {
             let parts = self.design.components.iter().map(|each| each.name.clone());
             return Err(Names::unknown(part, "No part or probe", parts));
         };
-        let mut terminals: Vec<&str> = self
-            .netlist
-            .terminal_nets
-            .keys()
-            .filter(|terminal| terminal.split_once('.').is_some_and(|(owner, _)| owner == part))
-            .map(String::as_str)
-            .collect();
-        terminals.sort_unstable();
+        let terminals = Netlist::terminals(found, self.catalog);
         if port.is_none() && terminals.len() > 2 {
+            let first = terminals.first().map_or(part, |terminal| terminal.id.as_str());
             return Err(format!(
-                "`{part}` has more than two terminals: say which, as in `i({})`.",
-                terminals[0]
+                "`{part}` has more than two terminals: say which, as in `i({first})`."
             ));
         }
-        let wanted = |signal: &&SignalEntry| {
-            let at = signal.terminals.first().and_then(|terminal| terminal.split_once('.'));
-            signal.kind == SignalKind::Current
-                && at.is_some_and(|(id, at)| id == found.identity() && port.is_none_or(|port| port == at))
+        let wanted = match port {
+            Some(port) => terminals.iter().find(|terminal| terminal.port == port),
+            None => terminals.first(),
         };
-        let signal = self.manifest.signals.iter().find(wanted);
+        let wanted = wanted.ok_or_else(|| format!("`{name}` is no terminal of `{part}`."))?;
+        if let Some(signal) = self.entering(found.identity(), &wanted.port) {
+            return self.read(signal);
+        }
+        // What enters one terminal of a part of two leaves by the other.
+        let other = terminals.iter().find(|terminal| terminal.port != wanted.port);
+        let two = self.netlist.has_one_current(found, self.catalog);
+        let signal = other
+            .filter(|_| two)
+            .and_then(|other| self.entering(found.identity(), &other.port));
         let signal =
             signal.ok_or_else(|| format!("No current of `{name}` was recorded: put a current probe on it."))?;
-        self.read(signal)
+        let read = self.read(signal)?;
+        let zero = Complex::default();
+        Ok(read.mapped(read.unit, read.is_complex(), |number| zero.minus(number)))
+    }
+
+    /// The current recorded as entering the terminal `port` of the part `id`.
+    fn entering(&self, id: &str, port: &str) -> Option<&SignalEntry> {
+        let terminal = format!("{id}.{port}");
+        self.manifest
+            .signals
+            .iter()
+            .find(|signal| signal.kind == SignalKind::Current && signal.terminals.first() == Some(&terminal))
     }
 
     /// The value of a bare name.

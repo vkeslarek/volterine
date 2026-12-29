@@ -211,6 +211,14 @@ impl Shape {
         }
     }
 
+    /// Ten pulses of 0 to 1 at 10 kHz with edges of 2 µs, the fifth only `lower` high.
+    fn pulses(time: f64, lower: f64) -> f64 {
+        let cycles = time * 1e4 + 0.75;
+        let part = cycles.fract();
+        let height = if cycles.floor() == 5.0 { lower } else { 1.0 };
+        height * ((part / 0.02).clamp(0.0, 1.0) - ((part - 0.5) / 0.02).clamp(0.0, 1.0))
+    }
+
     /// The step of a second order of damping 0.2 at 1 kHz.
     fn step(time: f64) -> f64 {
         let (damping, natural) = (0.2_f64, TAU * 1e3);
@@ -352,7 +360,8 @@ fn names_are_those_of_the_drawing() {
         .part("C1", "capacitor", [10, 0])
         .net("input", &["R1.p"])
         .net("out", &["R1.n", "C1.p"])
-        .net("gnd", &["C1.n"]);
+        .net("gnd", &["C1.n"])
+        .part("R2", "resistor", [20, 0]);
     drawing.design.probes.push(Probe {
         id: String::new(),
         name: "load".to_string(),
@@ -366,16 +375,23 @@ fn names_are_those_of_the_drawing() {
     input.terminals = &["R1.p"];
     let mut current = Signal::of("i(R1.p)", "A", vec![2e-3, 2e-3]);
     current.terminals = &["R1.p"];
+    let mut second = Signal::of("i(R2.n)", "A", vec![3e-3, 3e-3]);
+    second.terminals = &["R2.n"];
     let written = Written::of(
         drawing.design,
         ("time", "s", false),
         &[0.0, 1.0],
-        vec![probed, input, current],
+        vec![probed, input, current, second],
     );
     written.holds("mean(v(input) - v(out))", 2.0, "V", 1e-15);
     written.holds("mean(v(input, out) / i(R1))", 1000.0, "\u{3a9}", 1e-15);
     written.holds("mean(v(R1.n))", 3.0, "V", 1e-15);
     written.holds("mean(v(gnd) + v(input))", 5.0, "V", 1e-15);
+    // The current of a part is that into its first terminal, wherever the probe sits.
+    written.holds("mean(i(R2))", -3e-3, "A", 1e-15);
+    written.holds("mean(i(R2.p))", -3e-3, "A", 1e-15);
+    written.holds("mean(i(R2.n))", 3e-3, "A", 1e-15);
+    written.holds("mean(i(R1.n))", -2e-3, "A", 1e-15);
     let faults = [
         ("v(imput)", "imput", "No net or probe is named `imput`. Is it `input`?"),
         (
@@ -435,6 +451,34 @@ fn edges_of_a_trapezoid() {
 }
 
 #[test]
+fn periods_of_uneven_curves_are_all_counted() {
+    let at = Shape::uneven(1e-3, 40_001);
+    let modulated = at
+        .iter()
+        .map(|time| (1.0 + 0.15 * (TAU * 3e3 * time).sin()) * (TAU * 20e3 * time + 0.3).sin())
+        .collect();
+    let pulses = |lower: f64| at.iter().map(|time| Shape::pulses(*time, lower)).collect();
+    let written = Written::timed(
+        &at,
+        vec![
+            Signal::of("modulated", "V", modulated),
+            Signal::of("lower", "V", pulses(0.7)),
+            Signal::of("missed", "V", pulses(0.3)),
+        ],
+    );
+    written.holds("frequency(modulated)", 20e3, "Hz", 1e-3);
+    written.holds("frequency(lower)", 10e3, "Hz", 1e-3);
+    written.holds("duty(lower)", 50.0, "%", 1e-2);
+    assert!(written.answer("frequency(lower)", None)["number"]["note"].is_null());
+    // A pulse that does not reach the middle leaves a period of twice the length, which is said.
+    for text in ["frequency(missed)", "period(missed) * 2", "duty(missed)"] {
+        let note = written.answer(text, None)["number"]["note"].clone();
+        let note = note.as_str().unwrap_or_else(|| panic!("{text}: no note"));
+        assert!(note.contains("uneven"), "{text}: {note}");
+    }
+}
+
+#[test]
 fn a_second_order_step() {
     let at = Shape::uneven(10e-3, 100_001);
     let values = at.iter().map(|time| Shape::step(*time)).collect();
@@ -484,9 +528,11 @@ fn a_measurement_the_curve_does_not_hold_says_why() {
     let half = at.iter().map(|time| 0.5 * time).collect::<Vec<f64>>();
     let mut broken = slow.clone();
     broken[500] = f64::NAN;
+    let swing = at.iter().map(|time| time - 0.5).collect();
     let written = Written::timed(
         &at,
         vec![
+            Signal::of("swing", "", swing),
             Signal::of("flat", "V", flat),
             Signal::of("once", "V", once),
             Signal::of("ramp", "V", slow),
@@ -507,6 +553,11 @@ fn a_measurement_the_curve_does_not_hold_says_why() {
         ("at(ramp, 2)", "outside the curve"),
         ("delay(once, flat)", "flat"),
         ("maximum(broken)", "no finite value"),
+        // A negative number has no root, broken power or logarithm: a gap, not a number.
+        ("mean(sqrt(swing))", "no finite value"),
+        ("mean(swing ^ 0.5)", "no finite value"),
+        ("mean(ln(swing))", "no finite value"),
+        ("minimum(min(sqrt(swing), 1))", "no finite value"),
     ];
     for (text, part) in reasons {
         let reason = written.reason(text);
@@ -558,6 +609,11 @@ fn the_frequency_measurements_of_a_two_pole_amplifier() {
         "",
         1e-9,
     );
+    // Of a complex number the root and the logarithm are complex numbers.
+    let at_start = Shape::amplifier(frequencies[0], &poles).1.to_radians();
+    written.holds("maximum(mag(sqrt(gain_out)))", greatest.sqrt(), "", 1e-9);
+    written.holds("maximum(real(ln(gain_out)))", greatest.ln(), "", 1e-9);
+    written.holds("maximum(imag(log10(gain_out)))", at_start / 10f64.ln(), "", 1e-9);
     // A complex curve is written as magnitude, phase and phase without jumps.
     let curve = written.curve("gain_out / 1000");
     let signal = &curve["signal"];
@@ -596,6 +652,12 @@ fn the_total_of_a_noise_density() {
     written.holds("total(white)", 4e-9 * (1e5 - 10.0_f64).sqrt(), "V", 1e-9);
     written.holds("total(pink)", 1e-6 * (1e4_f64).ln().sqrt(), "V", 1e-9);
     written.holds("total(white, 100, 1k)", 4e-9 * 900f64.sqrt(), "V", 1e-9);
+    // A band the sweep does not hold is refused, not answered for the part it holds.
+    for band in ["1, 10", "1, 1k", "100, 1G"] {
+        let reason = written.reason(&format!("total(white, {band})"));
+        assert!(reason.contains("from 1e1 Hz to 1e5 Hz"), "{band}: {reason}");
+    }
+    assert!(written.fault("total(db20(white))").1.contains("not its dB"));
 }
 
 #[test]

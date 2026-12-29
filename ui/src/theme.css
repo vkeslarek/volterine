@@ -2269,6 +2269,11 @@ rect.mark.terminal {
   flex: 1;
 }
 
+.measures li small {
+  flex-basis: 100%;
+  color: var(--warn);
+}
+
 .measure-new {
   display: flex;
   gap: var(--s1);

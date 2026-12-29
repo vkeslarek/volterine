@@ -229,6 +229,16 @@ whole run, or between the cursors, its ends found by interpolation). A new measu
 | T28 | Export | 5.12 CSV of the curves, of the range in view or the whole run, every sample at full precision, names and units in the head; a table of an analysis as CSV (AR-21) | measure: `csv_holds_every_point_with_names_and_units`; browser `measure`: `export and read the file back` |
 | | | 5.13 PNG and SVG of the plot as it is seen, in light colours or as shown (AR-21) | model `picture`; browser `measure`: `export and read the file back` |
 
+Repairs after the first verdict, each one rule:
+
+| Rule | Test |
+| --- | --- |
+| A period is every pass of the middle of the levels and back, with a small hysteresis; frequency and duty are over the whole periods, and periods that differ by more than a tenth are said beside the number | measure: `periods_of_uneven_curves_are_all_counted` |
+| A real value with no real result (root or broken power or logarithm of a negative) is a gap, which a measurement names; complex values have their complex root and logarithm | measure: `a_measurement_the_curve_does_not_hold_says_why`, `the_frequency_measurements_of_a_two_pole_amplifier` |
+| `i(R1)` is what enters the first terminal of the part, `i(R1.p)` what enters that one, wherever the probe sits | measure: `names_are_those_of_the_drawing` |
+| A typed band of `total` lies within the sweep, and `total` takes a density, not its dB | measure: `the_total_of_a_noise_density` |
+| What was asked of a result that a new run replaced is dropped with nothing said | browser `curves`: `says nothing of a result replaced by the run that the person started` |
+
 Not in delivery 5:
 
 - Logic tracks, buses in hexadecimal and their own measurements by edge (delivery 4 of `typed-wires-and-library`);

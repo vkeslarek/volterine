@@ -315,10 +315,26 @@ describe("the curves of the results", () => {
     await Area.ran("replaced");
     await Area.cursor("a", 0.2);
     await Area.cursor("b", 0.7);
+    // A measurement and a computed curve ask about the result too, and must not tell of the one a run replaces.
+    await bench.results.getByRole("button", { name: "Measure the curve probe1" }).click();
+    await bench.results.getByRole("combobox", { name: "Measure probe1" }).first().selectOption("maximum");
+    await bench.results.getByRole("button", { name: "Expression" }).click();
+    const field = bench.results.getByRole("textbox", { name: "Expression" });
+    await field.fill("probe1 * 2");
+    await field.press("Enter");
+    await expect.poll(() => Area.legend()).toEqual(["probe1", "probe1 * 2"]);
+    // Computations that are slow to arrive, so that the run that follows replaces what they were asked of.
+    await bench.page.route("**/*", async (route) => {
+      if (/"name":"(expression|measurement)"/.test(route.request().postData() ?? "")) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      await route.continue();
+    });
     for (let run = 0; run < 6; run += 1) {
       await Area.again();
     }
-    expect(await bench.page.locator(".status").innerText()).not.toContain("replaced");
+    await expect.poll(() => bench.results.locator(".measures strong").count()).toBe(1);
+    expect(await bench.page.locator(".status").innerText()).not.toMatch(/replaced|gone/);
   });
 
   it("says in the area that a damaged result is gone, at a reopen and under an open plot", async () => {
