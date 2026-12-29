@@ -318,8 +318,10 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     );
 
     // Its edges are the changes of what its wires hold, and a bit taken out of it keeps what that wire holds.
-    let edges = measured("edges(wide)", Some([0.1e-3, 1.9e-3]));
-    assert_eq!(edges["number"]["value"], 3.0, "{edges}");
+    for text in ["edges(wide)", "edges(plain)"] {
+        let edges = measured(text, Some([0.1e-3, 1.9e-3]));
+        assert_eq!(edges["number"]["value"], 3.0, "{text}: {edges}");
+    }
     let query = serde_json::json!({
         "directory": directory, "analysis": "transient", "run": summary["run"], "design": timed, "text": "bit(wide, 1)",
     });

@@ -117,7 +117,7 @@ describe("tables", () => {
     await bench.page.getByText("1 problem", { exact: false }).first().waitFor();
     await bench.page.getByRole("button", { name: "Undo" }).click();
     await Hand.shows("Points", 1, "Time (s)", "0");
-    expect(await bench.page.locator(".held").count()).toBe(0);
+    expect(await bench.page.locator(".held-entry").count()).toBe(0);
     await Hand.paste("Points", 1, "Time (s)", "0,0\n0,001");
     await bench.page.getByRole("button", { name: "`0,0` is 0.0" }).click();
     await bench.page.getByText("Read as 1 column, comma decimal.").waitFor();
