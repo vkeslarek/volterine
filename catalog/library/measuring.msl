@@ -175,8 +175,10 @@ digital<N> for EdgeCounter<N> {
     }
 }
 
-/// Ends the run when `d` goes high after the start.
+/// Ends the run when `d` goes high after the start, and says `message`.
 pub module StopRun(in d: Bit) {
+    /// What is said with the result when it ends the run.
+    message: str = "its input went high";
     signal started: Bit;
     let start = Started(started);
 }
@@ -184,7 +186,7 @@ pub module StopRun(in d: Bit) {
 digital for StopRun {
     on d.rise() {
         if now() > 0.0 || started {
-            finish(failed: false);
+            finish(failed: false, msg: message);
         }
     }
 }

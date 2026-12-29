@@ -26,6 +26,7 @@ export class ParamValue {
       case "boolean":
       case "choice":
       case "waveform":
+      case "text":
       case "unsupported":
         return undefined;
     }

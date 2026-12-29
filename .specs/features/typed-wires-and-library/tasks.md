@@ -151,11 +151,10 @@ the same text.
 | --- | --- | --- | --- |
 | T34 | The two library files, their palettes, symbols, titles and the group Measuring | all | core `interfaces`: every part on one sheet against closed forms, a buck converter under a sampled controller among them |
 | T35 | On the sheet: a buck drawn with the palette, run and read | PWM, meters | browser `converters` |
+| T37 | A meter shows beside itself what a transient or a DC sweep ends at (`shows` of the palette), grey after a change | the meters | core `interfaces`, browser `converters` |
+| T38 | A voltage met with a bus is offered the ADC or the DAC of its width; "Stop the run" says its message; a loop with no delay through the number of a bus is named | converters | browser `converters`, core `logic` |
 | T36 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
 
 ## Not in
 
-- The converter offered on the spot for a bus (ADC, DAC) and the comparator: the offer stays the logic input and
-  output.
-- A number on the sheet after a transient: the values on the sheet are those of an operating point.
-- The message of "Stop the run".
+- The comparator among the converters offered on the spot: its second input would be left open.

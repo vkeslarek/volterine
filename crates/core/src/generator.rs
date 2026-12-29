@@ -574,12 +574,19 @@ impl<'catalog> Generator<'catalog> {
             ParamKind::Integer => Generator::whole(text).map(|number| number.to_string()),
             ParamKind::Bits => Generator::bits(text),
             ParamKind::Boolean => matches!(text, "true" | "false").then(|| text.to_string()),
+            ParamKind::Text => Generator::quoted(text),
             ParamKind::Choice => self.variant(param, text),
             ParamKind::Points => Generator::points(text),
             ParamKind::Numbers => Generator::numbers(text),
             ParamKind::Signs => Generator::signs(text),
             ParamKind::Waveform | ParamKind::Unsupported => None,
         }
+    }
+
+    /// `text` as a string of MSL; none for text with a control character, such as a new line.
+    fn quoted(text: &str) -> Option<String> {
+        let plain = !text.chars().any(char::is_control);
+        plain.then(|| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")))
     }
 
     /// A whole number, written in decimal, in hexadecimal after `0x` or in binary after `0b`.
@@ -833,7 +840,7 @@ impl<'catalog> Generator<'catalog> {
         }
         writing.line("}");
         Generator::write_branches(&mut writing, design, wiring);
-        Generator::write_digital(&mut writing, design, wiring);
+        Generator::write_digital(&mut writing, design, self.catalog, wiring);
         GeneratedSource {
             carried,
             ..writing.finish()
@@ -1308,7 +1315,7 @@ impl<'catalog> Generator<'catalog> {
 
     /// The digital block of the top: one `emit` of every probe at each settled point, and one at each change of a net
     /// that a run records and that changes between steps.
-    fn write_digital(writing: &mut Writing, design: &Design, wiring: &Wiring<'_>) {
+    fn write_digital(writing: &mut Writing, design: &Design, catalog: &Catalog, wiring: &Wiring<'_>) {
         if wiring.quiet {
             return;
         }
@@ -1316,7 +1323,7 @@ impl<'catalog> Generator<'catalog> {
             .into_iter()
             .filter_map(|probe| Some(format!("{}: {}", probe.name, wiring.reading(probe)?)))
             .collect();
-        let changing = Generator::changing(design, wiring);
+        let changing = Generator::changing(design, catalog, wiring);
         if fields.is_empty() && changing.is_empty() {
             return;
         }
@@ -1337,15 +1344,21 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The nets that a run records and whose changes it is to be told of, each with the stream.
-    fn changing<'wiring>(design: &Design, wiring: &'wiring Wiring<'_>) -> Vec<(&'wiring str, String)> {
+    fn changing<'wiring>(
+        design: &Design,
+        catalog: &Catalog,
+        wiring: &'wiring Wiring<'_>,
+    ) -> Vec<(&'wiring str, String)> {
         let every = design.records_every_net(wiring.netlist.nets.len());
         let probed: BTreeSet<&str> = wiring.netlist.probe_nets.values().map(String::as_str).collect();
+        let shown = wiring.netlist.shown_nets(design, catalog);
+        let kept = |name: &str| every || probed.contains(name) || shown.contains(name);
         let mut names: Vec<&str> = wiring
             .netlist
             .nets
             .iter()
             .map(|net| net.name.as_str())
-            .filter(|name| *name != GROUND && (every || probed.contains(name)))
+            .filter(|name| *name != GROUND && kept(name))
             .collect();
         names.sort_by_key(|name| NaturalOrder::key(name));
         names

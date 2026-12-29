@@ -14,6 +14,8 @@ pub struct Curves {
     traces: Vec<(String, Vec<f64>)>,
     /// What the result tells besides its values.
     pub notes: Vec<String>,
+    /// The value of each signal at the end, with the terminals of its net.
+    readings: Vec<Value>,
 }
 
 impl Curves {
@@ -33,6 +35,7 @@ impl Curves {
         let notes = result["summary"]["notes"].as_array().expect("notes").iter();
         let curves = Curves {
             notes: notes.map(|note| note.as_str().expect("a note").to_string()).collect(),
+            readings: result["summary"]["readings"].as_array().expect("readings").clone(),
             time: numbers(&result["scale"]["values"]),
             traces: traces
                 .iter()
@@ -46,6 +49,15 @@ impl Curves {
         };
         assert!(curves.time.is_sorted(), "time never goes back");
         curves
+    }
+
+    /// The value the run ended at on the net of the terminal `id`.
+    pub fn ended(&self, id: &str) -> Option<f64> {
+        let reads = |reading: &&Value| {
+            let terminals = reading["signal"]["terminals"].as_array();
+            terminals.is_some_and(|terminals| terminals.iter().any(|each| each == id))
+        };
+        self.readings.iter().find(reads)?["value"].as_f64()
     }
 
     /// The time of the last row.
@@ -700,21 +712,38 @@ fn a_loop_with_no_delay_is_told_in_plain_words_with_its_parts() {
         .net("a", &["U1.y", "U2.a"])
         .net("b", &["U2.y", "U3.a"])
         .net("c", &["U3.y", "U1.a"]);
-    for analysis in [Analysis::Transient, Analysis::Op] {
-        let mut design = drawing.design.clone();
-        design.run.analysis = analysis;
-        let folder = tempfile::tempdir().expect("a folder");
-        let application = Bench::application();
-        let directory = Bench::project(application, folder.path(), "ring", &design);
-        let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
-        let answer = Bench::finish(application, &start);
-        let issue = &answer["issues"][0];
-        let message = issue["message"].as_str().expect("a message");
-        assert!(
-            message.contains("keep changing without time passing") && message.contains("a delay"),
-            "{message}"
-        );
-        assert_eq!(issue["parts"].as_array().map(Vec::len), Some(3), "{issue}");
+    // The same through the parts between signals and buses: the number on a bus, taken from 3, written back to it.
+    let turned = Drawing::new()
+        .part("NT", "number-from-bus", [0, 0])
+        .set("NT", "bits", "4")
+        .part("K", "signal-constant", [0, 20])
+        .set("K", "value", "3")
+        .part("SU", "sum", [20, 0])
+        .set("SU", "signs", "+-")
+        .part("BF", "bus-from-number", [40, 0])
+        .set("BF", "bits", "4")
+        .net("three", &["K.y", "SU.u[0]"])
+        .net("number", &["NT.y", "SU.u[1]"])
+        .net("rest", &["SU.y", "BF.u"])
+        .net("back", &["BF.q", "NT.bus"]);
+    // The sum between them is a block of signals, which the fault does not name.
+    for (drawing, named) in [(drawing, 3), (turned, 2)] {
+        for analysis in [Analysis::Transient, Analysis::Op] {
+            let mut design = drawing.design.clone();
+            design.run.analysis = analysis;
+            let folder = tempfile::tempdir().expect("a folder");
+            let application = Bench::application();
+            let directory = Bench::project(application, folder.path(), "ring", &design);
+            let start = Bench::call(application, "start_run", serde_json::json!({ "directory": directory }));
+            let answer = Bench::finish(application, &start);
+            let issue = &answer["issues"][0];
+            let message = issue["message"].as_str().expect("a message");
+            assert!(
+                message.contains("keep changing without time passing") && message.contains("a delay"),
+                "{message}"
+            );
+            assert_eq!(issue["parts"].as_array().map(Vec::len), Some(named), "{issue}");
+        }
     }
     // Parts with no delay to type: what has one is put in the loop. A part written as one instance to each element of a
     // port, on itself or with another, is named as any other.

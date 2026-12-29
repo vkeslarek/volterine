@@ -1,6 +1,6 @@
 //! The nets of a drawing: which terminals, wires, labels and grounds touch, and what is wrong with them.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
@@ -184,6 +184,15 @@ impl Netlist {
         let two = catalog.part(&component.part).is_some_and(Part::has_two_terminals);
         let mut terminals = Netlist::terminals(component, catalog).into_iter();
         two && terminals.all(|terminal| self.carries_current(&terminal.id, catalog))
+    }
+
+    /// The nets a run records whatever else it does, as a part shows their value on the sheet.
+    pub fn shown_nets(&self, design: &Design, catalog: &Catalog) -> BTreeSet<&str> {
+        let shown = design.components.iter().filter_map(|component| {
+            let shows = catalog.part(&component.part)?.shows.as_ref()?;
+            self.terminal_nets.get(&format!("{}.{}", component.name, shows.port))
+        });
+        shown.map(String::as_str).collect()
     }
 
     /// The terminals of `component`, in the order of its symbol's pins; none for an unknown part.

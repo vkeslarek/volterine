@@ -53,6 +53,10 @@ describe("a buck stage", () => {
     await Pointer.wire([37, 5], [37, 8]);
     await Pointer.wire([43, 5], [43, 8]);
 
+    await bench.click(0, 0);
+    await bench.enter(bench.field("Value"), "0.4");
+    await bench.page.keyboard.press("Escape");
+
     expect(await bench.run("Transient")).toMatch(/^Done/);
     const design = await bench.saved("buck");
     expect(design.components.map((each) => each.part).sort()).toEqual([
@@ -64,9 +68,40 @@ describe("a buck stage", () => {
       "resistor",
       "signal-constant",
     ]);
+    // The meter says where the run ended, and greys it once the drawing changes.
+    const read = bench.page.locator("svg.canvas .sheet-value.meter");
+    await read.waitFor();
+    expect(await read.textContent()).toBe("40 %");
+    expect(await read.getAttribute("class")).not.toContain("stale");
+
     const folder = process.env["SHOTS"];
     if (folder !== undefined) {
       await bench.page.screenshot({ path: join(folder, "buck.png") });
     }
+    await bench.click(0, 0);
+    await bench.enter(bench.field("Value"), "0.3");
+    await bench.page.locator("svg.canvas .sheet-value.meter.stale").waitFor();
+  });
+
+  it("offers the DAC and the ADC, of the bus's width, where a voltage meets a bus", async () => {
+    await bench.newProject("codes");
+    await bench.place("Bus constant", 0, 0);
+    await bench.place("Resistor", 14, 0);
+    await bench.place("Number from a bus", 32, 0);
+    const offered = async (from: [number, number], to: [number, number]): Promise<string> => {
+      await bench.page.keyboard.press("w");
+      await bench.click(...from);
+      await bench.click(...to);
+      await bench.page.locator("svg.canvas .offer").waitFor();
+      const said = await bench.page.locator(".hint-line").innerText();
+      await bench.page.keyboard.press("Enter");
+      await bench.page.keyboard.press("Escape");
+      return said;
+    };
+    expect(await offered([3, 0], [11, 0])).toContain("DAC");
+    expect(await offered([17, 0], [28, 0])).toContain("ADC");
+    const design = await bench.saved("codes");
+    const bits = (part: string) => design.components.find((each) => each.part === part)?.params["bits"];
+    expect([bits("dac"), bits("adc")]).toEqual([bits("bus-constant") ?? "8", bits("number-from-bus") ?? "8"]);
   });
 });

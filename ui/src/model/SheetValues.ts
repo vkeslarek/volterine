@@ -9,6 +9,7 @@ import { NetTypes } from "./NetTypes";
 import { NetValue, type Room } from "./NetValue";
 import { Quantity } from "./Quantity";
 import type { Sheet } from "./Sheet";
+import { Subjects } from "./Subjects";
 
 /** What the switch of values may show. */
 export const VALUES_SHOWN = ["off", "voltages", "all"] as const;
@@ -21,9 +22,11 @@ export const LEAST_ZOOM = 0.6;
 
 /** One value of the sheet. */
 export interface SheetValue {
-  /** `voltage net` or `current identity`. */
+  /** `voltage net`, `current identity` or `meter identity`. */
   readonly key: string;
-  readonly measures: "voltage" | "current";
+  readonly measures: "voltage" | "current" | "meter";
+  /** Of a meter, whether the drawing changed since its run; the other values are stale all together. */
+  readonly stale?: boolean;
   readonly text: string;
   /** Absent when the sheet has no free place for it. */
   readonly at: Spot | undefined;
@@ -43,11 +46,23 @@ export class SheetValues {
 
   /** The values of `sheet` that the switch at `shown` asks for. */
   public static of(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
-    const { summary, data } = result;
-    const key = JSON.stringify([shown, summary?.run, summary?.stale, summary?.superseded, summary?.state, data?.run]);
+    const { summary, data, ended } = result;
+    const key = JSON.stringify([
+      shown,
+      summary?.run,
+      summary?.stale,
+      summary?.superseded,
+      summary?.state,
+      data?.run,
+      ended?.run,
+      ended?.stale,
+    ]);
     let found = SheetValues.laid.get(sheet.design);
     if (found?.result !== key) {
-      found = { result: key, written: SheetValues.lay(sheet, result, shown) };
+      const placement = new Placement(sheet);
+      const laid = SheetValues.lay(sheet, result, shown, placement);
+      const meters = SheetValues.meters(sheet, ended, placement);
+      found = { result: key, written: { ...laid, values: [...laid.values, ...meters] } };
       SheetValues.laid.set(sheet.design, found);
     }
     return found.written;
@@ -96,13 +111,45 @@ export class SheetValues {
     return size === 0 ? written : `${SheetValues.arrow(sheet, component, value)} ${written}`;
   }
 
+  /** What each meter ends at, beside it, whatever the switch says: it is what the part is for. */
+  private static meters(sheet: Sheet, ended: OperatingResult["ended"], placement: Placement): SheetValue[] {
+    const subjects = new Subjects(sheet);
+    const nets = Connectivity.of(sheet);
+    return sheet.design.components.flatMap((component): SheetValue[] => {
+      const shows = sheet.catalog.part(component.part)?.shows;
+      if (shows === undefined || ended === undefined) {
+        return [];
+      }
+      const terminal = `${component.name}.${shows.port}`;
+      const lasting = subjects.identified(terminal);
+      const reading = ended.readings.find(
+        (each) => each.signal.kind !== "current" && each.signal.terminals.includes(lasting),
+      );
+      const net = nets.netOfTerminal(terminal);
+      if (reading?.value === undefined || net === undefined) {
+        return [];
+      }
+      const text = SheetValues.metered(sheet, net, reading.value, shows.unit);
+      const at = placement.current(component, text);
+      return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, at }];
+    });
+  }
+
+  /** The number of a meter with its unit: a unit of a quantity takes a prefix, a sign such as `%` does not. */
+  private static metered(sheet: Sheet, net: string, value: number, unit: string): string {
+    if (/^[A-Za-z]/.test(unit)) {
+      return Quantity.written(value, unit, 3);
+    }
+    const number = SheetValues.ofNet(sheet, net, value, "sheet");
+    return unit === "" ? number : `${number} ${unit}`;
+  }
+
   /** Lays the values: the voltages first, each kind in the order of the drawing. */
-  private static lay(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
+  private static lay(sheet: Sheet, result: OperatingResult, shown: ValuesShown, placement: Placement): Written {
     if (shown === "off") {
       return { values: [], stale: false, note: undefined };
     }
     const operating = new Operating(sheet, result);
-    const placement = new Placement(sheet);
     const nets = new Set(Connectivity.of(sheet).terminalNets().values());
     const voltages = [...nets].flatMap((net): SheetValue[] => {
       const value = operating.voltages.get(net);

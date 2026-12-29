@@ -322,7 +322,14 @@ impl Sheet {
                 &[("frequency", "100"), ("delay", "2.4m")],
                 &[("q", "end")],
             )
-            .part("SP", "stop-run", &[], &[("d", "end")])
+            // Nothing probes this one: a sheet of so many nets records it for the value it shows.
+            .part("PX", "peak-hold", &[], &[("u", "a"), ("reset", "low"), ("y", "shown")])
+            .part(
+                "SP",
+                "stop-run",
+                &[("message", "every meter has \"read\"")],
+                &[("d", "end")],
+            )
     }
 
     /// A buck converter from 12 V whose duty a sampled integrator sets to hold 5 V.
@@ -463,6 +470,10 @@ fn every_converter_and_meter_keeps_its_closed_form_beside_a_buck_that_holds_its_
     hold("C1.p", 2.39e-3, 5.0, 0.1);
     hold("CT.y", 2.39e-3, 5.0 / 12.0 * 2.1 / 2.0, 0.02);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let shown = curves.ended("PX.y");
+    assert!(shown.is_some_and(|most| (most - 3.0).abs() < 1e-2), "{shown:?}");
+    let said = "SP stopped the run at 2.4 ms: every meter has \"read\"";
+    assert!(curves.notes.iter().any(|note| note == said), "{:?}", curves.notes);
     let last = curves.last();
     assert!((last - 2.4e-3).abs() < 1e-6, "the run ends at {last}");
     // At the operating point no pulse has begun and no meter has read.

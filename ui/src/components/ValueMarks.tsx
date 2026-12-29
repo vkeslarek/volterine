@@ -10,9 +10,15 @@ export function ValueMarks(props: { sheet: Sheet; zoom: number }) {
   }
   return (
     <g className={written.stale ? "sheet-values stale" : "sheet-values"}>
-      {written.values.map(({ key, measures, text, at }) =>
+      {written.values.map(({ key, measures, stale, text, at }) =>
         at === undefined ? null : (
-          <text key={key} className={`sheet-value ${measures}`} x={at.x} y={at.y} data-value={key}>
+          <text
+            key={key}
+            className={`sheet-value ${measures}${stale === true ? " stale" : ""}`}
+            x={at.x}
+            y={at.y}
+            data-value={key}
+          >
             {text}
           </text>
         ),

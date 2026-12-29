@@ -86,6 +86,9 @@ pub struct Part {
     /// Whether what the part gives waits for an edge and not only for what is on its inputs: no loop goes through it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub memory: bool,
+    /// The output whose value the sheet shows beside the part after a transient or a DC sweep: a meter's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shows: Option<Shows>,
     /// Whether the part holds the voltage between its terminals whatever is on them, as an ideal source does: a net
     /// it holds against a ground or a supply joins nothing that is on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -201,6 +204,16 @@ pub struct Repeats {
     /// The setting whose bits the elements share: the param then lists the width of each, low bits first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups_of: Option<String>,
+}
+
+/// The output whose last value a part shows beside itself after a run.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    /// The port.
+    pub port: String,
+    /// The unit written after the number, empty for a number of the sheet's own.
+    pub unit: String,
 }
 
 /// A whole number of a part that no module takes as a param.
