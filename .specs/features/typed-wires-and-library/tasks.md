@@ -59,3 +59,30 @@ the filter and the headings read `types.json` and the catalog, so those parts ta
 | T25 | Repair of verification 1: a search with a wire in hand sets apart what it cannot join, and no click leaves a loose piece in silence; the marked hit stays in sight, a key lays one part, a missing file is named, an offer goes with its drawing | TW-35, TW-07, TW-13 | vitest `offering`; browser `palette`; core `catalog_files` |
 | T26 | Search names a person uses, whole words first, the tools with their own buttons; a second output marked as the checks judge it | TW-33, TW-06 | vitest `palette`, `offering` |
 | T27 | Buttons in place of key names: place, next and close beside the offer, the x of the filtered palette, one thing in the wiring hint | TW-07, TW-35 | browser `palette` |
+
+# Typed wires and library, delivery 3: tasks
+
+Bounds: design.md section 9, the row of the logic library (tables and shared nets apart), buses with a width, splitter and
+joiner. Branch `feature/logic-library`, on `feature/palette-and-converters`.
+
+## Behaviours of this delivery
+
+In: the parts of design.md section 6 "Logic" that need neither a table nor a shared net (NAND, NOR, XOR, XNOR, the flip-flops
+and latches, the counters and registers, the choosing and arithmetic parts, the bus parts, the sources of levels and the
+time parts), each held against its table or sequence (TW-29) with no edge made by the start; a bus whose width is that of
+what joins it, drawn apart from a single wire with the width written on it (TW-03); two widths refused by a word that says
+both, the splitter or the joiner offered (TW-09); splitter and joiner with groups chosen by buttons; params of widths and
+counts with their titles (TW-26); a terminal that a smaller width would remove not removed in silence (TW-27, TW-40).
+
+Not in: ROM, truth table and state machine (tables, delivery 7), shared nets (delivery 9), logic tracks and hex display
+(delivery 4: a probe and a plot show a bus as steps of a number), signal parts (delivery 5). A bus dropped on the terminals
+of several single inputs does not open onto them by itself: the splitter is placed for it.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T28 | The logic library in MSL, its parts, symbols (IEEE shapes for gates, else a box with named pins) and titles | TW-25, TW-26, TW-29 | core `logic_library`: the parts with no memory in one design, those with a memory in another |
+| T29 | The width of a bus: from the params to the terminals, the nets, the checks, the source written and the parts that shape the sheet | TW-09, TW-27, TW-40 | core `logic_library`: refused joins, groups and bits that do not add up, saved and opened again |
+| T30 | On the sheet: a bus drawn thicker with its width, the splitter or joiner offered and set to fit, the groups by buttons | TW-03, TW-09 | browser `buses`: draw, split, join |
+| T31 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |

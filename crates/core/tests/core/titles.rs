@@ -107,11 +107,14 @@ fn every_caption_names_params_its_models_have() {
         .palette
         .parts
         .iter()
-        .map(|part| (&part.models[0], &part.caption));
-    for (model, caption) in parts.chain(&catalog.palette.waveforms.captions) {
+        .map(|part| (Some(part), &part.models[0], &part.caption));
+    let waveforms = catalog.palette.waveforms.captions.iter();
+    for (part, model, caption) in parts.chain(waveforms.map(|(model, caption)| (None, model, caption))) {
         let module = catalog.module(model).expect("a module");
         for name in caption.iter().flat_map(|phrase| params(phrase)) {
-            assert!(module.param(&name).is_some(), "{model} has no {name}");
+            // A part's caption may name what shapes it, such as the bits of its bus.
+            let shapes = part.is_some_and(|part| part.shapes(&name));
+            assert!(shapes || module.param(&name).is_some(), "{model} has no {name}");
         }
     }
 }

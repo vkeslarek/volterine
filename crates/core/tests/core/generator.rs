@@ -75,7 +75,7 @@ fn the_palette_names_what_piperine_has() {
         let counted = part.repeats.as_ref().map(|repeats| &repeats.param);
         for name in part.starts.keys().chain(&part.common) {
             assert!(
-                known(name) || counted == Some(name),
+                known(name) || counted == Some(name) || part.shapes(name),
                 "{}: no model has a param `{name}`",
                 part.id
             );
@@ -118,11 +118,12 @@ fn the_designs_give_their_sources() {
 #[test]
 fn every_part_with_each_model_passes_the_check() {
     let catalog = Bench::catalog();
-    // One constant drives every input that carries no current; every output keeps a net of its own.
+    // One constant of each width drives every input that carries no current; every output keeps a net of its own.
     let mut drawing = Drawing::new()
         .part("H1", "logic-constant", [0, -40])
         .net("level", &["H1.q"]);
     let mut number = 0;
+    let mut widths = std::collections::BTreeSet::new();
     for part in &catalog.palette.parts {
         for model in &part.models {
             number += 1;
@@ -134,11 +135,22 @@ fn every_part_with_each_model_passes_the_check() {
                 let net = match terminal.wire_type.as_str() {
                     "electrical" => "gnd",
                     _ if terminal.drives => own.as_str(),
-                    _ => "level",
+                    _ if terminal.width == 1 => "level",
+                    _ => {
+                        widths.insert(terminal.width);
+                        &format!("level{}", terminal.width)
+                    }
                 };
                 drawing = drawing.net(net, &[&terminal.id]);
             }
         }
+    }
+    for width in widths {
+        let name = format!("H{width}");
+        drawing = drawing
+            .part(&name, "bus-constant", [width as i32 * 20, -80])
+            .set(&name, "bits", &width.to_string())
+            .net(&format!("level{width}"), &[&format!("{name}.q")]);
     }
     for (place, waveform) in catalog.palette.waveforms.models.iter().enumerate() {
         let name = format!("W{place}");

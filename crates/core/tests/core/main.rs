@@ -6,6 +6,7 @@ mod catalog_files;
 mod gate_flip_flops;
 mod generator;
 mod logic;
+mod logic_library;
 mod logic_start;
 mod netlist;
 mod parts;

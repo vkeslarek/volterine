@@ -8,6 +8,7 @@ use crate::catalog::Catalog;
 use crate::design::{Component, Design, Label, Measures};
 use crate::issue::Issue;
 use crate::piperine::PortDirection;
+use crate::sizing::Sizing;
 use crate::wire_check::WireCheck;
 use crate::wire_types::Drivers;
 
@@ -29,6 +30,8 @@ pub struct Terminal {
     pub wire_type: String,
     /// Whether it gives the value of its net, as an output of a type with a direction does.
     pub drives: bool,
+    /// The bits its wire carries: 1 but for a bus.
+    pub width: u32,
 }
 
 /// A net: what is joined.
@@ -44,6 +47,8 @@ pub struct Net {
     pub wires: Vec<usize>,
     /// The id of its wire type, the highest rank among what is on it.
     pub wire_type: String,
+    /// The bits its wires carry: those of what drives it, else the most among its terminals.
+    pub width: u32,
 }
 
 impl Net {
@@ -169,6 +174,9 @@ impl Netlist {
     /// The terminals of `component`, in the order of its symbol's pins; none for an unknown part.
     pub fn terminals(component: &Component, catalog: &Catalog) -> Vec<Terminal> {
         let module = catalog.module(&component.model);
+        let sizing = catalog
+            .part(&component.part)
+            .map(|part| Sizing::of(part, &component.params));
         catalog
             .pins(component)
             .into_iter()
@@ -177,7 +185,12 @@ impl Netlist {
                 let wire_type = spec.and_then(|spec| catalog.wire_types.named_by(&spec.nature));
                 let drives = wire_type.is_some_and(|found| found.drivers == Drivers::One)
                     && spec.is_some_and(|spec| spec.direction == Some(PortDirection::Out));
+                let width = sizing
+                    .as_ref()
+                    .zip(spec)
+                    .map_or(1, |(sizing, spec)| sizing.width(&port, &spec.nature));
                 Terminal {
+                    width,
                     id: format!("{}.{port}", component.name),
                     component: component.name.clone(),
                     at: Netlist::placed(component, pin),
@@ -321,8 +334,13 @@ impl Netlist {
                 },
             };
             let wire_type = WireCheck::type_of(design, catalog, terminals, &group);
+            let members = group.terminals.iter().map(|place| &terminals[*place]);
+            let driver = members.clone().find(|terminal| terminal.drives);
+            let widest = members.map(|terminal| terminal.width).max();
+            let width = driver.map(|terminal| terminal.width).or(widest).unwrap_or(1);
             let net = Net {
                 name,
+                width,
                 wire_type,
                 made,
                 terminals: group

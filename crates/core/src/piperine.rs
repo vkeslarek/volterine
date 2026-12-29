@@ -31,6 +31,8 @@ pub enum ParamKind {
     Choice,
     /// A list of `(time, value)` pairs.
     Points,
+    /// A list of levels, written as `0110`.
+    Bits,
     /// The waveform of a source.
     Waveform,
     /// A type a form cannot hold.
@@ -560,6 +562,7 @@ impl Piperine {
             "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
             _ if choice.is_some() => ParamKind::Choice,
             _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
+            _ if base.starts_with("[bool;") => ParamKind::Bits,
             _ => ParamKind::Unsupported,
         };
         let default = param.default().map(|expression| expression.text().to_string());
