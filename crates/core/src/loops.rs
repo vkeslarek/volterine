@@ -226,6 +226,7 @@ pub struct Loops {
     /// The places.
     places: Vec<Place>,
     /// The ways that are a wire of logic, each from a place to one that reads it.
+    #[serde(default)]
     logic: BTreeSet<(usize, usize)>,
 }
 
