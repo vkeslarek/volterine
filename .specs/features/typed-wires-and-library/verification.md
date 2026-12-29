@@ -499,6 +499,38 @@ commit before this one, with a test each.
   `model` of the page, its lint, and the browser files `buses` and `tristate-heat`. The whole gate was not run.
 - P3 was left out, as asked: it is Piperine's planning time.
 
+# Delivery 9 (shared and thermal wires): verification 4, met with `main`
+
+Judged at `6e525bc`, 2026-12-29, by another agent than the author: only where shared and thermal wires met the tables,
+the logic tracks and the marks of open pins. Verdict: **PASS with the repairs of this verification**.
+
+## Found and repaired here
+
+- **S1 (a wrong value).** `edges` of a one-bit shared wire, or of one bit of a shared bus, measured the codes as a level:
+  over three rounds of 0, X, 1, Z it said 6, and the bus beside it 12. Each change of what a wire holds counts: 12.
+- **S2 (a regression, on `main` too).** In the panel of the cursors, the row of the curve a cursor holds had its two
+  values one under the other, both below A: a style of the tables had the same name. Each has a name of its own now.
+- **S3 (light).** The bar of the whole run drew a shared bus by its codes, an X above every number. It draws the numbers,
+  and nothing where there is none.
+- **S4 (light).** A floating bus with no room for a Z for each wire was an empty value; it says `Z`.
+- **S5 (light).** The README still planned shared and thermal wires and said they were not in the program.
+
+## Seen right
+
+- Tracks of 1, 8 and 26 bits, light and dark: X hatched, Z in the middle, partly driven bits hatched one by one when the
+  bus is opened, the dot of the cursor on X and on Z at one bit, the next edge at the start of the X. PNG and SVG of 1
+  and 8 bits show the same; the CSV says each bit.
+- `delay` to a shared wire is exact to its reader and refused with the reason over a gap.
+- Marks of open pins, light and dark: a shared pin has a ring in the colour of logic and no arrow, a wide one a thicker
+  ring; a thermal pin a ring in its own colour; the inputs beside them keep their arrows.
+- A state machine and two ROMs through Tri-state outputs to one bus: `0xA1 0x22 0xA3 0xF4`, the same after it was saved
+  and opened again, on the page too, its tables unchanged.
+- The advice for a loop of buses was followed both ways, with a Unit delay and with a Register: both run and count.
+- 206 parts and 54 signal blocks are what the palette holds.
+
+Run on the repaired tree: core `shared_thermal`, clippy of the core, the guards, `tests/model` of the page (337), its lint,
+and `tracks`, `tables` and `tristate-heat` in the browser. The whole gate was not repeated.
+
 # Delivery 8 (switches and power electronics): verification 1
 
 Verdict: **FAIL**, for one grave finding: a three-phase motor joined to a three-phase source starts from the currents that the voltages of
