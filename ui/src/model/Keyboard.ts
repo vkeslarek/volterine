@@ -100,9 +100,11 @@ export class Keyboard {
       [
         "escape",
         () => {
-          // A whole window of results hides the sheet: there Esc gives the sheet back.
+          // A tool in hand over the plots is let go too. A whole window of results hides the sheet: there Esc gives the
+          // sheet back, once no tool is in hand.
+          const released = results.release();
           if (store.get().results.full) {
-            results.area({ full: false });
+            results.area({ full: released });
           } else {
             pointing.cancel();
           }

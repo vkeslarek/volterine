@@ -87,8 +87,8 @@ export function PlotSurface(props: {
             document.activeElement.blur();
           }
           event.currentTarget.setPointerCapture(event.pointerId);
-          const press = { at: Screen.point(event), button: event.button, control: event.ctrlKey || event.metaKey };
-          setGesture(PlotGestures.press(plot, panes, press, tool));
+          const { screen: at, ...buttons } = Screen.press(event);
+          setGesture(PlotGestures.press(plot, panes, { at, ...buttons }, tool));
           props.edit(undefined);
         }}
         onPointerMove={(event) => {

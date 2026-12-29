@@ -481,8 +481,8 @@ describe("a plot under the pointer", () => {
 
   it("starts a pan with Ctrl, a cursor drag near a cursor and a box elsewhere", () => {
     const at: [number, number] = [(pane?.box.left ?? 0) + (pane?.box.width ?? 0) / 2, 100];
-    expect(PlotGestures.press(plot, panes, { at, button: 0, control: true }, "zoom")?.kind).toBe("pan");
-    const press = { at, button: 0, control: false };
+    expect(PlotGestures.press(plot, panes, { at, button: 0, control: true, shift: false }, "zoom")?.kind).toBe("pan");
+    const press = { at, button: 0, control: false, shift: false };
     expect(
       (["move", "zoom", "a", "b", "marker"] as const).map((tool) => PlotGestures.press(plot, panes, press, tool)),
     ).toMatchObject([
@@ -497,7 +497,15 @@ describe("a plot under the pointer", () => {
       throw new Error("no curve");
     }
     const held = { ...plot, a: { at: 0.5, curve } };
-    expect(PlotGestures.press(held, panes, { at, button: 0, control: false }, "move")?.kind).toBe("cursor");
+    const kinds = (shift: boolean) =>
+      (["move", "zoom", "marker"] as const).map(
+        (tool) => PlotGestures.press(held, panes, { ...press, shift }, tool)?.kind,
+      );
+    // A marker goes on the line of a cursor too, and Shift takes a box with any tool.
+    expect([kinds(false), kinds(true)]).toEqual([
+      ["cursor", "cursor", "put"],
+      ["box", "box", "box"],
+    ]);
   });
 });
 

@@ -17,8 +17,8 @@ export class PlotTools {
   public static readonly START: PlotTool = "move";
 
   public static readonly ALL: readonly Tooling[] = [
-    { tool: "move", label: "Move", hint: "drag to pan; Ctrl with a drag and the middle button move with any tool" },
-    { tool: "zoom", label: "Zoom to a box", hint: "drag over what to see" },
+    { tool: "move", label: "Move", hint: "drag to pan; Ctrl with a drag and the middle button do it with any tool" },
+    { tool: "zoom", label: "Zoom to a box", hint: "drag over what to see; Shift with a drag does it with any tool" },
     { tool: "a", label: "Cursor A", hint: "click where it stands, then Move again; A over the plot" },
     { tool: "b", label: "Cursor B", hint: "click where it stands, then Move again; B over the plot" },
     { tool: "marker", label: "Marker", hint: "click to leave one, then Move again; M over the plot" },

@@ -121,7 +121,12 @@ describe("the reach of the pointer", () => {
 describe("the gestures on an axis", () => {
   it("stretch it about where it was taken, up or right to magnify", () => {
     const pane = Run.pane(whole, all);
-    const taken = PlotGestures.press(Plot.of([]), [pane], { at: [-30, 450], button: 0, control: false }, "move");
+    const taken = PlotGestures.press(
+      Plot.of([]),
+      [pane],
+      { at: [-30, 450], button: 0, control: false, shift: false },
+      "move",
+    );
     expect(taken?.kind).toBe("stretch");
     if (taken?.kind !== "stretch") {
       return;
@@ -130,16 +135,22 @@ describe("the gestures on an axis", () => {
     expect(Run.width(y)).toBeLessThan(Run.width(all) / 3);
     // The value under the pointer stays.
     expect(new AxisScale(y).share(pane.left.scale.value(0.1))).toBeCloseTo(0.1);
-    const along = PlotGestures.press(Plot.of([]), [pane], { at: [500, 510], button: 0, control: false }, "move");
+    const along = PlotGestures.press(
+      Plot.of([]),
+      [pane],
+      { at: [500, 510], button: 0, control: false, shift: false },
+      "move",
+    );
     if (along?.kind !== "stretch") {
       expect(along?.kind).toBe("stretch");
       return;
     }
     const x = PlotGestures.stretched(Plot.of([]), along, [800, 510], Run.DATA).x ?? whole;
     expect(Run.width(x)).toBeLessThan(6e-4);
-    expect(PlotGestures.press(Plot.of([]), [pane], { at: [-30, 450], button: 1, control: false }, "move")?.kind).toBe(
-      "pan",
-    );
+    expect(
+      PlotGestures.press(Plot.of([]), [pane], { at: [-30, 450], button: 1, control: false, shift: false }, "move")
+        ?.kind,
+    ).toBe("pan");
   });
 
   it("shape the pointer", () => {

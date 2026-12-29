@@ -80,13 +80,26 @@ export function RunBar(props: {
       {props.curves.map((curve) => (
         <path key={curve.key} className={`run-bar-curve trace-${String(curve.colour % 6)}`} d={curve.path} />
       ))}
-      <rect className="run-bar-window" data-grip="window" {...RangeBar.span(left, right, width)} height={RangeBar.HEIGHT} />
+      <rect
+        className="run-bar-window"
+        data-grip="window"
+        {...RangeBar.span(left, right, width)}
+        height={RangeBar.HEIGHT}
+      />
       {beyond.left ? <path className="run-bar-beyond" data-side="left" d={RangeBar.chevron("left", width)} /> : null}
       {beyond.right ? <path className="run-bar-beyond" data-side="right" d={RangeBar.chevron("right", width)} /> : null}
       {(["from", "to"] as const).map((grip) => (
         <g key={grip} transform={RangeBar.handle(grip === "from" ? left : right, width)}>
           <rect className="run-bar-take" data-grip={grip} x={-6} width={12} height={RangeBar.HEIGHT} />
-          <rect className="run-bar-handle" data-handle={grip} x={-2} y={3} width={4} height={RangeBar.HEIGHT - 6} rx={2} />
+          <rect
+            className="run-bar-handle"
+            data-handle={grip}
+            x={-2}
+            y={3}
+            width={4}
+            height={RangeBar.HEIGHT - 6}
+            rx={2}
+          />
         </g>
       ))}
     </svg>
