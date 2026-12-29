@@ -7,6 +7,7 @@ import { CursorFacts } from "../../src/model/Readings";
 import { Levels } from "../../src/model/Levels";
 import { Stepping } from "../../src/model/Stepping";
 import { PlotLayout } from "../../src/model/PlotLayout";
+import { RangeBar } from "../../src/model/RangeBar";
 import { Subjects } from "../../src/model/Subjects";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
 import { AxisScale } from "../../src/plot/AxisScale";
@@ -94,6 +95,14 @@ describe("tracks", () => {
     };
     expect(Tracks.line(rows, states)).toMatchObject({ y: new Float64Array([1, 0.5, 0.5, 0]) });
     expect(Sample.bands(bit)).toEqual([["none", 500, 1000, "X"]]);
+    // A bus that floats says so in one letter where there is no room for all.
+    const floating: Trace = { kind: "samples", x: new Float64Array([0, 0.03]), y: new Float64Array([170, 170]) };
+    const bus = {
+      ...Sample.track(floating),
+      states,
+      written: (value: number) => Levels.written(value, 4, "hex", states),
+    };
+    expect(Sample.bands(bus)).toEqual([["value", 0, 30, "Z"]]);
   });
 
   it("shorten a long value in its middle, and hold a level from row to row", () => {
@@ -161,6 +170,11 @@ describe("tracks", () => {
     const shared = [{ ...Sample.signal("bus", 2, 4), coded: 5, states: ["0", "1", "Z", "X"] }];
     const held = PlotLayout.frames(plot(shared), { ...summary, signals: shared }, 800, 400, new Subjects(undefined));
     expect(PlotLayout.columns(held)).toEqual([5]);
+    // The bar of the whole run shows it by its numbers, 3, 5 and 7, and nothing where a wire is X.
+    const rows = { x: new Float64Array([0, 0.2, 0.4, 0.8, 1]), y: new Float64Array([5, 17, 255, 21, 21]) };
+    const seen = new Map<number, Trace>([[5, { kind: "samples", ...rows }]]);
+    const [small] = RangeBar.curves(held[0], seen, new Map(), new AxisScale({ from: 0, to: 1 }), [100, 22]);
+    expect(small?.path.replaceAll(/[ML][\d.]+ /g, (start) => start.charAt(0))).toMatch(/^M(\d|\.)+L11\.0M(\d|\.)+L/);
     // A long name keeps all its letters: the frames leave it the room.
     const named = [Sample.signal("bit(v(counter_q), 0)", 3, 1)];
     const roomy = PlotLayout.frames(plot(named), { ...summary, signals: named }, 800, 400, new Subjects(undefined));

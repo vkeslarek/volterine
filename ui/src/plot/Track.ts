@@ -121,7 +121,9 @@ export class Tracks {
       if (Number.isNaN(stretch.value)) {
         return [{ kind: "none", left, right: end, text: fits("unknown") }];
       }
-      return track.bits > 1 ? [{ kind: "value", left, right: end, text: fits(track.written(stretch.value)) }] : [];
+      const floats = said.length > 0 && said.every((state) => state === "Z");
+      const text = fits(track.written(stretch.value)) ?? (floats ? fits("Z") : undefined);
+      return track.bits > 1 ? [{ kind: "value", left, right: end, text }] : [];
     });
   }
 

@@ -1,8 +1,10 @@
 /** The bar under a plot: the whole run in small, and a window on it that is what the plot shows. */
 
 import { AxisScale, type Range } from "../plot/AxisScale";
+import { Tracks } from "../plot/Track";
 import { Traces, type Trace } from "../plot/Trace";
 import { Curves } from "./Curve";
+import { NetValue } from "./NetValue";
 import type { Spread } from "./Peaks";
 import type { PlotState } from "./Plot";
 import { PlotLayout, type Frame } from "./PlotLayout";
@@ -137,14 +139,30 @@ export class RangeBar {
         return [];
       }
       const shown = (value: number) => PlotLayout.shown(drawn.shownAs, value);
-      const trace = Traces.mapped(fetched, shown);
-      const spread = spreads.get(drawn.column);
+      const states = drawn.shownAs === "track" ? drawn.signal.states : undefined;
+      const trace =
+        states === undefined
+          ? Traces.mapped(fetched, shown)
+          : RangeBar.numbers(fetched, states, drawn.signal.bits ?? 1);
+      const spread = states === undefined ? spreads.get(drawn.column) : undefined;
       const [low, high] = Traces.reach(trace, whole);
       const body = spread === undefined ? [low, high] : [shown(spread.lower), shown(spread.upper)];
       const [from = low, to = high] = body;
       const within = { from: Number.isFinite(from) ? from : low, to };
       const path = RangeBar.path(trace, whole, within, ...size);
       return [{ key: Curves.key(drawn.curve), colour: drawn.curve.colour, path }];
+    });
+  }
+
+  /** What the wires of a track hold as its numbers, with none where one holds neither 0 nor 1; of a bit its line. */
+  private static numbers(trace: Trace, states: readonly string[], bits: number): Trace {
+    if (bits === 1) {
+      return Tracks.line(trace, states);
+    }
+    // The states of 0 and 1 keep the order of the numbers, so that least stays least.
+    return Traces.mapped(trace, (value) => {
+      const held = NetValue.held(states, bits, value);
+      return typeof held === "number" ? held : Number.NaN;
     });
   }
 

@@ -329,8 +329,7 @@ Volterine is at the start. Today:
 - Expressions and measurements are made when a run has ended; the plots that hold them are kept with the project.
 - A design is not made from code.
 
-Planned, in the order of the [roadmap](ROADMAP.md): shared digital nets and thermal wires, and a release
-to download. None of these is in the program yet.
+Planned, in the order of the [roadmap](ROADMAP.md): polish, and a release to download.
 
 ## For developers
 

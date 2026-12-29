@@ -540,7 +540,7 @@ impl Evaluation<'_> {
         let counts = arguments
             .values
             .get(place)
-            .is_some_and(|value| value.0.steps.is_some_and(Steps::counts));
+            .is_some_and(|value| value.0.wires.is_some() || value.0.steps.is_some_and(Steps::counts));
         if counts { Ok(points.changes()) } else { points.edges() }
     }
 

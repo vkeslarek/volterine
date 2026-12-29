@@ -955,7 +955,7 @@ button.part[aria-pressed="true"] {
   color: var(--muted);
 }
 
-.held {
+.held-entry {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2003,7 +2003,7 @@ details.more summary {
   text-overflow: ellipsis;
 }
 
-.held {
+span.held {
   color: var(--muted);
   cursor: help;
 }
