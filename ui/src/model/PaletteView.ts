@@ -11,7 +11,7 @@ import { TOOLS, type Tool } from "./Tool";
 import type { WireType } from "./WireTypes";
 
 /** How many parts a wire in hand may leave and still have every group open. */
-const FEW = 24;
+const FEW = 48;
 
 /** What a part whose words are found apart ranks behind every part found by the phrase. */
 const SCATTERED = 10;
