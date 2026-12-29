@@ -165,9 +165,11 @@ impl RunPlan {
                 let Some(meter) = meters.get(terminal.id.as_str()) else {
                     continue;
                 };
-                let net = netlist.terminal_nets.get(&terminal.id).filter(|net| *net != GROUND);
+                let joined = netlist.terminal_nets.get(&terminal.id);
+                let net = joined.filter(|net| *net != GROUND);
                 terminals.push(PlannedTerminal {
                     port: terminal.port,
+                    net: joined.cloned().unwrap_or_default(),
                     current: asked(format!("i({meter})")),
                     voltage: net.map(|net| asked(net.clone())),
                 });

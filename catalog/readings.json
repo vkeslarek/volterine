@@ -133,9 +133,9 @@
   {
     "modules": ["HisimHv1"],
     "first": [
-      {"name": "gm", "title": "Transconductance", "unit": "S", "forward_only": true, "slope": {"current": "d", "voltage": "g"}},
-      {"name": "gds", "title": "Output conductance", "unit": "S", "forward_only": true, "slope": {"current": "d", "voltage": "d"}, "value": "gds + gbd", "exchanged": "gds + gbs", "tied": "gds + gmbs + gbd"},
-      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "forward_only": true, "slope": {"current": "d", "voltage": "b"}, "value": "gmbs - gbd", "exchanged": "gmbs - gbs", "tied": "gmbs"},
+      {"name": "gm", "title": "Transconductance", "unit": "S", "slope": {"current": "d", "voltage": "g"}},
+      {"name": "gds", "title": "Output conductance", "unit": "S", "slope": {"current": "d", "voltage": "d"}, "value": "gds + gbd", "exchanged": "gds + gbs", "tied": "gds + gmbs + gbd"},
+      {"name": "gmbs", "title": "Body transconductance", "unit": "S", "slope": {"current": "d", "voltage": "b"}, "value": "gmbs - gbd", "exchanged": "gmbs - gbs", "tied": "gmbs"},
       {"name": "vth", "title": "Threshold voltage", "unit": "V", "value": "polarity_sign*vth"},
       {"name": "vdsat", "title": "Saturation voltage", "unit": "V", "value": "polarity_sign*vdsat"}
     ],

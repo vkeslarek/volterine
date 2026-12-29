@@ -207,6 +207,7 @@ fn every_transistor_of_every_model_shows_its_currents_and_voltages() {
             .iter()
             .map(|port| TerminalValue {
                 port: port.clone(),
+                net: String::new(),
                 current: Some(1.0),
                 voltage: Some(2.0),
             })

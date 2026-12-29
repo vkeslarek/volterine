@@ -20,10 +20,17 @@ const CUT_OFF_BELOW: f64 = 1e-9;
 /// The current from which a transistor that is off is not told to be cut off.
 const CARRIES: f64 = 1e-3;
 
-/// The thermal voltage a diode's current is divided by to bound its conductance.
+/// The thermal voltage a diode's current is divided by to give its slope.
 const THERMAL: f64 = 0.025;
 /// The share of a value, and the siemens, below which a diode's conductance beside it is not told apart.
 const NEGLIGIBLE: (f64, f64) = (1e-3, 1e-9);
+/// The conductance of the leak of a diode held backwards: a current no greater than it drives is flat.
+const LEAK: f64 = 1e-9;
+
+/// Why a value is not shown while a diode beside it conducts.
+const DIODE: &str = "A diode beside it conducts, and the model does not report its slope.";
+/// Why a region is not told for a model that keeps its resistances in its equations.
+const FOLDED: &str = "The model keeps its series resistances inside its equations.";
 
 /// The share of the other junction's current from which the lesser junction of a bipolar transistor conducts too.
 const BOTH_CONDUCT: f64 = 0.01;
@@ -67,10 +74,6 @@ pub struct FirstValue {
     /// Whether it agrees with the circuit for an N-type device alone, and is not shown of a P-type one.
     #[serde(default)]
     pub n_only: bool,
-    /// Whether the value is shown only while the channel is not reversed: the model's derivative of a reversed one is not
-    /// the slope of its current.
-    #[serde(default)]
-    pub forward_only: bool,
 }
 
 impl FirstValue {
@@ -152,6 +155,16 @@ impl RegionRule {
         }
     }
 
+    /// Whether `model` keeps its resistances in its equations, so that the region cannot be told.
+    fn is_folded(&self, model: &ModelValues<'_>) -> bool {
+        match self {
+            RegionRule::Channel {
+                folded: Some(folded), ..
+            } => model.formula(&folded.switch) == Some(folded.at),
+            RegionRule::Channel { folded: None, .. } | RegionRule::Junctions { .. } => false,
+        }
+    }
+
     /// Where the family's limit of being off lies, in words.
     fn limit(&self) -> &'static str {
         match self {
@@ -192,6 +205,9 @@ pub struct Line {
     /// What its title does not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<&'static str>,
+    /// Why a value the model has is not shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<&'static str>,
 }
 
 /// The region of a part whose model has a rule.
@@ -201,6 +217,9 @@ pub struct RegionSaid {
     pub say: Option<String>,
     /// The limit under which it is cut off.
     pub limit: &'static str,
+    /// Why it cannot be told of this part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<&'static str>,
 }
 
 /// Where the values of the models are.
@@ -234,6 +253,16 @@ pub struct Readout {
     pub values: ValuesState,
 }
 
+/// What a model tells of one value shown first.
+enum Told {
+    /// The number.
+    Value(f64),
+    /// It has one that does not tell the circuit's, and why.
+    Held(&'static str),
+    /// The model has none.
+    Lacked,
+}
+
 /// The values a model reports of one part, looked up by name.
 struct ModelValues<'values>(&'values [DeviceValue]);
 
@@ -251,18 +280,32 @@ impl ModelValues<'_> {
         found?.value
     }
 
-    /// The number of the value `first`; none when a diode beside it carries and its conductance is not reported.
-    fn first(&self, first: &FirstValue, exchanged: bool, tied: bool) -> Option<f64> {
-        if first.forward_only && exchanged {
-            return None;
-        }
-        let value = self.formula(first.formula(exchanged, tied))?;
+    /// The value `first` of a part whose terminals stand at most `across` volts apart.
+    fn first(&self, first: &FirstValue, exchanged: bool, tied: bool, across: f64) -> Told {
+        let Some(value) = self.formula(first.formula(exchanged, tied)) else {
+            return Told::Lacked;
+        };
         let (share, least) = NEGLIGIBLE;
-        let quiet = first.diode.iter().all(|name| {
-            self.number(name)
-                .is_some_and(|current| current.abs() / THERMAL <= value.abs().mul_add(share, least))
-        });
-        quiet.then_some(value)
+        for name in &first.diode {
+            let Some(current) = self.number(name) else {
+                return Told::Lacked;
+            };
+            if ModelValues::conductance(current, across) > value.abs().mul_add(share, least) {
+                return Told::Held(DIODE);
+            }
+        }
+        Told::Value(value)
+    }
+
+    /// The conductance a diode adds between its terminals, which is its slope at the point: forward, its `current` over
+    /// the thermal voltage; backward none while the current is no more than a leak drives, and past that it has broken
+    /// down and is as steep as forward.
+    fn conductance(current: f64, across: f64) -> f64 {
+        if current <= 0.0 && -current <= LEAK * across {
+            0.0
+        } else {
+            current.abs() / THERMAL
+        }
     }
 
     /// The number of the formula `text`: terms joined by ` + ` and ` - `, each a product of names and numbers.
@@ -338,10 +381,26 @@ impl Terminals<'_> {
         across.is_some_and(|(drain, source)| self.polarity() * (drain - source) < -EXCHANGED)
     }
 
-    /// Whether the bulk follows the source: the part ties the two, or they stand on one net.
+    /// Whether the bulk follows the source: the part ties the two, or they stand on one net. Two nets that happen to
+    /// stand at one voltage are not tied.
     fn tied(&self) -> bool {
         let fixed = self.part.ties.get("b").is_some_and(|to| to == "s");
-        fixed || self.voltage("b").is_some_and(|bulk| self.voltage("s") == Some(bulk))
+        fixed || self.net("b").is_some_and(|bulk| self.net("s") == Some(bulk))
+    }
+
+    /// The net on `port`.
+    fn net(&self, port: &str) -> Option<&str> {
+        let found = self.values.terminals.iter().find(|each| each.port == port)?;
+        Some(found.net.as_str()).filter(|net| !net.is_empty())
+    }
+
+    /// The most the voltages of two terminals differ by, ground counted.
+    fn span(&self) -> f64 {
+        let volts = self.values.terminals.iter().filter_map(|each| each.voltage);
+        let (low, high) = volts.fold((0.0_f64, 0.0_f64), |(low, high), volts| {
+            (low.min(volts), high.max(volts))
+        });
+        high - low
     }
 
     /// The currents into the ports and the voltages between them, named by their ports: `ID`, `VDS`, `V(p1, n1)`.
@@ -356,6 +415,7 @@ impl Terminals<'_> {
             unit: "A".to_string(),
             value: each.current.map(Terminals::nought),
             hint: None,
+            held: None,
         });
         let voltages = self.part.voltages.iter().filter_map(|[from, to]| {
             let name = match (from.len(), to.len()) {
@@ -371,6 +431,7 @@ impl Terminals<'_> {
                 unit: "V".to_string(),
                 value: Some(Terminals::nought(value)),
                 hint: None,
+                held: None,
             })
         });
         currents.chain(voltages).collect()
@@ -440,11 +501,9 @@ impl Terminals<'_> {
                 across,
                 gate,
                 gate_exchanged,
-                folded,
+                folded: _,
             } => {
-                if let Some(folded) = folded
-                    && model.formula(&folded.switch)? == folded.at
-                {
+                if rule.is_folded(model) {
                     return None;
                 }
                 let saturation = match saturation {
@@ -520,19 +579,29 @@ impl ModelReadings {
             .into_iter()
             .flat_map(|entry| &entry.first)
             .filter(|first| !first.n_only || part.polarity != Some(-1))
-            .map(|first| Line {
-                name: first.name.clone(),
-                title: first.title.clone(),
-                unit: first.unit.clone(),
-                value: model
-                    .first(first, terminals.exchanged(), terminals.tied())
-                    .map(Terminals::nought),
-                hint: first.slope.as_ref().map(|_| "Inside the series resistances."),
+            .filter_map(|first| {
+                // Before the model is read, every line stands empty.
+                let told = read.map(|_| model.first(first, terminals.exchanged(), terminals.tied(), terminals.span()));
+                let (value, held) = match told {
+                    None => (None, None),
+                    Some(Told::Value(value)) => (Some(Terminals::nought(value)), None),
+                    Some(Told::Held(why)) => (None, Some(why)),
+                    Some(Told::Lacked) => return None,
+                };
+                Some(Line {
+                    name: first.name.clone(),
+                    title: first.title.clone(),
+                    unit: first.unit.clone(),
+                    value,
+                    hint: first.slope.as_ref().map(|_| "Inside the series resistances."),
+                    held,
+                })
             })
             .collect();
         let region = entry.and_then(|entry| entry.region.as_ref()).map(|rule| RegionSaid {
             say: read.and_then(|_| terminals.region(rule, &model)),
             limit: rule.limit(),
+            held: read.filter(|_| rule.is_folded(&model)).map(|_| FOLDED),
         });
         let inside_names: &[String] = entry.map_or(&[], |entry| &entry.inside);
         let (inside, all) = read
