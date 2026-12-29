@@ -415,6 +415,48 @@ tests: no regression seen in earlier sheets. N1 needs one line in the browser jo
 
 The whole gate; earlier sheets compared text by text with `main`; the plot of a shared wire by eye; noise, poles and
 periodic state with these types; the desktop program; the word the list of problems gives for shared to a digital input.
+# Delivery 9 (shared and thermal wires): verification 2
+
+Judged at 8cf68b2: N1 to N9 and what they touch. **Verdict: FAIL**, for P1, which came with the buses. N1, N2, N3, N4, N6, N8
+and N9 are closed; N7 by the bus, but for P1 to P3; N5 but for a word (P4).
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+|---|---|---|---|---|
+| P1 | grave, silent | A shared bus of 8 bits that holds 165 and then 60, drawn in a transient | A curve at 165 and 60 | The curve is the number that records it, two bits to a wire: at **17.4 k and 1.4 k** on the axis, while the hover and the table say 165 and 60. Between the cursors, 60 and 165, "Δy 16.07 k". Its Maximum is given as **51.16 k**, its Mean likewise |
+| P2 | medium, loud | A Tri-state output of 8 bits joined to a Pull-up of 1 (or of 4), by wire or by label | Refused at once with the two widths, as a digital bus is | "No problems" of it; the run fails with the compiler's words: "E0313 `[Wire; 8]` is connected to a port of `Wire`: the lengths or the shape differ" |
+| P3 | medium | Wires of 24 bits, each with two Tri-state outputs and a Reader, at an operating point | Seconds | 4 wires 6 to 9 s, 8 wires 19 to 27 s, 12 wires 65 s; 20 had not ended after 5 minutes. About the square of the wires, and paid again at each run (19 s, then 16.5 s). The time is in the simulation worker, not in the compiler |
+| P4 | small | Tri-state output of 10 ns, Reader, Inverter of no delay, back, in a transient | It runs, or words that help | Refused: "This loop was found no resting state: **run it as a transient**, which starts it". It is a transient. With the 10 ns in the Inverter it runs |
+| P5 | small | Bits set to 25 | Why 24 is the most | "Bits goes from 1 to 24" in the list of problems. The reason is nowhere a person sees, and the field itself is not marked |
+
+- **P1.** The states are turned into a number for the cursors, the table and the CSV, but not for the curve, its axis, the differences and the measurements.
+  With Z or X bits there is no number: those stretches want a gap or a mark, and a measurement over them a word.
+- **24 bits beside 32.** A digital bus of 32 into the Tri-state output of 24 is told in clear words: "`K.q` is 32 bits wide and `T.a` is 24
+  bits wide: a wire cannot join them; put Bus splitter between them". Straight onto the shared bus: "names a digital net and a shared net".
+
+## What holds
+
+| What | Seen |
+|---|---|
+| Values | Widths 1, 2 and 8: 20 wires each, two Tri-state outputs on or off with constants of their own, and no pull, up, down, both or a Keeper, read by a Reader with every choice for Z and X: 180 values at an operating point and 180 in a transient, all right, bit by bit. At 24 bits the same for 21 wires |
+| In time | Two outputs handing over with 100 ns of overlap, 8 and 24 bits: X only on the bits that differ, for 300 ns in three turns, and the note says so. A Keeper holds the last number |
+| N1 | Every pair of shared, digital, signal, electrical and thermal terminals, both ways: Reader into a digital input, Tri-state output from a digital output, whichever end is drawn first; the rest refused by name. On a bus of 8 the part offered has 8 bits |
+| N2 | Nine sheets of the other deliveries (buck, latches, counter, motors, loops of signals): no note, and source, rows and last values equal to those of the join |
+| N3 | The MOSFET at 30, 60 and 100 V and the falling resistor at 100, 115 and 130 V, 1 s asked for: stopped by name in 1 to 5 s |
+| Sound and hot | A junction at 399.5 °C, a wire at 3499 °C, a pulse that peaks at 3490 °C: never stopped; 401 and 3501 are. Told above 175 °C, or above the one typed. A falling resistor at 20 V (82.28 °C), at 22.3 V, just under its edge (119.64 °C), and fed by a current (219.31 °C): right and never stopped |
+| N4, N6 | The operating point says that there may be no ambient, or a runaway. `0.5 °C`, `-0.02 °C`, `1234.5 °C`; the cursors `27.009` and `27.015 °C` |
+| N9 | The CSV writes `X01XX10X`, and a number where every bit has one |
+
+## Tests
+
+None of the branch's own is slow: 4, 6 and 9 s. The 244 tests of the core pass and take 811 s of tests in all under load. Those over 20 s, none of this
+branch: `small_signal::one_model_of_each_family...` 58 s, `power::every_switch_and_power_part...` 35, `steps::a_slow_ramp_is_drawn...` 25,
+`logic_start::a_ring_turns...` 21, `interfaces::every_converter_and_meter...` 21, `signals::every_block...` 21,
+`gate_flip_flops::every_form_of_flip_flop...` 20. P1 needs one line where the bus is run, P2 one refusal.
+
+Not judged: the browser files other than the verifier's own, the native window, noise and periodic state with these types.
+
 # Delivery 8 (switches and power electronics): verification 1
 
 Verdict: **FAIL**, for one grave finding: a three-phase motor joined to a three-phase source starts from the currents that the voltages of
