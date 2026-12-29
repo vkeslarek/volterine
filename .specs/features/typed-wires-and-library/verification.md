@@ -628,3 +628,27 @@ hide what should be read. Judged: `0488efd`.
 
 Tests: model 324 pass, 15 of `measure` in 13 s, those of changes 19 s in all, browser `tracks` 13 s (30 s with its start); none is over 20 s and none
 repeats another. Not checked: the whole gate, the native window, a drag of a track to another plot and Ctrl+click beyond the author's browser test, which passes.
+
+# Delivery 4 (logic tracks): verification 2
+
+Verdict: **PASS**, with three small defects of the repairs closed by the verifier in `70e26fb`. Judged: `fecb820`, on T1 to T5 and what they touch.
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| T1 | PASS | A bus that comes back at one instant shows a mark there: one at 0.45 ms, or 20, in the whole run and in windows of 0.8 ms, 8 us, 8 ns and 8 ps of the SVG; seen on the screen and in the PNG over the whole run |
+| T2 | PASS | An 8-bit count has 10 edges, as its CSV; the bus that comes back 40; the clock to the count 1 ns, over the run and between cursors; count to count 0 s; no change in the range, 0. Frequency, period, duty, rise, fall, overshoot and settling of a bus are refused: "a bus is a count: take one bit, as `bit(x, 0)`" |
+| T3 | PASS after repair | With the names of the bits beside a 32-bit bus the column B was still out of the panel, at 1360 and at 900 pixels |
+| T4 | PASS | 14 tracks: names whole in PNG and SVG, the legend in two rows |
+| T5 | PASS after repair | Refused with the bits there are, typed, inside a measurement, and in the saved tracks of bits 4 to 7 after the bus went from 8 to 4 |
+| Light | PASS | A, B and M1 are written once; a bit in a DC sweep steps at the point where it changes |
+
+Repaired by the verifier, with a line each in the test of `measure` or of `tracks`:
+
+- `period(bit(v(q8), 0))` was refused with the advice to take one bit, as every measurement of levels on an unfolded bit; it was right before T2. A bit
+  is a level again, so `bit(bit(x, 0), 1)` is refused too. A sum of two bits, `bit(a, 0) + bit(b, 0)`, is no longer drawn as one bit.
+- A bus times a voltage was taken as a count: 1524 edges, one for each row. It is a curve again: 20.
+- The readout: values of digital signals of more than 10 letters lose their middle (whole on hover), analog ones never, and the panel is 20 pixels wider.
+
+Left, light: `bit(v(q8) + 1, 8)` and a bit of a voltage are not refused, since neither has a width; the legend keeps a colour for each track.
+
+Tests: 15 of `measure` 12 s, model 325, browser `tracks`, `measure` and `results` pass, clippy, lint and format clean. Not run: the whole gate.
