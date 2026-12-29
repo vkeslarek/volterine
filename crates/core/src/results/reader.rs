@@ -108,9 +108,16 @@ pub struct ResultReader {
     stores: Mutex<HashMap<PathBuf, ResultStore>>,
     /// How many times each plot asked its spreads: a newer request of a plot ends its older one.
     spreads_asked: Mutex<HashMap<(PathBuf, String, u64), Arc<AtomicU64>>>,
+    /// The numbers read of the files of results.
+    pub(crate) counted: Arc<AtomicU64>,
 }
 
 impl ResultReader {
+    /// How many numbers were read of the files of results so far: what the work of an answer is counted by.
+    pub fn numbers_read(&self) -> u64 {
+        self.counted.load(Ordering::SeqCst)
+    }
+
     /// The stores.
     fn stores(&self) -> MutexGuard<'_, HashMap<PathBuf, ResultStore>> {
         self.stores.lock().unwrap_or_else(PoisonError::into_inner)
@@ -165,7 +172,7 @@ impl ResultReader {
         let manifest =
             Manifest::read(folder)?.ok_or_else(|| Refusal::new(format!("the result of `{analysis}` is gone")))?;
         let mut stores = self.stores();
-        let store = ResultReader::current(&mut stores, folder, manifest)?;
+        let store = ResultReader::current(&mut stores, folder, manifest, &self.counted)?;
         let manifest = &store.manifest;
         let dropped = manifest.state == ResultState::Running && !alive;
         let state = if dropped { ResultState::Stopped } else { manifest.state };
@@ -193,6 +200,7 @@ impl ResultReader {
         stores: &'stores mut HashMap<PathBuf, ResultStore>,
         folder: &Path,
         manifest: Manifest,
+        counted: &Arc<AtomicU64>,
     ) -> Result<&'stores mut ResultStore, Refusal> {
         let kept = stores
             .remove(folder)
@@ -203,7 +211,7 @@ impl ResultReader {
                 store.grow()?;
                 store
             }
-            None => ResultStore::open(folder, manifest)?,
+            None => ResultStore::counted(folder, manifest, counted)?,
         };
         Ok(stores.entry(folder.to_path_buf()).or_insert(store))
     }
@@ -224,7 +232,7 @@ impl ResultReader {
             return Err(Refusal::new("the result was replaced by another run"));
         }
         let mut stores = self.stores();
-        work(ResultReader::current(&mut stores, &folder, manifest)?)
+        work(ResultReader::current(&mut stores, &folder, manifest, &self.counted)?)
     }
 
     /// What a view of a span sees, as [`ResultStore::window`] gives it.

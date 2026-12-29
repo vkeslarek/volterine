@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::Read;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::refusal::Refusal;
 
@@ -15,10 +16,12 @@ const CHUNK: usize = 8192;
 pub(crate) struct Rows;
 
 impl Rows {
-    /// Gives `seen` each of the `rows` rows of `files`, a number of each file, until it breaks.
+    /// Gives `seen` each of the `rows` rows of `files`, a number of each file, until it breaks. The numbers read are
+    /// added to `counted`.
     pub(crate) fn each(
         files: &[PathBuf],
         rows: usize,
+        counted: &AtomicU64,
         mut seen: impl FnMut(&[f64]) -> ControlFlow<()>,
     ) -> Result<(), Refusal> {
         let damaged = || Refusal::new("the result is damaged: run again.");
@@ -39,6 +42,7 @@ impl Rows {
             for (file, buffer) in open.iter_mut().zip(&mut buffers) {
                 file.read_exact(&mut buffer[..8 * count]).map_err(|_| damaged())?;
             }
+            counted.fetch_add((count * open.len()) as u64, Ordering::Relaxed);
             for place in 0..count {
                 for (value, buffer) in row.iter_mut().zip(&buffers) {
                     let mut bytes = [0; 8];

@@ -3,6 +3,8 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +82,8 @@ struct Files {
     folder: PathBuf,
     /// The rows of each.
     rows: usize,
+    /// Where what is read is counted.
+    counted: Arc<AtomicU64>,
 }
 
 impl Files {
@@ -90,6 +94,7 @@ impl Files {
         if chunks.len() != self.rows || !rest.is_empty() {
             return Err("the result is damaged: run again.".to_string());
         }
+        self.counted.fetch_add(chunks.len() as u64, Ordering::Relaxed);
         Ok(chunks
             .iter()
             .map(|chunk| Sample::told(f64::from_le_bytes(*chunk)))
@@ -121,7 +126,7 @@ impl ResultReader {
         if let Some(found) = self.with(&columns, |store| Ok(store.derived(&key)))? {
             return Ok(Answered::Signal(ResultReader::entry(query, &found)));
         }
-        let (node, value) = match ResultReader::evaluated(query, &manifest, catalog, None) {
+        let (node, value) = match ResultReader::evaluated(query, &manifest, catalog, None, &self.counted) {
             Ok(done) => done,
             Err(stop) => return Ok(stop.into()),
         };
@@ -151,7 +156,7 @@ impl ResultReader {
             (Some(from), Some(to)) => Some([from, to]),
             _ => None,
         };
-        let (node, value) = match ResultReader::evaluated(query, &manifest, catalog, range) {
+        let (node, value) = match ResultReader::evaluated(query, &manifest, catalog, range, &self.counted) {
             Ok(done) => done,
             Err(stop) => return Ok(stop.into()),
         };
@@ -219,12 +224,14 @@ impl ResultReader {
         manifest: &Manifest,
         catalog: &Catalog,
         range: Option<[f64; 2]>,
+        counted: &Arc<AtomicU64>,
     ) -> Result<(Node, Value), Stop> {
         let node = Parser::read(&query.text).map_err(Stop::Wrong)?;
         let netlist = Netlist::of(&query.design, catalog);
         let files = Files {
             folder: ResultFolder::of(&query.directory, &query.analysis),
             rows: manifest.rows,
+            counted: Arc::clone(counted),
         };
         let names = Names {
             manifest,

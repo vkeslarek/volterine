@@ -174,6 +174,23 @@ fn a_window_is_the_plain_computation_on_uneven_rows() {
             }
         }
     }
+    // A window of 5 000 rows asked for more pixels than half of them is given as the rows themselves, and reads them:
+    // a time and a value of each. The store reads the whole index (4 375 numbers) and the whole pyramid (8 750) too.
+    let mut fresh = rising.store();
+    let span = Span {
+        from: rising.scale[1000],
+        to: rising.scale[5999],
+        pixels: 8000,
+        logarithmic: false,
+    };
+    let answer = fresh.window(&[0], span).expect("the rows");
+    let rows = answer[1] as u64;
+    assert!((5000..=5002).contains(&rows), "{rows} rows");
+    let read = fresh.numbers_read();
+    assert!(
+        (2 * rows + 13_125..2 * rows + 13_200).contains(&read),
+        "{read} read for {rows} rows"
+    );
 }
 
 #[test]

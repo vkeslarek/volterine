@@ -12,7 +12,9 @@ use crate::generator::Generator;
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOutput};
 use crate::project_folder::ProjectFolder;
 use crate::refusal::Refusal;
+use crate::results::derived::ExpressionQuery;
 use crate::results::manifest::SignalKind;
+use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::results::recording::{PlannedSignal, ResultRecorder};
 use crate::run_plan::RunPlan;
 
@@ -64,6 +66,54 @@ impl SampleResult {
             .finish(Some(&output), since.elapsed().as_secs_f64())
             .map_err(|fault| Refusal::new(fault.message))?;
         Ok(folder.directory)
+    }
+
+    /// The numbers a reader of its own reads of the sample's files for a summary, a window and a spread of two curves
+    /// and the mean of one, as a line for each.
+    fn work(directory: &Path, rows: usize, catalog: &Catalog) -> Result<Vec<String>, Refusal> {
+        let design: Design = serde_json::from_str(DESIGN).map_err(|error| Refusal::new(error.to_string()))?;
+        let reader = ResultReader::default();
+        let mut lines = Vec::new();
+        let mut read = |name: &str, before: u64| {
+            lines.push(format!("{name}: {} numbers read", reader.numbers_read() - before));
+        };
+        let listed = reader.list(directory, &design, catalog, &[]);
+        read("summary", 0);
+        let Some(summary) = listed.first() else {
+            return Err(Refusal::new("the sample has no result"));
+        };
+        let query = ColumnQuery {
+            directory: directory.to_path_buf(),
+            analysis: summary.analysis.clone(),
+            run: summary.run.clone(),
+            columns: vec![0, 1],
+            from: 0.0,
+            to: rows as f64 * STEP,
+            pixels: 858,
+            logarithmic: false,
+            first: 0,
+            count: 0,
+            plot: 0,
+        };
+        let before = reader.numbers_read();
+        reader.window(&query)?;
+        read("window, 2 curves", before);
+        let before = reader.numbers_read();
+        reader.spread(&query)?;
+        read("spread, 2 curves", before);
+        let before = reader.numbers_read();
+        let mean = ExpressionQuery {
+            directory: query.directory,
+            analysis: query.analysis,
+            run: query.run,
+            design,
+            text: "mean(out1)".to_string(),
+            from: None,
+            to: None,
+        };
+        reader.measurement(&mean, catalog)?;
+        read("mean", before);
+        Ok(lines)
     }
 
     /// The signal of place `place`.
@@ -159,6 +209,8 @@ pub struct SpeedSample {
     pub directory: PathBuf,
     /// The rows it has.
     rows: usize,
+    /// What the core reads to answer each thing the window asks of it first.
+    work: Vec<String>,
     /// The memory before, of this process and of those it started.
     before: std::sync::Mutex<Option<(u64, u64)>>,
 }
@@ -178,6 +230,7 @@ impl SpeedSample {
         let directory = SampleResult::write(&parent, rows, catalog)?;
         Ok(SpeedSample {
             parent,
+            work: SampleResult::work(&directory, rows, catalog)?,
             directory,
             rows,
             before: std::sync::Mutex::new(None),
@@ -198,6 +251,7 @@ impl SpeedSample {
             "Speed of the results area, {} rows of {SIGNALS} signals",
             self.rows
         )];
+        printed.extend(self.work.iter().cloned());
         printed.extend_from_slice(lines);
         let before = self.before.lock().ok().and_then(|before| *before);
         if let (Some((own, started)), Some((own_now, started_now))) = (before, ProcessMemory::resident()) {

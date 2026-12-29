@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
@@ -22,19 +24,25 @@ const CHUNK: usize = 1 << 16;
 /// The most rows one request of a table gives.
 const MOST_ROWS: usize = 100_000;
 
+/// The numbers read of the files of results, counted.
+pub(crate) type Read = Arc<AtomicU64>;
+
 /// A file of 64-bit numbers.
 struct Numbers {
     /// The file.
     file: File,
     /// Its path, for faults.
     path: PathBuf,
+    /// Where what is read of it is counted.
+    counted: Read,
 }
 
 impl Numbers {
     /// Opens the file at `path`.
-    fn open(path: PathBuf) -> Result<Numbers, Refusal> {
+    fn open(path: PathBuf, counted: &Read) -> Result<Numbers, Refusal> {
         let file = File::open(&path).map_err(|error| Refusal::file(&path, &error))?;
-        Ok(Numbers { file, path })
+        let counted = Arc::clone(counted);
+        Ok(Numbers { file, path, counted })
     }
 
     /// Its length in bytes.
@@ -70,6 +78,7 @@ impl Numbers {
             .read_exact_at(&mut bytes, offset)
             .map_err(|error| Refusal::file(&self.path, &error))?;
         let (chunks, _) = bytes.as_chunks::<8>();
+        self.counted.fetch_add(chunks.len() as u64, Ordering::Relaxed);
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
     }
 
@@ -288,6 +297,8 @@ pub struct ResultStore {
     spreads: HashMap<(usize, bool), (usize, [f64; 4])>,
     /// Rows every column holds.
     pub rows: usize,
+    /// The numbers read of its files.
+    counted: Read,
     /// 1 when the scale grows with the rows, -1 when it falls, as in a sweep downwards.
     direction: f64,
 }
@@ -295,11 +306,21 @@ pub struct ResultStore {
 impl ResultStore {
     /// Opens the result in `folder`, whose manifest is `manifest`.
     pub fn open(folder: &Path, manifest: Manifest) -> Result<ResultStore, Refusal> {
+        ResultStore::counted(folder, manifest, &Read::default())
+    }
+
+    /// How many numbers were read of its files so far.
+    pub fn numbers_read(&self) -> u64 {
+        self.counted.load(Ordering::SeqCst)
+    }
+
+    /// Opens the result in `folder`, counting what is read of it in `counted`.
+    pub(crate) fn counted(folder: &Path, manifest: Manifest, counted: &Read) -> Result<ResultStore, Refusal> {
         let series = (0..manifest.columns())
             .map(|column| {
                 Ok(Series {
-                    values: Numbers::open(ResultFolder::column(folder, column))?,
-                    blocks: Numbers::open(ResultFolder::pyramid(folder, column))?,
+                    values: Numbers::open(ResultFolder::column(folder, column), counted)?,
+                    blocks: Numbers::open(ResultFolder::pyramid(folder, column), counted)?,
                     pyramid: Vec::new(),
                     cached: None,
                 })
@@ -308,10 +329,11 @@ impl ResultStore {
         let mut store = ResultStore {
             folder: folder.to_path_buf(),
             manifest,
-            scale: Numbers::open(ResultFolder::scale(folder))?,
-            sixteenth: Numbers::open(ResultFolder::index(folder))?,
+            scale: Numbers::open(ResultFolder::scale(folder), counted)?,
+            sixteenth: Numbers::open(ResultFolder::index(folder), counted)?,
             index: Vec::new(),
             series,
+            counted: Arc::clone(counted),
             derived: HashMap::new(),
             spreads: HashMap::new(),
             rows: 0,
@@ -341,8 +363,8 @@ impl ResultStore {
             let number = self.series.len();
             ColumnWriter::whole(&self.folder, number, samples).map_err(|error| Refusal::file(&self.folder, &error))?;
             let mut series = Series {
-                values: Numbers::open(ResultFolder::column(&self.folder, number))?,
-                blocks: Numbers::open(ResultFolder::pyramid(&self.folder, number))?,
+                values: Numbers::open(ResultFolder::column(&self.folder, number), &self.counted)?,
+                blocks: Numbers::open(ResultFolder::pyramid(&self.folder, number), &self.counted)?,
                 pyramid: Vec::new(),
                 cached: None,
             };
@@ -641,8 +663,8 @@ impl ResultStore {
             return Ok(Measuring::Known([f64::NAN; 4]));
         };
         Ok(Measuring::Due(Measure {
-            scale: Numbers::open(ResultFolder::scale(&self.folder))?,
-            values: Numbers::open(ResultFolder::column(&self.folder, column))?,
+            scale: Numbers::open(ResultFolder::scale(&self.folder), &self.counted)?,
+            values: Numbers::open(ResultFolder::column(&self.folder, column), &self.counted)?,
             rows: self.rows,
             column,
             extent,

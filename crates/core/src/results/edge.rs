@@ -58,7 +58,7 @@ impl ResultReader {
             ResultFolder::column(&folder, query.column),
         ];
         let (at, mut before, mut found) = (query.at, f64::NAN, None);
-        Rows::each(&files, manifest.rows, |values| {
+        Rows::each(&files, manifest.rows, &self.counted, |values| {
             let (place, value) = (values[0], values[1]);
             let changed = !before.is_nan() && value.to_bits() != before.to_bits();
             before = value;
@@ -118,7 +118,7 @@ impl ResultReader {
                 .map(|column| ResultFolder::column(&folder, *column)),
         );
         let mut held: Vec<Vec<f64>> = vec![Vec::new(); query.columns.len()];
-        Rows::each(&files, manifest.rows, |values| {
+        Rows::each(&files, manifest.rows, &self.counted, |values| {
             if values[0] > query.at {
                 return ControlFlow::Break(());
             }
