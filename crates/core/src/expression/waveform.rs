@@ -22,6 +22,9 @@ const UNLIKE: f64 = 0.9;
 const REPEATS: usize = 3;
 /// and how far from their mean, as a share of it, each may be.
 const ALIKE: f64 = 0.01;
+/// How far a curve that repeats is from itself one period later, on the mean, as a share of the distance between its least
+/// and its greatest value.
+const ANOTHER: f64 = 0.25;
 /// How many more periods, as a share, the swings count than the passes of the middle when they count cycles inside one.
 const APART: f64 = 0.5;
 /// How far past its middle, as a share of the step between its levels, a curve goes for a pass of it to count.
@@ -515,19 +518,37 @@ impl Points {
         Ok(passes)
     }
 
-    /// The periods of the curve, with what is to be said of them. A count stands when the curve repeats by it: the
-    /// passes of the middle of its levels, or the swings, which are of one size or die away. Where both do, the swings
-    /// stand, a slope moving the passes of a level; unless they count half as many again, which are cycles inside the
-    /// period. Where neither does, the passes of the middle are given with a note.
+    /// Whether the curve is near itself one `period` later: evenly spaced passes alone do not show it, a ripple on a
+    /// slower wave passing the middle as evenly on its way down as on its way up.
+    fn comes_back(&self, period: f64) -> bool {
+        let Ok((_, span)) = self.span() else {
+            return false;
+        };
+        let (mut apart, mut whole) = (0.0, 0.0);
+        for (x, y) in self.x.windows(2).zip(&self.y) {
+            if let Ok(later) = self.value_at(x[0] + period) {
+                apart += (x[1] - x[0]) * (later - y).abs();
+                whole += x[1] - x[0];
+            }
+        }
+        apart <= ANOTHER * span * whole
+    }
+
+    /// The periods of the curve, with what is to be said of them. A count stands when the curve repeats by it, its
+    /// periods alike and the curve near itself one later: the passes of the middle of its levels, or the swings, which
+    /// are of one size or die away. Where both do, the swings stand, a slope moving the passes of a level; unless they
+    /// count half as many again, which are cycles inside the period. Where neither does, the passes of the middle are
+    /// given with a note.
     fn periods(&self) -> Result<(Periods, Option<String>), String> {
         let middle = Periods::of(self.middle()?);
-        let swings = Periods::of(self.swings()?).filter(|found| found.repeat() && found.steady());
+        let repeats = |found: &Periods| found.repeat() && self.comes_back(found.mean());
+        let swings = Periods::of(self.swings()?).filter(|found| found.steady() && repeats(found));
         let found = match (middle, swings) {
-            (Some(middle), Some(swings)) if middle.repeat() => {
+            (Some(middle), Some(swings)) if repeats(&middle) => {
                 let near = (middle.mean() / swings.mean() - 1.0).abs() < APART;
                 (if near { swings } else { middle }, None)
             }
-            (Some(middle), _) if middle.repeat() => (middle, None),
+            (Some(middle), _) if repeats(&middle) => (middle, None),
             (_, Some(swings)) => (swings, None),
             (Some(middle), None) => {
                 let note = middle.note();

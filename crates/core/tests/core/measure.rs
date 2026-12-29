@@ -529,6 +529,16 @@ fn periods_of_uneven_curves_are_all_counted() {
                 shaped(&|time| fast(time) + 0.6 * (TAU * 60e3 * time).sin()),
             ),
             Signal::of("hiss", "V", hiss),
+            Signal::of(
+                "slower",
+                "V",
+                shaped(&|time| fast(time) + 2.0 * (TAU * 5e3 * time).sin()),
+            ),
+            Signal::of(
+                "second",
+                "V",
+                shaped(&|time| fast(time) + 0.8 * (TAU * 40e3 * time).sin()),
+            ),
         ],
     );
     written.holds("frequency(modulated)", 20e3, "Hz", 1e-3);
@@ -538,6 +548,7 @@ fn periods_of_uneven_curves_are_all_counted() {
     // A curve that repeats is counted by the passes of its middle, another by its swings, each rise at its own.
     written.holds("frequency(third)", 20e3, "Hz", 1e-3);
     written.holds("frequency(hiss)", 10e3, "Hz", 1e-3);
+    written.holds("frequency(second)", 20e3, "Hz", 1e-3);
     for text in ["third", "hiss"] {
         assert!(
             written.answer(&format!("frequency({text})"), None)["number"]["note"].is_null(),
@@ -578,6 +589,8 @@ fn periods_of_uneven_curves_are_all_counted() {
         "period(missed) * 2",
         "frequency(mixed)",
         "duty(mixed)",
+        // Evenly spaced passes of a curve that is another one period later.
+        "frequency(slower)",
     ] {
         let note = written.answer(text, None)["number"]["note"].clone();
         let note = note.as_str().unwrap_or_else(|| panic!("{text}: no note"));
