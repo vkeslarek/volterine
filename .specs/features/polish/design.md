@@ -47,11 +47,11 @@ has two axes. The same holds in the PNG and the SVG, which use the same layout.
 
 | Place | Left for | Rule here |
 | --- | --- | --- |
-| **The run slot** of the top line, between the words of the result and the window buttons | `live-and-fast` T10 (Pause, Continue, Stop), T11 (Follow), and the bench strip B1 to B4 (the clock of the simulated time, the pace) | Part 1 makes the slot a component of its own (`RunSlot`) that today holds Run again and Cancel. Nothing else is put there. |
+| **The run slot** of the top line, between the words of the result and the window buttons | `live-and-fast` T10 (Pause, Continue, Stop), T11 (Follow), and the bench's B2 and B4 (the clock of the simulated time, the pace) | Part 1 makes the slot a component of its own (`RunSlot`) that today holds Run again and Cancel. Nothing else is put there. |
 | **The corner of the plot** inside the frame, top right | T6 (the mark "Fast · 2 µs") | The tools row is outside the frame; no button is drawn in that corner. |
-| **A kind of pane** | The scope, bench step 2 (B5 to B7) | The kinds of plot stay a list in one place (`Plot.ts`); a new kind brings its own body and uses the same tools row and Readings. Part 2 does not assume that a pane has the run's time as its axis: the tool asks the pane what a drag means. |
+| **A kind of pane** | The scope, bench step 2 (B6) | The kinds of plot stay a list in one place (`Plot.ts`); a new kind brings its own body and uses the same tools row and Readings. Part 2 does not assume that a pane has the run's time as its axis: the tool asks the pane what a drag means. |
 | **A line of the Readings** | T6 (`~` before a number of a fast run), VL-12 ("so far") | A reading is a record `{ name, value, unit, mark }`; `mark` is empty today. The words before a value are written in one place (`Readings.ts`). |
-| **The sheet** | The values of the moment and the colours of the levels (B2, B3) | Nothing of this feature draws values on the sheet. |
+| **The sheet** | The values of the moment and the colours of the levels (bench B2, B3) | Nothing of this feature draws values on the sheet. |
 
 ## 6. What is not decided here
 
