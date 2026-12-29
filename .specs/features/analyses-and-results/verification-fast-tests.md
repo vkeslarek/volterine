@@ -104,3 +104,79 @@ loaded machine; they are not disproved.
 
 The proofs were not run, neither `quick`, `heavy` nor `npm run proofs`. No quiet machine was at hand, so neither the author's times nor the
 suite's steadiness on one were measured. No native window was opened.
+
+# The second time: the repairs, on the joined branch
+
+Verdict: **FAIL**, for one fault of the joined program (J1). T1 and T2 are closed, and the saves are right.
+
+Judged: `chore/join-deliveries` at d947b10, narrowly: the saves, the two browser files, the mutations that went unseen, and the joined
+program used in the browser. Not the whole gate.
+
+## J1. No operating point when a sum or a product takes one voltage and one signal
+
+1. New project. Place a Sum, a DC voltage of 5 V with its ground, and a Constant.
+2. Wire the voltage to the first input of the Sum and the Constant to the second; the output of the Sum to a resistor to ground. The window says "No problems".
+3. Run an operating point.
+4. Expected: the voltages. Seen: "Failed", with four faults that no person can act on:
+
+```text
+B1: E0900 unexpected `[`, expected `:`
+B1: E0900 unexpected identifier `_metered`, expected `,`, `;`, `]` or an operator
+B1: E0900 unexpected identifier `_metered`, expected `)`, `,` or an operator
+B1: E0900 unexpected `[`, expected `{`, an operator, `::`, `:` or `@`
+```
+
+The same with the inputs exchanged, with a Product, and with a logic output into one input of a Sum fed by a Sine wave. With both inputs on
+one voltage it runs, and a Gain runs. AC runs on the same sheets, and so did the transient of the sheet with the logic output.
+
+The cause: `Generator::meters` names the meter of a terminal by its port, and `B1_u[0]_metered` is no name. It needs the meters of the operating point and a
+block with a list of inputs on an electrical net: a reference voltage beside a signal is what a control loop starts with. The same line is
+in `feature/signal-blocks` and `feature/logic-library`, whose verdicts did not meet it.
+
+The cheapest row: in an operating point of the core tests that has a Sum, feed one input from a voltage and the other from a block, and
+hold the output. The name must also stay free of the names of the drawing, as `free` does now.
+
+## The saves (T1)
+
+Read, and tried with the answers held back:
+
+| Case | Seen |
+|---|---|
+| Two projects saved at once, answered crosswise | Each on disk as drawn; neither marked as the other |
+| An edit while a save travels | The older is on disk, the tab stays marked as not saved |
+| A failure in the middle | Told, and the newest still goes |
+| The last one fails | Told, still marked, and a later save writes it |
+| Closing while it travels | Closes after the answer; asks when there is an edit or the save failed, once for two presses |
+| "Save and close" with an older save on its way | Closes after the newest is on disk |
+| Closing without saving, then opening at once | The opening waits for the save |
+| A run while two saves wait | Starts once, with the newest on disk |
+| A run whose save fails | Not started, and told |
+| The tab closed while a run waits for its save | The save lands, and the job is cancelled |
+
+In the browser: three saves with an undo and a redo between them, then closed at once and opened: the newest value is on disk.
+
+Every wait ends with the answer of a save, or with its refusal. A core that never answers would hold the closing of that tab and every opening; a
+server that ends refuses, so no such case was found.
+
+`palette.test.ts` and `usability.test.ts` with three workers: 55 of 55, three times (39 to 48 s, load 11 to 19).
+
+## The mutations (T2)
+
+All five that went unseen are seen now: undo without the probes; the current of a copied part; its sentence; the limit of steps sent only
+when given; the imaginary part of a pole in Hz. `CLAUDE.md` says when the proofs are run.
+
+## The joined program
+
+One sheet: a clock into a 4-bit counter with its constants, a sine wave less the clock through a logic output, a first-order lag, then 1 kΩ and
+1 µF. The converter was offered and taken.
+
+- A transient of 20 ms: at five times the lag is within 0.001 V, and the capacitor within 0.0004 V, of an integration by hand. The counter goes 1 to 15 and back to 0.
+- A maximum, an expression of the counter, a name that is not there told with a suggestion, and the numbers taken out as CSV: right.
+- Six steps undone and redone give the same drawing. AC says that it holds the counter. Reopened, the result is there with its age.
+- A second project drawn while the first runs: both saved, and the run ends in its own.
+- The operating point: J1.
+
+## Frictions
+
+1. After a save that failed, the sentence stays in the status line once a later one has gone well. As on `main`.
+2. The export menu of the results, in a window of 1500 pixels, shows the box of "Light colours" without its words, which run off the right edge.
