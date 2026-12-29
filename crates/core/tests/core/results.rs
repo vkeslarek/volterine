@@ -260,6 +260,18 @@ fn a_peak_of_one_row_in_ten_million_shows_at_every_zoom() {
         }
     }
     assert_eq!(store.values(&[0], peak as f64, false).expect("a value"), [9.0]);
+    // Columns of pixels that stand near one another are read at once: of thousands of places, a few reads.
+    let mut fresh = written.store();
+    let span = Span {
+        from: 3_000_000.0,
+        to: 3_200_000.0,
+        pixels: 858,
+        logarithmic: false,
+    };
+    let before = fresh.reads_made();
+    fresh.window(&[0], span).expect("a window");
+    let reads = fresh.reads_made() - before;
+    assert!(reads <= 100, "{reads} reads");
 }
 
 #[test]
