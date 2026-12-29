@@ -123,17 +123,23 @@ describe("the results area", () => {
 
   it("reads two cursors, marks a place, zooms at the wheel and a box, and fits with F", async () => {
     await Area.ran("cursors");
-    await Area.over(0.25, 0.4);
+    await Area.over(0.9, 0.4);
     await bench.page.keyboard.press("a");
     const readout = bench.results.locator(".readout");
-    // The first cursor opens the readings, which narrows the plot: the next place is taken on the plot as it is then.
+    // The first cursor opens the readings under the hand: with the hand at rest the next key marks the same place.
     await readout.locator("table").waitFor();
+    await bench.page.keyboard.press("m");
+    await readout.locator(".marker-row").waitFor();
+    const first = /A ([\d.]+ µs)/.exec(await readout.innerText())?.[1];
+    expect(await readout.locator(".marker-row").innerText()).toContain(first);
+    await Area.over(0.25, 0.4);
+    await bench.page.keyboard.press("a");
     await Area.over(0.75, 0.4);
     await bench.page.keyboard.press("b");
     await expect.poll(() => readout.innerText()).toContain("1/Δx");
     expect(await readout.innerText()).toMatch(/Δx\s+[\d.]+ µs/);
     await bench.page.keyboard.press("m");
-    await expect.poll(() => readout.getByRole("textbox", { name: "Name of M1" }).count()).toBe(1);
+    await expect.poll(() => readout.getByRole("textbox", { name: "Name of M2" }).count()).toBe(1);
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-cursors.png") });
     const lines = () => bench.results.locator('[data-mark="A"] line').getAttribute("x1");
     const before = Number(await lines());
