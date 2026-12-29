@@ -20,7 +20,7 @@ impl Made {
             .with(
                 "palette/one.json",
                 &format!(
-                    r#"{{{waveforms}, "namespaces": {{"A": "x"}}, "parts": [{}]}}"#,
+                    r#"{{{waveforms}, "meter": {{"model": "A", "params": {{}}}}, "namespaces": {{"A": "x"}}, "parts": [{}]}}"#,
                     Made::part("a")
                 ),
             )

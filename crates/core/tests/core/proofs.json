@@ -28,7 +28,7 @@
         {"d": -0.02, "g": 3.5, "s": 0.0, "b": -0.5}
       ],
       "regions": [],
-      "params": {}
+      "params": {"corsrd": "0"}
     },
     "power": {
       "parts": ["nmos-power", "pmos-power"],
@@ -161,7 +161,7 @@
         {"d": -0.6, "g": 3.0, "s": 0.0, "b": -0.05}
       ],
       "regions": [],
-      "params": {}
+      "params": {"corsrd": "0"}
     },
     "lateral-tied": {
       "parts": ["nmos", "pmos"],
@@ -172,7 +172,7 @@
         {"d": -0.3, "g": 2.0, "s": 0.0}
       ],
       "regions": [],
-      "params": {}
+      "params": {"corsrd": "0"}
     },
     "power-diode": {
       "parts": ["nmos-power", "pmos-power"],

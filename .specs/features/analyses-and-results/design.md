@@ -197,9 +197,11 @@ be read there is no region. A model set to keep its resistances inside its equat
 HiSIM 2 and HV with their analytic `corsrd`) has none. The limit under which a part is cut off is told in the region's hint.
 
 **The body diode.** An output (or body) conductance is the slope of the terminal current: a model that reports `gbd` and `gbs`
-has them in its formula, `tied` being the one for a reversed channel whose bulk is the source's. For one that does not (VDMOS,
-BSIM3 v1), `diode` names its diode currents and no value is shown while one carries. A model whose own derivatives are not
-the current's slopes on a reversed channel (`forward_only`: HiSIM HV v1) shows none there.
+has them in its formula, `tied` being the one for a reversed channel whose bulk and source are one net (two nets at one
+voltage are not tied). For one that does not (VDMOS, BSIM3 v1), `diode` names its diode currents and a value is held back
+when the conductance one of them adds, its slope at the point, is over a thousandth of it: `I`/25 mV forward; none backward
+while the current is no more than a leak of 1 nS drives, and as forward past that (breakdown). A value held back shows a
+mark that gives the reason; a value the model does not report is not listed.
 
 A junction's current is what the model reports (`cbe`, `cbc`; VBIC from `gpi`, `gmu` and `kT/q`). When neither accounts for what
 the terminals carry, or a model gives no threshold, no region is said.
