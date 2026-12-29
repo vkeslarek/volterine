@@ -516,6 +516,8 @@ fn periods_of_uneven_curves_are_all_counted() {
             Signal::of("coil", "A", shaped(&coil)),
             Signal::of("ringing", "V", shaped(&Shape::ringing)),
             Signal::of("noisy", "V", noisy),
+            Signal::of("sloped", "V", shaped(&|time| fast(time) + 5e3 * time)),
+            Signal::of("mixed", "V", shaped(&|time| fast(time) + (TAU * 27e3 * time).sin())),
             Signal::of(
                 "buried",
                 "V",
@@ -551,7 +553,7 @@ fn periods_of_uneven_curves_are_all_counted() {
         right || !buried["reason"].is_null() || !buried["number"]["note"].is_null(),
         "{buried}"
     );
-    for text in ["dying", "raised", "riding"] {
+    for text in ["dying", "raised", "riding", "sloped"] {
         written.holds(&format!("frequency({text})"), 20e3, "Hz", 1e-3);
         assert!(
             written.answer(&format!("frequency({text})"), None)["number"]["note"].is_null(),
@@ -565,9 +567,18 @@ fn periods_of_uneven_curves_are_all_counted() {
             .unwrap_or_else(|| panic!("{text}: {answer}"));
         // Too few periods to show that the curve repeats: the number is right, or it says that it may not be.
         let right = (found / (ringing / TAU) - 1.0).abs() < 1e-3;
-        assert!(right || !answer["number"]["note"].is_null(), "{text}: {answer}");
+        let few = answer["number"]["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("few periods"));
+        assert!(right || few, "{text}: {answer}");
     }
-    for text in ["frequency(missed)", "duty(missed)", "period(missed) * 2"] {
+    for text in [
+        "frequency(missed)",
+        "duty(missed)",
+        "period(missed) * 2",
+        "frequency(mixed)",
+        "duty(mixed)",
+    ] {
         let note = written.answer(text, None)["number"]["note"].clone();
         let note = note.as_str().unwrap_or_else(|| panic!("{text}: no note"));
         assert!(note.contains("does not repeat evenly"), "{text}: {note}");

@@ -22,6 +22,8 @@ const UNLIKE: f64 = 0.9;
 const REPEATS: usize = 3;
 /// and how far from their mean, as a share of it, each may be.
 const ALIKE: f64 = 0.01;
+/// How many more periods, as a share, the swings count than the passes of the middle when they count cycles inside one.
+const APART: f64 = 0.5;
 /// How far past its middle, as a share of the step between its levels, a curve goes for a pass of it to count.
 const HYSTERESIS: f64 = 0.05;
 /// The last part of a range that a settled curve keeps within its band.
@@ -138,10 +140,12 @@ impl Periods {
     fn note(&self) -> String {
         let shortest = self.lengths().fold(f64::INFINITY, f64::min);
         let longest = self.lengths().fold(0.0, f64::max);
-        format!(
-            "The curve does not repeat evenly, or holds too few periods to tell, from {shortest:.3e} s to \
-             {longest:.3e} s: this is the mean over the whole ones."
-        )
+        let said = if self.starts.len() > REPEATS {
+            "The curve does not repeat evenly"
+        } else {
+            "There are too few periods to tell whether the curve repeats"
+        };
+        format!("{said}, from {shortest:.3e} s to {longest:.3e} s: this is the mean over the whole ones.")
     }
 }
 
@@ -511,29 +515,31 @@ impl Points {
         Ok(passes)
     }
 
-    /// The periods of the curve, with what is to be said of them. The passes of the middle stand when the curve
-    /// repeats by them; else the swings, when it repeats by those and they are of one size or die away; else the passes
-    /// of the middle, which the swings must bear out or a note goes with them.
+    /// The periods of the curve, with what is to be said of them. A count stands when the curve repeats by it: the
+    /// passes of the middle of its levels, or the swings, which are of one size or die away. Where both do, the swings
+    /// stand, a slope moving the passes of a level; unless they count half as many again, which are cycles inside the
+    /// period. Where neither does, the passes of the middle are given with a note.
     fn periods(&self) -> Result<(Periods, Option<String>), String> {
         let middle = Periods::of(self.middle()?);
-        if middle.as_ref().is_some_and(Periods::repeat)
-            && let Some(middle) = middle
-        {
-            return Ok((middle, None));
-        }
-        let swings = Periods::of(self.swings()?);
-        if swings.as_ref().is_some_and(|found| found.repeat() && found.steady())
-            && let Some(swings) = swings
-        {
-            return Ok((swings, None));
-        }
-        let middle = middle.ok_or_else(|| {
-            "Less than one period in this range: it needs two passes of the middle the same way.".to_string()
-        })?;
-        let mean = middle.mean();
-        let agreed = swings.is_some_and(|found| (found.mean() - mean).abs() <= ALIKE * mean);
-        let note = (!agreed).then(|| middle.note());
-        Ok((middle, note))
+        let swings = Periods::of(self.swings()?).filter(|found| found.repeat() && found.steady());
+        let found = match (middle, swings) {
+            (Some(middle), Some(swings)) if middle.repeat() => {
+                let near = (middle.mean() / swings.mean() - 1.0).abs() < APART;
+                (if near { swings } else { middle }, None)
+            }
+            (Some(middle), _) if middle.repeat() => (middle, None),
+            (_, Some(swings)) => (swings, None),
+            (Some(middle), None) => {
+                let note = middle.note();
+                (middle, Some(note))
+            }
+            (None, None) => {
+                return Err(
+                    "Less than one period in this range: it needs two passes of the middle the same way.".to_string(),
+                );
+            }
+        };
+        Ok(found)
     }
 
     /// The mean period.
