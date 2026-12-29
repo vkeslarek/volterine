@@ -6,8 +6,10 @@
     "Inverter": "logic",
     "AndGate": "logic",
     "OrGate": "logic",
-    "DFlipFlop": "logic"
+    "DFlipFlop": "logic",
+    "Settled": "logic"
   },
+  "settled": "Settled",
   "parts": [
     {
       "id": "clock", "rate_param": "frequency",
@@ -33,7 +35,7 @@
       "common": ["level"]
     },
     {
-      "id": "buffer", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "id": "buffer", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["gate", "logic gate"],
       "title": "Buffer",
       "letter": "U",
@@ -44,7 +46,7 @@
       "common": ["delay"]
     },
     {
-      "id": "inverter", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "id": "inverter", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["not gate", "logic gate"],
       "title": "Inverter (NOT)",
       "letter": "U",
@@ -55,7 +57,7 @@
       "common": ["delay"]
     },
     {
-      "id": "and", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "id": "and", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["gate", "and gate", "logic gate"],
       "title": "AND",
       "letter": "U",
@@ -67,7 +69,7 @@
       "common": ["delay"]
     },
     {
-      "id": "or", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
+      "id": "or", "settled_port": "free", "loop_param": "looped", "level_param": "starts", "level_signal": "value", "delay_param": "delay",
       "names": ["gate", "or gate", "logic gate"],
       "title": "OR",
       "letter": "U",

@@ -29,7 +29,7 @@ digital for LogicInput {
 }
 
 /// Drives a node to a low or a high voltage through a resistance, a delay after its level changes.
-pub module LogicOutput(in d: Bit, y: Electrical) {
+pub module LogicOutput(in d: Bit, y: Electrical, in free: Bit) {
     /// Voltage of a low level [V].
     low: f64 = 0.0;
     /// Voltage of a high level [V].
@@ -44,7 +44,6 @@ pub module LogicOutput(in d: Bit, y: Electrical) {
     looped: bool = false;
     /// The level it holds.
     starts: bool = false;
-    signal free: Bit = false;
     signal value: Bit;
     value = d;
     signal driven: Bit = false;
@@ -52,9 +51,6 @@ pub module LogicOutput(in d: Bit, y: Electrical) {
 }
 
 digital for LogicOutput {
-    on settle() && looped {
-        free <- true;
-    }
     on init() && looped {
         driven <- starts;
     }

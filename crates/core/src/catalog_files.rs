@@ -59,6 +59,9 @@ struct GroupFile {
     /// The supply symbols.
     #[serde(default)]
     supplies: Vec<Supply>,
+    /// The module that says the first point has settled; one group gives it.
+    #[serde(default)]
+    settled: Option<String>,
     /// Its parts, in the order shown.
     parts: Vec<Part>,
 }
@@ -76,6 +79,8 @@ struct Gathered {
     waveforms: Option<(String, Waveforms)>,
     /// The supply symbols.
     supplies: Vec<Supply>,
+    /// The module that says the first point has settled and the file that gave it.
+    settled: Option<(String, String)>,
     /// The parts.
     parts: Vec<Part>,
     /// The file of each part, by id.
@@ -95,6 +100,13 @@ impl Gathered {
                 return Err(Refusal::new(message));
             }
             self.waveforms = Some((path.to_string(), waveforms));
+        }
+        if let Some(settled) = file.settled {
+            if let Some((first, _)) = &self.settled {
+                let message = format!("`catalog/{path}`: `settled` is given in `catalog/{first}` already");
+                return Err(Refusal::new(message));
+            }
+            self.settled = Some((path.to_string(), settled));
         }
         for mut part in file.parts {
             if !part.group.is_empty() {
@@ -206,6 +218,7 @@ impl CatalogFiles {
             namespaces: gathered.namespaces,
             carried: gathered.carried,
             waveforms,
+            settled: gathered.settled.map(|(_, module)| module),
             model_starts: gathered.model_starts,
             supplies: gathered.supplies,
             parts: gathered.parts,

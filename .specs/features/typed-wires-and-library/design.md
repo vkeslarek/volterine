@@ -186,6 +186,10 @@ The rule of every part of the library, those to come included:
      own round, and more would turn the ring faster than its delays allow. It is held only when no other loop at fault
      feeds the ring, which may settle once that one turns. The other analyses fail with a fault that asks for a
      transient.
+   - A gate that holds a level acts in an operating point or a sweep once the first point has settled. One `Settled`
+     module tells all gates of the sheet so (`settled` of the palette, joined to the `settled_port` of each), and it is
+     placed only when the drawing has a closed loop with a gate on it: that depends on the wires alone, not on any
+     value. An event of its own in each gate doubled the time of a transient of 200 gates or more.
    - Every level comes from Piperine's own start (the first row of the transient, or the operating point), so a loop
      through the analog circuit is searched like any other and no table of the parts is kept. What is held is a param of
      the run: `loop_param`, `level_param` and `level_signal` of the palette, `looped`, `starts` and `value` of the

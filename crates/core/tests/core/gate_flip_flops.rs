@@ -387,3 +387,44 @@ fn an_oscillator_whose_only_delay_is_that_of_the_logic_output_runs() {
         }
     }
 }
+
+#[test]
+fn a_flip_flop_of_gates_divides_the_pulses_of_a_width_modulated_source() {
+    // Pulses of 5 V, 300 ns wide each 1 us, the first at 3 us, read by a logic input: the clock of six NAND gates.
+    let mut gates = Gates::new();
+    gates.flip_flop("", Made::SixNand, Delayed::Both, "pwm");
+    let mut drawing = gates
+        .drawing
+        .part("V1", "voltage-pulse", [0, 0])
+        .part("X1", "logic-input", [10, 0])
+        .net("wave", &["V1.p", "X1.a"])
+        .net("gnd", &["V1.n"])
+        .net("pwm", &["X1.d"])
+        .voltage("CK", "X1.d")
+        .voltage("Q", "Qi.y");
+    let source = drawing.design.components.iter_mut().find(|placed| placed.name == "V1");
+    let params = &mut source.expect("V1").waveform.as_mut().expect("a pulse").params;
+    for (name, value) in [
+        ("v1", "0"),
+        ("v2", "5"),
+        ("td", "3u"),
+        ("tr", "1n"),
+        ("tf", "1n"),
+        ("pw", "0.3u"),
+        ("per", "1u"),
+    ] {
+        params.insert(name.to_string(), value.to_string());
+    }
+    let curves = Curves::of(drawing.design, "11.4u");
+    let clocks = Gates::rises(&curves, "CK");
+    let edges = curves.edges("Q");
+    assert_eq!((clocks, edges.len()), (9, 9), "{edges:?}");
+    assert!(edges.first().is_some_and(|edge| edge.0 > 3e-6), "{edges:?}");
+    assert!(
+        edges
+            .windows(2)
+            .all(|pair| (pair[1].0 - pair[0].0 - 1e-6).abs() < 20e-9),
+        "{edges:?}"
+    );
+    assert_eq!(curves.notes, Vec::<String>::new());
+}

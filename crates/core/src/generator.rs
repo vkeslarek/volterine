@@ -9,6 +9,7 @@ use crate::design::{Component, Design, Measures, Params, Probe};
 use crate::issue::Issue;
 use crate::kept_names::KeptNames;
 use crate::library::{CarriedFile, Library};
+use crate::loops::Loops;
 use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
@@ -74,6 +75,17 @@ struct Wiring<'design> {
     types: &'design WireTypes,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
+    /// How the drawing says that the first point has settled, when a part of it waits for that.
+    settled: Option<Settled>,
+}
+
+/// What joins the parts that wait for the first point to settle.
+struct Settled {
+    /// The net of their `settled_port`.
+    net: String,
+    /// The name of the instance that drives it, for a drawing with a closed loop among them: with none, no part of it
+    /// holds a level and nothing drives the net.
+    driver: Option<String>,
 }
 
 impl Wiring<'_> {
@@ -216,6 +228,7 @@ impl<'catalog> Generator<'catalog> {
         }
         let wiring = Wiring {
             senses: Generator::senses(design, &netlist),
+            settled: self.settled(design, &netlist),
             netlist: &netlist,
             types: &self.catalog.wire_types,
         };
@@ -440,13 +453,38 @@ impl<'catalog> Generator<'catalog> {
                     .chars()
                     .map(|each| if each.is_ascii_alphanumeric() { each } else { '_' })
                     .collect();
-                let mut name = format!("{stem}_sense");
-                while taken.contains(name.as_str()) {
-                    name.push('_');
-                }
+                let name = Generator::free_name(&format!("{stem}_sense"), &taken);
                 (terminal, name)
             })
             .collect()
+    }
+
+    /// The net of the `settled_port` of the parts that have one, and its driver when one of them is on a closed loop.
+    fn settled(&self, design: &Design, netlist: &Netlist) -> Option<Settled> {
+        let waits = |id: &str| self.catalog.part(id).is_some_and(|part| part.settled_port.is_some());
+        if !design.components.iter().any(|component| waits(&component.part)) {
+            return None;
+        }
+        let nets = netlist.nets.iter().map(|net| net.name.as_str());
+        let parts = design.components.iter().map(|component| component.name.as_str());
+        let mut taken: BTreeSet<&str> = nets.chain(parts).collect();
+        let net = Generator::free_name("settled", &taken);
+        taken.insert(&net);
+        let driven = Loops::of(design, netlist, self.catalog)
+            .looped_kinds()
+            .into_iter()
+            .any(waits);
+        let driver = driven.then(|| Generator::free_name("settled_start", &taken));
+        Some(Settled { net, driver })
+    }
+
+    /// `stem`, with as many `_` after it as keep it apart from the names `taken`.
+    fn free_name(stem: &str, taken: &BTreeSet<&str>) -> String {
+        let mut name = stem.to_string();
+        while taken.contains(name.as_str()) {
+            name.push('_');
+        }
+        name
     }
 
     /// The text of a design without faults.
@@ -461,6 +499,7 @@ impl<'catalog> Generator<'catalog> {
                 Some((component.name.as_str(), line))
             })
             .collect();
+        let driver = self.settled_driver(wiring, &mut imports);
         let carried = Library::files(imports.keys().filter_map(|namespace| namespace.strip_prefix(CARRIED)));
         let mut writing = Writing::default();
         writing.line(HEADER.trim_end());
@@ -469,9 +508,12 @@ impl<'catalog> Generator<'catalog> {
         writing.imports(&imports);
         writing.line(format!("/// The design `{package}`."));
         writing.line("pub module Top() {");
-        Generator::write_signals(&mut writing, wiring);
+        self.write_signals(&mut writing, wiring);
         for (name, line) in instances {
             writing.element_line(name, line);
+        }
+        if let Some(line) = driver {
+            writing.line(line);
         }
         writing.line("}");
         Generator::write_branches(&mut writing, design, wiring);
@@ -482,8 +524,18 @@ impl<'catalog> Generator<'catalog> {
         }
     }
 
-    /// The declarations of the nets, then of the sense nets.
-    fn write_signals(writing: &mut Writing, wiring: &Wiring<'_>) {
+    /// `let settled_start = Settled(settled);`, and its import, for a drawing that drives the net.
+    fn settled_driver(&self, wiring: &Wiring<'_>, imports: &mut Imports) -> Option<String> {
+        let settled = wiring.settled.as_ref()?;
+        let driver = settled.driver.as_ref()?;
+        let module = self.catalog.module(self.catalog.palette.settled.as_ref()?)?;
+        Generator::import(module, imports);
+        let written = Generator::written_name(module);
+        Some(format!("    let {driver} = {written}({});", settled.net))
+    }
+
+    /// The declarations of the nets, then of the sense nets, then of the net that says the start has settled.
+    fn write_signals(&self, writing: &mut Writing, wiring: &Wiring<'_>) {
         let mut names: Vec<&str> = wiring.netlist.nets.iter().map(|net| net.name.as_str()).collect();
         names.retain(|name| *name != GROUND);
         names.sort_by_key(|name| NaturalOrder::key(name));
@@ -495,6 +547,13 @@ impl<'catalog> Generator<'catalog> {
             let net = wiring.netlist.terminal_nets.get(terminal);
             let nature = net.map(|net| wiring.nature(net)).unwrap_or_default();
             writing.element_line(component, format!("    signal {name}: {nature};"));
+        }
+        let module = self.catalog.palette.settled.as_ref();
+        let port = module.and_then(|name| self.catalog.module(name)?.ports.first());
+        if let (Some(settled), Some(port)) = (&wiring.settled, port) {
+            // With nothing to drive it, it says of itself that the start has not settled, which no part then asks.
+            let undriven = settled.driver.as_ref().map_or(" = false", |_| "");
+            writing.line(format!("    signal {}: {}{undriven};", settled.net, port.nature));
         }
     }
 
@@ -558,6 +617,8 @@ impl<'catalog> Generator<'catalog> {
                     .collect::<Option<_>>()?;
                 length = Some(places.len());
                 written.push(format!("[{}]", places.join(", ")));
+            } else if part.settled_port.as_ref() == Some(&port.name) {
+                written.push(wiring.settled.as_ref()?.net.clone());
             } else {
                 written.push(Generator::port_net(&component.name, part, &port.name, wiring)?.to_string());
             }

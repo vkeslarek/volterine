@@ -41,6 +41,17 @@ digital for Started {
     }
 }
 
+/// For every gate that holds a level through the start: `free` once the first point has settled, which is when a gate
+/// with `looped` begins to act in an operating point or a DC sweep. A drawing places one for all its gates, and only
+/// when it has a closed loop, so that no other pays for it.
+pub module Settled(out free: Bit = false) {}
+
+digital for Settled {
+    on settle() && !free {
+        free <- true;
+    }
+}
+
 /// A square wave between low and high.
 pub module Clock(out q: Bit = match starts { LogicLevel::High => true, LogicLevel::Low => false }) {
     /// Frequency [Hz].
@@ -75,22 +86,18 @@ pub module LogicConstant(out q: Bit) {
 }
 
 /// The output is the input, `delay` later.
-pub module Buffer(in a: Bit, out y: Bit = false) {
+pub module Buffer(in a: Bit, out y: Bit = false, in free: Bit) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
     /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
     /// The level it holds.
     starts: bool = false;
-    signal free: Bit = false;
     signal value: Bit;
     value = a;
 }
 
 digital for Buffer {
-    on settle() && looped {
-        free <- true;
-    }
     on init() && looped {
         y <- starts;
     }
@@ -102,22 +109,18 @@ digital for Buffer {
 }
 
 /// The output is high while the input is low.
-pub module Inverter(in a: Bit, out y: Bit = true) {
+pub module Inverter(in a: Bit, out y: Bit = true, in free: Bit) {
     /// Delay from input to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
     /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
     /// The level it holds.
     starts: bool = true;
-    signal free: Bit = false;
     signal value: Bit;
     value = !a;
 }
 
 digital for Inverter {
-    on settle() && looped {
-        free <- true;
-    }
     on init() && looped {
         y <- starts;
     }
@@ -129,14 +132,13 @@ digital for Inverter {
 }
 
 /// High while every input is high.
-pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
+pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false, in free: Bit) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
     /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
     /// The level it holds.
     starts: bool = false;
-    signal free: Bit = false;
     signal upto: [Bit; N + 1];
     upto[0] = true;
     for k in 0..N {
@@ -147,9 +149,6 @@ pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
 }
 
 digital<N> for AndGate<N> {
-    on settle() && looped {
-        free <- true;
-    }
     on init() && looped {
         y <- starts;
     }
@@ -161,14 +160,13 @@ digital<N> for AndGate<N> {
 }
 
 /// High while any input is high.
-pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
+pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false, in free: Bit) {
     /// Delay from inputs to output [s].
     delay: f64 = 0.0 where delay >= 0.0;
     /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
     looped: bool = false;
     /// The level it holds.
     starts: bool = false;
-    signal free: Bit = false;
     signal upto: [Bit; N + 1];
     upto[0] = false;
     for k in 0..N {
@@ -179,9 +177,6 @@ pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false) {
 }
 
 digital<N> for OrGate<N> {
-    on settle() && looped {
-        free <- true;
-    }
     on init() && looped {
         y <- starts;
     }

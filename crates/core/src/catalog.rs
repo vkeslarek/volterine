@@ -61,6 +61,10 @@ pub struct Part {
     /// The signal of its modules that is the level its inputs call for, whatever it holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level_signal: Option<String>,
+    /// The input of its modules that says the first point has settled, which a gate that holds a level waits for. The
+    /// drawing joins it, so it is no terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_port: Option<String>,
     /// The param that is its delay from input to output, for a part that acts on levels or edges.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delay_param: Option<String>,
@@ -203,6 +207,9 @@ pub struct Palette {
     pub namespaces: IndexMap<String, String>,
     /// The file of the carried library that holds each module Piperine's standard library lacks.
     pub carried: IndexMap<String, String>,
+    /// The module that drives the `settled_port` of every part that has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<String>,
     /// The waveforms.
     pub waveforms: Waveforms,
     /// Values a model needs that a part does not give, set when the model is chosen.

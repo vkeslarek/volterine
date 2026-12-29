@@ -410,6 +410,43 @@ fn a_loop_through_the_circuit_is_a_loop_and_starts() {
 }
 
 #[test]
+fn a_comparator_closes_a_loop_with_gates_that_starts_and_turns_at_its_thresholds() {
+    // A relaxation oscillator: the capacitor is read by a logic input with 2 V of hysteresis, and charged through two
+    // gates that together invert.
+    let drawing = Drawing::new()
+        .part("X1", "logic-input", [0, 0])
+        .set("X1", "hysteresis", "2")
+        .part("H", "logic-constant", [0, 10])
+        .set("H", "level", "High")
+        .part("U1", "and", [10, 0])
+        .set("U1", "delay", "10n")
+        .part("I", "inverter", [20, 0])
+        .set("I", "delay", "10n")
+        .part("X2", "logic-output", [30, 0])
+        .part("R", "resistor", [40, 0])
+        .set("R", "r", "1k")
+        .part("C", "capacitor", [50, 0])
+        .set("C", "c", "100n")
+        .net("seen", &["C.p", "R.n", "X1.a"])
+        .net("got", &["X1.d", "U1.a[0]"])
+        .net("enable", &["H.q", "U1.a[1]"])
+        .net("both", &["U1.y", "I.a"])
+        .net("said", &["I.y", "X2.d"])
+        .net("push", &["X2.y", "R.p"])
+        .net("gnd", &["C.n"])
+        .voltage("Q", "I.y");
+    let curves = Curves::of(drawing.design, "1.2m");
+    // From 1.5 V to 3.5 V and back through 1 kohm, the output's 50 ohm and 100 nF, each takes 105 us times ln(7 / 3).
+    let half = 1.05e3 * 100e-9 * (3.5_f64 / 1.5).ln();
+    let edges = curves.edges("Q");
+    let spans: Vec<f64> = edges.windows(2).skip(1).map(|pair| pair[1].0 - pair[0].0).collect();
+    assert!(
+        spans.len() > 8 && spans.iter().all(|span| (span - half).abs() < 0.03 * half),
+        "{half} {edges:?}"
+    );
+}
+
+#[test]
 fn gates_beside_a_ring_and_behind_it_are_not_held() {
     // A ring of three, a buffer that reads it and an inverter of a constant: neither is on the loop.
     let drawing = Sheets::ring(&["1u"; 3])
