@@ -1,0 +1,57 @@
+//! Logic parts that are filled in as a table: a ROM, a truth table and a state machine. A truth table and a ROM answer
+//! at once; a state machine keeps a state, and an input that changes at the very instant of a clock edge is taken with
+//! its new level.
+
+use crate::logic::{Started, Word, timed};
+
+/// The delay a part that keeps a value waits from an edge or a reset; never nought, a typed 0 acting as 1 ps.
+fn waited(delay: f64) -> f64 {
+    timed(if delay > 1p { delay } else { 1p }, false)
+}
+
+/// Gives the word at the address; an address past the last word written reads 0.
+pub module Rom<S: Repr + Word, T: Repr + Word, const N: usize>(in address: Bit<S>, out data: Bit<T>) {
+    /// The words, from address 0.
+    contents: [u64; N];
+    let chosen = address.index();
+    data = if chosen < N { T::of_index(contents[chosen] as usize) } else { T::none() };
+}
+
+/// The output for each row of the truth table; the first input is the most significant bit of the row's number.
+pub module TruthTable<const N: usize, const M: usize>(in a: [Bit; N], out y: Bit) {
+    /// The output of each row.
+    outputs: [bool; M];
+    signal row: [Bit<usize>; N + 1];
+    row[0] = 0;
+    for k in 0..N {
+        row[k + 1] = 2 * row[k] + if a[k] { 1 } else { 0 };
+    }
+    y = outputs[row[N]];
+}
+
+/// A machine that goes from state to state at each rising edge of the clock, as its table says for the level of `x`; a
+/// high `reset` takes it to state 0 at once. The output is that of the state it is in.
+pub module StateMachine<const W: usize, const S: usize>(in clk: Bit, in reset: Bit, in x: Bit, out y: Bit, out state: Bit<UInt<W>> = 0) {
+    /// For each state: the next when `x` is low, the next when it is high, the output.
+    table: [[u64; 3]; S];
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal current: Bit<UInt<W>> = 0;
+    signal started: Bit;
+    let began = Started(started);
+    y = table[state as usize][2] != 0;
+}
+
+digital<W, S> for StateMachine<W, S> {
+    on reset.changed() || clk.rise() {
+        let clocked = (now() > 0.0 || started) && clk.rise();
+        if reset {
+            current <- 0 as UInt<W>;
+            state <- 0 as UInt<W> after waited(delay);
+        } else if clocked {
+            let next = table[current as usize][if x { 1 } else { 0 }] as UInt<W>;
+            current <- next;
+            state <- next after waited(delay);
+        }
+    }
+}

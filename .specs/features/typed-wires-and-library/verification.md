@@ -645,3 +645,192 @@ sampled modulator behaves, and right.
   which is true but does not name the motor.
 
 Not checked: the whole gate, which its author runs; the browser.
+
+# Delivery 7 (tables): verification 1
+
+Verdict: **FAIL**. The parts give the right numbers; what fails is how numbers get into them. Several ways of typing, pasting or
+reading a table change its numbers and say nothing.
+
+Judged: `1c5d1cb`, on sheets, files and grids of the verifier's own.
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+| --- | --- | --- | --- | --- |
+| T1 | grave, silent | Type `1,5` in a cell; or paste the single cell `2,5` | 1.5 and 2.5, or a fault at the cell | Typed: **15**. Pasted: 2 there and **5 over the next cell** |
+| T2 | grave, silent | A file whose first row does not read: `0;n/a`, `O,1`, or `0,1` saved again as "CSV UTF-8" (a byte order mark before it) | A fault with line 1, or the row | The row is taken for a header and **dropped**. A run read 5 where 3 is due |
+| T3 | medium, silent | Paste cells with an empty one: `1, (empty), 3` into a matrix; a row whose first cell is empty; a row whose last is | An empty cell, 0 or a fault, in its place | The others move left: `1 3 0`; the value becomes the time; the last keeps the number that was in the grid |
+| T4 | medium, silent | Paste a truth table of three inputs (8 rows of 4) into a table of two | Refused, or three inputs | The inputs are taken for outputs: `0001`. The same with two inputs into three, and with two output columns |
+| T5 | medium, silent | Paste `time [ms]` above the numbers | Milliseconds, as the same text in a file | The header is dropped and the times are seconds |
+| T6 | medium, silent | From table, Smooth, `0 0, 1m 1, 1.001m -1, 3m 0`: the jump that the help advises | Near the points, or told | The output goes from **-297 to 149**, and the curve beside the grid is the same straight lines for Linear, Hold and Smooth |
+| T7 | medium | A ROM of 1 data bit, or of 1 address bit (both offered) | Runs, or refused where it is set | "Terminals of kinds that do not fit are joined" |
+| T8 | small, silent | A ROM file of address and word, `0,0A` and `1,1F` | Two words, or refused | Four words: 0, 10, 1, 31 |
+| T9 | small | A file whose rows are not sorted, or has one row | The file and the line (criterion 38) | "`points`: row 2 is at 0, below row 1": neither file nor line |
+| T10 | small | Four states, `0 1 0; 2 0 0; 3 3 1; 0 2 0` | A diagram that can be read | The arrows are right, but the levels of two arrows are written over one another in the middle; 20 states cover each other |
+
+- **T1, decimal commas as a whole.** A block of a spreadsheet in Portuguese (`0`, `0,5`) gives rows of three numbers. No cell is marked; only the
+  footer says that the text "is not a value". A file says "3 numbers, and a row has two", which does not name the comma, and a file of one
+  column (`0,5`, `1,5`) is taken as 0, 5, 1, 5. With tabs or semicolons between the cells a comma can only be decimal.
+- **T6.** The slope at a point is the plain mean of the lines on both sides, however unlike their lengths. On points evenly set
+  the curve stays within 2 % of the range. A table of a diode has the same harm: its Smooth current is not the table's between
+  two points, with 1 V and 1 kohm resting at 0.698 V where straight lines give 0.545.
+- **Don't-cares** (`X`, `-`) in a pasted truth table are not read and not named: the rows they cover are marked "no output", and when
+  the table has every row beside them, a contradiction goes unseen. The design does not promise them; a word is due.
+
+## What holds
+
+| What | Seen |
+| --- | --- |
+| Lookup, one input | 160 inputs from -3 to 7 over five points at uneven steps, the three ways between and Hold and Extend: exact, as is the slope in AC; 10 000 points within 2e-9 |
+| Lookup, two inputs | 3 by 4 values, both inputs in turn, inside, at the points and beyond: exact, and the AC slope |
+| Nonlinear resistor | The same table exact, and its slope; ten loads on a steep diode and on one that falls, to 1e-6 where the lines cross; none failed to converge |
+| From table | Linear, Hold, Smooth against their formulas, held and repeated over three periods, a jump of 1 ns, a first time above 0; 10 000 points within 2e-9 |
+| State space | Orders 1, 2, 2 with zeros, 3, 3 coupled and an unstable one: step and initial state within 9e-5 of the peak against the matrix exponential; operating point, DC sweep; AC against the transfer function within 1e-7 |
+| ROM | 27 words of 32 bits at every address, 0 past the last; 65 536 words in 15 s |
+| Truth table | Five inputs, all 32 rows; missing, contradicting, too many and too few refused by row |
+| State machine | A random one of 20 states over 59 edges with resets, against a model; an input and a reset that change with the edge; a final state; bad next states and outputs refused |
+| Stop | The input outside fails an operating point, a DC sweep and a transient, not before it is outside |
+| Refusals | Equal and unsorted inputs, one point, `nan`, `inf`, three numbers, tables that do not match in size |
+| Files | ms, mV, both signs for micro, a unit that does not fit; gone; changed (the old result is stale and the next run takes the new); UTF-16 and Latin-1 refused by name; moved with the project; no path leaves `tables/` |
+
+## Light
+
+- After the fault of a table a second line says "`points` is required", though it is there.
+- A state space with an integrator, resting (the default): "Often a missing ground or a loop of voltage sources". The help says why; the
+  fault should.
+- "The input lies outside the table" does not say when.
+- With 5000 rows each edit takes about 1 s and a click on the part 1.7 s. From table with 10 000 points takes 28 s to run, nearly all in 39 000
+  steps; 1000 points take 3 s with the compiling.
+- `t/ms` and `time ms` in a header are not read as units and nothing says so; the grid shows the numbers.
+- `take_table_file` with an empty folder writes `tables/` where the program stands; no way there was found in the window.
+
+## Tests
+
+`tables` (3) in 6 s, `titles`, `catalog_files`, `grids` (6) and the browser journey (1 s) pass; none repeats another and none is slow. T1, T3,
+T4 and T5 are lines of `grids.test.ts`; T2, T8 and T9 lines of the test of files; T7 a second ROM on the sheet that exists.
+
+Not checked: the whole gate, the native window, a waveform's points from a file, noise.
+
+# Delivery 7 (tables): verification 2
+
+Verdict: **FAIL**. T2 to T7, T9 and T10 are closed; T1 in part (U1), T8 in part (U6). Two things stop it: the reader still takes a decimal comma for two numbers without
+a word in three common cases (U1), and what is typed in a cell is no longer in the save that follows it (U2), which is also what
+"hung" the browser test.
+
+Judged: `a8424ec`, only T1 to T10 and what they touch, by pastes and files of the verifier's own.
+
+## Findings
+
+| # | Weight | Smallest case | Expected | Found |
+| --- | --- | --- | --- | --- |
+| U1a | grave, silent | Copy one column `0,5`, `1,5`, `2,5` and paste it over the times of a table of points; the same text as a file | 0.5, 1.5, 2.5, or refused, as the Value column and B of a state space do | The points `0 5, 1 5, 2 5`: the values are overwritten too. No mark, "No problems" |
+| U1b | grave, silent | The same column of two into A of a state space; the same as a file | As above | The matrix `0 5; 1 5`, no cell marked |
+| U1c | grave, silent | Type `1.234,56`, or `1,234.56`, in a time | 1234.56, or refused at the cell | The time is 1.234 and the **value beside it 56**; or 1 and 234.56. No mark, "No problems" |
+| U2 | grave, regression | Type 42 in a cell and press Ctrl+S | 42 in the file, as for every other field | Left out **10 times of 10**. With Enter first, 9 of 20. The dot of the tab stays, nothing else is said |
+| U3 | medium, silent | Paste from English Excel, by tabs, `0.5`, `1,234` / `1.5`, `2,345` | 1234 and 2345, or refused: the points beside them say that the comma is no decimal one | 1.234 and 2.345. The mirror, `0,5` beside `1.234`, gives 1.234 too |
+| U4 | medium, silent | Paste, or take a file with, a row that begins with an error of the spreadsheet: `0 1`, `#N/A 2`, `2 3`; also `#DIV/0!`, `###` | The cell marked, as `#DIV/0!` in a second column is | The row is taken for a comment and dropped |
+| U5 | small, silent | Type `1,5 2,5` in a cell and click on another part | The refusal is read somewhere | The text is gone and nothing is said: the message was under a grid no longer shown |
+| U6 | small | A ROM file of lines with commas, `address,data`, `0,10`, `1,31` | Two words: the program's own advice is "name the columns `address,word`" | Refused, "`0,10` may be one number or two". Tabs, semicolons and blanks work |
+
+- **U1, the question of the matrix.** Yes, it can. Commas alone set cells apart when the table has room for two, and nothing tells
+  `0,5` the pair from `0,5` the number. The rule for blanks ("may be one number or two") is the one that is safe. Where every line has exactly one
+  comma and no point, refusing costs a true file of whole-number pairs one word; a header, or a point in any line, settles it.
+  For U1c, one typed text with both a comma and a point, and no blank, is never two cells.
+- **U2, the save.** The key takes the focus from the field so that what was typed is saved too, as its comment says. The cell now asks the core to
+  read the text first, so the save leaves with the old drawing and the edit lands after it. The save has to wait for the reads under way.
+- **U2 is the hang of the test.** `Bench.saved` waits for the dot to go. When the edit lands after the save, it never does: seen 3 times in 25
+  with Enter and then a save. Taking the repeated save out of the test hid this.
+- **Saves pressed quickly do not hang.** Twelve rounds of an edit of 3000 rows and 16 presses, 300 presses in one instant, 60 at every 7 ms, 40 saves
+  one after another: every request answered, no save left waiting, the longest 0.8 s, and the file held the last drawing each time.
+
+## What holds
+
+| What | Seen |
+| --- | --- |
+| Reader | Tabs or `;` with decimal commas, `1,5E-03`, `1e-3`, `1k`, `1m`, CRLF, trailing blank line, byte order mark, one row, blanks around, titles above, `[ms]` in the title: right. `1.234,56` and `1,234.56` by tabs, `2,5 ms` by tabs, `50%`, dates, `nan`, an empty cell: stay in their cell, to be marked. Quotes, `1 234,56`, `2,5 ms` typed, an empty column at the side: refused |
+| Truth table | Three inputs into two, `X` as an input: refused by row |
+| Smooth | Two tables of five points at uneven steps and one of two points: 160 inputs each against the monotone cubic, exact, and the slope in AC. Repeats and a jump of 2 in 1 us: stays from -1 to 1 |
+| ROM | 1 bit of address, 1 of data, both, 32 bits, 16 bits of address; the bit drives a gate |
+| Files | Faults name the file and the line, also of rows not sorted and of one row |
+| Diagram | 4 states read well; 20 scroll with nothing over another; 150 drawn in about 1 s |
+| Long tables | 5000 rows: an edit in 3 to 11 ms, the last row too, a click 0.13 s |
+| Order of edits | Two cells typed one after the other, a click on another part or on the sheet, a part deleted while the core reads (0.4 s added): each lands on its own part. Undo and redo of a paste of 5000 rows are one step |
+
+## Light
+
+- With one bad cell in row 3001 of 5000 nothing under the grid says which row, and the footer shows the whole table before the fault.
+- Typed `,5` in a time marks the time as empty and puts 5 in the value.
+- Undo pressed before the core has read the cell undoes the edit before it, and the cell then lands.
+
+## Tests
+
+`tables`, `titles`, `catalog_files` and `generator` (21) in 23 s together, `grids` (6) in 1 s, the browser journey in 5 s: all pass, none repeats another.
+U1, U3, U4 and U6 are lines of the reader's test; U2 is a Ctrl+S with a cell still open, in the browser journey.
+
+Not checked: the whole gate, the native window, the clipboard of a real LibreOffice or Excel (the texts were written as they copy them).
+
+# Delivery 7 (tables): verification 3
+
+Judged at 2ce5d6a, only U1 to U6 and what they touch. **Verdict: FAIL.** U1 to U6 are closed as they were written; the
+new way of holding an entry puts a number in the wrong row after an undo (V1), and what was asked to be told beside the
+grid is not there (V2).
+
+| # | Result | Seen |
+|---|---|---|
+| U1 | PASS | One column `0,5`, `1,5`, `2,5` is asked, over points and over A of a state space, pasted; the matrix from a file too. Typed `0,5`, `1.234,56`, `1,234.56`, `1,234,567.8`, `1,5E-03` are one number; `1,234` is asked |
+| U2 | PASS | A cell still open is in the file after Ctrl+S, F5 and the Run button; closing the tab asks, and "Save and close" writes it |
+| U3 | PASS | `0.5` by tabs with `1,234` gives 1234; `0,5` with `1.234` gives 1234 |
+| U4 | PASS | `#N/A`, `#N/D`, `#VALOR!`, `###` at the head of a row are refused at their line and column |
+| U5 | PASS | The text stays in its cell, marked, after a click elsewhere |
+| U6 | PASS | `address,data` and `address,word` with commas both read as words |
+
+## Findings
+
+- **V1 (medium, silent, new). A choice made after an undo lands in another row.** Points `0 10, 1m 20, 2m 30`; drop row 1;
+  type `1,234` over the 20, now in row 1; undo, which brings the first row back; choose 1234. Expected: 20 becomes 1234,
+  or the question is withdrawn. Found: `0 1234, 1m 20, 2m 30`: the 10 is gone and saved so. Dropping or adding a row
+  forgets what is held; an undo and a redo must too.
+- **V2 (not met). A points file of rows `0,5`** is taken as a time and a value, as accepted, but nothing beside the grid
+  says so: under the name of the file there are only the rows. Expected: "read as two columns, comma between".
+- **V3 (medium). A refused text, saved and run.** The cell shows `1,5 2,5`, marked, over a 66. Save writes 66, the dot goes,
+  the footer says "No problems", and a run goes with 66 and says nothing. Closing the tab then asks nothing and the text is
+  lost. The same while a question is open. Expected: a line in the list of problems for as long as something is held.
+- **V4 (small). What is held passes to another part.** Delete a B1 with a refused cell and place a new table, which is B1
+  too: its row 1 shows the old text, marked.
+- **V5 (small, silent; for the user to decide). A point of thousands alone is not asked.** Portuguese Excel copies 1234 with
+  its mark as `1.234`; by tabs, `0`, `1.234` gives 1.234, the mirror of `1,234`, which is asked. The reader's own comment
+  states it, but `tasks.md` says that every such reading is kept. Either amend that line, or ask when every number with a
+  point has three digits after it.
+- Light: an entry of three readings says "may be read in two ways"; a cell of `1,5` beside `2.5` says that `1,5` is no value,
+  though it is the mix that is wrong; an undo under a refused cell changes the number that the text covers, unseen.
+
+## What holds
+
+- **As copied**, tabs and CRLF, Portuguese: `0,5` `1,5`; `1.234,50`; titles `Tempo [ms];Valor [V]`; an empty cell; one row;
+  whole numbers mixed with decimals. English: `1,234.50`, `0.5` beside `1,234`. By blanks, `1,5 2,5` is two numbers over
+  points and is asked over a matrix. A list by tabs or by lines, right, or asked where a comma may part it.
+- **Refused by name**: `1 234,56`, with a plain or a hard blank, `R$ 1,50`, `50%`, `+1,5`, a typographic minus, `0,5,1`.
+- **The choice in a file's param** (`:comma`): with the file changed to `1,234` / `2,345` it goes on as chosen (1.234) and
+  says that the file changed; changed to `0;5`, `0.5`, `1,2,3` or `0,7,1`, "no longer reads as was chosen: choose it again".
+- **Undo after a choice** gives back the table as it was, in a paste and in a file, in one step.
+
+## Tests
+
+`tables` (4) and two others, 16.3 s together; the browser journey 4.8 s: all pass, none over 20 s, none repeats another. V1 is
+one step more in the browser journey; V2 one line in it.
+
+Not checked: the whole gate, the clipboard of a real LibreOffice or Excel (written as they copy), the native window.
+
+## Repairs of V1 to V5, by the verifier
+
+Written by who found them, so nobody else has judged them yet.
+
+- **V1, V4**: what a cell holds unread is part of its tab, under the identity of the part; an undo or a redo, a row dropped
+  or added and the end of the part or of its row let it go. An undo waits for what is still being read.
+- **V2**: the core says how it read a file and a paste, and the grid shows it: `Read as 2 columns, comma between.`
+- **V3**: each entry not taken is in the list of problems by part, table and row; the drawing counts as unsaved, a run and a
+  check end before they begin, "Save and close" keeps the tab, and the entry can be let go ("Forget").
+- **V5**: a point is the decimal mark and is never asked; `tasks.md` and the help of the parts say so. Decimal commas beside
+  it still make it one of thousands (`1.234,56`, and `1.234` beside `0,5`).
+- `operating.test.ts` on 200 parts: on `main` and here, run side by side four times, 50 to 65 ms and 46 to 67 ms a layout, so
+  not slower. It counts the looks now: twice the parts, under three times the work.

@@ -26,7 +26,11 @@ impl Curves {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
         let directory = Bench::project(application, folder.path(), "logic", &design);
-        let result = Bench::result(application, &directory);
+        Curves::read(&Bench::result(application, &directory))
+    }
+
+    /// The curves of the run `result` tells.
+    pub fn read(result: &Value) -> Curves {
         let numbers = |list: &Value| -> Vec<f64> {
             let values = list.as_array().expect("a list").iter();
             values.map(|value| value.as_f64().expect("a number")).collect()

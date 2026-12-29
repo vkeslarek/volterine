@@ -1,6 +1,8 @@
 //! MSL from a design: one module `Top` with its nets, components and probes, and which element wrote each line.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 
@@ -16,6 +18,11 @@ use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
 use crate::results::manifest::SignalKind;
 use crate::sizing::Sizing;
+use crate::table_file::TableFiles;
+use crate::table_grid::{Cells, FILE, Table, TableFault};
+
+/// The file each table that names one was read from, and the line of it each row is on, by component and param.
+type Origins = BTreeMap<(String, String), (String, Vec<usize>)>;
 use crate::wire_types::{Records, WireType, WireTypes};
 
 /// The first line of every generated source.
@@ -292,6 +299,9 @@ impl Writing {
 pub struct Generator<'catalog> {
     /// The parts and models.
     catalog: &'catalog Catalog,
+    /// The project whose table files are read; without it a param that names one is written as it is, which tells
+    /// designs apart but does not compile.
+    project: Option<PathBuf>,
 }
 
 /// Which of the sources of a design is written.
@@ -308,7 +318,20 @@ enum Variant {
 impl<'catalog> Generator<'catalog> {
     /// A generator over `catalog`.
     pub fn new(catalog: &'catalog Catalog) -> Generator<'catalog> {
-        Generator { catalog }
+        Generator { catalog, project: None }
+    }
+
+    /// The parts and models it writes from.
+    pub fn catalog(&self) -> &'catalog Catalog {
+        self.catalog
+    }
+
+    /// This generator, reading the table files of the project at `directory`.
+    pub fn reading(self, directory: &Path) -> Generator<'catalog> {
+        Generator {
+            project: Some(directory.to_path_buf()),
+            ..self
+        }
     }
 
     /// The source of `design`, whose package is `package`.
@@ -330,11 +353,16 @@ impl<'catalog> Generator<'catalog> {
 
     /// The source of `design` of this variant.
     fn source(&self, design: &Design, package: &str, variant: Variant) -> GeneratedSource {
+        let (design, unread, origins) = self.with_files(design);
+        if !unread.is_empty() {
+            return Generator::stub(unread);
+        }
+        let design: &Design = &design;
         let netlist = Netlist::of(design, self.catalog);
         let mut issues = netlist.issues.clone();
         issues.extend(self.check_names(design, &netlist));
         for component in &design.components {
-            issues.extend(self.check_component(component));
+            issues.extend(self.check_component(component, &origins));
         }
         if !issues.is_empty() {
             return Generator::stub(issues);
@@ -358,6 +386,50 @@ impl<'catalog> Generator<'catalog> {
         source.probe_signals = Generator::probe_signals(design, &wiring);
         source.net_signals = Generator::net_signals(&wiring);
         source
+    }
+
+    /// `design` with the table of each param that names a file in its place, and the faults of the files.
+    fn with_files<'design>(&self, design: &'design Design) -> (Cow<'design, Design>, Vec<Issue>, Origins) {
+        let mut read = Cow::Borrowed(design);
+        let mut issues = Vec::new();
+        let mut origins = Origins::new();
+        let Some(files) = self.project.as_deref().map(TableFiles::of) else {
+            return (read, issues, origins);
+        };
+        for (place, component) in design.components.iter().enumerate() {
+            let waveform = component.waveform.as_ref();
+            let params = component.params.iter().map(|param| (&component.model, false, param));
+            let shaped = waveform
+                .into_iter()
+                .flat_map(|each| each.params.iter().map(move |param| (&each.model, true, param)));
+            for (model, of_waveform, (name, value)) in params.chain(shaped) {
+                if !value.starts_with(FILE) {
+                    continue;
+                }
+                match self.catalog.shape(model, name).map(|shape| files.read(value, &shape)) {
+                    Some(Ok(found)) => {
+                        let path = value.trim_start_matches(FILE);
+                        let path = path.split_once('#').map_or(path, |(path, _)| path);
+                        let key = (component.name.clone(), name.clone());
+                        origins.insert(key, (path.to_string(), found.lines));
+                        let Some(changed) = read.to_mut().components.get_mut(place) else {
+                            continue;
+                        };
+                        let params = match changed.waveform.as_mut().filter(|_| of_waveform) {
+                            Some(waveform) => &mut waveform.params,
+                            None => &mut changed.params,
+                        };
+                        params.insert(name.clone(), found.grid);
+                    }
+                    Some(Err(refusal)) => {
+                        let message = format!("{}: {}", component.name, refusal.message);
+                        issues.push(Issue::element(&component.name, message).placed(component.at));
+                    }
+                    None => {}
+                }
+            }
+        }
+        (read, issues, origins)
     }
 
     /// The source of a design with faults.
@@ -467,8 +539,10 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The faults of one component's part, model and params.
-    fn check_component(&self, component: &Component) -> Vec<Issue> {
-        let messages = self.component_faults(component).unwrap_or_else(|fault| vec![fault]);
+    fn check_component(&self, component: &Component, origins: &Origins) -> Vec<Issue> {
+        let messages = self
+            .component_faults(component, origins)
+            .unwrap_or_else(|fault| vec![fault]);
         messages
             .into_iter()
             .map(|message| {
@@ -478,7 +552,7 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// What is wrong with a component; the error is a fault that hides the others.
-    fn component_faults(&self, component: &Component) -> Result<Vec<String>, String> {
+    fn component_faults(&self, component: &Component, origins: &Origins) -> Result<Vec<String>, String> {
         let part = self
             .catalog
             .part(&component.part)
@@ -490,11 +564,26 @@ impl<'catalog> Generator<'catalog> {
             .catalog
             .module(&component.model)
             .ok_or_else(|| format!("Piperine has no model `{}`", component.model))?;
-        let mut faults = Sizing::of(part, &component.params).faults();
+        let sizing = Sizing::of(part, &component.params);
+        let mut faults = sizing.faults();
         let mut params = component.params.clone();
         params.retain(|name, _| module.param(name).is_some() || !part.shapes(name));
         let mut fixed = part.sets.clone();
         fixed.extend(part.empty.iter().map(|name| (name.clone(), Vec::new())));
+        let blank = part.grids.iter().filter(|(_, grid)| grid.blank);
+        fixed.extend(blank.map(|(name, _)| (name.clone(), Vec::new())));
+        let tables = Generator::table_faults(part, module, &sizing, &params);
+        // The fault of a table says more of its text than that it is no value.
+        params.retain(|name, _| !tables.iter().any(|(table, _)| table == name));
+        fixed.extend(tables.iter().map(|(table, _)| (table.clone(), Vec::new())));
+        faults.extend(tables.into_iter().map(|(table, fault)| {
+            let origin = origins.get(&(component.name.clone(), table));
+            let line = origin.and_then(|(path, lines)| Some((path, lines.get(fault.row?)?)));
+            match line {
+                Some((path, line)) => format!("{} (`{path}`, line {line})", fault.said),
+                None => fault.said,
+            }
+        }));
         faults.extend(self.check_params(module, &params, &fixed));
         if let Some(waveform) = &component.waveform {
             let known = part.has_waveform && self.catalog.palette.waveforms.models.contains(&waveform.model);
@@ -507,6 +596,37 @@ impl<'catalog> Generator<'catalog> {
             }
         }
         Ok(faults)
+    }
+
+    /// What is wrong with the tables of a component, each with its param.
+    fn table_faults(
+        part: &Part,
+        module: &ModuleSpec,
+        sizing: &Sizing<'_>,
+        params: &Params,
+    ) -> Vec<(String, TableFault)> {
+        let rows_of = |name: &str| {
+            let kind = module.param(name)?.kind;
+            let text = params.get(name).or_else(|| part.starts.get(name))?;
+            (!text.starts_with(FILE)).then(|| Cells::of(kind, text).len())
+        };
+        let mut faults = Vec::new();
+        for (name, grid) in &part.grids {
+            let Some((param, text)) = module.param(name).zip(params.get(name)) else {
+                continue;
+            };
+            if Table::in_file(params, name) {
+                continue;
+            }
+            let table = Table {
+                name,
+                grid,
+                rows: Cells::of(param.kind, text),
+            };
+            let found = table.faults(|setting| sizing.setting(setting), rows_of);
+            faults.extend(found.into_iter().map(|fault| (name.clone(), fault)));
+        }
+        faults
     }
 
     /// Unknown params, malformed values and missing required ones.
@@ -569,7 +689,20 @@ impl<'catalog> Generator<'catalog> {
     /// The MSL of the text a user typed for `param`; none when it is no value of its type.
     fn value(&self, param: &ParamSpec, text: &str) -> Option<String> {
         let text = text.trim();
+        if text.starts_with(FILE) && self.project.is_none() {
+            return Some(format!("{text:?}"));
+        }
         match param.kind {
+            ParamKind::Matrix => Generator::matrix(text, param.written_type.contains("u64")),
+            ParamKind::Words => {
+                let words: Option<Vec<String>> = Cells::words(text)
+                    .into_iter()
+                    .map(|word| Generator::whole(word).map(|word| word.to_string()))
+                    .collect();
+                words
+                    .filter(|words| !words.is_empty())
+                    .map(|words| format!("[{}]", words.join(", ")))
+            }
             ParamKind::Real => Quantity::read(text).map(|quantity| quantity.msl()),
             ParamKind::Integer => Generator::whole(text).map(|number| number.to_string()),
             ParamKind::Bits => Generator::bits(text),
@@ -587,6 +720,21 @@ impl<'catalog> Generator<'catalog> {
     fn quoted(text: &str) -> Option<String> {
         let plain = !text.chars().any(char::is_control);
         plain.then(|| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")))
+    }
+
+    /// `[[a, b], [c, d]]` for `a b; c d`, whole numbers where `whole`.
+    fn matrix(text: &str, whole: bool) -> Option<String> {
+        let cell = |word: &str| match whole {
+            true => Generator::whole(word).map(|number| number.to_string()),
+            false => Quantity::read(word).map(|quantity| quantity.msl()),
+        };
+        let row = |row: Vec<&str>| {
+            let cells: Option<Vec<String>> = row.into_iter().map(cell).collect();
+            cells.map(|cells| format!("[{}]", cells.join(", ")))
+        };
+        let rows: Option<Vec<String>> = Cells::of(ParamKind::Matrix, text).into_iter().map(row).collect();
+        rows.filter(|rows| !rows.is_empty())
+            .map(|rows| format!("[{}]", rows.join(", ")))
     }
 
     /// A whole number, written in decimal, in hexadecimal after `0x` or in binary after `0b`.
@@ -1266,6 +1414,17 @@ impl<'catalog> Generator<'catalog> {
             if let Some(param) = module.param(name) {
                 let value = choices.iter().find_map(|choice| self.value(param, choice))?;
                 written.insert(param.name.as_str(), value);
+            }
+        }
+        for (name, grid) in part.grids.iter().filter(|(_, grid)| grid.blank) {
+            let rows = grid.rows_as.as_ref().and_then(|other| {
+                let text = component.params.get(other).or_else(|| part.starts.get(other))?;
+                Some(Cells::of(module.param(other)?.kind, text).len())
+            });
+            if let Some((param, rows)) = module.param(name).zip(rows) {
+                written
+                    .entry(param.name.as_str())
+                    .or_insert_with(|| format!("[{}]", vec!["0.0"; rows].join(", ")));
             }
         }
         for param in part.empty.iter().filter_map(|name| module.param(name)) {
