@@ -64,7 +64,7 @@ the edge starts and ends where it should, it is recorded in the design, never wo
 
 ## The cost
 
-Loaded machine, debug build, two processors: read the rows, and the seconds only side by side.
+Loaded machine, debug build, two processors, the first run with its compile: read the rows, and the seconds only side by side.
 
 | Circuit | 9e7db81 | f6040a8 |
 |---|---|---|
@@ -73,7 +73,7 @@ Loaded machine, debug build, two processors: read the rows, and the seconds only
 | Clock of 100 kHz and logic output, 50 ns edges, 10 ms | 26 028 rows, 15.3 s | 46 021 rows, 6.0 s |
 | Pulses of 1 us, 10 ns edges, 1 s | 367 998 rows, 33.9 s | 367 998 rows, 31.9 s |
 | Triangle of 20 kHz into the NMOS, 100 ms | 191 rows, 8.8 s, wrong | 800 043 rows, 91.8 s |
-| 100 points into the clipper, 4 ms | 413 rows, 1.8 s | 19 911 rows, 4.7 s |
+| 100 points into the clipper, 4 ms | 413 rows, 6.7 s | 19 911 rows, 10.4 s |
 | 400 points, 4 ms | 1 597 rows, 8.6 s | 80 211 rows, 47.7 s |
 | 1000 points, 4 ms | 2 000 rows, 14.8 s | 200 811 rows, 363 s |
 
