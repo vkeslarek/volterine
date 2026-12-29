@@ -149,7 +149,7 @@ describe("the curves of the results", () => {
     await bench.lowPass();
     expect(await bench.run("Transient")).toContain("Done");
     await bench.results.locator(".legend li").first().waitFor();
-    const removing = bench.results.locator(".legend button");
+    const removing = bench.results.locator(".legend button[aria-label^='Remove']");
     while ((await removing.count()) > 0) {
       await removing.first().click();
     }
