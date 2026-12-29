@@ -175,7 +175,7 @@ fn a_window_is_the_plain_computation_on_uneven_rows() {
         }
     }
     // A window of 5 000 rows asked for more pixels than half of them is given as the rows themselves, and reads them:
-    // a time and a value of each. The store reads the whole index (4 375 numbers) and the whole pyramid (8 750) too.
+    // a time and a value of each. Of the index only the part that finds them is read, and nothing of the pyramid.
     let mut fresh = rising.store();
     let span = Span {
         from: rising.scale[1000],
@@ -188,7 +188,7 @@ fn a_window_is_the_plain_computation_on_uneven_rows() {
     assert!((5000..=5002).contains(&rows), "{rows} rows");
     let read = fresh.numbers_read();
     assert!(
-        (2 * rows + 13_125..2 * rows + 13_200).contains(&read),
+        (2 * rows..2 * rows + 2_200).contains(&read),
         "{read} read for {rows} rows"
     );
 }
@@ -234,15 +234,23 @@ fn a_peak_of_one_row_in_ten_million_shows_at_every_zoom() {
     let end = (count - 1) as f64;
     for zoom in 0..=24 {
         let width = (end * 10_f64.powf(-f64::from(zoom) / 4.0)).max(10.0);
-        for place in [0.03, 0.5, 0.97] {
+        // Few pixels are answered from the coarsest levels, many from the finer ones.
+        for (place, pixels) in [(0.03, 1500), (0.5, 50), (0.97, 4)] {
             let from = (peak as f64 - width * place).max(0.0);
             let span = Span {
                 from,
                 to: from + width,
-                pixels: 1500,
+                pixels,
                 logarithmic: false,
             };
+            let before = store.numbers_read();
             let answer = store.window(&[0], span).expect("a window");
+            // What a pixel reads does not grow with the rows it holds.
+            let read = store.numbers_read() - before;
+            assert!(
+                read <= 600 * pixels as u64 + 32_768,
+                "zoom {zoom}, {pixels} pixels: {read} read"
+            );
             let highest = if answer[0] == 0.0 {
                 let rows = answer[1] as usize;
                 answer[2 + rows..].iter().copied().fold(0.0, f64::max)
@@ -253,6 +261,24 @@ fn a_peak_of_one_row_in_ten_million_shows_at_every_zoom() {
         }
     }
     assert_eq!(store.values(&[0], peak as f64, false).expect("a value"), [9.0]);
+}
+
+#[test]
+fn a_result_saved_with_one_level_of_its_pyramid_is_given_the_others_when_it_opens() {
+    let written = Written::of(100_000, |place| place as f64, |place| Noise::at(place) - 0.5);
+    let span = Span {
+        from: 0.0,
+        to: 99_999.0,
+        pixels: 20,
+        logarithmic: false,
+    };
+    let expected = written.store().window(&[0], span).expect("a window");
+    for level in 1..5 {
+        std::fs::remove_file(ResultFolder::pyramid(written.folder.path(), 0, level)).expect("removed");
+    }
+    let mut store = written.store();
+    assert_eq!(store.window(&[0], span).expect("a window"), expected);
+    assert!(store.numbers_read() < 20_000, "{} read", store.numbers_read());
 }
 
 #[test]
@@ -526,7 +552,7 @@ fn a_file_that_disagrees_with_the_rows_is_named_damaged() {
         ResultFolder::scale(folder),
         ResultFolder::index(folder),
         ResultFolder::column(folder, 0),
-        ResultFolder::pyramid(folder, 0),
+        ResultFolder::pyramid(folder, 0, 0),
     ];
     for path in files {
         let whole = std::fs::read(&path).expect("the file");
@@ -961,7 +987,7 @@ fn a_stored_block_with_a_number_without_end_keeps_the_curve() {
     let endless = |place: usize| if place == 40 { f64::INFINITY } else { place as f64 };
     let written = Written::of(70_000, |place| place as f64, endless);
     // As an earlier version wrote the block of that row: with the number in it.
-    let file = ResultFolder::pyramid(written.folder.path(), 0);
+    let file = ResultFolder::pyramid(written.folder.path(), 0, 0);
     let mut bytes = std::fs::read(&file).expect("the blocks");
     bytes[2 * 2 * 8 + 8..2 * 2 * 8 + 16].copy_from_slice(&f64::INFINITY.to_le_bytes());
     std::fs::write(&file, bytes).expect("written");

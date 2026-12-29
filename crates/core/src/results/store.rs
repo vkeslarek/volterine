@@ -1,6 +1,7 @@
 //! Answers what of a result a view sees: the samples of a span, or the least and the greatest of each of its columns of
-//! pixels. The samples stay on disk; the pyramids and every sixteenth value of the scale are kept.
+//! pixels. The samples stay on disk; of the pyramids and of the index of the scale only what a view needs is read.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
@@ -12,7 +13,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::manifest::{Manifest, ResultState};
-use crate::results::pyramid::{BLOCK, Extent, Sample};
+use crate::results::pyramid::{BLOCK, Extent, LEVELS, Pyramid, Sample};
 use crate::results::spread::{PASSES, SpreadSearch};
 
 /// The most columns of pixels a window may ask for.
@@ -23,6 +24,9 @@ const READ_WHOLE: usize = 64;
 const CHUNK: usize = 1 << 16;
 /// The most rows one request of a table gives.
 const MOST_ROWS: usize = 100_000;
+
+/// Entries of the index read at once.
+const INDEX_PART: usize = 512;
 
 /// The numbers read of the files of results, counted.
 pub(crate) type Read = Arc<AtomicU64>;
@@ -95,35 +99,35 @@ impl Numbers {
     }
 }
 
-/// One column with its pyramid.
+/// One column with its pyramid, of which only what a view needs is read.
 struct Series {
     /// The samples.
     values: Numbers,
-    /// The extents of whole blocks, on disk.
-    blocks: Numbers,
-    /// Those read so far.
-    pyramid: Vec<Extent>,
+    /// The extents of whole blocks on disk, level by level.
+    levels: Vec<Numbers>,
+    /// The whole blocks each level had at the last look.
+    whole: [usize; LEVELS],
     /// The block of samples read last: its place and its samples.
     cached: Option<(usize, Vec<f64>)>,
 }
 
 impl Series {
-    /// Reads the extents written since the last look, up to those of `rows` rows.
+    /// The column `number` in `folder`.
+    fn open(folder: &Path, number: usize, counted: &Read) -> Result<Series, Refusal> {
+        Ok(Series {
+            values: Numbers::open(ResultFolder::column(folder, number), counted)?,
+            levels: (0..LEVELS)
+                .map(|level| Numbers::open(ResultFolder::pyramid(folder, number, level), counted))
+                .collect::<Result<_, Refusal>>()?,
+            whole: [0; LEVELS],
+            cached: None,
+        })
+    }
+
+    /// Sees how many blocks were written of the `rows` rows.
     fn grow(&mut self, rows: usize) -> Result<(), Refusal> {
-        let whole = (rows / BLOCK).min(self.blocks.count()? / 2);
-        if whole > self.pyramid.len() {
-            let pairs = self.blocks.read(self.pyramid.len() * 2, whole * 2)?;
-            let (pairs, _) = pairs.as_chunks::<2>();
-            for &[least, greatest] in pairs {
-                let mut extent = Extent { least, greatest };
-                // A block written with a number without end is worked out again from its samples.
-                if !extent.is_plain() {
-                    let first = self.pyramid.len() * BLOCK;
-                    extent = Extent::EMPTY;
-                    extent.take_all(&self.values.samples(first, first + BLOCK)?);
-                }
-                self.pyramid.push(extent);
-            }
+        for (level, file) in self.levels.iter().enumerate() {
+            self.whole[level] = (rows / Pyramid::samples_of(level)).min(file.count()? / 2);
         }
         Ok(())
     }
@@ -146,31 +150,101 @@ impl Series {
         Ok(())
     }
 
+    /// Takes into `extent` the samples from `first` up to `end` read from the rows themselves.
+    fn take_rows(&mut self, extent: &mut Extent, first: usize, end: usize, rows: usize) -> Result<(), Refusal> {
+        let mut at = first;
+        while at < end {
+            let next = ((at / BLOCK + 1) * BLOCK).min(end);
+            self.take_part(extent, at, next, rows)?;
+            at = next;
+        }
+        Ok(())
+    }
+
+    /// Takes into `extent` the samples from `first` up to `end`: the whole blocks of the levels under `levels`, the
+    /// coarsest first, and what is left at either end from finer ones and at last from the rows.
+    fn take_range(
+        &mut self,
+        extent: &mut Extent,
+        first: usize,
+        end: usize,
+        rows: usize,
+        levels: usize,
+    ) -> Result<(), Refusal> {
+        if first >= end {
+            return Ok(());
+        }
+        let Some(level) = levels.checked_sub(1) else {
+            return self.take_rows(extent, first, end, rows);
+        };
+        let size = Pyramid::samples_of(level);
+        let start = first.div_ceil(size);
+        let stop = (end / size).min(self.whole[level]);
+        if start >= stop {
+            return self.take_range(extent, first, end, rows, level);
+        }
+        self.take_range(extent, first, start * size, rows, level)?;
+        let pairs = self.levels[level].read(start * 2, stop * 2)?;
+        let (pairs, _) = pairs.as_chunks::<2>();
+        for (place, &[least, greatest]) in pairs.iter().enumerate() {
+            let block = Extent { least, greatest };
+            if block.is_plain() {
+                extent.join(block);
+            } else {
+                // A block written with a number without end is worked out again from what is finer.
+                let at = (start + place) * size;
+                self.take_range(extent, at, at + size, rows, level)?;
+            }
+        }
+        self.take_range(extent, stop * size, end, rows, level)
+    }
+
     /// The extent of the samples from `first` up to `end`.
     fn extent(&mut self, first: usize, end: usize, rows: usize) -> Result<Extent, Refusal> {
         let mut extent = Extent::EMPTY;
-        let start = first.div_ceil(BLOCK);
-        let stop = (end / BLOCK).min(self.pyramid.len());
-        if start >= stop {
-            let mut at = first;
-            while at < end {
-                let next = ((at / BLOCK + 1) * BLOCK).min(end);
-                self.take_part(&mut extent, at, next, rows)?;
-                at = next;
-            }
-            return Ok(extent);
-        }
-        self.take_part(&mut extent, first, start * BLOCK, rows)?;
-        for block in &self.pyramid[start..stop] {
-            extent.join(*block);
-        }
-        let mut at = stop * BLOCK;
-        while at < end {
-            let next = (at + BLOCK).min(end);
-            self.take_part(&mut extent, at, next, rows)?;
-            at = next;
-        }
+        self.take_range(&mut extent, first, end, rows, LEVELS)?;
         Ok(extent)
+    }
+}
+
+/// Every sixteenth value of the scale, on disk, read by parts as a search needs them.
+struct Index {
+    /// The file.
+    file: Numbers,
+    /// The entries there are for the rows seen.
+    entries: usize,
+    /// The parts read so far.
+    parts: RefCell<HashMap<usize, Vec<f64>>>,
+}
+
+impl Index {
+    /// The entry at `place`.
+    fn entry(&self, place: usize) -> Result<f64, Refusal> {
+        let (part, within) = (place / INDEX_PART, place % INDEX_PART);
+        let mut parts = self.parts.borrow_mut();
+        // A part read while the result was growing may end before the entry asked of it now.
+        if parts.get(&part).is_none_or(|held| held.len() <= within) {
+            let first = part * INDEX_PART;
+            let end = (first + INDEX_PART).min(self.entries);
+            parts.insert(part, self.file.read(first, end)?);
+        }
+        let held = parts.get(&part).and_then(|held| held.get(within));
+        held.copied()
+            .ok_or_else(|| Refusal::new("the index of the result ends before its rows"))
+    }
+
+    /// How many entries stand before the first that is not `within`.
+    fn count(&self, within: impl Fn(&f64) -> bool) -> Result<usize, Refusal> {
+        let (mut low, mut high) = (0, self.entries);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if within(&self.entry(middle)?) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        Ok(low)
     }
 }
 
@@ -285,10 +359,10 @@ pub struct ResultStore {
     pub manifest: Manifest,
     /// The scale of the rows.
     scale: Numbers,
-    /// Every sixteenth value of the scale, on disk.
-    sixteenth: Numbers,
-    /// Those read so far.
-    index: Vec<f64>,
+    /// Every sixteenth value of the scale.
+    index: Index,
+    /// The numbers read of its files.
+    counted: Read,
     /// The columns.
     series: Vec<Series>,
     /// The columns computed from others, by what computed them.
@@ -297,14 +371,12 @@ pub struct ResultStore {
     spreads: HashMap<(usize, bool), (usize, [f64; 4])>,
     /// Rows every column holds.
     pub rows: usize,
-    /// The numbers read of its files.
-    counted: Read,
     /// 1 when the scale grows with the rows, -1 when it falls, as in a sweep downwards.
     direction: f64,
 }
 
 impl ResultStore {
-    /// Opens the result in `folder`, whose manifest is `manifest`.
+    /// The store of the result in `folder`.
     pub fn open(folder: &Path, manifest: Manifest) -> Result<ResultStore, Refusal> {
         ResultStore::counted(folder, manifest, &Read::default())
     }
@@ -314,26 +386,25 @@ impl ResultStore {
         self.counted.load(Ordering::SeqCst)
     }
 
-    /// Opens the result in `folder`, counting what is read of it in `counted`.
+    /// Opens the result in `folder`, whose manifest is `manifest`.
     pub(crate) fn counted(folder: &Path, manifest: Manifest, counted: &Read) -> Result<ResultStore, Refusal> {
+        if manifest.state != ResultState::Running {
+            ResultStore::complete(folder, &manifest)?;
+        }
         let series = (0..manifest.columns())
-            .map(|column| {
-                Ok(Series {
-                    values: Numbers::open(ResultFolder::column(folder, column), counted)?,
-                    blocks: Numbers::open(ResultFolder::pyramid(folder, column), counted)?,
-                    pyramid: Vec::new(),
-                    cached: None,
-                })
-            })
+            .map(|column| Series::open(folder, column, counted))
             .collect::<Result<Vec<_>, Refusal>>()?;
         let mut store = ResultStore {
             folder: folder.to_path_buf(),
             manifest,
             scale: Numbers::open(ResultFolder::scale(folder), counted)?,
-            sixteenth: Numbers::open(ResultFolder::index(folder), counted)?,
-            index: Vec::new(),
-            series,
+            index: Index {
+                file: Numbers::open(ResultFolder::index(folder), counted)?,
+                entries: 0,
+                parts: RefCell::new(HashMap::new()),
+            },
             counted: Arc::clone(counted),
+            series,
             derived: HashMap::new(),
             spreads: HashMap::new(),
             rows: 0,
@@ -341,6 +412,23 @@ impl ResultStore {
         };
         store.grow()?;
         Ok(store)
+    }
+
+    /// Makes the coarser levels of the pyramids of a result that an earlier build saved without them, once.
+    fn complete(folder: &Path, manifest: &Manifest) -> Result<(), Refusal> {
+        for column in 0..manifest.columns() {
+            let lacks = (1..LEVELS).any(|level| !ResultFolder::pyramid(folder, column, level).exists());
+            if lacks && ResultFolder::pyramid(folder, column, 0).exists() {
+                Pyramid::coarsen(folder, column).map_err(|error| {
+                    Refusal::new(format!(
+                        "the result in `{}` was saved without what long results are read through, and it cannot be \
+                         made: {error}",
+                        folder.display()
+                    ))
+                })?;
+            }
+        }
+        Ok(())
     }
 
     /// What `key` computed, when it did.
@@ -362,12 +450,7 @@ impl ResultStore {
         for samples in columns {
             let number = self.series.len();
             ColumnWriter::whole(&self.folder, number, samples).map_err(|error| Refusal::file(&self.folder, &error))?;
-            let mut series = Series {
-                values: Numbers::open(ResultFolder::column(&self.folder, number), &self.counted)?,
-                blocks: Numbers::open(ResultFolder::pyramid(&self.folder, number), &self.counted)?,
-                pyramid: Vec::new(),
-                cached: None,
-            };
+            let mut series = Series::open(&self.folder, number, &self.counted)?;
             series.grow(self.rows)?;
             self.series.push(series);
             numbers.push(number);
@@ -393,10 +476,12 @@ impl ResultStore {
     fn agrees(&self) -> Result<(), Refusal> {
         let rows = self.manifest.rows;
         self.scale.agrees(rows, rows)?;
-        self.sixteenth.agrees(rows.div_ceil(BLOCK), rows)?;
+        self.index.file.agrees(rows.div_ceil(BLOCK), rows)?;
         for series in &self.series {
             series.values.agrees(rows, rows)?;
-            series.blocks.agrees(rows / BLOCK * 2, rows)?;
+            for (level, file) in series.levels.iter().enumerate() {
+                file.agrees(rows / Pyramid::samples_of(level) * 2, rows)?;
+            }
         }
         Ok(())
     }
@@ -407,7 +492,7 @@ impl ResultStore {
         for series in &self.series {
             rows = rows.min(series.values.count()?);
         }
-        Ok(rows.min(self.sixteenth.count()?.saturating_mul(BLOCK)))
+        Ok(rows.min(self.index.file.count()?.saturating_mul(BLOCK)))
     }
 
     /// Reads what was written since the last look. A result that ended and whose files disagree with it is damaged.
@@ -418,10 +503,7 @@ impl ResultStore {
             self.agrees()?;
             self.manifest.rows
         };
-        let entries = rows.div_ceil(BLOCK);
-        if entries > self.index.len() {
-            self.index.extend(self.sixteenth.read(self.index.len(), entries)?);
-        }
+        self.index.entries = rows.div_ceil(BLOCK);
         for series in &mut self.series {
             series.grow(rows)?;
         }
@@ -453,7 +535,7 @@ impl ResultStore {
                 sign * value <= sign * at
             }
         };
-        let entries = self.index.partition_point(within);
+        let entries = self.index.count(within)?;
         if entries == 0 {
             return Ok(0);
         }

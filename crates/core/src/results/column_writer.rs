@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
-use crate::results::pyramid::{BLOCK, Extent};
+use crate::results::pyramid::{BLOCK, Pyramid};
 use crate::wire_types::State;
 
 /// The longest a row waits in a buffer before a reader can see it.
@@ -52,10 +52,8 @@ struct Column {
     source: ColumnSource,
     /// The samples.
     values: BufWriter<File>,
-    /// The extents of whole blocks.
-    pyramid: BufWriter<File>,
-    /// The extent of the block being filled.
-    block: Extent,
+    /// The extents of whole blocks, level by level.
+    pyramid: Pyramid,
     /// The last number written, for an unwrapped column.
     last: Option<f64>,
 }
@@ -77,16 +75,10 @@ impl Column {
         turned
     }
 
-    /// Writes one sample, the `count`-th, and the extent of its block when it is full.
+    /// Writes one sample, the `count`-th, and the extents of the blocks it fills.
     fn push(&mut self, value: f64, count: usize) -> std::io::Result<()> {
         self.values.write_all(&value.to_le_bytes())?;
-        self.block.take(value);
-        if count.is_multiple_of(BLOCK) {
-            self.pyramid.write_all(&self.block.least.to_le_bytes())?;
-            self.pyramid.write_all(&self.block.greatest.to_le_bytes())?;
-            self.block = Extent::EMPTY;
-        }
-        Ok(())
+        self.pyramid.push(value, count)
     }
 }
 
@@ -115,8 +107,7 @@ impl ColumnWriter {
                 Ok(Column {
                     source: *source,
                     values: buffered(ResultFolder::column(folder, number))?,
-                    pyramid: buffered(ResultFolder::pyramid(folder, number))?,
-                    block: Extent::EMPTY,
+                    pyramid: Pyramid::create(folder, number)?,
                     last: None,
                 })
             })
@@ -135,8 +126,7 @@ impl ColumnWriter {
         let mut column = Column {
             source: ColumnSource::Value(0),
             values: BufWriter::new(File::create(ResultFolder::column(folder, number))?),
-            pyramid: BufWriter::new(File::create(ResultFolder::pyramid(folder, number))?),
-            block: Extent::EMPTY,
+            pyramid: Pyramid::create(folder, number)?,
             last: None,
         };
         for (place, sample) in samples.iter().enumerate() {
@@ -151,7 +141,7 @@ impl ColumnWriter {
     pub fn settle(folder: &Path, mut manifest: Manifest) -> Result<(), Refusal> {
         let columns = 0..manifest.columns();
         let values: Vec<PathBuf> = columns.clone().map(|each| ResultFolder::column(folder, each)).collect();
-        let pyramids: Vec<PathBuf> = columns.map(|each| ResultFolder::pyramid(folder, each)).collect();
+        let pyramids: Vec<PathBuf> = columns.map(|each| ResultFolder::pyramid(folder, each, 0)).collect();
         let mut rows = ColumnWriter::numbers(&ResultFolder::scale(folder))?
             .min(ColumnWriter::numbers(&ResultFolder::index(folder))?.saturating_mul(BLOCK));
         for path in &values {
@@ -166,8 +156,10 @@ impl ColumnWriter {
         for path in &values {
             ColumnWriter::cut(path, rows)?;
         }
-        for path in &pyramids {
+        for (column, path) in pyramids.iter().enumerate() {
             ColumnWriter::cut(path, rows / BLOCK * 2)?;
+            // The coarser levels are made again from the finest, which holds the rows kept.
+            Pyramid::coarsen(folder, column).map_err(|error| Refusal::file(folder, &error))?;
         }
         manifest.rows = rows;
         manifest.state = ResultState::Stopped;

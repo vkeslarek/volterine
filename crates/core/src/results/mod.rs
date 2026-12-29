@@ -74,8 +74,12 @@ impl ResultFolder {
         folder.join(format!("s{number}.f64"))
     }
 
-    /// The path of the pyramid of the column `number` in `folder`.
-    pub fn pyramid(folder: &Path, number: usize) -> PathBuf {
-        folder.join(format!("s{number}.pyramid.f64"))
+    /// The path of the level `level` of the pyramid of the column `number` in `folder`; the finest is level 0.
+    pub fn pyramid(folder: &Path, number: usize, level: usize) -> PathBuf {
+        if level == 0 {
+            folder.join(format!("s{number}.pyramid.f64"))
+        } else {
+            folder.join(format!("s{number}.pyramid{level}.f64"))
+        }
     }
 }
