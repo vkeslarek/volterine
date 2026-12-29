@@ -539,6 +539,13 @@ button.part[aria-pressed="true"] {
   stroke-linecap: round;
 }
 
+.bus-width {
+  fill: var(--wire, var(--fg));
+  font-size: 0.9px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
 .wire.selected,
 .wire.drawing {
   stroke: var(--ink, var(--accent));

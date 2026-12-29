@@ -4,11 +4,13 @@
  */
 
 import { Connectivity } from "./Connectivity";
+import type { Part } from "./Catalog";
 import type { Component } from "./Design";
 import { Fields, type Naming } from "./Fields";
 import { Geometry } from "./Geometry";
 import { Keys } from "./Keys";
 import { Sheet } from "./Sheet";
+import { Sizing } from "./Sizing";
 
 /** The checks of such edits. */
 export class Resizing {
@@ -54,17 +56,31 @@ export class Resizing {
     );
   }
 
-  /** `component` with `value` terminals on its repeated port, or why it cannot have them. */
-  public static resized(sheet: Sheet, component: Component, value: string): Naming {
-    const repeats = sheet.catalog.part(component.part)?.repeats;
-    if (repeats === undefined) {
+  /**
+   * `component` with `value` for the param `name` that shapes its terminals: the elements of its repeated port, its
+   * groups, or the bits they share; or why it cannot have them.
+   */
+  public static resized(sheet: Sheet, component: Component, value: string, name?: string): Naming {
+    const part = sheet.catalog.part(component.part);
+    const repeats = part?.repeats;
+    if (part === undefined || repeats === undefined) {
       return { fault: "This part has a fixed number of terminals." };
     }
-    const count = Number(value);
-    if (!Number.isInteger(count) || count < repeats.least || count > repeats.most) {
-      return { fault: `${repeats.title} goes from ${String(repeats.least)} to ${String(repeats.most)}.` };
+    const param = name ?? repeats.param;
+    let params = Fields.withParam(component.params, param, value);
+    if (param === repeats.groupsOf) {
+      const bits = Number(value);
+      const setting = part.settings?.find((each) => each.param === param);
+      if (setting !== undefined && (!Number.isInteger(bits) || bits < setting.least || bits > setting.most)) {
+        return { fault: `${setting.title} goes from ${String(setting.least)} to ${String(setting.most)}.` };
+      }
+      params = Fields.withParam(params, repeats.param, new Sizing(part, component.params).regrouped(bits));
     }
-    const changed = { ...component, params: Fields.withParam(component.params, repeats.param, String(count)) };
+    const changed = { ...component, params };
+    const fault = Resizing.refusal(part, new Sizing(part, params), value, param);
+    if (fault !== undefined) {
+      return { fault };
+    }
     const after = new Sheet(Fields.replaced(sheet.design, changed), sheet.catalog);
     const left = new Set(after.terminals().map((terminal) => terminal.id));
     const lost = sheet.catalog.terminals(component).find(({ id }) => !left.has(id) && Resizing.used(sheet, id));
@@ -75,5 +91,26 @@ export class Resizing {
       return { fault: "Something lies where the new terminal would be." };
     }
     return { design: after.design, keys: [Keys.component(changed)] };
+  }
+
+  /** What is wrong with `value` as the param that shapes the repeated port. */
+  private static refusal(part: Part, sizing: Sizing, value: string, param: string): string | undefined {
+    const { repeats } = part;
+    if (repeats?.param !== param) {
+      return undefined;
+    }
+    if (repeats.groupsOf !== undefined) {
+      return Sizing.listed(value) === undefined ? sizing.groupsFault() : undefined;
+    }
+    const count = Number(value);
+    const whole = Number.isInteger(count) && count >= repeats.least && count <= repeats.most;
+    const allowed = repeats.among ?? [];
+    const among = allowed.length === 0 || allowed.includes(count);
+    if (whole && among) {
+      return undefined;
+    }
+    return allowed.length === 0
+      ? `${repeats.title} goes from ${String(repeats.least)} to ${String(repeats.most)}.`
+      : `${repeats.title} is one of ${allowed.join(", ")}.`;
   }
 }

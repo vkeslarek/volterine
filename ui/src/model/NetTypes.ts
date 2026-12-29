@@ -14,6 +14,8 @@ export interface Member {
   readonly id: string;
   readonly wireType: string;
   readonly drives: boolean;
+  /** The bits its wire carries. */
+  readonly width: number;
   /** Whether it is a ground or a supply symbol. */
   readonly mark: boolean;
   /** Where it is. */
@@ -26,6 +28,12 @@ export interface Clash {
   readonly holder: Member;
   /** Whether something that a wire or a pin joins to the stranger drives the net already. */
   readonly driven: boolean;
+}
+
+/** Two terminals of one net that carry different numbers of bits: `source` gives the value when one of them does. */
+export interface Mismatch {
+  readonly source: Member;
+  readonly other: Member;
 }
 
 /** How a connection point is drawn. */
@@ -65,16 +73,23 @@ export class NetTypes {
     const { design, catalog } = sheet;
     const { marks } = catalog.data.wireTypes;
     for (const terminal of sheet.terminals()) {
-      const { id, wireType, drives, at } = terminal;
-      this.add(this.nets.netOfTerminal(id) ?? "", { id, wireType, drives, mark: false, at });
+      const { id, wireType, drives, at, width } = terminal;
+      this.add(this.nets.netOfTerminal(id) ?? "", { id, wireType, drives, mark: false, at, width });
     }
     for (const at of design.grounds) {
-      this.add(this.nets.netAt(at), { id: "a ground symbol", wireType: marks, drives: false, mark: true, at });
+      this.add(this.nets.netAt(at), {
+        id: "a ground symbol",
+        wireType: marks,
+        drives: false,
+        mark: true,
+        at,
+        width: 1,
+      });
     }
     const supplies = new Set(catalog.data.supplies.map((supply) => supply.label));
     for (const label of design.labels.filter((each) => supplies.has(each.name))) {
       const id = `the supply \`${label.name}\``;
-      this.add(this.nets.netAt(label.at), { id, wireType: marks, drives: false, mark: true, at: label.at });
+      this.add(this.nets.netAt(label.at), { id, wireType: marks, drives: false, mark: true, at: label.at, width: 1 });
     }
   }
 
@@ -92,6 +107,24 @@ export class NetTypes {
   public typeOf(net: string): WireType | undefined {
     const members = this.members.get(net) ?? [];
     return this.sheet.catalog.data.wireTypes.ofNet(members.map((member) => member.wireType));
+  }
+
+  /** The bits the wires of the net `net` carry: those of what drives it, else the most among its terminals. */
+  public widthOf(net: string): number {
+    const members = this.members.get(net) ?? [];
+    const driver = members.find((member) => member.drives);
+    return driver?.width ?? members.reduce((widest, member) => Math.max(widest, member.width), 1);
+  }
+
+  /** The nets whose terminals of a type with widths do not agree, each with the two that are said. */
+  public mismatches(): Mismatch[] {
+    const { wireTypes } = this.sheet.catalog.data;
+    return [...this.members.values()].flatMap((members) => {
+      const buses = members.filter((member) => wireTypes.of(member.wireType)?.resize !== undefined);
+      const source = buses.find((member) => member.drives) ?? buses[0];
+      const other = buses.find((member) => member.width !== source?.width);
+      return source === undefined || other === undefined ? [] : [{ source, other }];
+    });
   }
 
   /** Whether something on the net `net` gives it its value. */

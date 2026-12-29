@@ -1,7 +1,7 @@
 /** A part chosen while a wire is in hand: it lies with one terminal on the pointer and the wire ends there. */
 
 import type { Part } from "./Catalog";
-import type { Component } from "./Design";
+import type { Component, Params } from "./Design";
 import { Geometry, type Orientation, type Point } from "./Geometry";
 import { Joining } from "./Joining";
 import { Keys } from "./Keys";
@@ -15,6 +15,8 @@ export interface Tie {
   readonly from: Point;
   /** The port of the part that takes the wire. */
   readonly port: string;
+  /** Params the part takes so that the port carries the wire's bits. */
+  readonly fitted?: Params | undefined;
   /** What the wire has laid so far. */
   readonly laid: Laid;
   /** Whether the person has turned or flipped the part, which then keeps how it lies. */
@@ -40,7 +42,8 @@ export class Tying {
       ? [orientation]
       : [orientation, ...[true, false].flatMap((mirror) => [0, 2, 1, 3].map((turn) => ({ turn, mirror })))];
     const laid = ways.flatMap((way) => {
-      const sample = sheet.newComponent(part, [0, 0], way);
+      const made = sheet.newComponent(part, [0, 0], way);
+      const sample = { ...made, params: { ...made.params, ...tie.fitted } };
       const own = sheet.catalog.terminals(sample).find((terminal) => terminal.port === tie.port);
       return own === undefined ? [] : [{ component: { ...sample, at: Geometry.between(own.at, pin) }, offset: own.at }];
     });

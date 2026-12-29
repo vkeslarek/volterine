@@ -17,8 +17,10 @@ export class ParamList {
 
   /** The params of `module` for `part`; those the part fixes and those a field cannot hold are left out. */
   public static of(module: ModuleSpec, part: Part): ParamList {
+    const set = new Set((part.settings ?? []).map((each) => each.param));
     const shown = module.params.filter(
-      (param) => param.kind !== "unsupported" && param.kind !== "waveform" && !(param.name in part.sets),
+      (param) =>
+        param.kind !== "unsupported" && param.kind !== "waveform" && !(param.name in part.sets) && !set.has(param.name),
     );
     const common = part.common.flatMap((name) => shown.filter((param) => param.name === name));
     const required = shown.filter((param) => param.required && !part.common.includes(param.name));

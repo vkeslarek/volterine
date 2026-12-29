@@ -425,7 +425,7 @@ export class PaletteView {
     if (from === undefined || port === undefined || tool.kind !== "wire") {
       return held;
     }
-    const tie = { from, port, laid, turned: false };
+    const tie = { from, port, laid, turned: false, fitted: wire?.fitted(part, port) };
     return { ...held, tie: direct === undefined ? { ...tie, through: true } : tie };
   }
 }
