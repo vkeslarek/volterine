@@ -156,7 +156,7 @@ describe("the curves of the results", () => {
     await bench.click(8, 0);
     await bench.enter(bench.field("Resistance (Ω)"), "10k");
     const mark = bench.results.locator(".result-notes.stale");
-    await mark.getByRole("button", { name: "Run again" }).click();
+    await bench.results.getByRole("button", { name: "Run again" }).click();
     await mark.waitFor({ state: "detached" });
     expect(await bench.results.getByRole("tab", { name: "AC" }).getAttribute("aria-selected")).toBe("true");
   });
@@ -283,7 +283,7 @@ describe("the curves of the results", () => {
     await note.waitFor();
     expect(await note.innerText()).toContain("This result is gone");
     expect(await note.innerText()).not.toContain(bench.folder);
-    await note.getByRole("button", { name: "Run again" }).click();
+    await bench.results.getByRole("button", { name: "Run again" }).click();
     await bench.results.locator(".legend li").first().waitFor();
     await bench.ended();
     truncateSync(join(results, "x.index.f64"), 16);

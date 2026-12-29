@@ -287,6 +287,42 @@ describe("the bar and the drags", () => {
     expect(narrowest).toBeLessThan(1e-6);
   });
 
+  it("gives the curves three fifths of the area, under the sheet and over the window", () => {
+    const signal = {
+      name: "out",
+      unit: "V",
+      kind: "quantity" as const,
+      terminals: [],
+      probe: undefined,
+      column: 0,
+      phase: undefined,
+      unwrapped: undefined,
+    };
+    const curve = { subject: { kind: "quantity" as const, name: "out" }, called: "out", colour: 0 };
+    const summary = {
+      analysis: "transient" as const,
+      run: "1",
+      state: "done" as const,
+      rows: 2,
+      reach: [0, 1] as const,
+      scale: { name: "time", unit: "s", logarithmic: false },
+      signals: [signal],
+      readings: [],
+      notes: [],
+      elapsed: 1,
+      stale: false,
+      gone: undefined,
+      table: undefined,
+      references: [],
+      superseded: false,
+    };
+    const plot = { curves: [curve], wrapped: false };
+    for (const area of [320, 480, 744]) {
+      const [frame] = PlotLayout.frames(plot, summary, 800, PlotLayout.room(area), new Subjects(undefined));
+      expect((frame?.box.height ?? 0) / area).toBeGreaterThanOrEqual(0.6);
+    }
+  });
+
   it("keeps each frame 60 pixels high", () => {
     for (const bode of [false, true]) {
       const height = PlotLayout.needed(Array.from({ length: bode ? 2 : 1 }, () => ({ kind: "curves" })));

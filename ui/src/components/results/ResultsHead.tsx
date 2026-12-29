@@ -7,15 +7,15 @@ import { Results } from "../../model/Results";
 import type { Tab } from "../../model/State";
 import { BarButton } from "../BarButton";
 import { BoardTools } from "./BoardTools";
-import { ResultSigns } from "./ResultSigns";
+import { ResultNotes } from "./ResultNotes";
+import { RunSlot } from "./RunSlot";
+import { RunState } from "./RunState";
 
-/** The tabs of the analyses, what the one in view holds, and the buttons of the area. */
+/** The top line: the analyses, what the one in view holds, the run and its notes, and the buttons of the area. */
 export function ResultsHead(props: { tab: Tab }) {
   const studio = useStudio();
   const full = useView((state) => state.results.full);
-  const done = useView((state) =>
-    state.run?.directory === state.active && RunWords.quiet(state.run) ? RunWords.state(state.run) : undefined,
-  );
+  const quiet = useView((state) => state.run?.directory === state.active && RunWords.quiet(state.run));
   const { tab } = props;
   const summary = Results.shown(tab);
   const plot = Results.plot(tab);
@@ -37,16 +37,10 @@ export function ResultsHead(props: { tab: Tab }) {
           </button>
         ))}
       </div>
-      <span className="results-about mono">
-        {summary === undefined ? "" : RunWords.about(summary, done === undefined)}
-      </span>
-      {done === undefined ? null : (
-        <span className={done.startsWith("Done") ? "run-state done" : "run-state"} role="status">
-          {done}
-        </span>
-      )}
-      {summary === undefined ? null : <ResultSigns summary={summary} />}
-      <span className="spring" />
+      <span className="results-about mono">{summary === undefined ? "" : RunWords.about(summary, !quiet)}</span>
+      <RunState />
+      <ResultNotes summary={summary} />
+      <RunSlot summary={summary} />
       {plots ? (
         <>
           <BoardTools results={tab.results} />

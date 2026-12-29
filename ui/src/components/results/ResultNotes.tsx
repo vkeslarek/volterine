@@ -1,38 +1,44 @@
-import { TriangleAlert } from "lucide-react";
+import { CircleStop, History, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
+import { useView } from "../../hooks/useStudio";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { RunWords } from "../../model/RunWords";
-import { RunAgain } from "./RunAgain";
+import { States } from "../../model/State";
 
-/** What has to be said of a result before it is read: that it is older than the drawing, how it ended, or that it is gone. */
-export function ResultNotes(props: { summary: ResultSummary }) {
-  const { summary } = props;
-  const again = <RunAgain analysis={summary.analysis} />;
-  if (summary.gone !== undefined) {
-    return (
-      <div className="result-notes" role="alert">
-        <TriangleAlert size={14} />
-        <span>This result is gone: {summary.gone}</span>
-        {again}
-      </div>
-    );
-  }
-  const ending = RunWords.ending(summary);
+/** One thing to be said: its sign and its words, which are also its title where there is room for the sign alone. */
+function Note(props: { sign: LucideIcon; words: string; kind?: string; role?: "alert" | "status" }) {
+  const Sign = props.sign;
   return (
-    <>
-      {summary.stale ? (
-        <div className="result-notes stale" role="status">
-          <TriangleAlert size={14} />
-          <span>before the last change</span>
-          {again}
-        </div>
+    <p className={`result-notes${props.kind ?? ""}`} role={props.role} title={props.words}>
+      <Sign size={14} />
+      <span>{props.words}</span>
+    </p>
+  );
+}
+
+/**
+ * What has to be said before a result is read, in the top line: that it is older than the drawing, how it ended or that
+ * it is gone; and while a run goes, why it may take long.
+ */
+export function ResultNotes(props: { summary: ResultSummary | undefined }) {
+  const busy = useView((state) => state.run?.directory === state.active && States.busy(state.run));
+  const { summary } = props;
+  const ending = summary === undefined || summary.gone !== undefined ? undefined : RunWords.ending(summary);
+  return (
+    <div className="result-sayings">
+      {busy ? (
+        <Note sign={Info} words="The first run of a new set of parts compiles them; this can take a minute." />
       ) : null}
-      {ending === undefined ? null : <p className="result-notes">{ending}</p>}
-      {summary.notes.map((note) => (
-        <p key={note} className="result-notes">
-          {note}
-        </p>
-      ))}
-    </>
+      {summary?.gone === undefined ? null : (
+        <Note sign={TriangleAlert} words={`This result is gone: ${summary.gone}`} role="alert" />
+      )}
+      {summary?.gone === undefined && summary?.stale === true ? (
+        <Note sign={History} words="before the last change" kind=" stale" role="status" />
+      ) : null}
+      {ending === undefined ? null : (
+        <Note sign={summary?.state === "failed" ? TriangleAlert : CircleStop} words={ending} />
+      )}
+      {summary?.gone === undefined ? summary?.notes.map((note) => <Note key={note} sign={Info} words={note} />) : null}
+    </div>
   );
 }

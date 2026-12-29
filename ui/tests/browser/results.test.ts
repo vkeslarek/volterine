@@ -186,6 +186,10 @@ describe("the results area", () => {
     await Area.ran("stale");
     await bench.click(8, 0);
     await bench.enter(bench.field("Resistance (Ω)"), "10k");
+    // Under the sheet the curves have most of the area: its height less the margins of their frame.
+    const area = await bench.results.boundingBox();
+    const drawn = await bench.results.locator(".plot-area").boundingBox();
+    expect(((drawn?.height ?? 0) - 32) / (area?.height ?? 1)).toBeGreaterThanOrEqual(0.6);
     const mark = bench.results.locator(".result-notes.stale");
     await mark.waitFor();
     expect(await mark.innerText()).toContain("before the last change");

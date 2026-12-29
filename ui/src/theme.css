@@ -1331,11 +1331,19 @@ progress {
 
 .results-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s1) var(--s2);
+  height: var(--head-row);
+  padding: 0 var(--s2);
   border-bottom: 1px solid var(--line);
-  min-height: 36px;
+}
+
+.results-head button {
+  min-height: 0;
+  height: 24px;
+  padding-block: 0;
+  white-space: nowrap;
 }
 
 .results-about {
@@ -1355,48 +1363,69 @@ progress {
   margin: var(--s4);
 }
 
-.run-strip,
-.result-notes {
+/* The notes take what the line has left; one that does not fit is its sign, with the words as its title. */
+.result-sayings {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
   align-items: center;
   gap: var(--s2);
-  margin: 0;
-  padding: var(--s1) var(--s3);
-  font-size: 12px;
-}
-
-.run-strip .run-state {
-  margin: 0;
-}
-
-.run-strip progress {
-  width: 160px;
-}
-
-.run-strip .hint {
-  margin: 0;
-}
-
-.run-faults {
-  width: 100%;
-  max-height: 120px;
-  overflow: auto;
-  user-select: text;
-}
-
-.run-faults:empty {
-  display: none;
+  min-width: 16px;
+  overflow: hidden;
 }
 
 .result-notes {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 14px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 12px;
   color: var(--muted);
+}
+
+.result-notes svg {
+  flex: none;
+}
+
+.result-notes span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .result-notes.stale,
 .result-notes[role="alert"] {
   color: var(--warn);
-  background: var(--accent-soft);
+}
+
+.run-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.run-slot:empty {
+  display: none;
+}
+
+.run-slot progress {
+  width: 120px;
+}
+
+@container results (max-width: 1100px) {
+  .run-slot .word {
+    display: none;
+  }
+}
+
+.run-faults {
+  flex: none;
+  max-height: 120px;
+  padding: 0 var(--s3);
+  overflow: auto;
+  font-size: 12px;
+  user-select: text;
 }
 
 .results-body {
@@ -1506,8 +1535,8 @@ progress {
   gap: 0 var(--s3);
   list-style: none;
   margin: 0;
-  padding: var(--s1) var(--s3);
-  min-height: 30px;
+  padding: 0 var(--s3);
+  min-height: var(--legend-row);
 }
 
 .legend li {
@@ -1532,6 +1561,8 @@ progress {
 }
 
 .legend .tool {
+  min-height: 0;
+  height: 18px;
   padding: 2px;
 }
 
@@ -1664,7 +1695,8 @@ progress {
   align-items: center;
   justify-content: center;
   width: 17px;
-  height: 17px;
+  height: 14px;
+  min-height: 0;
   padding: 0;
 }
 
@@ -1683,35 +1715,18 @@ progress {
   position: relative;
   display: flex;
   align-items: center;
-  height: 24px;
+  height: var(--bar-row);
   flex: none;
 }
 
-/* In a low area the lines about the plot give way to its frame: first the notes, then the names, then the bar. */
-.result-signs {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  color: var(--warn);
-}
-
-.result-signs > span {
-  display: inline-flex;
-}
-
-@container results (max-height: 240px) {
-  .result-notes:not([role="alert"]) {
-    display: none;
-  }
-
-  .result-signs {
-    display: inline-flex;
-  }
-}
-
+/* In a low area the lines about the plot give way to its frame: first the names, then the bar. */
 @container results (max-height: 200px) {
   .plot-head {
     display: none;
+  }
+
+  .card:has(.plot-head) > .card-head {
+    position: static;
   }
 }
 
@@ -2596,6 +2611,29 @@ rect.mark.terminal {
   padding: 0;
   cursor: nwse-resize;
   touch-action: none;
+}
+
+/* A plot of curves has its head and its legend in one line: the legend stands between the title and the buttons. */
+.card:has(.plot-head) > .card-head {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  height: var(--legend-row);
+  pointer-events: none;
+}
+
+.card:has(.plot-head) > .card-head > * {
+  pointer-events: auto;
+}
+
+.card:has(.plot-head) > .card-head input {
+  flex: none;
+  width: 90px;
+  margin-right: auto;
+}
+
+.card:has(.plot-head) .plot-head {
+  padding: 0 84px 0 118px;
 }
 
 .card-body {

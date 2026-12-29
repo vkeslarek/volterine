@@ -1,5 +1,6 @@
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Plot } from "../../model/Plot";
+import { PlotLayout } from "../../model/PlotLayout";
 import { Results } from "../../model/Results";
 import { States } from "../../model/State";
 import { BoardGrid } from "./BoardGrid";
@@ -7,9 +8,8 @@ import { Divider } from "./Divider";
 import { NoResult } from "./NoResult";
 import { OperatingPoint } from "./OperatingPoint";
 import { PoleZeroMap } from "./PoleZeroMap";
-import { ResultNotes } from "./ResultNotes";
 import { ResultsHead } from "./ResultsHead";
-import { RunState } from "./RunState";
+import { RunFaults } from "./RunState";
 import { SignalList } from "./SignalList";
 import { TablePanel } from "./TablePanel";
 
@@ -34,15 +34,15 @@ export function ResultsArea() {
     <section
       className="results"
       aria-label="Results"
-      style={area.full ? undefined : { height: area.height }}
+      style={{ ...PlotLayout.rows(), ...(area.full ? {} : { height: area.height }) }}
       onPointerDown={() => {
         studio.store.set({ menu: undefined });
       }}
     >
       {area.full ? null : <Divider />}
       <ResultsHead tab={tab} />
-      <RunState />
-      {summary === undefined ? <NoResult /> : <ResultNotes summary={summary} />}
+      <RunFaults />
+      {summary === undefined ? <NoResult /> : null}
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
       {boarded || (readable && !op) ? (
         <div className="results-body">

@@ -160,7 +160,7 @@ describe("tracks", () => {
     });
     const frames = PlotLayout.frames(plot(signals), summary, 800, 400, new Subjects(undefined));
     expect(frames.map((frame) => [frame.kind, frame.box.height])).toEqual([
-      ["curves", 302],
+      ["curves", 312],
       ["track", 22],
       ["track", 22],
     ]);

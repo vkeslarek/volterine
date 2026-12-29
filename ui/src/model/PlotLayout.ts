@@ -38,7 +38,10 @@ export interface Frame {
 }
 
 /** The room around the frames, in CSS pixels. */
-const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
+const MARGIN = { left: 58, right: 14, axis: 54, top: 14, bottom: 18, between: 30 } as const;
+
+/** The heights of the lines of the results area around the drawing, and the border of a plot, in CSS pixels. */
+const ROWS = { head: 28, legend: 22, bar: 18, border: 2 } as const;
 
 /** The width of a letter of the name of a track, about, and the room around it. */
 const LETTER = 6.6;
@@ -54,7 +57,7 @@ const TRACK = { height: 22, between: 6 } as const;
 const LEVEL = { from: -0.2, to: 1.2 } as const;
 
 /** The size of the buttons of one axis. */
-const TOOLS = { width: 54, height: 18 } as const;
+const TOOLS = { width: 54, height: 14 } as const;
 
 /** Pixels between two ticks, about. */
 const ACROSS = 90;
@@ -136,6 +139,20 @@ export class PlotLayout {
       return { kind: "track", box, drawn: [{ ...drawn, shownAs: "track" }], units };
     });
     return [...curved, ...tracks];
+  }
+
+  /** The heights of the lines around the drawing, as the theme takes them. */
+  public static rows(): Record<`--${string}`, string> {
+    return {
+      "--head-row": `${String(ROWS.head)}px`,
+      "--legend-row": `${String(ROWS.legend)}px`,
+      "--bar-row": `${String(ROWS.bar)}px`,
+    };
+  }
+
+  /** The height the drawing of one plot has in a results area of height `area`: what the lines around it leave. */
+  public static room(area: number): number {
+    return area - ROWS.head - ROWS.legend - ROWS.bar - ROWS.border;
   }
 
   /** The height an area needs for `frames`, each pane of curves at its least. */
