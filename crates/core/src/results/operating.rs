@@ -28,6 +28,9 @@ pub struct DeviceValue {
 pub struct TerminalValue {
     /// The port of the module.
     pub port: String,
+    /// The net on it.
+    #[serde(default)]
+    pub net: String,
     /// The current into it.
     pub current: Option<f64>,
     /// The voltage of its net to ground.

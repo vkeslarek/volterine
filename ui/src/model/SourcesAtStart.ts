@@ -33,14 +33,17 @@ export interface AtStart {
 
 /** Reading the sources. */
 export class SourcesAtStart {
-  /** The sentences for `sheet` with what `operating` solved; none when no source has a waveform. */
+  /**
+   * The sentences for `sheet` with what `operating` solved; none when no source has a waveform, and none while the
+   * drawing is not the one that was solved.
+   */
   public static of(sheet: Sheet, operating: Operating): AtStart | undefined {
     const sources = sheet.design.components.filter(
       (component) => sheet.catalog.part(component.part)?.hasWaveform === true,
     );
     const changing = sources.filter((component) => component.waveform !== undefined);
     const [first] = changing;
-    if (first === undefined) {
+    if (first === undefined || operating.stale) {
       return undefined;
     }
     const given = changing.map((component) => SourcesAtStart.given(sheet, operating, component));
