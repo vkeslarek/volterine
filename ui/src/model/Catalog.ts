@@ -100,6 +100,8 @@ export interface Part {
   readonly sets: Readonly<Record<string, readonly string[]>>;
   /** The array port whose length a param of the part sets. */
   readonly repeats: Repeats | undefined;
+  /** The array ports that are one terminal each, a wire of as many bits as the generic `N`. */
+  readonly wires?: readonly string[] | undefined;
   /** The generics of its modules, by name. */
   readonly sizes?: Readonly<Record<string, Size>> | undefined;
   readonly settings?: readonly Setting[] | undefined;
@@ -613,6 +615,7 @@ export class CatalogReader {
         ofTwo: each.field("of_two").optional((value) => value.boolean()) ?? false,
         groupsOf: each.field("groups_of").optional((value) => value.text()),
       })),
+      wires: json.field("wires").optional((value) => value.list((port) => port.text())) ?? [],
       sizes: json.field("sizes").optional((each) => each.record((value) => CatalogReader.size(value))) ?? {},
       eachParam: json.field("each").optional((each) => each.field("at").text()),
       settings:

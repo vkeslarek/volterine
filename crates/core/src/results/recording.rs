@@ -50,6 +50,9 @@ pub struct PlannedSignal {
     /// What it holds, when it is one of a few things, in the order of the numbers that say them.
     #[serde(default)]
     pub states: Vec<State>,
+    /// The bits of its wire, for what holds one of a few things on each.
+    #[serde(default)]
+    pub bits: u32,
 }
 
 /// How the answer of a run that gives a table is made into one.
@@ -341,11 +344,11 @@ impl ResultRecorder {
         let (watched, values): (Vec<_>, Vec<f64>) = nets
             .filter_map(|signal| {
                 let value = *numbers.get(&signal.print)?;
-                Some(((signal.name.clone(), signal.states.clone()), value))
+                Some(((signal.name.clone(), signal.states.clone(), signal.bits), value))
             })
             .unzip();
         let columns = watched.into_iter().enumerate();
-        self.told = StateNotes::of(columns.map(|(column, (name, states))| (name, column, states)));
+        self.told = StateNotes::of(columns.map(|(column, (name, states, bits))| (name, column, states, bits)));
         self.told.see(0.0, &values);
     }
 
@@ -374,6 +377,7 @@ impl ResultRecorder {
             probe: signal.probe.clone(),
             column,
             states: signal.states.iter().map(|state| state.text.clone()).collect(),
+            bits: signal.bits,
             phase: phase.map(|[wrapped, _]| wrapped),
             unwrapped: phase.map(|[_, unwrapped]| unwrapped),
         }
@@ -414,6 +418,7 @@ impl ResultRecorder {
                 print: 0,
                 changes: None,
                 states: Vec::new(),
+                bits: 1,
             };
             self.manifest.signals.push(ResultRecorder::entry(&signal, value, phase));
         }
@@ -440,7 +445,7 @@ impl RowSink for ResultRecorder {
         let watched = self.recording.signals.iter().filter(|signal| signal.probe.is_none());
         self.told = StateNotes::of(watched.filter_map(|signal| {
             let column = place(signal.print, false)?;
-            Some((signal.name.clone(), column, signal.states.clone()))
+            Some((signal.name.clone(), column, signal.states.clone(), signal.bits))
         }));
         self.levels = LevelChanges::of(&self.recording.signals, |print| place(print, false), columns.len());
         for signal in &self.recording.signals {

@@ -1,6 +1,7 @@
 /** What the two cursors read, and what lies between them. */
 
 import type { Answered } from "./Computed";
+import { NetValue } from "./NetValue";
 import { Quantity } from "./Quantity";
 
 /** The value of one curve at both cursors; `NaN` where a cursor is not. */
@@ -11,6 +12,8 @@ export interface CurveReading {
   readonly unit: string;
   /** What the curve holds, when it is one of a few things, as written. */
   readonly states?: readonly string[] | undefined;
+  /** The bits of its wire. */
+  readonly bits?: number | undefined;
   readonly colour: number;
   readonly a: number;
   readonly b: number;
@@ -44,10 +47,10 @@ export class CursorFacts {
    * A value of a unit as it is written; decibels and degrees have no prefix. A number without end, as the decibels of
    * zero, is `inf` or `-inf`; where there is no value a dash stands.
    */
-  public static written(value: number, unit: string, states?: readonly string[]): string {
-    const state = states?.[Math.round(value)];
-    if (state !== undefined) {
-      return state;
+  public static written(value: number, unit: string, states?: readonly string[], bits = 1): string {
+    const held = NetValue.held(states, bits, value);
+    if (held !== undefined) {
+      return String(held);
     }
     if (value === -Infinity || value === Infinity) {
       return `${value > 0 ? "inf" : "-inf"} ${unit}`.trim();

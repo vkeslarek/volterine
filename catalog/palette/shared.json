@@ -5,7 +5,13 @@
   "PullDown": "shared",
   "BusKeeper": "shared",
   "SharedReader": "shared",
-  "SharedState": "shared"
+  "SharedState": "shared",
+  "TriStateBus": "shared",
+  "PullUpBus": "shared",
+  "PullDownBus": "shared",
+  "BusKeeperBus": "shared",
+  "SharedReaderBus": "shared",
+  "SharedBusState": "shared"
  },
  "parts": [
   {
@@ -19,7 +25,7 @@
    "letter": "U",
    "symbol": "tri-state",
    "models": [
-    "TriState"
+    "TriStateBus"
    ],
    "ports": [
     "a",
@@ -29,7 +35,9 @@
    "caption": [
     "{delay:s}"
    ],
-   "starts": {},
+   "starts": {
+    "bits": "1"
+   },
    "followed": [
     "delay"
    ],
@@ -37,7 +45,25 @@
     "delay"
    ],
    "delay_param": "delay",
-   "help": "Drives the shared wire while enable is high, and lets it go (Z) while it is low."
+   "help": "Drives the shared wire while enable is high, and lets it go (Z) while it is low.",
+   "one_bit": {
+    "size": "N",
+    "model": "TriState"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 24
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "y"
+   ]
   },
   {
    "id": "pull-up",
@@ -49,14 +75,34 @@
    "letter": "U",
    "symbol": "pull-up",
    "models": [
-    "PullUp"
+    "PullUpBus"
    ],
    "ports": [
     "w"
    ],
-   "starts": {},
+   "starts": {
+    "bits": "1"
+   },
    "common": [],
-   "help": "A weak high: any output that drives the wire wins over it."
+   "help": "A weak high: any output that drives the wire wins over it.",
+   "one_bit": {
+    "size": "N",
+    "model": "PullUp"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 24
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
   },
   {
    "id": "pull-down",
@@ -68,14 +114,34 @@
    "letter": "U",
    "symbol": "pull-down",
    "models": [
-    "PullDown"
+    "PullDownBus"
    ],
    "ports": [
     "w"
    ],
-   "starts": {},
+   "starts": {
+    "bits": "1"
+   },
    "common": [],
-   "help": "A weak low: any output that drives the wire wins over it."
+   "help": "A weak low: any output that drives the wire wins over it.",
+   "one_bit": {
+    "size": "N",
+    "model": "PullDown"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 24
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
   },
   {
    "id": "keeper",
@@ -87,14 +153,34 @@
    "letter": "U",
    "symbol": "keeper",
    "models": [
-    "BusKeeper"
+    "BusKeeperBus"
    ],
    "ports": [
     "w"
    ],
-   "starts": {},
+   "starts": {
+    "bits": "1"
+   },
    "common": [],
-   "help": "Holds the last 0 or 1 that something else gave the wire, weakly."
+   "help": "Holds the last 0 or 1 that something else gave the wire, weakly.",
+   "one_bit": {
+    "size": "N",
+    "model": "BusKeeper"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 24
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
   },
   {
    "id": "shared-reader",
@@ -106,18 +192,38 @@
    "letter": "U",
    "symbol": "shared-reader",
    "models": [
-    "SharedReader"
+    "SharedReaderBus"
    ],
    "ports": [
     "w",
     "y"
    ],
-   "starts": {},
+   "starts": {
+    "bits": "1"
+   },
    "common": [
     "floating_high",
     "conflict_high"
    ],
-   "help": "Reads a shared wire as a level, and says what Z and X read as."
+   "help": "Reads a shared wire as a level, and says what Z and X read as.",
+   "one_bit": {
+    "size": "N",
+    "model": "SharedReader"
+   },
+   "settings": [
+    {
+     "param": "bits",
+     "title": "Bits",
+     "least": 1,
+     "most": 24
+    }
+   ],
+   "sizes": {
+    "N": "bits"
+   },
+   "wires": [
+    "w"
+   ]
   }
  ]
 }

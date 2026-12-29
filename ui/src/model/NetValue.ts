@@ -23,15 +23,36 @@ export class NetValue {
    * type gives a probe, to `digits` digits.
    */
   public static written(wire: Wired, value: number, room: Room, digits?: number): string {
-    const state = wire.type.states?.[Math.round(value)];
-    if (state !== undefined) {
-      return state;
+    const held = NetValue.held(wire.type.states, wire.width, value);
+    if (typeof held === "string") {
+      return held;
     }
-    if (wire.type.whole === true && Number.isFinite(value)) {
-      return NetValue.whole(Math.round(value), wire.width, room);
+    if (held !== undefined || (wire.type.whole === true && Number.isFinite(value))) {
+      return NetValue.whole(held ?? Math.round(value), wire.width, room);
     }
     // What is left of a solver's nought is nought.
     return Quantity.written(Math.abs(value) < 1e-9 ? 0 : value, wire.type.probe.unit, digits);
+  }
+
+  /**
+   * What `value` says on `bits` wires that each hold one of `states`, its digits being their states with the lowest
+   * wire first: the state of one wire; on a bus its number when each holds 0 or 1, else a state for each, the highest
+   * first. Nothing for a wire that holds no states, or a value that is none of them.
+   */
+  public static held(states: readonly string[] | undefined, bits: number, value: number): string | number | undefined {
+    const whole = Math.round(value);
+    const radix = states?.length ?? 0;
+    if (states === undefined || radix < 2 || !(whole >= 0 && whole < radix ** bits)) {
+      return undefined;
+    }
+    const digits = Array.from({ length: bits }, (_, place) => Math.floor(whole / radix ** place) % radix);
+    if (bits > 1 && digits.every((digit) => digit < 2)) {
+      return digits.reduceRight((number, digit) => number * 2 + digit, 0);
+    }
+    return digits
+      .reverse()
+      .map((digit) => states[digit] ?? "")
+      .join("");
   }
 
   /** A whole number of `width` bits. */

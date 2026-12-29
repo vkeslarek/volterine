@@ -9,6 +9,7 @@ import { History } from "../../src/model/History";
 import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms } from "../../src/model/Moving";
+import { NetValue } from "../../src/model/NetValue";
 import { Quantity } from "../../src/model/Quantity";
 import { Sheet } from "../../src/model/Sheet";
 import { Studio } from "../../src/model/Studio";
@@ -199,5 +200,7 @@ describe("the model", () => {
     }
     expect(Quantity.written(0.0012, "A")).toBe("1.2 mA");
     expect([0.5, 27.015].map((value) => Quantity.written(value, "°C"))).toEqual(["0.5 °C", "27.015 °C"]);
+    const held = [61, 17, 170].map((value) => NetValue.held(["0", "1", "Z", "X"], 4, value));
+    expect(held).toEqual(["0XX1", 5, "ZZZZ"]);
   });
 });

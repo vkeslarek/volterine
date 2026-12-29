@@ -219,6 +219,7 @@ impl RunPlan {
             };
             planned.push(PlannedSignal {
                 states: signal.states.clone(),
+                bits: signal.bits,
                 name: signal.label,
                 unit: signal.unit,
                 kind: signal.kind,

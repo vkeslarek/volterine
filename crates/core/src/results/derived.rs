@@ -241,6 +241,7 @@ impl ResultReader {
             probe: None,
             column: columns.first().copied().unwrap_or_default(),
             states: Vec::new(),
+            bits: 1,
             phase: columns.get(1).copied(),
             unwrapped: columns.get(2).copied(),
         }

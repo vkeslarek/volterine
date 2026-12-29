@@ -19,10 +19,10 @@ struct Seen {
     held: f64,
 }
 
-/// What a net holds since it last changed.
+/// How long a state has been held by a net, on one of its wires or more.
 #[derive(Debug, Clone, Copy)]
 struct Stretch {
-    /// The number that says it.
+    /// The number that says the state.
     code: usize,
     /// Where on the scale it began.
     since: f64,
@@ -37,18 +37,20 @@ struct Watched {
     name: String,
     /// The column of its values.
     column: usize,
-    /// What it can hold.
+    /// What each of its wires can hold.
     states: Vec<State>,
+    /// Its wires.
+    bits: u32,
     /// What was seen of those to tell of.
     seen: Vec<Seen>,
     /// What it holds.
-    stretch: Option<Stretch>,
+    stretches: Vec<Stretch>,
 }
 
 impl Watched {
-    /// Takes `code` as what the net holds at `at`; what it held lasts until then.
-    fn take(&mut self, at: f64, code: usize) {
-        if let Some(stretch) = &mut self.stretch {
+    /// Takes `codes`, the state of each wire, as what the net holds at `at`; what it held lasts until then.
+    fn take(&mut self, at: f64, codes: &[usize]) {
+        for stretch in &mut self.stretches {
             let lasted = at - stretch.since;
             if lasted > SHORTEST_TOLD
                 && let Some(seen) = self.seen.iter_mut().find(|seen| seen.code == stretch.code)
@@ -58,19 +60,25 @@ impl Watched {
                 stretch.counted = lasted;
             }
         }
-        if self.stretch.is_none_or(|stretch| stretch.code != code) {
-            self.stretch = Some(Stretch {
-                code,
-                since: at,
-                counted: 0.0,
-            });
-        }
-        if self.states[code].means.is_some() && !self.seen.iter().any(|seen| seen.code == code) {
-            self.seen.push(Seen {
-                code,
-                lasting: None,
-                held: 0.0,
-            });
+        self.stretches.retain(|stretch| codes.contains(&stretch.code));
+        for &code in codes {
+            if self.states.get(code).is_none_or(|state| state.means.is_none()) {
+                continue;
+            }
+            if !self.stretches.iter().any(|stretch| stretch.code == code) {
+                self.stretches.push(Stretch {
+                    code,
+                    since: at,
+                    counted: 0.0,
+                });
+            }
+            if !self.seen.iter().any(|seen| seen.code == code) {
+                self.seen.push(Seen {
+                    code,
+                    lasting: None,
+                    held: 0.0,
+                });
+            }
         }
     }
 }
@@ -83,17 +91,19 @@ pub(crate) struct StateNotes {
 }
 
 impl StateNotes {
-    /// The watch of `nets`, each as its name, its column and what it can hold; one with nothing to tell of is left out.
-    pub(crate) fn of(nets: impl IntoIterator<Item = (String, usize, Vec<State>)>) -> StateNotes {
+    /// The watch of `nets`, each as its name, its column, what its wires can hold and how many they are; one with
+    /// nothing to tell of is left out.
+    pub(crate) fn of(nets: impl IntoIterator<Item = (String, usize, Vec<State>, u32)>) -> StateNotes {
         let watched = nets
             .into_iter()
-            .filter(|(_, _, states)| states.iter().any(|state| state.means.is_some()))
-            .map(|(name, column, states)| Watched {
+            .filter(|(_, _, states, _)| states.iter().any(|state| state.means.is_some()))
+            .map(|(name, column, states, bits)| Watched {
                 name,
                 column,
                 states,
+                bits,
                 seen: Vec::new(),
-                stretch: None,
+                stretches: Vec::new(),
             })
             .collect();
         StateNotes { watched }
@@ -102,15 +112,11 @@ impl StateNotes {
     /// Takes the row `values`, which stands at `at` on the scale.
     pub(crate) fn see(&mut self, at: f64, values: &[f64]) {
         for net in &mut self.watched {
-            let Some(value) = values.get(net.column).copied() else {
-                continue;
-            };
-            let code =
-                (0..net.states.len()).find(|code| (value - f64::from(u32::try_from(*code).unwrap_or(0))).abs() < 0.5);
-            let Some(code) = code else {
-                continue;
-            };
-            net.take(at, code);
+            let value = values.get(net.column).copied();
+            let codes = value.and_then(|value| State::digits(net.states.len(), net.bits, value));
+            if let Some(codes) = codes {
+                net.take(at, &codes);
+            }
         }
     }
 
@@ -126,7 +132,12 @@ impl StateNotes {
                 } else {
                     String::new()
                 };
-                Some(format!("`{}` is {}{when}: {means}", net.name, state.text))
+                let held = if net.bits > 1 {
+                    format!("has {} bits", state.text)
+                } else {
+                    format!("is {}", state.text)
+                };
+                Some(format!("`{}` {held}{when}: {means}", net.name))
             })
         });
         notes.collect()

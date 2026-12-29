@@ -292,10 +292,13 @@ impl<'drawing> WireCheck<'drawing> {
         } else {
             (offender.wire_type.as_str(), other, offender.drives)
         };
-        let converter = types.of(first).and_then(|own| own.converters.get(second)).and_then(|found| {
-            let list = if drives { &found.from } else { &found.to };
-            Some(self.catalog.part(list.first()?)?.title.clone())
-        });
+        let converter = types
+            .of(first)
+            .and_then(|own| own.converters.get(second))
+            .and_then(|found| {
+                let list = if drives { &found.from } else { &found.to };
+                Some(self.catalog.part(list.first()?)?.title.clone())
+            });
         converter.map_or_else(String::new, |name| format!("; put {name} between them"))
     }
 

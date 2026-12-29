@@ -77,6 +77,7 @@ impl SampleResult {
             print: place,
             changes: None,
             states: Vec::new(),
+            bits: 1,
         }
     }
 

@@ -106,8 +106,7 @@ export class Reachable {
     if (wanted === undefined || spec === undefined) {
       return undefined;
     }
-    const generic = /^Bit<(?:UInt<(\w+)>|(\w+))>$/.exec(spec.nature);
-    const size = part.sizes?.[generic?.[1] ?? generic?.[2] ?? ""];
+    const size = part.sizes?.[new Sizing(part, part.starts).generic(spec.name, spec.nature)];
     const grouped = part.repeats?.groupsOf !== undefined && port.startsWith(part.repeats.array);
     const setting = part.settings?.find((each) => size?.kind === "param" && each.param === size.param);
     if (setting === undefined || grouped || wanted < setting.least || wanted > setting.most) {

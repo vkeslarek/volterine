@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::Manifest;
+use crate::wire_types::State;
 
 /// Rows read at once.
 const CHUNK: usize = 1 << 16;
@@ -75,12 +76,12 @@ impl Export {
         let heads = std::iter::once(&query.scale).chain(query.columns.iter().map(|each| &each.title));
         let heads: Vec<String> = heads.map(|head| Export::quoted(head)).collect();
         writeln!(target, "{}", heads.join(",")).map_err(failed)?;
-        let states: Vec<&[String]> = query
+        let states: Vec<(&[String], u32)> = query
             .columns
             .iter()
             .map(|each| {
                 let signal = manifest.signals.iter().find(|signal| signal.column == each.column);
-                signal.map_or(&[] as &[String], |signal| signal.states.as_slice())
+                signal.map_or((&[] as &[String], 1), |signal| (signal.states.as_slice(), signal.bits))
             })
             .collect();
         let [from, to] = [
@@ -101,12 +102,12 @@ impl Export {
                     continue;
                 }
                 write!(target, "{at:e}").map_err(failed)?;
-                for (column, states) in chunks[1..].iter().zip(&states) {
+                for (column, (states, bits)) in chunks[1..].iter().zip(&states) {
                     target.write_all(b",").map_err(failed)?;
                     let value = column[place];
                     // No number is an empty cell; a number without end stays one; a state is said as it is named.
-                    if let Some(state) = Export::state(states, value) {
-                        target.write_all(Export::quoted(state).as_bytes()).map_err(failed)?;
+                    if let Some(state) = Export::state(states, *bits, value) {
+                        target.write_all(Export::quoted(&state).as_bytes()).map_err(failed)?;
                     } else if !value.is_nan() {
                         write!(target, "{value:e}").map_err(failed)?;
                     }
@@ -141,13 +142,19 @@ impl Export {
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
     }
 
-    /// What `value` is called among `states`; none for a column of numbers.
-    fn state(states: &[String], value: f64) -> Option<&str> {
-        let found = states
-            .iter()
-            .zip(0_u32..)
-            .find(|(_, code)| (value - f64::from(*code)).abs() < 0.5);
-        found.map(|(state, _)| state.as_str())
+    /// What `value` is called among `states`, on a wire of `bits`: the number of a bus whose bits all hold 0 or 1, else
+    /// a state for each bit, the highest first; none for a column of numbers.
+    fn state(states: &[String], bits: u32, value: f64) -> Option<String> {
+        let digits = State::digits(states.len(), bits, value)?;
+        if bits > 1 && digits.iter().all(|digit| *digit < 2) {
+            let number = digits
+                .iter()
+                .rev()
+                .fold(0_u64, |number, digit| number * 2 + u64::from(*digit == 1));
+            return Some(number.to_string());
+        }
+        let mut said = digits.iter().rev().map(|digit| states.get(*digit).map(String::as_str));
+        said.try_fold(String::new(), |text, state| Some(text + state?))
     }
 
     /// A head as a CSV cell: quoted when it holds a comma, a quote or a line end.

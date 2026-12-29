@@ -18,6 +18,7 @@ export class Readouts {
       PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN),
       drawn.unit,
       drawn.signal.states,
+      drawn.signal.bits,
     );
   }
 
@@ -42,6 +43,7 @@ export class Readouts {
           name: drawn.name,
           unit: drawn.unit,
           states: drawn.signal.states,
+          bits: drawn.signal.bits,
           colour: drawn.curve.colour,
           a: value(atA),
           b: value(atB),

@@ -130,7 +130,8 @@ Simulink and Simscape.
 ### P2: More types
 
 35. A shared digital type (several outputs, the strongest wins, none gives high impedance) and a thermal type SHALL be added
-    by data and library files alone, with no change of the canvas, the netlist or the generator (TW-45)
+    by data and library files. Where one needs a mechanism that was not there, the change SHALL be a general rule read
+    from data, which names no type and no part (TW-45)
 
 ### Speed
 

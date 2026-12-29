@@ -64,6 +64,9 @@ pub struct SignalEntry {
     /// What it holds, when it is one of a few things, in the order of the numbers that say them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<String>,
+    /// The bits of its wire: with states and more than one, the value holds a state for each, the lowest first.
+    #[serde(default)]
+    pub bits: u32,
     /// The column of its values, or of its magnitudes in an AC sweep.
     pub column: usize,
     /// The column of its phase in degrees, in an AC sweep.

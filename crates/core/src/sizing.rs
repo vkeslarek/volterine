@@ -138,11 +138,14 @@ impl<'part> Sizing<'part> {
             return self.element_width(place);
         }
         let inner = nature.strip_prefix("Bit<").and_then(|rest| rest.strip_suffix('>'));
-        let generic = inner.map(|inner| {
-            inner
-                .strip_prefix("UInt<")
-                .and_then(|rest| rest.strip_suffix('>'))
-                .unwrap_or(inner)
+        let wires = self.part.wires.iter().any(|each| each == base).then_some("N");
+        let generic = wires.or_else(|| {
+            inner.map(|inner| {
+                inner
+                    .strip_prefix("UInt<")
+                    .and_then(|rest| rest.strip_suffix('>'))
+                    .unwrap_or(inner)
+            })
         });
         let size = generic.and_then(|generic| self.part.sizes.get(generic));
         let written = || generic.and_then(|fixed| fixed.parse().ok());

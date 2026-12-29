@@ -72,6 +72,33 @@ impl Sheet {
             .part("K1", "keeper", &[], &[("w", "kept")])
             .part("T6", "tri-state", &[], &[("a", "one"), ("enable", "e2"), ("y", "low")])
             .part("R2", "pull-down", &[], &[("w", "low")])
+            .part("A5", "bus-constant", &[("bits", "4"), ("value", "5")], &[("q", "five")])
+            .part(
+                "A3",
+                "bus-constant",
+                &[("bits", "4"), ("value", "3")],
+                &[("q", "three")],
+            )
+            .part(
+                "W5",
+                "tri-state",
+                &[("bits", "4")],
+                &[("a", "five"), ("enable", "e2"), ("y", "wide")],
+            )
+            .part(
+                "W3",
+                "tri-state",
+                &[("bits", "4")],
+                &[("a", "three"), ("enable", "e1"), ("y", "wide")],
+            )
+            .part(
+                "RW",
+                "shared-reader",
+                &[("bits", "4")],
+                &[("w", "wide"), ("y", "number")],
+            )
+            .read("wide", "W5.y")
+            .read("number", "RW.y")
             .part(
                 "RD",
                 "shared-reader",
@@ -208,9 +235,15 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     assert_eq!(held("kept"), [1.0, 0.0, 0.0, 0.0]);
     assert_eq!(held("low"), [1.0, 1.0, 0.0, 0.0]);
     assert_eq!(held("seen"), [0.0, 0.0, 1.0, 1.0]);
+    // Each bit of a bus is resolved on its own, and is a digit of the number that says the bus, the lowest first: 0XX1,
+    // then 5, then 3, then ZZZZ.
+    assert_eq!(held("wide"), [61.0, 17.0, 5.0, 170.0]);
+    assert_eq!(held("number"), [1.0, 5.0, 3.0, 0.0]);
     for told in [
         "`plain` is Z for 500 µs, first at 1.5 ms: nothing drives it",
         "`plain` is X for 500 µs, first at 1 ps: its drives disagree, or nothing has set it",
+        "`wide` has Z bits for 500 µs, first at 1.5 ms: nothing drives it",
+        "`wide` has X bits for 500 µs, first at 1 ps: its drives disagree, or nothing has set it",
     ] {
         assert!(curves.notes.iter().any(|note| note == told), "{:?}", curves.notes);
     }
@@ -240,22 +273,32 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     let directory = Bench::project(application, folder.path(), "csv", &timed);
     let found = Bench::result(application, &directory);
     let summary = &found["summary"];
-    let signal = summary["signals"]
-        .as_array()
-        .and_then(|signals| signals.iter().find(|signal| signal["name"] == "plain"))
-        .unwrap_or_else(|| panic!("no wire in {summary}"));
+    // A column for each wire asked for, in the order asked.
+    let column = |name: &str| {
+        let signals = summary["signals"].as_array().expect("signals");
+        let found = signals.iter().find(|signal| signal["name"] == name);
+        let found = found.unwrap_or_else(|| panic!("no {name} in {summary}"));
+        serde_json::json!({ "title": name, "column": found["column"] })
+    };
     let query = serde_json::json!({
         "directory": directory, "analysis": "transient", "run": summary["run"], "scale": "time",
-        "columns": [{ "title": "plain", "column": signal["column"] }],
+        "columns": [column("plain"), column("wide")],
     });
     let answer = Bench::call(application, "export_csv", query);
     let csv = answer["text"].as_str().expect("text");
-    assert!(csv.lines().any(|row| row.ends_with(",Z")) && csv.lines().any(|row| row.ends_with(",X")), "{csv}");
+    for ends in [",0,5", ",X,0XX1", ",1,3", ",Z,ZZZZ"] {
+        assert!(csv.lines().any(|row| row.ends_with(ends)), "{ends}: {csv}");
+    }
 
     // A loop through a Tri-state output has a delay, and is not told it has none.
     let mut looped = Sheet::new()
         .part("H", "logic-constant", &[("level", "High")], &[("q", "one")])
-        .part("T", "tri-state", &[("delay", "10n")], &[("a", "back"), ("enable", "one"), ("y", "bus")])
+        .part(
+            "T",
+            "tri-state",
+            &[("delay", "10n")],
+            &[("a", "back"), ("enable", "one"), ("y", "bus")],
+        )
         .part("RD", "shared-reader", &[], &[("w", "bus"), ("y", "read")])
         .part("N", "inverter", &[], &[("a", "read"), ("y", "back")])
         .design();

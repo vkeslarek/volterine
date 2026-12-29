@@ -171,10 +171,12 @@ voltage, and a logic input does the reverse.
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
   you draw, with the offer of a constant. A bus is drawn thicker with its width on it; where two widths meet, a splitter,
   joiner or bit select set to fit is offered.
-- **Share a wire.** Tri-state outputs, pull-ups, pull-downs and a keeper meet on one wire of one bit, drawn as two lines.
-  It holds 0, 1, Z (nothing drives it) or X (its drives disagree), and the result says when it was Z or X.
+- **Share a wire.** Tri-state outputs, pull-ups, pull-downs and a keeper meet on one wire of 1 to 24 bits, drawn as two lines.
+  Each bit holds 0, 1, Z (nothing drives it) or X (its drives disagree), a bus reads as its number or bit by bit
+  (`ZZ01`), and the result says when a wire was Z or X.
 - **See how hot a part gets.** A thermal wire holds a temperature in °C: thermal resistance and mass, heat sink, ambient,
-  a heating resistor, a thermal switch and a power MOSFET with its junction and case.
+  a heating resistor, a thermal switch and a power MOSFET with its junction and case. A junction above its highest
+  temperature is told in the notes, and heat that runs away stops the run in those words.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
 - **Name things.** A label names a net, and the name is the net's name in the code. Ground and the supply symbols

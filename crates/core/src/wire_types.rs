@@ -97,6 +97,10 @@ pub struct ReadThrough {
     pub module: String,
     /// What the number is declared as.
     pub nature: String,
+    /// The one for a wire of several bits, when it is another; `{width}` in its nature stands for twice the bits, so
+    /// that each has two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wide: Option<Box<ReadThrough>>,
 }
 
 /// One of the things a wire of a type can hold, when it holds one of a few.
@@ -108,6 +112,27 @@ pub struct State {
     /// What it means, for one a person is to be told of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub means: Option<String>,
+}
+
+impl State {
+    /// The number of the state of each of `bits` wires that `value` holds among `count` states, the lowest wire first:
+    /// a value is those numbers as the digits of one number. None when it is not such a value.
+    pub fn digits(count: usize, bits: u32, value: f64) -> Option<Vec<usize>> {
+        let radix = u64::try_from(count).ok().filter(|radix| *radix > 1)?;
+        let top = radix.checked_pow(bits.max(1))?;
+        // At most 2^52, which a value holds exactly.
+        let whole = value.round();
+        if !(0.0..top as f64).contains(&whole) {
+            return None;
+        }
+        let mut left = whole as u64;
+        let digits = (0..bits.max(1)).map(|_| {
+            let digit = left % radix;
+            left /= radix;
+            usize::try_from(digit).ok()
+        });
+        digits.collect()
+    }
 }
 
 /// One type of wire.

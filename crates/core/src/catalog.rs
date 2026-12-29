@@ -110,6 +110,9 @@ pub struct Part {
     /// Thermal ports whose device counts from its own ambient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rise: Option<Rise>,
+    /// The array ports that are one terminal each, a wire of as many bits as the generic `N`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wires: Vec<String>,
     /// A module that watches one of its terminals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch: Option<Watch>,

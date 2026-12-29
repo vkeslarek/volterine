@@ -47,6 +47,8 @@ pub struct PrintSignal {
     pub changes: Option<String>,
     /// What it holds, when it is one of a few things, in the order of the numbers that say them.
     pub states: Vec<State>,
+    /// The bits of its wire, for what holds one of a few things on each.
+    pub bits: u32,
     /// For a signal with no curve in a small-signal analysis, what its wire is called.
     pub no_small_signal: Option<String>,
 }
@@ -153,6 +155,8 @@ struct StateRead {
     nature: String,
     /// The module that gives it.
     module: String,
+    /// The bits of the wire.
+    width: u32,
 }
 
 /// One part placed by the generator between a net and a terminal of a list, whose elements MSL takes of one nature
@@ -804,11 +808,14 @@ impl<'catalog> Generator<'catalog> {
             .iter()
             .filter_map(|net| {
                 let through = types.of(&net.wire_type)?.read_through.as_ref()?;
+                let wide = through.wide.as_deref().filter(|_| net.width > 1);
+                let through = wide.unwrap_or(through);
                 let name = Generator::port_name(&net.name, "state", &mut taken);
                 let read = StateRead {
                     instance: Generator::taken_name(&format!("{name}_by"), &mut taken),
                     net: name,
-                    nature: through.nature.clone(),
+                    nature: through.nature.replace("{width}", &(2 * net.width).to_string()),
+                    width: net.width,
                     module: through.module.clone(),
                 };
                 Some((net.name.clone(), read))
@@ -836,7 +843,12 @@ impl<'catalog> Generator<'catalog> {
             let module = self.catalog.module(&read.module)?;
             Generator::import(module, imports);
             let written = Generator::written_name(module);
-            let line = format!("    let {} = {written}({name}, {});", read.instance, read.net);
+            let size = if read.width > 1 {
+                format!("::<{}>", read.width)
+            } else {
+                String::new()
+            };
+            let line = format!("    let {} = {written}{size}({name}, {});", read.instance, read.net);
             Some((name.as_str(), line))
         });
         lines.collect()
@@ -853,7 +865,10 @@ impl<'catalog> Generator<'catalog> {
         let lines = components.iter().filter_map(|component| {
             let watch = self.catalog.part(&component.part)?.watch.as_ref()?;
             let module = self.catalog.module(&watch.module)?;
-            let net = wiring.netlist.terminal_nets.get(&format!("{}.{}", component.name, watch.port))?;
+            let net = wiring
+                .netlist
+                .terminal_nets
+                .get(&format!("{}.{}", component.name, watch.port))?;
             let set = component.params.get(&watch.param).and_then(|text| {
                 let param = module.param(&watch.of)?;
                 self.value(param, text)
@@ -1358,7 +1373,7 @@ impl<'catalog> Generator<'catalog> {
         let mut written = Vec::new();
         let mut length = None;
         for port in &module.ports {
-            if port.array {
+            if port.array && !part.wires.contains(&port.name) {
                 let mut bits = Vec::new();
                 let places = pins.iter().filter(|pin| {
                     pin.strip_prefix(port.name.as_str())
@@ -1630,6 +1645,11 @@ impl<'catalog> Generator<'catalog> {
                     terminals,
                     probe: Some(probe.identity().to_string()),
                     changes,
+                    bits: wiring
+                        .netlist
+                        .probe_nets
+                        .get(&probe.name)
+                        .map_or(1, |net| wiring.width(net)),
                     states: match probe.measures {
                         Measures::Voltage => wiring.states_of(wiring.netlist.probe_nets.get(&probe.name)?),
                         Measures::Current => Vec::new(),
@@ -1653,6 +1673,7 @@ impl<'catalog> Generator<'catalog> {
                 PrintSignal {
                     signal: wiring.read_name(&net.name).to_string(),
                     states: wiring.states_of(&net.name),
+                    bits: wiring.width(&net.name),
                     label: net.called(),
                     unit: unit.to_string(),
                     kind: SignalKind::Net,

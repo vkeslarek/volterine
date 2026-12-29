@@ -32,6 +32,8 @@ export interface Signal {
   readonly unwrapped: number | undefined;
   /** What it holds, when it is one of a few things, as written. */
   readonly states?: readonly string[] | undefined;
+  /** The bits of its wire. */
+  readonly bits?: number | undefined;
   /** The varied value of a curve of a family. */
   readonly varied?: number;
 }
@@ -244,6 +246,7 @@ export class ResultAnswers {
       column: json.field("column").number(),
       phase: json.field("phase").optional((phase) => phase.number()),
       states: json.field("states").optional((value) => value.list((state) => state.text())),
+      bits: json.field("bits").optional((value) => value.number()),
       unwrapped: json.field("unwrapped").optional((unwrapped) => unwrapped.number()),
     };
   }
