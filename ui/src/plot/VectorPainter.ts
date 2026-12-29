@@ -8,6 +8,7 @@ import type { AxisScale } from "./AxisScale";
 import type { Box, CurvePicture, PanePicture, Picture, SidePicture } from "./Picture";
 import { Polyline, type Dot } from "./Polyline";
 import type { Columns } from "./Trace";
+import { Tracks } from "./Track";
 
 /** A line of a cursor or a marker. */
 export interface PaintedMark {
@@ -127,7 +128,38 @@ export class VectorPainter {
       `<g clip-path="url(#${clip})" fill="none" stroke-width="1.6" stroke-linejoin="round">`,
       ...pane.curves.map((curve) => VectorPainter.curve(pane, curve)),
       `</g>`,
+      ...VectorPainter.track(picture, pane),
     ].join("");
+  }
+
+  /** The name of a track and what is drawn of it beside the line of a bit. */
+  private static track(picture: Picture, { box, x, track }: PanePicture): string[] {
+    if (track === undefined) {
+      return [];
+    }
+    const [top, bottom, middle] = [box.top + 3, box.top + box.height - 3, box.top + box.height / 2 + 4];
+    const { text } = picture.ink;
+    const bands = Tracks.bands(track, box, x).flatMap((band) => {
+      const written =
+        band.text === undefined
+          ? []
+          : [VectorPainter.text(band.text, (band.left + band.right) / 2, middle, "middle", text)];
+      if (band.kind === "changing") {
+        const size = `width="${String(band.right - band.left)}" height="${String(bottom - top)}"`;
+        return [`<rect x="${String(band.left)}" y="${String(top)}" ${size} fill="${track.colour}"/>`];
+      }
+      const path =
+        band.kind === "value"
+          ? `M${Tracks.hexagon(band, top, bottom)
+              .map((corner) => corner.join(" "))
+              .join("L")}Z`
+          : Tracks.hatching(band, top, bottom)
+              .map(([x1, y1, x2, y2]) => `M${String(x1)} ${String(y1)}L${String(x2)} ${String(y2)}`)
+              .join("");
+      const stroke = band.kind === "value" ? track.colour : text;
+      return [`<path d="${path}" stroke="${stroke}" fill="none"/>`, ...written];
+    });
+    return [VectorPainter.text(track.name, box.left - 6, middle, "end", text), ...bands];
   }
 
   /** The numbers and title of one vertical axis. */

@@ -6,12 +6,13 @@ import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } 
 import { Traces, type Trace } from "../plot/Trace";
 import type { Curve } from "./Curve";
 import { Legend } from "./Legend";
+import { Levels } from "./Levels";
 import type { PlotState } from "./Plot";
 import type { ResultSummary, Signal } from "./ResultAnswers";
 import type { Subjects } from "./Subjects";
 
-/** The pane of a plot: one for curves, or the magnitude and the phase of a Bode plot. */
-export type PaneKind = "curves" | "magnitude" | "phase";
+/** The pane of a plot: one for curves, the magnitude and the phase of a Bode plot, or the track of a digital signal. */
+export type PaneKind = "curves" | "magnitude" | "phase" | "track";
 
 /** One curve as a pane draws it: the column it reads and the axis. */
 export interface Drawn {
@@ -41,6 +42,12 @@ const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30
 /** The least height of a frame, in CSS pixels. */
 const LEAST = 60;
 
+/** The height of a track and the room over it. */
+const TRACK = { height: 22, between: 6 } as const;
+
+/** The vertical range of the track of a bit: 0 and 1 stand inside its frame. */
+const LEVEL = { from: -0.2, to: 1.2 } as const;
+
 /** The size of the buttons of one axis. */
 const TOOLS = { width: 54, height: 18 } as const;
 
@@ -66,9 +73,11 @@ export class PlotLayout {
     subjects: Subjects,
   ): Frame[] {
     // Each curve is named as the legend names it: the readout and the values at the pointer read it from here.
-    const shown = Legend.each(plot.curves, summary.signals, subjects).flatMap(({ curve, name, signal }) =>
+    const found = Legend.each(plot.curves, summary.signals, subjects).flatMap(({ curve, name, signal }) =>
       signal === undefined ? [] : [{ curve, name, signal }],
     );
+    const shown = found.filter((each) => each.signal.bits === undefined);
+    const digital = found.filter((each) => each.signal.bits !== undefined);
     const bode = summary.signals.some((signal) => signal.phase !== undefined);
     const panes: { kind: PaneKind; drawn: Drawn[] }[] = bode
       ? [
@@ -76,11 +85,16 @@ export class PlotLayout {
           { kind: "phase", drawn: shown.flatMap((each) => PlotLayout.phase(each, plot.wrapped)) },
         ]
       : [{ kind: "curves", drawn: PlotLayout.sided(shown) }];
+    // Tracks alone take the whole plot: there is no pane of curves over them.
+    if (digital.length > 0 && shown.length === 0) {
+      panes.length = 0;
+    }
     const two = panes.some((pane) => pane.drawn.some((drawn) => drawn.side === "right"));
     const across = Math.max(1, width - MARGIN.left - (two ? MARGIN.axis : MARGIN.right));
-    const free = Math.max(2, height - MARGIN.top - MARGIN.bottom - MARGIN.between * (panes.length - 1));
+    const under = digital.length * (TRACK.height + TRACK.between);
+    const free = Math.max(2, height - MARGIN.top - MARGIN.bottom - MARGIN.between * (panes.length - 1) - under);
     let top = MARGIN.top;
-    return panes.map((pane, place) => {
+    const curved = panes.map((pane, place) => {
       const share = panes.length === 1 ? 1 : place === 0 ? 0.58 : 0.42;
       // Each frame of two keeps its least height; the second takes what the first leaves of it.
       const lower = Math.max(LEAST, Math.floor(free * 0.42));
@@ -92,11 +106,28 @@ export class PlotLayout {
       const fallback = pane.kind === "phase" ? DEGREES : pane.kind === "magnitude" ? DECIBELS : undefined;
       return { ...pane, box, units: { left: unitOf("left") ?? fallback, right: unitOf("right") } };
     });
+    // The first track stands close under the curves: they are read against each other.
+    const below = curved.length === 0 ? top : top - MARGIN.between + TRACK.between;
+    const tracks = digital.map(({ curve, name, signal }, place): Frame => {
+      const box = {
+        left: MARGIN.left,
+        top: below + place * (TRACK.height + TRACK.between),
+        width: across,
+        height: TRACK.height,
+      };
+      const drawn = { curve, name, signal, column: signal.column, side: "left" as const, unit: "" };
+      const units = { left: undefined, right: undefined };
+      return { kind: "track", box, drawn: [{ ...drawn, shownAs: "track" }], units };
+    });
+    return [...curved, ...tracks];
   }
 
-  /** The height an area needs for `panes` frames of the least height. */
-  public static needed(panes: number): number {
-    return MARGIN.top + MARGIN.bottom + MARGIN.between * (panes - 1) + LEAST * panes;
+  /** The height an area needs for `frames`, each pane of curves at its least. */
+  public static needed(frames: readonly Pick<Frame, "kind">[]): number {
+    const tracks = frames.filter((frame) => frame.kind === "track").length;
+    const curved = frames.length - tracks;
+    const panes = curved === 0 ? 0 : MARGIN.between * (curved - 1) + LEAST * curved;
+    return MARGIN.top + MARGIN.bottom + panes + tracks * (TRACK.height + TRACK.between);
   }
 
   /** The frames of the panes at `places`, as boxes of the page. */
@@ -109,7 +140,8 @@ export class PlotLayout {
 
   /** The vertical axes of the panes, each with the place over its end where its buttons stand. */
   public static axisEnds(panes: readonly PanePicture[]) {
-    return panes.flatMap((view) => {
+    const curved = panes.filter((pane) => pane.track === undefined);
+    return curved.flatMap((view) => {
       const { box, left, right } = view;
       const top = box.top - TOOLS.height;
       const ends = [{ view, side: "left" as const, name: left.title || "the values", place: { left: box.left, top } }];
@@ -154,12 +186,37 @@ export class PlotLayout {
     frames: readonly Frame[],
     traces: ReadonlyMap<number, Trace>,
     colours: readonly string[],
+    level = "gray",
   ): PanePicture[] {
     const x = PlotLayout.across(plot, summary);
     const varied = new Map(summary.signals.map((signal) => [signal.column, signal.varied]));
     const shown = frames.flatMap((frame) => frame.drawn.map((drawn) => drawn.column));
     const ends = Family.ends(summary.signals.filter((signal) => shown.includes(signal.column)));
     return frames.map((frame, place) => {
+      const shared = {
+        box: frame.box,
+        x,
+        ticks: x.ticks(Math.max(2, Math.floor(frame.box.width / ACROSS))),
+        labelled: place === frames.length - 1,
+      };
+      const [digital] = frame.kind === "track" ? frame.drawn : [];
+      if (digital !== undefined) {
+        const { signal, curve, name } = digital;
+        const bits = signal.bits ?? 1;
+        const trace = signal.undriven === true ? undefined : traces.get(digital.column);
+        const track = {
+          name,
+          bits,
+          undriven: signal.undriven === true,
+          colour: level,
+          trace,
+          written: (value: number) => Levels.written(value, bits, curve.form),
+        };
+        // A bit is a line at two heights; a bus is drawn from its stretches.
+        const lines = bits === 1 && trace !== undefined ? [{ trace, side: "left" as const, colour: level }] : [];
+        const left = { scale: new AxisScale(LEVEL, false), ticks: [], title: "" };
+        return { ...shared, left, right: undefined, curves: lines, track };
+      }
       const curves = frame.drawn.flatMap((drawn): CurvePicture[] => {
         const trace = traces.get(drawn.column);
         if (trace === undefined) {
@@ -190,10 +247,7 @@ export class PlotLayout {
       };
       const right = axis("right");
       return {
-        box: frame.box,
-        x,
-        ticks: x.ticks(Math.max(2, Math.floor(frame.box.width / ACROSS))),
-        labelled: place === frames.length - 1,
+        ...shared,
         left: axis("left") ?? { scale: AxisScale.around(0, 0), ticks: [], title: "" },
         right,
         curves,

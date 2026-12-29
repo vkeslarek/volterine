@@ -55,7 +55,7 @@ export function PlotView(props: {
   const x = useMemo(() => PlotLayout.across({ x: range, logarithmicX }, summary), [range, logarithmicX, summary]);
   const traces = useTraces(summary, frames, x, ratio);
   const panes = useMemo(
-    () => PlotLayout.panes(drawn, summary, frames, traces, inks?.colours ?? []),
+    () => PlotLayout.panes(drawn, summary, frames, traces, inks?.colours ?? [], inks?.level),
     [drawn, summary, frames, traces, inks],
   );
   const picture = useMemo(
@@ -80,8 +80,8 @@ export function PlotView(props: {
     if (element === null) {
       return undefined;
     }
-    const { ink, colours, surface } = Theme.inks(element, light);
-    const drawing = PlotLayout.panes(drawn, summary, frames, traces, colours);
+    const { ink, colours, surface, level } = Theme.inks(element, light);
+    const drawing = PlotLayout.panes(drawn, summary, frames, traces, colours, level);
     return Scenes.of({
       picture: PlotLayout.picture(drawing, [width, height], ratio, ink),
       surface,
@@ -104,7 +104,7 @@ export function PlotView(props: {
       </div>
       <div className="plot-row">
         <div className="plot-stack">
-          <div className="plot-area" ref={holder} style={{ minHeight: PlotLayout.needed(frames.length) }}>
+          <div className="plot-area" ref={holder} style={{ minHeight: PlotLayout.needed(frames) }}>
             <PlotCanvas picture={picture} />
             <PlotSurface
               summary={summary}

@@ -7,6 +7,7 @@ import type { Point } from "./Geometry";
 import type { Cursor, PlotState } from "./Plot";
 import { PlotLayout, type Drawn, type Frame } from "./PlotLayout";
 import { CursorFacts } from "./Readings";
+import { Readouts } from "./Readouts";
 
 /** A vertical line of a cursor or a marker in one pane, with its dot on the curve it stands on. */
 export interface Mark {
@@ -71,7 +72,7 @@ export class OverlayMarks {
   ): string {
     const lines = frame.drawn.map((drawn) => {
       const value = PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
-      return `${drawn.name}: ${CursorFacts.written(value, drawn.unit)}`;
+      return `${drawn.name}: ${CursorFacts.read(value, { unit: drawn.unit, ...Readouts.level(drawn) })}`;
     });
     return [`${scale.name} ${CursorFacts.written(at, scale.unit)}`, ...lines].join("\n");
   }

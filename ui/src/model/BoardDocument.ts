@@ -4,6 +4,7 @@ import type { Range } from "../plot/AxisScale";
 import { Board, CHARTS, PLOT_KINDS, type BoardState, type Card } from "./Board";
 import type { Curve, CurveName, Subject } from "./Curve";
 import { Json, ShapeError } from "./Json";
+import { NUMBER_FORMS } from "./Levels";
 import type { Asked, Measure } from "./Measures";
 import type { Cursor, Marker } from "./Plot";
 import { RESULT_ANALYSES } from "./ResultAnswers";
@@ -115,7 +116,12 @@ export class BoardDocument {
 
   /** A curve with its colour. */
   private static curve(json: Json): Curve {
-    return { ...BoardDocument.name(json), colour: json.field("colour").number() };
+    const form = json.field("form").optional((value) => value.choice(NUMBER_FORMS));
+    return {
+      ...BoardDocument.name(json),
+      colour: json.field("colour").number(),
+      ...(form === undefined ? {} : { form }),
+    };
   }
 
   /** A cursor. */

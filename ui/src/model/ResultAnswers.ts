@@ -30,6 +30,10 @@ export interface Signal {
   readonly column: number;
   readonly phase: number | undefined;
   readonly unwrapped: number | undefined;
+  /** The bits of a digital signal; absent for an analog one. */
+  readonly bits?: number;
+  /** Whether it is a digital signal that nothing drives. */
+  readonly undriven?: boolean;
   /** The varied value of a curve of a family. */
   readonly varied?: number;
 }
@@ -232,7 +236,11 @@ export class ResultAnswers {
   /** One signal. */
   public static signal(json: Json): Signal {
     const varied = json.field("varied").optional((value) => value.number());
+    const bits = json.field("bits").optional((value) => value.number());
+    const undriven = json.field("undriven").optional((value) => value.boolean());
     return {
+      ...(bits === undefined ? {} : { bits }),
+      ...(undriven === true ? { undriven } : {}),
       ...(varied === undefined ? {} : { varied }),
       name: json.field("name").text(),
       unit: json.field("unit").text(),

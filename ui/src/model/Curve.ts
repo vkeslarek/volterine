@@ -4,6 +4,7 @@
  * moment of showing (`Subjects`).
  */
 
+import type { NumberForm } from "./Levels";
 import type { Signal } from "./ResultAnswers";
 
 /** What the person chose. Terminals are told as `identity of the part.port`. */
@@ -26,6 +27,8 @@ export interface CurveName {
 /** A curve of a plot, with its colour by number. */
 export interface Curve extends CurveName {
   readonly colour: number;
+  /** The form a bus is written in; absent for the first of them. */
+  readonly form?: NumberForm;
 }
 
 /** The most curves a plot starts with. */

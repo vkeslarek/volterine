@@ -130,7 +130,7 @@ export class PlotGestures {
       next = PlotGestures.across(next, view, view.x.panned(across), data, "pan");
     }
     for (const side of ["left", "right"] as const) {
-      const axis = view[side];
+      const axis = PlotGestures.vertical(view, side);
       if (axis !== undefined && (zone === side || (zone === "frame" && Math.abs(at[1] - from[1]) > SMALL))) {
         next = PlotGestures.along(next, view, side, axis.scale.panned(down), data, "pan");
       }
@@ -154,13 +154,18 @@ export class PlotGestures {
       const factor = PlotGestures.magnified(view.x, (2 * (at[0] - from[0])) / box.width);
       return PlotGestures.across(plot, view, view.x.zoomedAt((from[0] - box.left) / box.width, factor), data, "zoom");
     }
-    const axis = view[zone];
+    const axis = PlotGestures.vertical(view, zone);
     if (axis === undefined) {
       return plot;
     }
     const factor = PlotGestures.magnified(axis.scale, (2 * (from[1] - at[1])) / box.height);
     const next = axis.scale.zoomedAt(1 - (from[1] - box.top) / box.height, factor);
     return PlotGestures.along(plot, view, zone, next, data, "zoom");
+  }
+
+  /** The vertical axis of `side` that a gesture moves: a track has none. */
+  private static vertical(view: PanePicture, side: "left" | "right") {
+    return view.track === undefined ? view[side] : undefined;
   }
 
   /**
@@ -193,7 +198,7 @@ export class PlotGestures {
     }
     let next = plot;
     for (const side of ["left", "right"] as const) {
-      const axis = view[side];
+      const axis = PlotGestures.vertical(view, side);
       if (axis !== undefined && (zone === "y" || zone === side)) {
         next = PlotGestures.along(next, view, side, axis.scale.panned(share), data, "pan");
       }
@@ -223,7 +228,7 @@ export class PlotGestures {
     }
     let next = plot;
     for (const side of ["left", "right"] as const) {
-      const axis = view[side];
+      const axis = PlotGestures.vertical(view, side);
       if (axis !== undefined && (spot.zone === "frame" || spot.zone === "x" || spot.zone === side)) {
         next = PlotGestures.along(next, view, side, axis.scale.zoomedAt(up, factor), data, "zoom");
       }
