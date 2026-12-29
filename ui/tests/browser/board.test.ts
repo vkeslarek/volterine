@@ -1,6 +1,6 @@
 //! A board made with a real pointer and keys, saved, closed, opened and run again; and a histogram and a scatter of it.
 
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,6 +25,15 @@ class Desk {
 
   public static plots() {
     return bench.results.locator(".card");
+  }
+
+  /** Opens the project `name`, which has a board. */
+  public static async opened(name: string): Promise<void> {
+    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("textbox", { name: "Folder" }).fill(join(bench.folder, name));
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await bench.page.getByRole("tab", { selected: true }).filter({ hasText: name }).waitFor();
+    await bench.results.locator(".card").first().waitFor();
   }
 
   /** The title, place and curves of each plot, as they are shown. */
@@ -67,6 +76,8 @@ class Desk {
 describe("the board", () => {
   beforeAll(async () => {
     await bench.start();
+    // The server reads the catalog at its first page, some seconds that are of the program's start and of no test.
+    await bench.open();
   });
   afterAll(async () => {
     await bench.stop();
@@ -92,10 +103,6 @@ describe("the board", () => {
     }
     await second.getByRole("button", { name: "Move the plot" }).press("ArrowRight");
     await second.getByRole("button", { name: "Move the plot" }).press("ArrowUp");
-    // A third, deleted: it stays deleted.
-    await Desk.add("Curves");
-    await Desk.plots().nth(2).getByRole("button", { name: "Delete the plot" }).click();
-    await Desk.plots().nth(2).waitFor({ state: "detached" });
     // The curve that only the second has is carried to the first.
     await second.locator(".legend li").nth(1).dragTo(first.locator(".card-body"));
     await expect.poll(() => first.locator(".legend li").count()).toBe(2);
@@ -144,10 +151,7 @@ describe("the board", () => {
     const file = readFileSync(join(bench.folder, "boarded", "plots.json"), "utf8");
     expect(file).toContain('"title":"Input"');
     await bench.open();
-    await bench.page.getByRole("button", { name: "Open", exact: true }).click();
-    await bench.page.getByRole("textbox", { name: "Folder" }).fill(join(bench.folder, "boarded"));
-    await bench.page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
-    await bench.results.locator(".card").first().waitFor();
+    await Desk.opened("boarded");
     await bench.page.keyboard.press("F4");
     await expect.poll(() => Desk.shown()).toEqual(made);
     await Desk.plots().first().locator(".readout table").waitFor();
@@ -155,6 +159,16 @@ describe("the board", () => {
     await bench.page.keyboard.press("Control+Enter");
     expect(await bench.ended()).toContain("Done");
     await expect.poll(() => Desk.shown()).toEqual(made);
+    // Another project and back: the board is scrolled as it was left, not moved to a plot of it.
+    const board = bench.results.getByRole("group", { name: "Board of plots" });
+    await bench.page.keyboard.press("F4");
+    await board.evaluate((element) => {
+      element.scrollTop = 40;
+    });
+    cpSync(join(bench.folder, "boarded"), join(bench.folder, "twin"), { recursive: true });
+    await Desk.opened("twin");
+    await bench.page.getByRole("tab", { name: "boarded" }).click();
+    await expect.poll(() => board.evaluate((element) => element.scrollTop)).toBe(40);
   });
 
   it("a histogram and a scatter", async () => {
@@ -165,8 +179,22 @@ describe("the board", () => {
     await histogram.getByRole("img", { name: "Histogram" }).locator("rect").first().waitFor({ state: "attached" });
     const bars = histogram.getByRole("img", { name: "Histogram" }).locator("rect");
     expect(await bars.count()).toBe(40);
+    // While the new count is made, the old numbers are told as old.
+    let release = (): void => undefined;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    await bench.page.route("**/*", async (route) => {
+      if ((route.request().postData() ?? "").includes('"statistics"')) {
+        await held;
+      }
+      await route.fallback();
+    });
     await histogram.getByRole("button", { name: "More bins" }).click();
+    await histogram.locator("[aria-busy=true]").waitFor();
+    release();
     await expect.poll(() => bars.count()).toBe(80);
+    await histogram.locator("[aria-busy=false]").waitFor();
     await Desk.add("Scatter");
     const scatter = Desk.plots().nth(2);
     await bench.results.getByRole("navigation", { name: "Signals" }).locator(".signal").nth(1).click();

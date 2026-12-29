@@ -108,6 +108,28 @@ describe("the board", () => {
     expect(BoardDocument.read(new Json(written))).toEqual(JSON.parse(JSON.stringify(board.cards)));
   });
 
+  it("a plot a run made comes back beside the others, and the arrows pass the neighbour or do nothing", () => {
+    // Deleted, then made by a run of the analysis: undone and done again, nothing lies over anything.
+    let board = Board.removed(Board.duplicated(Made.started("u"), 1), 2);
+    board = Board.undone(Board.started(board, "ac", Plot.of([])));
+    expect(Made.places(board)).toEqual(["1: 0,0 12x7", "2: 0,7 12x7", "3: 0,14 12x7"]);
+    board = Board.undone(Board.added(Made.started("u"), "transient", "curves", Plot.of([])));
+    board = Board.undone(Board.started(board, "ac", Plot.of([])), true);
+    expect(Made.places(board)).toEqual(["1: 0,0 12x7", "2: 0,7 6x7", "3: 0,14 12x7"]);
+    const two = Board.duplicated(Made.started("u"), 1);
+    const down = Board.nudged(two, 1, [0, 1]);
+    expect(Made.places(down)).toEqual(["1: 0,7 12x7", "2: 0,0 12x7"]);
+    expect(Made.places(Board.nudged(down, 1, [0, -1]))).toEqual(Made.places(two));
+    for (const [id, step] of [
+      [1, [0, -1]],
+      [2, [0, 1]],
+      [1, [-1, 0]],
+      [2, [1, 0]],
+    ] as const) {
+      expect(Board.nudged(two, id, step)).toBe(two);
+    }
+  });
+
   it("a dragged plot lands where the others give way, at half their height", () => {
     const board = Board.duplicated(Made.started("u"), 1);
     const place = { column: 0, row: 0, width: 12, height: 7 };

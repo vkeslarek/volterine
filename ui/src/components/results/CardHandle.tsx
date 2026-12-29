@@ -26,9 +26,6 @@ export function CardHandle(props: { card: Card; sizing: boolean; icon: LucideIco
   const { card, sizing } = props;
   const Icon = props.icon;
   const name = sizing ? "Size of the plot" : "Move the plot";
-  const put = (moved: (place: Card["place"]) => Card["place"]) => {
-    studio.results.arrange((board) => Board.placed(board, card.id, moved(card.place)));
-  };
   return (
     <button
       type="button"
@@ -43,11 +40,11 @@ export function CardHandle(props: { card: Card; sizing: boolean; icon: LucideIco
         event.preventDefault();
         event.stopPropagation();
         const [across, down] = step;
-        put((place) =>
-          sizing
-            ? { ...place, width: place.width + across, height: place.height + down }
-            : { ...place, column: place.column + across, row: place.row + down },
-        );
+        studio.results.arrange((board) => {
+          const { place } = card;
+          const sized = { ...place, width: place.width + across, height: place.height + down };
+          return sizing ? Board.placed(board, card.id, sized) : Board.nudged(board, card.id, step);
+        });
       }}
       onPointerDown={(event) => {
         const shown = event.currentTarget.closest(".card")?.getBoundingClientRect();

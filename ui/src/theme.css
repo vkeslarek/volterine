@@ -2510,6 +2510,11 @@ rect.mark.terminal {
   vector-effect: non-scaling-stroke;
 }
 
+/* Numbers of an earlier count, while the one asked for is made. */
+.counting > :not(.plot-head) {
+  opacity: 0.4;
+}
+
 .statistics-said {
   margin: var(--s2);
 }

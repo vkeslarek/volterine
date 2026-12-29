@@ -21,7 +21,7 @@ export function StatisticsView(props: { summary: ResultSummary; card: Card; lack
   const signals = entries.flatMap(({ signal }) => (signal === undefined ? [] : [signal]));
   const wanted = card.kind === "scatter" ? 2 : 1;
   const complete = signals.length === wanted;
-  const shown = useStatistics(summary, card, complete ? signals.map((signal) => signal.column) : []);
+  const { shown, old } = useStatistics(summary, card, complete ? signals.map((signal) => signal.column) : []);
   const between = card.a !== undefined && card.b !== undefined;
   const [first, second] = signals;
   const bins = (factor: number) => {
@@ -30,7 +30,7 @@ export function StatisticsView(props: { summary: ResultSummary; card: Card; lack
     );
   };
   return (
-    <div className="plot-column">
+    <div className={old ? "plot-column counting" : "plot-column"} aria-busy={old}>
       <div className="plot-head">
         <PlotLegend summary={summary} plot={card} lacking={props.lacking} values />
         <span className="hint">{between ? "between A and B" : "whole run"}</span>

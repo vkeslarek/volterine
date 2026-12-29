@@ -275,3 +275,56 @@ did not come back, so its cause is not known; nothing seen here points at the bo
 The two of browser `board` take 8.8 and 3.5 s, and none of delivery 6 repeats another. Over 20 s, both already on `main`: browser
 `scale`, "keeps in sight, in a low area, what has to be said of a result" (61 s) and "is worked by the wheel, the axes, the bar and
 the keys, and shows the wave the peaks hide" (23 s). Not run: the native window, and the rest of the gate.
+
+## Delivery 6, second time (9b00897)
+
+**FAIL**, on two findings. D6-1 to D6-6 are repaired, D6-7 for the pointer only.
+
+### Findings
+
+| # | What | How it was seen |
+| --- | --- | --- |
+| D6-8 | **Undo after a run puts two plots in one place, one over the other.** The plot a run makes is added to every remembered board where it is free on the board of now, not on those. Undo of a delete brings the old plot back under it; redo of an add does the same | Page: delete the AC plot, run AC, undo: both at column 1, row 8, 12 by 7. Model: `started` after `removed` and `undone` |
+| D6-9 | **ArrowDown never moves a plot past the one below** (what is left of D6-7). The handle still calls `Board.placed`, a row at a time, and the plot rises back. Each press adds an undo step that shows nothing and marks the project unsaved. ArrowUp works, by taking the place | Page: nine ArrowDown on the top plot, nothing. Model: nine presses, same places, nine undo steps |
+
+### The seven
+
+| # | Now |
+| --- | --- |
+| D6-1 | Zoom and cursors leave no dot, closing a tab does not ask, and both come back at reopen, after closing the tab and after closing the window. A write refused by the folder does not hold the closing and is said in the status line |
+| D6-2 | A newer file is left by a look with Ctrl+S and by closing. After a change the dialog asks: `Keep the file` leaves it, `Replace it` writes, Escape leaves the file and the dot, `Save and close` asks before the tab goes. A broken file is left by a look too |
+| D6-3 | Bins are whole numbers from 5 to 500, also from the file |
+| D6-4 | A refused request is made once: with the core made to refuse 80 bins, one request in 3 s; 40 bins draws again |
+| D6-5 | 10 million rows: the app stays at its 304 MB for a histogram, a scatter and three at once; in the page, dragging B for 60 moves with both shown stays at 395 MB with one request out at a time, and the last position is the one counted. The numbers are those of the first verdict |
+| D6-6 | 400 random boards of 40 changes (add, copy, delete, move, size, carry, curves, zoom) and 8000 undos: each gives the board that was, and nothing overlaps |
+| D6-7 | A plot gives way past half its height, over several plots, with a preview; let go outside the window it lands at the end or the top; Escape and a run that ends during the drag leave a whole board |
+
+Fields still open at Ctrl+S enter the save: the title of a plot, a param, the name of a part, of a probe and of a net. A
+measurement typed and not yet added stays in its field.
+
+### Frictions
+
+- While a new count is made the old numbers stand under the new label: "between A and B" over those of the whole run, for
+  about ten seconds at 10 million rows in this unoptimised build. A refused count likewise leaves 40 bars under "80 bins".
+- What was refused once is refused until the next run, even when the cause has passed.
+- Going to another project and back moves the board to its selected plot instead of where it was scrolled.
+
+### The board's journey
+
+20.4 s here with the machine at a load of 16:
+
+| Part | Time |
+| --- | --- |
+| The first page, which waits for the catalog | 9.5 s |
+| Drawing the circuit and its first run | 3.9 s |
+| Everything done to the board | 3.3 s |
+| Save, open again | 2.1 s |
+| Run again | 1.6 s |
+
+The first page can go to `beforeAll`, as `scale` now does: that is half of it and no behaviour. Without losing one, the third
+plot made and deleted can go too, the one added under the sheet being deleted the same way: about 0.3 s. The rest is each held
+nowhere else in a browser. In "a histogram and a scatter" the AC run
+serves only the absence of `wrap phase`.
+
+`scale` now takes 9.7 and 9.0 s and passes; the model tests of the board and of the results pass. The native window and the rest
+of the gate were not run.

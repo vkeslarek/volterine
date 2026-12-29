@@ -256,7 +256,34 @@ export class Board {
   public static placed(board: BoardState, id: number, place: Place): BoardState {
     const at = Board.legal(place);
     const moved = board.cards.map((card) => (card.id === id ? { ...card, place: at } : card));
-    return Board.stepped(board, Board.arranged(moved, id));
+    return Board.rearranged(board, Board.arranged(moved, id));
+  }
+
+  /**
+   * `board` with the plot `id` taken one step of the arrows: a column to a side, or past the next plot above or below,
+   * by the rule of the pointer. The same board when there is nowhere to go.
+   */
+  public static nudged(board: BoardState, id: number, [across, down]: readonly [number, number]): BoardState {
+    const held = board.cards.find((card) => card.id === id);
+    if (held === undefined) {
+      return board;
+    }
+    const { place } = held;
+    if (down === 0) {
+      return Board.placed(board, id, { ...place, column: place.column + across });
+    }
+    const beside = Board.ordered(board.cards).filter(
+      ({ place: other }) =>
+        place.column < other.column + other.width &&
+        other.column < place.column + place.width &&
+        (down > 0 ? other.row >= place.row + place.height : other.row + other.height <= place.row),
+    );
+    const next = down > 0 ? beside[0]?.place : beside.at(-1)?.place;
+    if (next === undefined) {
+      return board;
+    }
+    const row = down > 0 ? place.row + next.height : next.row;
+    return Board.moved(board, id, { ...place, row });
   }
 
   /**
@@ -293,11 +320,7 @@ export class Board {
     });
     const made = Board.placed({ ...board, cards }, id, at);
     // Back to where it stood is no change.
-    const same = made.cards.every((card) => {
-      const was = board.cards.find((each) => each.id === card.id);
-      return JSON.stringify(was?.place) === JSON.stringify(card.place);
-    });
-    return same ? board : Board.stepped(board, made.cards);
+    return Board.rearranged(board, made.cards);
   }
 
   /**
@@ -398,10 +421,12 @@ export class Board {
     if (whole === undefined) {
       return board;
     }
-    const cards = whole.map((card) => {
+    const remembered = whole.map((card) => {
       const now = board.cards.find((each) => each.id === card.id);
       return now === undefined ? card : Board.lookedAt(card, now);
     });
+    // A plot a run made was added to it where it was free on the board of then.
+    const cards = Board.apart(remembered);
     const rest = from.slice(0, -1);
     const past = again ? [...board.past, board.cards] : rest;
     const future = again ? rest : [...board.future, board.cards];
@@ -416,6 +441,15 @@ export class Board {
     }
     const past = [...board.past, board.cards].slice(-REMEMBERED);
     return { ...board, cards, past, future: [], revision: board.revision + 1 };
+  }
+
+  /** `board` with its plots placed as in `cards`; the same board when each stands where it did. */
+  private static rearranged(board: BoardState, cards: readonly Card[]): BoardState {
+    const same = cards.every((card) => {
+      const was = board.cards.find((each) => each.id === card.id);
+      return JSON.stringify(was?.place) === JSON.stringify(card.place);
+    });
+    return same ? board : Board.stepped(board, cards);
   }
 
   /** Whether `next` differs from `old` only in how it is looked at. */
@@ -489,6 +523,20 @@ export class Board {
         }
       }
     }
+  }
+
+  /**
+   * `cards` with none over another: one that covers an earlier one takes the first free place. The rule of every board
+   * that becomes the current one.
+   */
+  private static apart(cards: readonly Card[]): Card[] {
+    const stand: Card[] = [];
+    for (const card of cards) {
+      const { place } = card;
+      const covers = stand.some((each) => Board.overlap(each.place, place));
+      stand.push(covers ? { ...card, place: Board.free(stand, place.width, place.height) } : card);
+    }
+    return stand;
   }
 
   /** Whether two places cover a cell in common. */
