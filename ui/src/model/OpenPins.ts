@@ -74,6 +74,18 @@ export class OpenPins {
   }
 
   /**
+   * The open terminal of `sheet` that a ground or a supply put down at `at` takes: the nearest one a step away at most,
+   * under, over or beside; nothing when there is none.
+   */
+  public static caught(sheet: Sheet, at: Point): Point | undefined {
+    const wired = OpenPins.wired(sheet);
+    const open = sheet.terminals().map((terminal) => terminal.at);
+    const away = (pin: Point) => Math.abs(pin[0] - at[0]) + Math.abs(pin[1] - at[1]);
+    const near = open.filter((pin) => away(pin) <= 1 && !wired.has(Geometry.key(pin)));
+    return near.sort((one, other) => away(one) - away(other))[0];
+  }
+
+  /**
    * What each part of `sheet` has at its pins, by identity: a letter for each, `-` wired, `o` open and `f` open with a
    * problem at it. A part whose letters are as before has its marks as before.
    */

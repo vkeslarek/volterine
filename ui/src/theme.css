@@ -581,6 +581,12 @@ button.part[aria-pressed="true"] {
   stroke-dasharray: 0.5 0.3;
 }
 
+.ghost circle.caught {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: max(0.14px, calc(2px / var(--scale, 16)));
+}
+
 /* A fault at a point that is no terminal: the footer counts it, so the sheet shows it. */
 .problem-place {
   fill: none;

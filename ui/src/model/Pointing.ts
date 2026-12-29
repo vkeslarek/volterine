@@ -10,6 +10,7 @@ import { Keys } from "./Keys";
 import { Laid } from "./Laid";
 import { Moving } from "./Moving";
 import { Offers } from "./Offered";
+import { OpenPins } from "./OpenPins";
 import { Reach } from "./Reach";
 import { Reachable } from "./Reachable";
 import { Shelves } from "./Shelf";
@@ -106,10 +107,10 @@ export class Pointing {
         }
         break;
       case "ground":
-        this.editing.apply(sheet.grounded(at));
+        this.editing.apply(sheet.grounded(OpenPins.caught(sheet, at) ?? at));
         break;
       case "supply":
-        this.editing.apply(sheet.labelled(at, tool.supply.label));
+        this.editing.apply(sheet.labelled(OpenPins.caught(sheet, at) ?? at, tool.supply.label));
         break;
       case "label": {
         const laid = sheet.labelled(at, sheet.nextLabel());
