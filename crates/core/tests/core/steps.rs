@@ -463,7 +463,7 @@ fn the_segments_of_points_are_drawn_through_a_bend() {
         }
     };
     // The diode blocks below nothing, where the node follows the source.
-    timed.follows(200e-3, 0.1, &|t| Exact::clipped(source(t)));
+    timed.follows(200e-3, 0.05, &|t| Exact::clipped(source(t)));
 }
 
 #[test]
