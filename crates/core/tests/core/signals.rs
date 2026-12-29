@@ -210,9 +210,19 @@ impl Forms {
             .read("Dv", "Dv.y")
             .block("Ab", "absolute", &[], "rmp")
             .block("Sg", "sign-of", &[], "rmp")
-            .part("Mn", "minimum", &[], &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mny")])
+            .part(
+                "Mn",
+                "minimum-of",
+                &[],
+                &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mny")],
+            )
             .read("Mn", "Mn.y")
-            .part("Mx", "maximum", &[], &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mxy")])
+            .part(
+                "Mx",
+                "maximum-of",
+                &[],
+                &[("u[0]", "rmp"), ("u[1]", "sin"), ("y", "mxy")],
+            )
             .read("Mx", "Mx.y")
             .block("Sr", "square-root", &[], "Aby")
             .block("Pw", "power", &[], "rmp")
@@ -245,8 +255,8 @@ impl Forms {
                 &[("u", "two"), ("reset", "rst"), ("y", "iry")],
             )
             .read("Ir", "Ir.y")
-            .block("Dr", "derivative", &[], "rmp")
-            .block("Df", "derivative", &[("filter_time", "200u")], "rmp")
+            .block("Dr", "derivative-of", &[], "rmp")
+            .block("Df", "derivative-of", &[("filter_time", "200u")], "rmp")
             .block("La", "lag", &[("time_constant", "500u")], "stp")
             .block("So", "second-order", &[("frequency", "500"), ("damping", "0.5")], "stp")
             .block("Ll", "lead-lag", &[("lead_time", "1m"), ("lag_time", "250u")], "stp")
@@ -440,8 +450,8 @@ impl Forms {
         design.run.ac.per_decade = "1".to_string();
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "bode", &design);
-        let result = Bench::result(&application, &directory);
+        let directory = Bench::project(application, folder.path(), "bode", &design);
+        let result = Bench::result(application, &directory);
         let traces = result["traces"].as_array().expect("traces");
         let by_name: BTreeMap<&str, &Value> = traces
             .iter()
@@ -670,8 +680,8 @@ impl Forms {
         assert!(netlist.issues.is_empty(), "{:?}", netlist.issues);
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "kept", design);
-        let opened: Design = serde_json::from_value(Bench::design(&application, &directory)).expect("a design");
+        let directory = Bench::project(application, folder.path(), "kept", design);
+        let opened: Design = serde_json::from_value(Bench::design(application, &directory)).expect("a design");
         let text = |design: &Design| Generator::new(Bench::catalog()).generate(design, "kept").text;
         assert_eq!(text(&opened), text(design));
         let source = Generator::new(Bench::catalog()).generate(design, "kept");
@@ -692,8 +702,8 @@ impl Forms {
             .part("ASu", "sum", &[], &[("u[0]", "au"), ("u[1]", "AGny"), ("y", "asuy")])
             .read("ASu", "ASu.y")
             .block("AIn", "integrator", &[], "au")
-            .block("ADr", "derivative", &[], "au")
-            .block("ADf", "derivative", &[("filter_time", "200u")], "au")
+            .block("ADr", "derivative-of", &[], "au")
+            .block("ADf", "derivative-of", &[("filter_time", "200u")], "au")
             .block("ALa", "lag", &[("time_constant", "500u")], "au")
             .block("ASo", "second-order", &[("frequency", "500"), ("damping", "0.5")], "au")
             .block("ALl", "lead-lag", &[], "au")
@@ -811,9 +821,9 @@ impl Forms {
     fn refused(drawing: Drawing) -> String {
         let folder = tempfile::tempdir().expect("a folder");
         let application = Bench::application();
-        let directory = Bench::project(&application, folder.path(), "refused", &drawing.design);
-        let start = Bench::call(&application, "start_run", json!({ "directory": directory }));
-        let answer = Bench::finish(&application, &start);
+        let directory = Bench::project(application, folder.path(), "refused", &drawing.design);
+        let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+        let answer = Bench::finish(application, &start);
         assert_ne!(answer["state"], "done", "{answer}");
         answer.to_string()
     }

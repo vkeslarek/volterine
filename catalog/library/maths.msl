@@ -66,9 +66,9 @@ analog for Absolute {
 }
 
 /// The smallest of the inputs.
-pub module Minimum<const N: usize>(u: [VSignal; N], y: VSignal) {}
+pub module MinimumOf<const N: usize>(u: [VSignal; N], y: VSignal) {}
 
-analog<N> for Minimum<N> {
+analog<N> for MinimumOf<N> {
     let found = v(u[0]);
     for k in 1..N {
         found = if v(u[k]) < found { v(u[k]) } else { found };
@@ -77,9 +77,9 @@ analog<N> for Minimum<N> {
 }
 
 /// The largest of the inputs.
-pub module Maximum<const N: usize>(u: [VSignal; N], y: VSignal) {}
+pub module MaximumOf<const N: usize>(u: [VSignal; N], y: VSignal) {}
 
-analog<N> for Maximum<N> {
+analog<N> for MaximumOf<N> {
     let found = v(u[0]);
     for k in 1..N {
         found = if v(u[k]) > found { v(u[k]) } else { found };
@@ -125,12 +125,12 @@ digital for Raise {
 }
 
 /// The base raised to the input.
-pub module Exponential(u: VSignal, y: VSignal) {
+pub module ExponentialOf(u: VSignal, y: VSignal) {
     /// The base.
     base: NumberBase = NumberBase::Natural;
 }
 
-analog for Exponential {
+analog for ExponentialOf {
     potential(y) +> (v(u) * match base { NumberBase::Natural => 1.0, NumberBase::Ten => (10.0).ln() }).exp();
 }
 

@@ -859,16 +859,16 @@ fn the_rise_and_the_expression_of_an_rc_run() {
     }
     drawing.design.run.analysis = Analysis::Transient;
     drawing.design.run.transient.stop = "8m".to_string();
-    let directory = Bench::project(&application, parent.path(), "rc", &drawing.design);
-    let start = Bench::call(&application, "start_run", json!({ "directory": directory }));
-    let ended = Bench::finish(&application, &start);
+    let directory = Bench::project(application, parent.path(), "rc", &drawing.design);
+    let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+    let ended = Bench::finish(application, &start);
     assert_eq!(ended["state"], "done", "{ended}");
-    let run = Bench::summary(&application, &directory, "transient")["run"].clone();
-    let design = Bench::design(&application, &directory);
+    let run = Bench::summary(application, &directory, "transient")["run"].clone();
+    let design = Bench::design(application, &directory);
     let ask = |command: &str, text: &str| {
         let arguments =
             json!({ "directory": directory, "analysis": "transient", "run": run, "design": design, "text": text });
-        Bench::call(&application, command, arguments)
+        Bench::call(application, command, arguments)
     };
     let rise = ask("measurement", "rise_time(v(vout))");
     let value = rise["number"]["value"].as_f64().unwrap_or_else(|| panic!("{rise}"));
@@ -878,9 +878,9 @@ fn the_rise_and_the_expression_of_an_rc_run() {
     // Across the resistor and the capacitor together: the source.
     let across = ask("expression", "v(vin, vout) + v(vout)");
     assert_eq!(across["signal"]["unit"], "V", "{across}");
-    let summary = Bench::summary(&application, &directory, "transient");
+    let summary = Bench::summary(application, &directory, "transient");
     let columns = [across["signal"]["column"].as_u64().expect("a column")];
-    let read = Bench::columns(&application, &directory, &summary, &columns);
+    let read = Bench::columns(application, &directory, &summary, &columns);
     assert_eq!(read[1].len(), read[0].len());
     let held = read[0].iter().zip(&read[1]).filter(|(time, _)| **time > 2e-6).count();
     assert!(held > 100);
