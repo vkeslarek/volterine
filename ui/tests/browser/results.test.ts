@@ -140,6 +140,12 @@ describe("the results area", () => {
     await expect.poll(async () => Number(await lines())).toBeLessThan(before);
     await bench.page.keyboard.press("f");
     await expect.poll(async () => Number(await lines())).toBeCloseTo(before, 0);
+    // The tool in hand says what a click and a drag do: a cursor put down by one is read, and a box is zoomed to.
+    await bench.results.getByRole("button", { name: "Cursor A" }).click();
+    await bench.page.mouse.click(...(await Area.point(0.1, 0.4)));
+    await expect.poll(async () => Number(await lines())).toBeLessThan(before);
+    await expect.poll(() => readout.innerText()).toMatch(/A [\d.]+ µs/);
+    await bench.results.getByRole("button", { name: "Zoom to a box" }).click();
     await bench.page.mouse.move(...(await Area.point(0.2, 0.2)));
     await bench.page.mouse.down();
     await bench.page.mouse.move(...(await Area.point(0.4, 0.7)));

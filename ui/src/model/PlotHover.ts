@@ -85,6 +85,11 @@ export class PlotHover {
     return true;
   }
 
+  /** Puts down `what` of the plot `card` at `at`: a cursor or a marker. */
+  public put(card: number, what: "a" | "b" | "marker", at: Point): Promise<void> {
+    return what === "marker" ? this.mark(card, at) : this.place(card, what, at);
+  }
+
   /** Stands the cursor `which` of the plot `card` at the pointer, on the curve nearest to it. */
   public async place(card: number, which: "a" | "b", at: Point): Promise<void> {
     const cursor = await this.cursorAt(card, at);

@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+import { ExportPlace } from "../../hooks/useExportPlace";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Plot } from "../../model/Plot";
 import { PlotLayout } from "../../model/PlotLayout";
@@ -12,6 +15,7 @@ import { ResultsHead } from "./ResultsHead";
 import { RunFaults } from "./RunState";
 import { SignalList } from "./SignalList";
 import { TablePanel } from "./TablePanel";
+import { ToolRow } from "./ToolRow";
 
 /** The results under the sheet, or over the whole window. */
 export function ResultsArea() {
@@ -19,6 +23,7 @@ export function ResultsArea() {
   const area = useView((state) => state.results);
   const tab = useView((state) => States.active(state));
   const visible = useView((state) => Results.visible(state));
+  const [exports, setExports] = useState<HTMLElement | null>(null);
   if (!visible || tab === undefined) {
     return null;
   }
@@ -41,6 +46,7 @@ export function ResultsArea() {
     >
       {area.full ? null : <Divider />}
       <ResultsHead tab={tab} />
+      {readable && !op && summary.signals.length > 0 ? <ToolRow tab={tab} holds={setExports} /> : null}
       <RunFaults />
       {summary === undefined ? <NoResult /> : null}
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
@@ -49,7 +55,11 @@ export function ResultsArea() {
           {readable && summary.signals.length > 0 ? (
             <SignalList summary={summary} plot={Results.plot(tab) ?? Plot.of([])} />
           ) : null}
-          {boarded ? <BoardGrid key={tab.directory} tab={tab} /> : null}
+          {boarded ? (
+            <ExportPlace.Provider value={exports}>
+              <BoardGrid key={tab.directory} tab={tab} />
+            </ExportPlace.Provider>
+          ) : null}
           {readable && summary.analysis === "pz" && summary.table !== undefined ? (
             <PoleZeroMap table={summary.table} />
           ) : null}

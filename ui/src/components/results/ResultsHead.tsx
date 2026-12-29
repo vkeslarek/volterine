@@ -1,12 +1,10 @@
-import { Maximize2, Minimize2, MoveVertical, Scan, Table2, X } from "lucide-react";
+import { Maximize2, Minimize2, X } from "lucide-react";
 
 import { useStudio, useView } from "../../hooks/useStudio";
-import { Plot } from "../../model/Plot";
 import { ANALYSIS_TITLES, RunWords } from "../../model/RunWords";
 import { Results } from "../../model/Results";
 import type { Tab } from "../../model/State";
 import { BarButton } from "../BarButton";
-import { BoardTools } from "./BoardTools";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
 import { RunState } from "./RunState";
@@ -18,8 +16,6 @@ export function ResultsHead(props: { tab: Tab }) {
   const quiet = useView((state) => state.run?.directory === state.active && RunWords.quiet(state.run));
   const { tab } = props;
   const summary = Results.shown(tab);
-  const plot = Results.plot(tab);
-  const plots = summary !== undefined && summary.analysis !== "op" && summary.signals.length > 0;
   return (
     <header className="results-head">
       <div className="segmented" role="tablist" aria-label="Results by analysis">
@@ -41,35 +37,6 @@ export function ResultsHead(props: { tab: Tab }) {
       <RunState />
       <ResultNotes summary={summary} />
       <RunSlot summary={summary} />
-      {plots ? (
-        <>
-          <BoardTools results={tab.results} />
-          <BarButton
-            icon={Table2}
-            label="Table"
-            on={plot?.table ?? false}
-            act={() => {
-              studio.results.change((current) => ({ ...current, table: !current.table }));
-            }}
-          />
-          <BarButton
-            icon={Scan}
-            label="Fit"
-            hint="F over the plot"
-            act={() => {
-              studio.results.change((current) => Plot.fitted(current));
-            }}
-          />
-          <BarButton
-            icon={MoveVertical}
-            label="Fit height"
-            hint="the height to what shows now"
-            act={() => {
-              studio.results.change((current) => Plot.heightFitted(current));
-            }}
-          />
-        </>
-      ) : null}
       <BarButton
         icon={full ? Minimize2 : Maximize2}
         hint={full ? "Back under the sheet (F4)" : "Whole window (F4)"}

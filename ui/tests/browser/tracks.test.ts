@@ -113,7 +113,7 @@ describe("logic tracks", () => {
     await form.selectOption("binary");
     // Cursor A over the track of the count: with tracks alone they stand from the top, in the order of the legend.
     const plot = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
-    const track = [(plot?.x ?? 0) + 100, (plot?.y ?? 0) + 18 + 28 * names.indexOf(count) + 11] as const;
+    const track = [(plot?.x ?? 0) + 100, (plot?.y ?? 0) + 14 + 28 * names.indexOf(count) + 11] as const;
     await bench.page.mouse.move(...track);
     await bench.page.keyboard.press("a");
     await expect.poll(() => Sight.read(count)).toBe("0b0001");

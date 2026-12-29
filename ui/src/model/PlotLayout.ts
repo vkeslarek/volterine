@@ -41,7 +41,7 @@ export interface Frame {
 const MARGIN = { left: 58, right: 14, axis: 54, top: 14, bottom: 18, between: 30 } as const;
 
 /** The heights of the lines of the results area around the drawing, and the border of a plot, in CSS pixels. */
-const ROWS = { head: 28, legend: 22, bar: 18, border: 2 } as const;
+const ROWS = { head: 28, tools: 24, legend: 22, bar: 18, border: 3 } as const;
 
 /** The width of a letter of the name of a track, about, and the room around it. */
 const LETTER = 6.6;
@@ -145,6 +145,7 @@ export class PlotLayout {
   public static rows(): Record<`--${string}`, string> {
     return {
       "--head-row": `${String(ROWS.head)}px`,
+      "--tools-row": `${String(ROWS.tools)}px`,
       "--legend-row": `${String(ROWS.legend)}px`,
       "--bar-row": `${String(ROWS.bar)}px`,
     };
@@ -152,7 +153,7 @@ export class PlotLayout {
 
   /** The height the drawing of one plot has in a results area of height `area`: what the lines around it leave. */
   public static room(area: number): number {
-    return area - ROWS.head - ROWS.legend - ROWS.bar - ROWS.border;
+    return area - ROWS.head - ROWS.tools - ROWS.legend - ROWS.bar - ROWS.border;
   }
 
   /** The height an area needs for `frames`, each pane of curves at its least. */

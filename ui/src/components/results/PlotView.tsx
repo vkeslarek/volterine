@@ -21,7 +21,7 @@ import { Legend } from "../../model/Legend";
 import { OverlayMarks } from "../../model/Overlay";
 import { Scenes } from "../../model/Scenes";
 import { Theme } from "../../plot/Inks";
-import { ExportMenu } from "../measure/ExportMenu";
+import { ExportOfView } from "./ExportOfView";
 import { ExpressionAdder } from "../measure/ExpressionAdder";
 import { PlotLegend } from "./PlotLegend";
 import { PlotSurface } from "./PlotSurface";
@@ -98,11 +98,11 @@ export function PlotView(props: {
   }, [studio, card, frames, panes, data, summary.analysis, plot]);
   return (
     <div className="plot-column">
-      <div className="plot-head">
+      <div className="plot-head drawn">
         <PlotLegend summary={summary} plot={plot} lacking={props.lacking} sides={sides} />
         <ExpressionAdder summary={summary} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
-        <ExportMenu summary={summary} plot={plot} directory={props.directory} scene={scene} />
+        <ExportOfView summary={summary} plot={plot} directory={props.directory} scene={scene} />
       </div>
       <div className="plot-row">
         <div className="plot-stack">

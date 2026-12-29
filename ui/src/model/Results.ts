@@ -1,5 +1,6 @@
 /** The results of the projects: asking for them, the plot of each analysis, and the drawing's way to a curve. */
 
+import type { PlotTool } from "./PlotTool";
 import type { Toward } from "./Stepping";
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
@@ -172,6 +173,15 @@ export class Results {
    */
   public show(analysis: ResultAnalysis, directory = this.store.get().active): void {
     this.view({ shown: analysis }, directory);
+  }
+
+  /** Takes `tool` in hand over the plots of the result in view. */
+  public hold(tool: PlotTool): void {
+    const tab = this.store.tab();
+    const shown = tab?.results.shown;
+    if (tab !== undefined && shown !== undefined) {
+      this.view({ tools: { ...tab.results.tools, [shown]: tool } });
+    }
   }
 
   /** Changes what the plot `id` shows, as the person asked; without `id`, the plot in view. */

@@ -1346,6 +1346,37 @@ progress {
   white-space: nowrap;
 }
 
+.tool-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: var(--tools-row);
+  padding: 0 var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+
+.tool-row button {
+  min-height: 0;
+  height: 22px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+.tool-row button b {
+  font-size: 11px;
+}
+
+.tool-row .rule {
+  align-self: stretch;
+  margin: 4px var(--s1);
+  border-left: 1px solid var(--line);
+}
+
+.export-place {
+  display: contents;
+}
+
 .results-about {
   color: var(--muted);
   overflow: hidden;
@@ -1593,6 +1624,10 @@ progress {
   touch-action: none;
 }
 
+.plot-surface svg.cursor-move {
+  cursor: grab;
+}
+
 .plot-surface svg.cursor-pan {
   cursor: grabbing;
 }
@@ -1648,6 +1683,13 @@ progress {
 
 .plot-tip.leftward {
   transform: translate(calc(-100% - 14px), -50%);
+}
+
+.plot-head.drawn button,
+.plot-head.drawn select {
+  min-height: 0;
+  height: 20px;
+  padding-block: 0;
 }
 
 .plot-head {
@@ -1725,8 +1767,9 @@ progress {
     display: none;
   }
 
-  .card:has(.plot-head) > .card-head {
-    position: static;
+  /* The head of the plot stays over its drawing, its buttons alone. */
+  .card:has(.plot-head.drawn) > .card-head input {
+    visibility: hidden;
   }
 }
 
@@ -2614,7 +2657,7 @@ rect.mark.terminal {
 }
 
 /* A plot of curves has its head and its legend in one line: the legend stands between the title and the buttons. */
-.card:has(.plot-head) > .card-head {
+.card:has(.plot-head.drawn) > .card-head {
   position: absolute;
   z-index: 3;
   inset: 0 0 auto;
@@ -2622,17 +2665,17 @@ rect.mark.terminal {
   pointer-events: none;
 }
 
-.card:has(.plot-head) > .card-head > * {
+.card:has(.plot-head.drawn) > .card-head > * {
   pointer-events: auto;
 }
 
-.card:has(.plot-head) > .card-head input {
+.card:has(.plot-head.drawn) > .card-head input {
   flex: none;
   width: 90px;
   margin-right: auto;
 }
 
-.card:has(.plot-head) .plot-head {
+.card:has(.plot-head.drawn) .plot-head {
   padding: 0 84px 0 118px;
 }
 

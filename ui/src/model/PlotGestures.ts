@@ -1,9 +1,10 @@
-/** What the pointer does on a plot: zoom at the wheel, box, pan, and drag of an axis or a cursor. */
+/** What the pointer does on a plot: zoom at the wheel, what the tool in hand does, and drag of an axis or a cursor. */
 
 import { AxisScale, type Range } from "../plot/AxisScale";
 import type { PanePicture } from "../plot/Picture";
 import type { Point } from "./Geometry";
 import type { PlotState } from "./Plot";
+import type { PlotTool } from "./PlotTool";
 import { PlotLimits, type Extents } from "./PlotLimits";
 
 /** Where on a pane the pointer is: in its frame, or on the numbers of an axis. */
@@ -33,7 +34,9 @@ export type PlotGesture =
       readonly from: Point;
       readonly view: PanePicture;
     }
-  | { readonly kind: "cursor"; readonly which: "a" | "b"; readonly pane: number };
+  | { readonly kind: "cursor"; readonly which: "a" | "b"; readonly pane: number }
+  /** A press with a tool that puts something down where it is let go. */
+  | { readonly kind: "put"; readonly what: "a" | "b" | "marker"; readonly pane: number };
 
 /** A button going down on a plot. */
 export interface PlotPress {
@@ -76,19 +79,27 @@ export class PlotGestures {
   }
 
   /** The class that shapes the pointer: a drag under way, or an axis under it that a drag would stretch. */
-  public static pointerShape(gesture: PlotGesture | undefined, spot: Spot | undefined): string {
+  public static pointerShape(gesture: PlotGesture | undefined, spot: Spot | undefined, tool: PlotTool): string {
     if (gesture?.kind === "pan") {
       return "cursor-pan";
     }
     const zone = gesture?.kind === "stretch" ? gesture.zone : gesture === undefined ? spot?.zone : undefined;
     if (zone === undefined || zone === "frame") {
-      return "";
+      return zone === "frame" && tool === "move" ? "cursor-move" : "";
     }
     return zone === "x" ? "cursor-x" : "cursor-y";
   }
 
-  /** The gesture a press starts. */
-  public static press(plot: PlotState, panes: readonly PanePicture[], press: PlotPress): PlotGesture | undefined {
+  /**
+   * The gesture a press starts with `tool` in hand. Ctrl with a drag and the middle button move, the numbers of an axis
+   * stretch it and a cursor's line is taken, whatever the tool.
+   */
+  public static press(
+    plot: PlotState,
+    panes: readonly PanePicture[],
+    press: PlotPress,
+    tool: PlotTool,
+  ): PlotGesture | undefined {
     const spot = PlotGestures.spot(panes, press.at);
     const view = spot === undefined ? undefined : panes[spot.pane];
     if (spot === undefined || view === undefined) {
@@ -112,7 +123,12 @@ export class PlotGestures {
     if (near !== undefined) {
       return { kind: "cursor", which: near, pane: spot.pane };
     }
-    return { kind: "box", pane: spot.pane, from: press.at, to: press.at };
+    if (tool === "move") {
+      return { kind: "pan", pane: spot.pane, zone: spot.zone, from: press.at, view };
+    }
+    return tool === "zoom"
+      ? { kind: "box", pane: spot.pane, from: press.at, to: press.at }
+      : { kind: "put", what: tool, pane: spot.pane };
   }
 
   /** The plot as a pan to `at` leaves it, with data kept in sight. */
