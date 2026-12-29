@@ -244,3 +244,11 @@ fn every_content_the_earliest_builds_carried_is_known_as_theirs() {
         assert!(!Library::wrote(&format!("{text}// mine\n")), "{name}, changed");
     }
 }
+
+#[test]
+fn a_project_may_be_called_a_word_of_the_language() {
+    let named = |name: &str| ProjectFolder::package_name(name);
+    let packages = [named("loop"), named("Module"), named("low pass")];
+    let expected = ["loop_project", "module_project", "low_pass"].map(|each| Some(each.to_string()));
+    assert_eq!(packages, expected);
+}
