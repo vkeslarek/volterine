@@ -55,14 +55,14 @@ impl Shell {
         true
     }
 
-    /// Opens the window and waits for it to close. With `measure`, the window measures the speed of the results area
-    /// on a result of that many rows, prints the figures and ends.
-    fn run(measure: Option<usize>) -> Result<(), String> {
+    /// Opens the window and waits for it to close. With `measure`, rows and whether gestures are measured, the window
+    /// measures itself on a result of that many rows, prints the figures and ends.
+    fn run(measure: Option<(usize, bool)>) -> Result<(), String> {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
         let mut application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
-        if let Some(rows) = measure {
+        if let Some((rows, gestures)) = measure {
             println!("Writing a result of {rows} rows…");
-            application.measure(rows).map_err(|refusal| refusal.message)?;
+            application.measure(rows, gestures).map_err(|refusal| refusal.message)?;
         }
         let shell = Arc::new(Shell { application });
         tauri::Builder::default()
@@ -82,13 +82,15 @@ fn main() -> ExitCode {
         SimulationWorker::serve();
         return ExitCode::SUCCESS;
     }
+    // `measure [rows]`, or `measure gestures [rows]`.
     let measure = match arguments.first().map(String::as_str) {
-        Some("measure") => Some(
-            arguments
-                .get(1)
-                .and_then(|rows| rows.parse().ok())
-                .unwrap_or(10_000_000),
-        ),
+        Some("measure") => {
+            let gestures = arguments.get(1).is_some_and(|argument| argument == "gestures");
+            let rows = arguments
+                .get(if gestures { 2 } else { 1 })
+                .and_then(|rows| rows.parse().ok());
+            Some((rows.unwrap_or(if gestures { 1_000_000 } else { 10_000_000 }), gestures))
+        }
         _ => None,
     };
     match Shell::run(measure) {

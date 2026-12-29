@@ -29,7 +29,7 @@ fn main() -> ExitCode {
         let program = std::env::current_exe().map_err(|error| error.to_string())?;
         let mut application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
         if let Some(rows) = measure {
-            application.measure(rows).map_err(|refusal| refusal.message)?;
+            application.measure(rows, false).map_err(|refusal| refusal.message)?;
         }
         Server::start(port, application)
     });
