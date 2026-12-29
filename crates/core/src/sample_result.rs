@@ -55,6 +55,7 @@ impl SampleResult {
             rows: Vec::new(),
             row_prints: Vec::new(),
             emitted: Vec::new(),
+            table: None,
         };
         recorder
             .finish(Some(&output), since.elapsed().as_secs_f64())
@@ -83,11 +84,13 @@ impl SampleResult {
             name: "time".to_string(),
             role: ColumnRole::Scale,
             print: None,
+            named: None,
         };
         let signals = (0..SIGNALS).map(|place| OutputColumn {
             name: format!("out{}", place + 1),
             role: ColumnRole::Value,
             print: Some(place),
+            named: None,
         });
         std::iter::once(time).chain(signals).collect()
     }

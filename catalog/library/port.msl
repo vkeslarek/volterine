@@ -1,8 +1,11 @@
 //! The numbered port of Volterine: a source behind its impedance, to be replaced by the analysis of S parameters.
 
+use std::spice::constants::BOLTZMANN;
 use std::spice::source::{VoltageSource, Waveform, no_waveform};
+use std::spice::temperature::device_kelvin;
 
-/// A port. It opens when the run sets `port_measurement`, and the analysis takes its place.
+/// A port. While S parameters are measured, the run setting `port_measurement`, the analysis puts its own `impedance` to
+/// ground in its place: the port then keeps only the current of its source behind that impedance, so that its bias holds.
 pub module Port<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Electrical) {
     /// Number of the port, which orders the S parameters.
     number: u32 = 1 where number > 0;
@@ -22,6 +25,9 @@ pub module Port<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical, n: Elect
 
 analog<W> for Port<W> {
     if simparam("port_measurement").is_none() {
-        i(p, inner) +> v(p, inner) / impedance;
+        i(p, inner) +> v(p, inner) / impedance
+            + white_noise(4.0 * BOLTZMANN * device_kelvin(None, 0.0) / impedance, "thermal");
+    } else {
+        i(p, n) +> -v(inner, n) / impedance;
     }
 }

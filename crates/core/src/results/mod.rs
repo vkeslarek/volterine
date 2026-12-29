@@ -2,16 +2,20 @@
 //!
 //! A project keeps the last result of each analysis in `target/results/<analysis>/`: [`manifest::Manifest`] as
 //! `result.json` names the signals, [`column_writer::ColumnWriter`] writes one file of 64-bit numbers for each column, and
-//! [`store::ResultStore`] answers what of them a plot sees.
+//! [`store::ResultStore`] answers what of them a plot sees. An operating point has [`operating::OperatingFile`] too, the circuit it ran and,
+//! once someone looked, [`operating::ValuesFile`].
 
 pub mod column_writer;
+pub mod device_plan;
 mod level_changes;
 pub mod manifest;
+pub mod operating;
 mod pyramid;
 pub mod reader;
 pub mod recording;
 mod spread;
 pub mod store;
+pub mod table;
 
 use std::path::{Path, PathBuf};
 
@@ -32,6 +36,21 @@ impl ResultFolder {
     /// The path of the manifest in `folder`.
     pub fn manifest(folder: &Path) -> PathBuf {
         folder.join("result.json")
+    }
+
+    /// The path of what an operating point gives of the parts, in `folder`.
+    pub fn operating(folder: &Path) -> PathBuf {
+        folder.join("operating.json")
+    }
+
+    /// The path of the models' values of an operating point, in `folder`.
+    pub fn values(folder: &Path) -> PathBuf {
+        folder.join("values.json")
+    }
+
+    /// The project of the circuit that ran, kept in `folder` so that its values can be asked for later.
+    pub fn circuit(folder: &Path) -> PathBuf {
+        folder.join("circuit")
     }
 
     /// The path of the scale of the rows in `folder`.

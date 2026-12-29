@@ -44,6 +44,19 @@ export class Subjects {
     return { subject: { kind: "probe", id: probe.id }, called: probe.name };
   }
 
+  /**
+   * The choice of a probe that is not on the drawing, as that of the probe that now has its name. A file that gave two
+   * probes one identity has them told apart anew at its reading, and their name is then all that links a curve to them.
+   */
+  public followed(curve: CurveName): CurveName {
+    const { subject, called } = curve;
+    if (subject.kind !== "probe" || this.probeOf(subject.id) !== undefined) {
+      return curve;
+    }
+    const probe = this.sheet?.design.probes.find((each) => each.name === called);
+    return probe === undefined ? curve : Subjects.probe(probe);
+  }
+
   /** The choice of the net `net` of the drawing; none for ground, which is always nought. */
   public net(net: string): CurveName | undefined {
     if (this.sheet === undefined || Connectivity.of(this.sheet).isGround(net)) {
@@ -73,6 +86,9 @@ export class Subjects {
     if (subject.kind === "probe") {
       return this.probeOf(subject.id)?.name ?? called;
     }
+    if (subject.kind === "quantity") {
+      return subject.name;
+    }
     if (subject.kind === "terminal") {
       const shown = this.names.get(subject.terminal);
       const probe = this.sheet?.design.probes.find((each) => each.measures === "current" && each.terminal === shown);
@@ -87,11 +103,17 @@ export class Subjects {
     if (subject.kind === "probe") {
       return this.probeOf(subject.id) !== undefined;
     }
+    if (subject.kind === "quantity") {
+      return true;
+    }
     return subject.kind === "terminal" ? this.names.has(subject.terminal) : this.found(subject) !== undefined;
   }
 
   /** The quantity the choice reads on the drawing now: two choices of one quantity give one curve on top of another. */
   public quantity({ subject }: CurveName): string | undefined {
+    if (subject.kind === "quantity") {
+      return undefined;
+    }
     if (subject.kind === "terminal") {
       return this.names.has(subject.terminal) ? `current ${subject.terminal}` : undefined;
     }
@@ -109,6 +131,9 @@ export class Subjects {
 
   /** The signal of `signals` that shows the choice as the drawing is now; none when the result lacks it. */
   public signal({ subject }: CurveName, signals: readonly Signal[]): Signal | undefined {
+    if (subject.kind === "quantity") {
+      return signals.find((signal) => signal.kind === "quantity" && signal.name === subject.name);
+    }
     if (subject.kind === "terminal") {
       return this.names.has(subject.terminal) ? Subjects.current(subject.terminal, signals) : undefined;
     }

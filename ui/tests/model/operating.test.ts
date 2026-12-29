@@ -1,0 +1,333 @@
+//! The operating point on a drawing: which net and part each value belongs to, when there is none, and that no value is
+//! written over anything.
+
+import { describe, expect, it } from "vitest";
+
+import { Connectivity } from "../../src/model/Connectivity";
+import { DesignReader, type Component, type Design } from "../../src/model/Design";
+import type { Box, Point, Segment } from "../../src/model/Geometry";
+import { Operating, type OperatingResult } from "../../src/model/Operating";
+import { PartText, type Line } from "../../src/model/PartText";
+import type { Reading, ResultSummary } from "../../src/model/ResultAnswers";
+import { Plot } from "../../src/model/Plot";
+import type { Sheet } from "../../src/model/Sheet";
+import { SheetValues, type SheetValue } from "../../src/model/SheetValues";
+import { SourcesAtStart } from "../../src/model/SourcesAtStart";
+import { Caption } from "../../src/model/Caption";
+import { Catalog } from "../../src/model/Catalog";
+import { Subjects } from "../../src/model/Subjects";
+import { Bench as ModelBench } from "./support";
+
+/** Drawings and results of them. */
+class Ladder {
+  public static part(name: string, at: Point, turn = 0): Component {
+    return { id: `id-${name}`, name, part: "two", model: "Model", at, turn, mirror: false, params: {} };
+  }
+
+  /** A source standing at the left and `stages` of a resistor lying and a resistor standing to ground. */
+  public static of(stages: number): Design {
+    const components = [Ladder.part("V1", [0, 6], 1)];
+    const wires: Segment[] = [[0, 0, 0, 3]];
+    const grounds: Point[] = [[0, 9]];
+    for (let stage = 0; stage < stages; stage += 1) {
+      const x = stage * 12;
+      components.push(Ladder.part(`R${String(2 * stage + 1)}`, [x + 6, 0]));
+      components.push(Ladder.part(`R${String(2 * stage + 2)}`, [x + 12, 6], 1));
+      wires.push([x, 0, x + 3, 0], [x + 9, 0, x + 12, 0], [x + 12, 0, x + 12, 3]);
+      grounds.push([x + 12, 9]);
+    }
+    return { ...DesignReader.empty(), components, wires, grounds };
+  }
+
+  /** The result a run of `design` gives: net `n` in the order they are met reads `n + 1` volts, each part `n` mA. */
+  public static result(design: Design, changes: Partial<ResultSummary> = {}): OperatingResult {
+    const sheet = ModelBench.sheet(design);
+    const nets = Connectivity.of(sheet);
+    const lasting = (shown: string): string => {
+      const [name = "", port = ""] = shown.split(".");
+      return `id-${name}.${port}`;
+    };
+    const names = [...new Set(nets.terminalNets().values())].filter((net) => !nets.isGround(net));
+    const readings = names.map((net, place): Reading => {
+      const terminals = nets.terminalsOf(net).map(lasting);
+      const unit = "V";
+      const name = `n${String(place)}`;
+      const signal = { name, unit, kind: "net", terminals, probe: undefined, column: place } as const;
+      return { signal: { ...signal, phase: undefined, unwrapped: undefined }, value: place + 1 };
+    });
+    const grounded = [...nets.terminalNets()].filter(([, net]) => nets.isGround(net)).map(([id]) => lasting(id));
+    const currents = new Map(design.components.map((each, place) => [each.id, (place + 1) / 1000]));
+    const summary: ResultSummary = {
+      analysis: "op",
+      run: "1",
+      state: "done",
+      rows: 1,
+      reach: undefined,
+      scale: undefined,
+      signals: [],
+      readings,
+      notes: [],
+      elapsed: 0,
+      stale: false,
+      gone: undefined,
+      superseded: false,
+      table: undefined,
+      references: [],
+      ...changes,
+    };
+    return { summary, data: { run: "1", parts: { grounded, currents } } };
+  }
+
+  /** The volts of the net of each terminal that has a value. */
+  public static volts(design: Design, result: OperatingResult): Record<string, number> {
+    const sheet = ModelBench.sheet(design);
+    const operating = new Operating(sheet, result);
+    const found = [...Connectivity.of(sheet).terminalNets()].flatMap(([id, net]) => {
+      const value = operating.voltages.get(net);
+      return value === undefined ? [] : [[id, value] as const];
+    });
+    return Object.fromEntries(found);
+  }
+}
+
+/** What covers what on a sheet, worked out here apart from the program's own index. */
+class Covering {
+  private static text({ x, y, middle, text }: Line): Box {
+    const wide = text.length * 0.57;
+    const left = middle ? x - wide / 2 : x;
+    return [left, y - 0.7, left + wide, y + 0.1];
+  }
+
+  private static value({ text, at }: SheetValue): Box {
+    const [x, y] = [at?.x ?? 0, at?.y ?? 0];
+    return [x, y - 0.6, x + text.length * 0.5, y + 0.1];
+  }
+
+  private static meet(one: Box, other: Box): boolean {
+    return one[0] < other[2] && other[0] < one[2] && one[1] < other[3] && other[1] < one[3];
+  }
+
+  /** The values that lie over a symbol, a text, a wire or another value. */
+  public static faults(sheet: Sheet, values: readonly SheetValue[]): string[] {
+    const { design, catalog } = sheet;
+    const drawn: Box[] = [
+      ...design.components.map((component) => catalog.bounds(component)),
+      ...design.components.flatMap((component) => {
+        const { name, values } = PartText.of(component, catalog);
+        return [name, ...values].filter((line) => line.text !== "").map((line) => Covering.text(line));
+      }),
+      ...design.wires.map(([x1, y1, x2, y2]): Box => {
+        return [Math.min(x1, x2) - 0.05, Math.min(y1, y2) - 0.05, Math.max(x1, x2) + 0.05, Math.max(y1, y2) + 0.05];
+      }),
+      ...design.grounds.map((ground) => sheet.groundExtent(ground)),
+      ...design.labels.map((label) => sheet.labelExtent(label)),
+    ];
+    const placed = values.filter((value) => value.at !== undefined);
+    return placed.flatMap((value, place) => {
+      const box = Covering.value(value);
+      const others = placed.slice(place + 1).map((each) => Covering.value(each));
+      return [...drawn, ...others].some((each) => Covering.meet(box, each)) ? [value.key] : [];
+    });
+  }
+}
+
+describe("the values of an operating point belong to nets and parts, not to names", () => {
+  const design = Ladder.of(2);
+  const result = Ladder.result(design);
+  const before = Ladder.volts(design, result);
+
+  it("gives each net but ground one value", () => {
+    expect(before).toEqual({ "V1.p": 1, "R1.p": 1, "R1.n": 2, "R2.p": 2, "R3.p": 2, "R3.n": 3, "R4.p": 3 });
+  });
+
+  it("keeps them over a rename and a move", () => {
+    const components = design.components.map((each) => (each.name === "R1" ? { ...each, name: "Rin" } : each));
+    const renamed = { ...design, components };
+    expect(Ladder.volts(renamed, result)).toMatchObject({ "Rin.p": 1, "Rin.n": 2 });
+    expect(new Operating(ModelBench.sheet(renamed), result).currents.get("id-R1")).toBe(0.002);
+  });
+
+  it("gives a net that was cut or joined none, and a new part none", () => {
+    const cut = { ...design, wires: design.wires.filter((wire) => wire.join() !== "12,0,12,3") };
+    expect(Object.keys(Ladder.volts(cut, result)).sort()).toEqual(["R3.n", "R4.p", "R1.p", "V1.p"].sort());
+    const joined = { ...design, wires: [...design.wires, [0, 0, 24, 0] as const] };
+    expect(Ladder.volts(joined, result)).toEqual({});
+    const added = { ...design, components: [...design.components, Ladder.part("R9", [40, 0])] };
+    const operating = new Operating(ModelBench.sheet(added), result);
+    expect(operating.currents.has("id-R9")).toBe(false);
+    expect(Object.keys(Ladder.volts(added, result))).toEqual(Object.keys(before));
+  });
+
+  it("gives the voltage across a part, ground being nought", () => {
+    const operating = new Operating(ModelBench.sheet(design), result);
+    const [, first, second] = design.components;
+    expect(first && operating.across(first)).toBe(-1);
+    expect(second && operating.across(second)).toBe(2);
+  });
+
+  it("shows none, and says why, when there is no result to show", () => {
+    const sheet = ModelBench.sheet(design);
+    const said = (changes: Partial<ResultSummary>) => {
+      const operating = new Operating(sheet, Ladder.result(design, changes));
+      return [operating.voltages.size, operating.currents.size, operating.note];
+    };
+    expect(said({ superseded: true, stale: true })).toEqual([0, 0, expect.stringContaining("failed")]);
+    expect(said({ state: "running" })).toEqual([0, 0, expect.stringContaining("no values yet")]);
+    expect(said({ gone: "the operating point's file is damaged" })).toEqual([0, 0, expect.stringContaining("damaged")]);
+    expect(new Operating(sheet, { summary: undefined, data: undefined }).note).toContain("No operating point yet");
+    const damaged = { ...result, data: { run: "1", gone: "`operating.json` is damaged" } };
+    expect(new Operating(sheet, damaged).note).toContain("operating.json");
+    expect(said({ stale: true })).toEqual([3, 5, expect.stringContaining("Changed since")]);
+  });
+
+  it("writes the way a current goes as an arrow", () => {
+    const sheet = ModelBench.sheet(design);
+    const [source, lying, standing] = design.components;
+    expect(lying && SheetValues.amperes(sheet, lying, 0.0012)).toBe("→ 1.2 mA");
+    expect(lying && SheetValues.amperes(sheet, lying, -0.0012)).toBe("← 1.2 mA");
+    expect(standing && SheetValues.amperes(sheet, standing, 0.0012)).toBe("↓ 1.2 mA");
+    expect(source && SheetValues.amperes(sheet, source, -0.0012)).toBe("↑ 1.2 mA");
+    expect(lying && SheetValues.amperes(sheet, lying, 1e-15)).toBe("0 A");
+    expect(SheetValues.volts(6.13449)).toBe("6.13 V");
+    expect(SheetValues.volts(-1e-12)).toBe("0 V");
+  });
+});
+
+describe("a value never covers anything", () => {
+  it("on a ladder of parts close together, nearly all having a place", () => {
+    const design = Ladder.of(20);
+    const sheet = ModelBench.sheet(design);
+    const { values } = SheetValues.of(sheet, Ladder.result(design), "all");
+    expect(values).toHaveLength(21 + 41);
+    expect(Covering.faults(sheet, values)).toEqual([]);
+    expect(values.filter((value) => value.at === undefined)).toEqual([]);
+  });
+
+  it("when wires leave no room, and then it is left out", () => {
+    const hemmed = Ladder.of(1);
+    const rails: Segment[] = [];
+    for (let y = -6; y <= 14; y += 1) {
+      rails.push([-6, y, 18, y]);
+    }
+    const design = { ...hemmed, wires: [...hemmed.wires, ...rails] };
+    const sheet = ModelBench.sheet(design);
+    const { values } = SheetValues.of(sheet, Ladder.result(design), "all");
+    expect(Covering.faults(sheet, values)).toEqual([]);
+  });
+
+  it("only voltages when the switch says so, and nothing when it is off", () => {
+    const design = Ladder.of(2);
+    const sheet = ModelBench.sheet(design);
+    const result = Ladder.result(design);
+    expect(SheetValues.of(sheet, result, "voltages").values.map((value) => value.measures)).toEqual(
+      Array<string>(3).fill("voltage"),
+    );
+    expect(SheetValues.of(sheet, result, "off")).toEqual({ values: [], stale: false, note: undefined });
+  });
+
+  it("on 200 parts in a moment", () => {
+    const design = Ladder.of(100);
+    const result = Ladder.result(design);
+    // As a drag does: each step is a new drawing.
+    const started = performance.now();
+    for (let step = 0; step < 10; step += 1) {
+      const moved = { ...design, components: [...design.components] };
+      SheetValues.of(ModelBench.sheet(moved), result, "all");
+    }
+    const each = (performance.now() - started) / 10;
+    console.log(`201 parts laid out in ${each.toFixed(1)} ms`);
+    expect(each).toBeLessThan(100);
+  });
+});
+
+describe("a curve follows its probe when a reading of the file gave the probes new identities", () => {
+  const probe = (id: string, name: string) => ({ id, name, measures: "voltage", at: [0, 0] }) as const;
+  const design = { ...Ladder.of(1), probes: [probe("same~a", "a"), probe("same~b", "b")] };
+  const subjects = new Subjects(ModelBench.sheet(design));
+  const curve = (id: string, called: string) => ({ subject: { kind: "probe", id }, called }) as const;
+
+  it("by name, once, with its cursors, and leaves what has no probe of its name", () => {
+    const plot = Plot.of([
+      { ...curve("old-a", "a"), colour: 0 },
+      { ...curve("same~a", "a"), colour: 1 },
+      { ...curve("old-gone", "gone"), colour: 2 },
+      { ...curve("same~b", "b"), colour: 3 },
+    ]);
+    const next = Plot.followed({ ...plot, a: { at: 1, curve: curve("old-a", "a") } }, subjects);
+    expect(next.curves.map(({ subject, colour }) => [subject, colour])).toEqual([
+      [{ kind: "probe", id: "same~a" }, 0],
+      [{ kind: "probe", id: "old-gone" }, 2],
+      [{ kind: "probe", id: "same~b" }, 3],
+    ]);
+    expect(next.a?.curve.subject).toEqual({ kind: "probe", id: "same~a" });
+    expect(subjects.has(curve("old-gone", "gone"))).toBe(false);
+  });
+});
+
+describe("turned and flipped parts", () => {
+  const turned = (name: string, at: Point, turn: number, mirror: boolean): Component => ({
+    ...Ladder.part(name, at, turn),
+    mirror,
+  });
+
+  it("have the arrow from where the current enters them and their values clear of everything", () => {
+    const components = [0, 1, 2, 3].flatMap((turn) => [
+      turned(`R${String(turn)}`, [turn * 10, 0], turn, false),
+      turned(`M${String(turn)}`, [turn * 10, 12], turn, true),
+    ]);
+    const design = { ...DesignReader.empty(), components };
+    const sheet = ModelBench.sheet(design);
+    const arrows = components.map((each) => SheetValues.arrow(sheet, each, 1));
+    expect(arrows).toEqual(["→", "←", "↓", "↑", "←", "→", "↑", "↓"]);
+    const { values } = SheetValues.of(sheet, Ladder.result(design), "all");
+    expect(values.filter((value) => value.measures === "current" && value.at !== undefined)).toHaveLength(8);
+    expect(Covering.faults(sheet, values)).toEqual([]);
+  });
+});
+
+/** A drawing with one source, waveform or not, and its operating point. */
+class Sourced {
+  public static said(wave: boolean, volts: number) {
+    const drawn = Ladder.of(1);
+    const components = drawn.components.map((each) => {
+      const source = { ...each, part: "source" };
+      const sine = { ...source, waveform: { model: "sine", params: {} } };
+      return each.name === "V1" ? (wave ? sine : source) : each;
+    });
+    const design = { ...drawn, components };
+    const { summary, data } = Ladder.result(design);
+    const readings = summary?.readings.map((each) => ({ ...each, value: volts })) ?? [];
+    const solved = { summary: summary === undefined ? undefined : { ...summary, readings }, data };
+    const sheet = ModelBench.sheet(design);
+    return SourcesAtStart.of(sheet, new Operating(sheet, solved));
+  }
+}
+
+describe("the sources at t = 0", () => {
+  it("says what a source with a waveform gives, and nothing when none has one", () => {
+    expect(Sourced.said(false, 2)).toBeUndefined();
+    expect(Sourced.said(true, 2)).toEqual({
+      line: "Sources are taken at t = 0: V1 2 V",
+      whole: "V1 2 V",
+      atRest: undefined,
+    });
+  });
+
+  it("says that the circuit is at rest when every source gives nothing", () => {
+    expect(Sourced.said(true, 0)?.atRest).toBe("V1");
+  });
+
+  it("writes the offset of a sine only when it has one", () => {
+    const captions = { sine: ["{vo?:*} +", "{va:*}", "{freq:Hz}"] };
+    const part = { ...ModelBench.part("source"), waveform: "sine" };
+    const catalog = ModelBench.catalog();
+    const read = new Catalog({ ...catalog.data, parts: [part], waveforms: { models: [], starts: {}, captions } });
+    const under = (vo: string) => {
+      const [component] = Ladder.of(1).components;
+      const waveform = { model: "sine", params: { vo, va: "1", freq: "1k" } };
+      return component === undefined ? "" : Caption.lines({ ...component, part: "source", waveform }, read).join(" ");
+    };
+    expect(under("2.5")).toBe("2.5 V + 1 V 1 kHz");
+    expect(under("0")).toBe("1 V 1 kHz");
+  });
+});

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Part};
 use crate::design::{Component, Design, Label, Measures};
 use crate::issue::Issue;
 use crate::piperine::PortDirection;
@@ -171,6 +171,21 @@ impl NaturalOrder {
 }
 
 impl Netlist {
+    /// Whether a current flows into the terminal `id`, by the type of its wire.
+    pub fn carries_current(&self, id: &str, catalog: &Catalog) -> bool {
+        let net = self.terminal_nets.get(id);
+        let wire = net.and_then(|name| self.nets.iter().find(|net| net.name == *name));
+        let kind = wire.and_then(|wire| catalog.wire_types.of(&wire.wire_type));
+        kind.is_none_or(|kind| kind.probe.current)
+    }
+
+    /// Whether `component` has one current: two terminals, both carrying it, and no tie.
+    pub fn has_one_current(&self, component: &Component, catalog: &Catalog) -> bool {
+        let two = catalog.part(&component.part).is_some_and(Part::has_two_terminals);
+        let mut terminals = Netlist::terminals(component, catalog).into_iter();
+        two && terminals.all(|terminal| self.carries_current(&terminal.id, catalog))
+    }
+
     /// The terminals of `component`, in the order of its symbol's pins; none for an unknown part.
     pub fn terminals(component: &Component, catalog: &Catalog) -> Vec<Terminal> {
         let module = catalog.module(&component.model);

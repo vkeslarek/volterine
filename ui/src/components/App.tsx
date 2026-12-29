@@ -6,6 +6,7 @@ import {
   usePointerOutside,
   useStartUp,
   useTheme,
+  useValuesMemory,
 } from "../hooks/useOutside";
 import { useView } from "../hooks/useStudio";
 import { Results } from "../model/Results";
@@ -24,6 +25,7 @@ export function App() {
   useKeyboard();
   useAnalysis();
   useTheme();
+  useValuesMemory();
   useParentFolder();
   useShelf();
   usePointerOutside();

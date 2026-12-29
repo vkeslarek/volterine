@@ -24,6 +24,7 @@
       "models": ["LogicOutput"],
       "ports": ["d", "y"], "caption": ["{low:} to {high:V}"],
       "starts": {"low": "0", "high": "5", "output_resistance": "50", "delay": "0", "edge_time": "1n"},
+      "followed": ["delay", "edge_time"],
       "common": ["high", "low", "output_resistance", "delay", "edge_time"]
     }
   ]

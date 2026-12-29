@@ -225,6 +225,8 @@ describe("the results area", () => {
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
+    // The simulator's own step: the app's, from the sine, is refused over so long a time.
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), "10");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });

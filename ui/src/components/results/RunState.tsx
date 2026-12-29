@@ -28,6 +28,11 @@ export function RunState() {
           <span className="hint">The first run of a new set of parts compiles them; this can take a minute.</span>
         </>
       ) : null}
+      {run.left === undefined ? null : (
+        <button type="button" onClick={() => void studio.runner.start("start_run", run.left)}>
+          Run them
+        </button>
+      )}
       <div className="run-faults">
         {run.status?.issues.map((issue, place) => (
           <RunFault key={place} issue={issue} />

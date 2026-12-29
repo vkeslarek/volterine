@@ -303,6 +303,9 @@ describe("the bar and the drags", () => {
         elapsed: 1,
         stale: false,
         gone: undefined,
+        table: undefined,
+        references: [],
+        superseded: false,
       };
       const frames = PlotLayout.frames({ curves: [], wrapped: false }, summary, 800, height, new Subjects(undefined));
       for (const frame of frames) {

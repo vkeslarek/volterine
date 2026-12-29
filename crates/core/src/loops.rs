@@ -304,6 +304,14 @@ impl Loops {
         places.map(|place| self.places[*place].kind.as_str()).collect()
     }
 
+    /// The names of the parts on closed loops.
+    pub(crate) fn looped_names(&self) -> BTreeSet<&str> {
+        let rounds = self.rounds(&BTreeSet::new());
+        let places = rounds.iter().flatten();
+        let names = places.map(|place| self.places[*place].name.as_str());
+        names.filter(|name| !name.is_empty()).collect()
+    }
+
     /// Gates of `round` that leave no loop in it that has a gate with a delay, the first being its `starter`.
     pub(crate) fn cut(&self, round: &BTreeSet<usize>) -> Vec<usize> {
         let mut cut = Vec::new();

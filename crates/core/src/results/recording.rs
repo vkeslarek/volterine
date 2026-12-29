@@ -10,8 +10,11 @@ use serde::{Deserialize, Serialize};
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
+use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind};
+use crate::results::operating::{HeldStart, OperatingFile};
+use crate::results::table::{ResultTable, TableValue};
 
 /// Rows between two looks at the room left on the disk.
 const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
@@ -40,6 +43,21 @@ pub struct PlannedSignal {
     pub changes: Option<String>,
 }
 
+/// How the answer of a run that gives a table is made into one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum TablePlan {
+    /// Poles and zeros.
+    Roots,
+    /// Gain and resistances.
+    Transfer,
+    /// Derivatives by these params, each with what it is called and its value.
+    Sensitivity {
+        /// The params, in the order the run is asked of them.
+        params: Vec<(String, f64)>,
+    },
+}
+
 /// What to make of the rows of a run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Recording {
@@ -53,6 +71,15 @@ pub struct Recording {
     pub notes: Vec<String>,
     /// The room to leave free on the disk, in bytes.
     pub disk_floor: u64,
+    /// The parts an operating point reads; empty for the other analyses.
+    #[serde(default)]
+    pub parts: DevicePlan,
+    /// Whether each column of the rows is a signal that names itself.
+    #[serde(default)]
+    pub from_columns: bool,
+    /// The table made of the answer, for an analysis that gives one.
+    #[serde(default)]
+    pub table: Option<TablePlan>,
 }
 
 /// The sink that writes one result.
@@ -61,6 +88,8 @@ pub struct ResultRecorder {
     folder: PathBuf,
     /// What it records.
     recording: Recording,
+    /// What the run holds at its start.
+    start: HeldStart,
     /// What is written beside the columns.
     manifest: Manifest,
     /// The writer, once the first row came.
@@ -90,6 +119,10 @@ impl ResultRecorder {
         ResultRecorder {
             folder: ResultFolder::of(project, &order.analysis),
             recording,
+            start: HeldStart {
+                held: order.held.clone(),
+                levels: order.levels.clone(),
+            },
             manifest,
             writer: None,
             sources: Vec::new(),
@@ -188,7 +221,11 @@ impl ResultRecorder {
             self.writer = Some(self.start()?);
         }
         if let Some(output) = output {
+            self.manifest.table = self.tabulated(output);
+            let notes = self.table_notes();
+            self.manifest.notes.extend(notes);
             self.manifest.readings = self.readings(output);
+            self.write_operating(output)?;
         }
         if let Some(writer) = self.writer.as_mut() {
             let flushed = writer.flush();
@@ -204,9 +241,47 @@ impl ResultRecorder {
             .map_err(|refusal| SimulationFault::new("host", refusal.message))
     }
 
+    /// The table of the answer `output`.
+    fn tabulated(&self, output: &RunOutput) -> Option<ResultTable> {
+        match &self.recording.table {
+            Some(TablePlan::Roots) => Some(ResultTable::roots(output)),
+            Some(TablePlan::Transfer) => Some(ResultTable::transfer(output, self.manifest.order.input_unit.as_deref())),
+            Some(TablePlan::Sensitivity { params }) => Some(ResultTable::sensitivity(output, params)),
+            None => output.table.clone(),
+        }
+    }
+
+    /// What to tell with the table.
+    fn table_notes(&self) -> Vec<String> {
+        let Some(table) = &self.manifest.table else {
+            return Vec::new();
+        };
+        let gainless = |row: &Vec<TableValue>| {
+            matches!(row.as_slice(), [TableValue::Text(quantity), TableValue::Number(gain), _]
+                if quantity == "Gain" && *gain == 0.0)
+        };
+        if self.recording.table == Some(TablePlan::Transfer) && table.rows.iter().any(gainless) {
+            let note = "The gain is 0. This is a DC analysis: a capacitor is open and an inductor is a wire, so what \
+                        passes a signal only as it changes passes nothing here.";
+            return vec![note.to_string()];
+        }
+        let unmoved = |row: &Vec<TableValue>| matches!(row.as_slice(), [.., TableValue::Number(derivative), _] if *derivative == 0.0);
+        if matches!(self.recording.table, Some(TablePlan::Sensitivity { .. })) && table.rows.iter().all(unmoved) {
+            let note = "Every derivative is 0. Sensitivity is of the DC value of the output: with no DC source that \
+                        drives it, or with a capacitor in the way, no param moves it.";
+            return vec![note.to_string()];
+        }
+        Vec::new()
+    }
+
+    /// Whether the run is an operating point, which alone reads its parts and gives a value for each signal.
+    fn is_operating_point(&self) -> bool {
+        self.manifest.analysis == "op"
+    }
+
     /// The values of an operating point, a reading for each signal.
     fn readings(&self, output: &RunOutput) -> Vec<Reading> {
-        if self.recording.scale.is_some() {
+        if !self.is_operating_point() {
             return Vec::new();
         }
         self.recording
@@ -217,6 +292,21 @@ impl ResultRecorder {
                 value: output.reading(signal.print),
             })
             .collect()
+    }
+
+    /// Writes what an operating point gives of the parts.
+    fn write_operating(&self, output: &RunOutput) -> Result<(), SimulationFault> {
+        if !self.is_operating_point() {
+            return Ok(());
+        }
+        let file = OperatingFile {
+            run: self.manifest.run.clone(),
+            grounded: self.recording.parts.grounded.clone(),
+            parts: self.recording.parts.values(|print| output.reading(print)),
+            start: self.start.clone(),
+        };
+        file.write(&self.folder)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))
     }
 
     /// The entry of a planned signal whose values are in `column`.
@@ -242,6 +332,37 @@ impl ResultRecorder {
     }
 }
 
+impl ResultRecorder {
+    /// The signals of columns that name themselves: a value with its phase when the next columns give it.
+    fn name_from(&mut self, columns: &[OutputColumn]) {
+        for (place, column) in columns.iter().enumerate() {
+            let Some((name, unit)) = column.named.as_ref().filter(|_| column.role != ColumnRole::Phase) else {
+                continue;
+            };
+            let value = ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(place));
+            let paired = columns
+                .get(place + 1)
+                .is_some_and(|next| next.role == ColumnRole::Phase);
+            let phase = paired.then(|| {
+                [
+                    ResultRecorder::column_of(&mut self.sources, ColumnSource::Value(place + 1)),
+                    ResultRecorder::column_of(&mut self.sources, ColumnSource::Unwrapped(place + 1)),
+                ]
+            });
+            let signal = PlannedSignal {
+                name: name.clone(),
+                unit: unit.clone(),
+                kind: SignalKind::Quantity,
+                terminals: Vec::new(),
+                probe: None,
+                print: 0,
+                changes: None,
+            };
+            self.manifest.signals.push(ResultRecorder::entry(&signal, value, phase));
+        }
+    }
+}
+
 impl RowSink for ResultRecorder {
     fn columns(&mut self, columns: &[OutputColumn]) {
         self.scale = columns
@@ -255,6 +376,10 @@ impl RowSink for ResultRecorder {
         };
         self.sources.clear();
         self.manifest.signals.clear();
+        if self.recording.from_columns {
+            self.name_from(columns);
+            return;
+        }
         self.levels = LevelChanges::of(&self.recording.signals, |print| place(print, false), columns.len());
         for signal in &self.recording.signals {
             let Some(value) = place(signal.print, false) else {

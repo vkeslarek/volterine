@@ -314,10 +314,12 @@ describe("wires as connections", () => {
     return design;
   };
 
-  it("random moves, turns and flips leave the netlist equal", () => {
-    let tried = 0;
-    let done = 0;
-    for (let seed = 1; seed <= 60; seed += 1) {
+  /** The seeds of a random test in runs of twenty, each a test of its own, so that none nears the time limit. */
+  const TWENTIES = [0, 20, 40];
+  const moves = { tried: 0, done: 0 };
+
+  it.each(TWENTIES)("random moves, turns and flips leave the netlist equal, twenty seeds after %i", (first) => {
+    for (let seed = first + 1; seed <= first + 20; seed += 1) {
       const dice = new Dice(seed);
       let design = scattered(dice);
       const before = Drawing.nets(Bench.sheet(design));
@@ -336,10 +338,10 @@ describe("wires as connections", () => {
         if (transform === undefined || !Drawing.lands(Bench.sheet(design), component, transform)) {
           continue;
         }
-        tried += 1;
+        moves.tried += 1;
         const edited = new Moving(Bench.sheet(design), new Set([Keys.component(component)]), transform).apply();
         if (edited !== undefined) {
-          done += 1;
+          moves.done += 1;
           design = edited.design;
         }
         expect(Drawing.nets(Bench.sheet(design))).toEqual(before);
@@ -347,13 +349,17 @@ describe("wires as connections", () => {
         expect(Drawing.looseEnds(Bench.sheet(design))).toEqual([]);
       }
     }
-    console.log(`random moves: ${String(done)} of ${String(tried)} made`);
-    expect(done).toBeGreaterThan(tried * 0.9);
   });
 
-  it("random drags of random pieces leave the netlist equal", () => {
-    let done = 0;
-    for (let seed = 1; seed <= 60; seed += 1) {
+  it("the random moves made are most of the ones tried", () => {
+    console.log(`random moves: ${String(moves.done)} of ${String(moves.tried)} made`);
+    expect(moves.done).toBeGreaterThan(moves.tried * 0.9);
+  });
+
+  const drags = { done: 0 };
+
+  it.each(TWENTIES)("random drags of random pieces leave the netlist equal, twenty seeds after %i", (first) => {
+    for (let seed = first + 1; seed <= first + 20; seed += 1) {
       const dice = new Dice(1000 + seed);
       let design = scattered(dice);
       const before = Drawing.nets(Bench.sheet(design));
@@ -364,7 +370,7 @@ describe("wires as connections", () => {
         }
         const edited = new Sliding(Bench.sheet(design), wire, [dice.below(13) - 6, dice.below(13) - 6]).apply();
         if (edited !== undefined) {
-          done += 1;
+          drags.done += 1;
           design = edited.design;
         }
         expect(Drawing.nets(Bench.sheet(design))).toEqual(before);
@@ -372,6 +378,9 @@ describe("wires as connections", () => {
         expect(Drawing.looseEnds(Bench.sheet(design))).toEqual([]);
       }
     }
-    expect(done).toBeGreaterThan(500);
+  });
+
+  it("the random drags made are many", () => {
+    expect(drags.done).toBeGreaterThan(500);
   });
 });

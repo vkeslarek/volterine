@@ -53,6 +53,7 @@
       "ports": ["q"],
       "caption": ["{frequency:Hz}"],
       "starts": {"frequency": "1k", "duty": "50", "delay": "0", "starts": "Low"},
+      "followed": ["frequency", "delay"],
       "common": ["frequency", "duty", "delay", "starts"]
     },
     {
@@ -81,6 +82,7 @@
       "models": ["Buffer"],
       "ports": ["a", "y"],
       "starts": {"delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -97,6 +99,7 @@
       "models": ["Inverter"],
       "ports": ["a", "y"],
       "starts": {"delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -114,6 +117,7 @@
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "ports": ["a", "y"],
       "starts": {"inputs": "2", "delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -131,6 +135,7 @@
       "repeats": {"array": "a", "param": "inputs", "title": "Inputs", "least": 2, "most": 8},
       "ports": ["a", "y"],
       "starts": {"inputs": "2", "delay": "0"},
+      "followed": ["delay"],
       "common": ["delay"]
     },
     {
@@ -145,6 +150,7 @@
       "models": ["DFlipFlop"],
       "ports": ["d", "clk", "reset", "q", "q_bar"],
       "starts": {"edge": "Rising", "reset_at": "AtOnce", "delay": "1n"},
+      "followed": ["delay"],
       "common": ["edge", "reset_at", "delay"]
     },
     {

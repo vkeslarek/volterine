@@ -50,6 +50,51 @@ impl Quantity {
         self.value
     }
 
+    /// A number as a person reads it, with its prefix and unit and three figures: `20 µs`.
+    pub fn said(value: f64, unit: &str) -> String {
+        const PREFIXES: [&str; 7] = ["p", "n", "µ", "m", "", "k", "M"];
+        let mut scaled = value * 1e12;
+        let mut place = 0;
+        while scaled.abs() >= 999.5 && place + 1 < PREFIXES.len() {
+            scaled /= 1e3;
+            place += 1;
+        }
+        let number = if scaled.abs() >= 99.95 {
+            format!("{scaled:.0}")
+        } else if scaled.abs() >= 9.995 {
+            format!("{scaled:.1}")
+        } else {
+            format!("{scaled:.2}")
+        };
+        let number = if number.contains('.') {
+            number.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            &number
+        };
+        format!("{number} {}{unit}", PREFIXES.get(place).copied().unwrap_or_default())
+    }
+
+    /// A number as a field holds it, written as a person types one: `10u`. A value beyond the suffixes, or between `1`
+    /// and `1000`, has none.
+    pub fn typed(value: f64) -> String {
+        let suffix = SUFFIXES
+            .iter()
+            .copied()
+            .chain([('\0', 1.0)])
+            .filter(|(_, size)| value.abs() >= size * (1.0 - 1e-9) && value.abs() < size * 1e3 * (1.0 - 1e-9))
+            .max_by(|left, right| left.1.total_cmp(&right.1));
+        let Some((suffix, size)) = suffix else {
+            return format!("{value:e}");
+        };
+        // To twelve figures, which drops what the arithmetic left in the last ones.
+        let scaled = value / size;
+        let number = format!("{scaled:.11e}").parse::<f64>().unwrap_or(scaled);
+        match suffix {
+            '\0' => number.to_string(),
+            suffix => format!("{number}{suffix}"),
+        }
+    }
+
     /// The number as MSL reads it as a real: a whole number gets `.0`, because MSL reads no integer as a real.
     pub fn msl(&self) -> String {
         if self.is_whole {

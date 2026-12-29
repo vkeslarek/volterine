@@ -57,9 +57,19 @@ export class Answers {
     return { directory: json.field("directory").text(), design: DesignReader.read(json.field("design")) };
   }
 
+  /** A list of faults. */
+  public static problems(json: Json): Issue[] {
+    return json.list((each) => Answers.issue(each));
+  }
+
   /** The faults of a save. */
   public static issues(json: Json): Issue[] {
     return json.field("issues").list((each) => Answers.issue(each));
+  }
+
+  /** What stood in the way of a save. */
+  public static inTheWay(json: Json): Issue[] {
+    return json.field("inTheWay").list((each) => Answers.issue(each));
   }
 
   /** A job just started: its number, and the analysis it runs when it is a run. */

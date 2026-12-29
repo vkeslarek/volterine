@@ -4,6 +4,7 @@ import { Fields } from "../model/Fields";
 import { ParamList } from "../model/ParamList";
 import { Resizing } from "../model/Resizing";
 import type { Sheet } from "../model/Sheet";
+import { DeviceValues } from "./DeviceValues";
 import { GroupsField } from "./GroupsField";
 import { MoreParams } from "./MoreParams";
 import { ParamField } from "./ParamField";
@@ -103,6 +104,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
       {part.hasWaveform && (!part.constant || component.waveform !== undefined) ? (
         <WaveformFields sheet={sheet} component={component} />
       ) : null}
+      <DeviceValues sheet={sheet} component={component} />
       <section>
         <h3>Parameters</h3>
         {list.common.map((param) => (
