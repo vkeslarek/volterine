@@ -397,3 +397,34 @@ needs only one. In the browser, the widths are asserted with both at the startin
 one to 12. K1 to K4 each need one more line on sheets that exist, not a new test.
 
 Not checked: the whole gate, the other browser files, the native window, noise and the other small-signal runs, a run stopped by hand.
+
+# Delivery 6 (converters, sample and hold, PWM, sensors, meters): verification 2
+
+Verdict: **K1 to K5 and the light findings are closed. One new finding, L1, is to be closed before the merge**: a periodic steady state
+with the new oscillator takes memory until the system ends the program.
+
+Judged: `a5e4a2f`, on K1 to K5, what they touch, and `pss`.
+
+| # | Verdict | Seen |
+| --- | --- | --- |
+| K1 | PASS | The first case gives 10; a chain of four takes in one settling gives 3, 6, 9, 12 and their sum, at the operating point, in a DC sweep and in a transient, where inputs that move twice (1 to 6, 5 to 1) end at 12 and 2; the loop that adds 1 rests at 15, the only number that agrees with its input. Bus from a number and Rounding (all four ways), on ramps up and down, sines, a triangle and noise, and resting on 2.5 and -2.5 from both sides: no wrong number lasts over 1 ps and no events run on |
+| K2 | PASS | The relaxation oscillator with hysteresis has half periods of 112.29 us, as worked out; with two resistors, 111.62; two level shifters of 1 us ring; a latch and a trigger that start in balance hold their level; a modulator with a comparator and a flip-flop has a mean of 0.299999 for 0.3; an ADC and a DAC in a loop step at each edge. With no delay the fault names every part and those that take one ("type one, such as 10n, in CP or LO"), and for a loop of numbers a part to put in it |
+| K3 | PASS | 2.5 at the operating point, at each point of a sweep and in the first row, both kinds; AC 1 when it follows and 0 when it holds |
+| K4 | PASS | \|sin(x)/x\| to 15 figures from 10 Hz to 40 kHz |
+| K5 | PASS | The help of the four meters says what a DC sweep gives |
+| Light | PASS | The edge counter shows 106; the hysteresis is described as it is |
+
+## New
+
+**L1, grave.** Periodic steady state (period 1 ms) of an Oscillator set by a signal at 1 kHz with a logic output, 1 kohm and 100 nF: the
+simulator takes about 250 MB more each second. At the 3 GB the verifier allows it was ended after 20 s, and with it the server; in the program nothing
+bounds it. Expected: refused by name, as the Clock is in `analyses.json`. It was there before the repairs. The clocked sample and hold
+is refused through its Clock; a PWM, a bit pattern and a comparator as its clock fail in 3 to 8 s with the general words "did not settle into a
+periodic state", which is loud but does not name them as the Clock is named.
+
+## Light
+
+- A DC sweep still says that a sample and hold "may take a new value a step early": it now gives its input at every point.
+
+Tests: `interfaces` 16 s (20 to 27 before), the loop test 9 s (16), `signals`, `logic`, `generator` and the browser file `converters` pass; none is over 20 s.
+Not checked: the whole gate, noise, the other browser files.
