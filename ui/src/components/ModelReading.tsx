@@ -9,8 +9,8 @@ export function ModelReading(props: { readout: DeviceReadout; act: Device["act"]
     return null;
   }
   return (
-    <p className="hint" role="status">
-      {reading.text}{" "}
+    <p className="hint reading" role="status">
+      <span title={reading.text}>{reading.text}</span>
       <button
         type="button"
         className="link"

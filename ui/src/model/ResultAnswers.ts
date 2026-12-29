@@ -95,6 +95,8 @@ export interface DeviceLine {
   readonly value: number | undefined;
   /** What the pointer tells of the line, when its title does not say all. */
   readonly hint?: string | undefined;
+  /** Why a value the model has is not shown. */
+  readonly held?: string | undefined;
 }
 
 /** What is shown of one part at an operating point. */
@@ -104,7 +106,8 @@ export interface DeviceReadout {
   /** The values of the model shown first. */
   readonly main: readonly DeviceLine[];
   /** The region, for a model that has a rule. */
-  readonly region: { readonly say: string | undefined; readonly limit: string } | undefined;
+  readonly region:
+    { readonly say: string | undefined; readonly limit: string; readonly held?: string | undefined } | undefined;
   readonly all: readonly ModelValue[];
   /** The voltages the model reports inside its series resistances. */
   readonly inside: readonly ModelValue[];
@@ -139,6 +142,7 @@ export class ResultAnswers {
           unit: each.field("unit").text(),
           value: each.field("value").optional((value) => value.number()),
           hint: each.field("hint").optional((hint) => hint.text()),
+          held: each.field("held").optional((held) => held.text()),
         }));
       const values = (name: string): ModelValue[] =>
         device.field(name).list((each) => ({
@@ -153,6 +157,7 @@ export class ResultAnswers {
         region: device.field("region").optional((region) => ({
           say: region.field("say").optional((say) => say.text()),
           limit: region.field("limit").text(),
+          held: region.field("held").optional((held) => held.text()),
         })),
         all: values("all"),
         inside: values("inside"),

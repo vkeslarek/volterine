@@ -23,20 +23,30 @@ export function DeviceValues(props: { sheet: Sheet; component: Component }) {
   }
   return (
     <section className={operating.stale ? "device stale" : "device"} aria-label="Operating point">
-      <h3>Operating point</h3>
+      <div className="device-head">
+        <h3>Operating point</h3>
+        {readout === undefined ? null : <ModelReading readout={readout} act={act} />}
+      </div>
       {operating.stale ? <p className="hint">From before the last change.</p> : null}
       <dl>
         {rows.map((row) => (
           <div key={row.title} title={row.hint}>
             <dt>{row.title}</dt>
-            <dd>{row.text}</dd>
+            <dd>
+              {row.held === undefined ? (
+                row.text
+              ) : (
+                <span className="held" role="img" aria-label={row.held} title={row.held}>
+                  ⊘
+                </span>
+              )}
+            </dd>
           </div>
         ))}
       </dl>
       {readout === undefined || readout.terminals.length === 0 ? null : (
         <p className="hint">A current is positive into its terminal.</p>
       )}
-      {readout === undefined ? null : <ModelReading readout={readout} act={act} />}
       {readout === undefined ? null : <AllValues readout={readout} />}
     </section>
   );

@@ -13,6 +13,8 @@ export interface DeviceRow {
   readonly text: string;
   /** What the pointer tells of it. */
   readonly hint?: string | undefined;
+  /** Why a value the model has is not shown, which a mark in its place tells. */
+  readonly held?: string | undefined;
 }
 
 /** Where the reading of the model's values is, in words, with what can be done about it. */
@@ -45,13 +47,13 @@ export class DeviceRows {
     if (readout === undefined) {
       return rows;
     }
-    for (const { title, value, unit, hint } of [...readout.terminals, ...readout.main]) {
+    for (const { title, value, unit, hint, held } of [...readout.terminals, ...readout.main]) {
       const text = value === undefined ? DeviceRows.absent(readout) : Quantity.written(value, unit);
-      rows.push({ title, text, hint });
+      rows.push({ title, text, hint, held });
     }
     if (readout.region !== undefined) {
-      const { say, limit } = readout.region;
-      rows.push({ title: "Region", text: say ?? DeviceRows.absent(readout), hint: limit });
+      const { say, limit, held } = readout.region;
+      rows.push({ title: "Region", text: say ?? DeviceRows.absent(readout), hint: limit, held });
     }
     return rows;
   }
