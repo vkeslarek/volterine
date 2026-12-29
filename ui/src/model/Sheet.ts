@@ -227,7 +227,7 @@ export class Sheet {
   public probeTarget(world: Point, near: number, far: number): ProbeTarget | undefined {
     const terminal = this.terminalNear(world, near);
     if (terminal !== undefined) {
-      return { at: terminal.at, measures: "current" };
+      return { at: terminal.at, measures: this.noCurrent(terminal.at) === undefined ? "current" : "voltage" };
     }
     const along = this.design.wires.map((wire): Point => {
       const [x1, y1, x2, y2] = wire;
@@ -236,6 +236,18 @@ export class Sheet {
     });
     const voltage = Sheet.nearest([...along, ...this.marks()], world, far);
     return voltage === undefined ? undefined : { at: voltage, measures: "voltage" };
+  }
+
+  /** Why no current probe can read the terminal at `at`, when its type carries none. */
+  public noCurrent(at: Point): string | undefined {
+    const terminal = this.terminals().find((candidate) => Geometry.same(candidate.at, at));
+    const type = this.catalog.data.wireTypes.of(terminal?.wireType);
+    return type?.probe.current === false ? "No current flows in this wire: a probe reads its value." : undefined;
+  }
+
+  /** The terminal at `at`. */
+  public terminalAt(at: Point): Terminal | undefined {
+    return this.terminals().find((candidate) => Geometry.same(candidate.at, at));
   }
 
   /** The terminal nearest a point of the plane, within `reach`. */
@@ -268,9 +280,9 @@ export class Sheet {
       this.design.probes.map((probe) => probe.name),
     );
     let probe: Probe | undefined;
-    if (terminal !== undefined) {
+    if (terminal !== undefined && this.noCurrent(at) === undefined) {
       probe = { id: Identity.fresh(), name, measures: "current", terminal: terminal.id };
-    } else if (onWire || onGround) {
+    } else if (terminal !== undefined || onWire || onGround) {
       probe = { id: Identity.fresh(), name, measures: "voltage", at };
     }
     if (probe === undefined) {
@@ -322,7 +334,9 @@ export class Sheet {
     ];
     const held = new Set([...rest, ...marked].map((at) => Geometry.key(at)));
     const others = this.design.wires.filter((wire) => !cut.includes(wire));
-    const remaining = WireSet.normal(others, [...rest, ...marked]);
+    // Cutting both wires of a crossing would weld them: a probe there must not.
+    const kept = new Sheet({ ...this.design, components, wires: others, grounds, labels, probes }, this.catalog);
+    const remaining = WireSet.normal(others, kept.cuts());
     const wires = Pruning.stubs(remaining, loose, (at) => held.has(Geometry.key(at)));
     const taken = [...cut, ...remaining.filter((wire) => !wires.includes(wire))];
     // A label or probe in the middle of a wire that went has nothing left to name.
@@ -424,7 +438,7 @@ export class Sheet {
   }
 
   /** The points of the grounds and labels. */
-  private marks(): Point[] {
+  public marks(): Point[] {
     return [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
   }
 
@@ -443,10 +457,22 @@ export class Sheet {
     return [...joining, ...[...probes, ...tips].filter((at) => !this.crosses(at))];
   }
 
-  /** Whether `at` reads no one net: two wires only cross there, and no ground or label joins them. */
+  /** Whether two nets cross at `at`: two wires only cross there, and no terminal, ground or label joins them. */
   public isAmbiguous(at: Point): boolean {
-    const joining = [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
+    const joining = [...this.terminals().map((terminal) => terminal.at), ...this.marks()];
     return this.crosses(at) && !joining.some((mark) => Geometry.same(mark, at));
+  }
+
+  /** The crossings that join nothing, where the level wire is drawn hopping over the upright one. */
+  public crossings(): Point[] {
+    return WireSet.crossings(this.design.wires).filter((at) => this.isAmbiguous(at));
+  }
+
+  /** The points drawn with the large dot: three or more meet, or wires that cross are joined there. */
+  public joints(): Point[] {
+    const terminals = this.terminals().map((terminal) => terminal.at);
+    const joined = WireSet.crossings(this.design.wires).filter((at) => !this.isAmbiguous(at));
+    return [...WireSet.dots(this.design.wires, terminals), ...joined];
   }
 
   /** Whether two wires cross at `at` without either ending there. */

@@ -16,6 +16,9 @@ export function Modal(props: { title: string; wide?: boolean; close: () => void;
         aria-label={props.title}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
+            // The key closes the dialog and no more: the sheet under it does not hear it.
+            event.preventDefault();
+            event.stopPropagation();
             props.close();
           }
         }}

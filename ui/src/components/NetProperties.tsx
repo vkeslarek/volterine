@@ -12,6 +12,7 @@ export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
   return (
     <>
       <p className="kind">{facts.ground ? "Ground net" : "Net"}</p>
+      {facts.type === undefined ? null : <p className="hint">Type of wire: {facts.type}</p>}
       {facts.ground ? (
         <p className="hint">Every wire here is the reference, gnd: its voltage is always 0 V.</p>
       ) : (

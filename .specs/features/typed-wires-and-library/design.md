@@ -74,6 +74,12 @@ Simulink; tried with `zi_nd` and a `Bit<f64>` inside.
 param of the part ("Bits"). A wire takes the width of its output. Splitter, joiner and bit select change widths. A signal
 does not carry a vector.
 
+**Opening and closing a bus** (the user, 2026-12-28). The splitter and the joiner work by groups, so that a bus of 16 opens into 16 wires,
+into two buses of 8, or into any widths that add up to it, and closes the same way; the groups are set by small steps on the part (one bit
+each, halves, bytes, own), not only by typing. Each terminal says its bits (`0`, `7:4`), low bits first. A group count that does not
+add up is told on the part. Both are offered on the spot: a wire of one bit drawn to a bus, or between two widths, brings the right one
+with its groups filled in, and a bus dropped on the terminals of several single inputs opens onto them.
+
 **The rule of a net's type**, the same for every type and read from data: each type has a rank; a net takes the highest
 rank among its terminals; the terminals of a net must all be in the `joins` of that type, else the join is refused (TW-07).
 Electrical ranks above signal, so a mixed net is electrical.
@@ -130,7 +136,7 @@ colours is ΔE in CIELAB, the least of normal sight and of the two common colour
 | Type | Light | Contrast | Dark | Contrast | Line | Terminal |
 | --- | --- | --- | --- | --- | --- | --- |
 | Electrical | `#2e2d29` (as today) | 12.4 | `#f3f3eb` | 14.4 | 1 px | circle |
-| Digital | `#1a3a9c` dark blue | 8.8 | `#7f9cf5` | 6.1 | 1 px; a bus 2.5 px with `8` on it | square |
+| Digital | `#1a3a9c` dark blue | 8.8 | `#7f9cf5` | 6.1 | 1.8 px (`line_percent`); a bus 2.5 px with `8` on it | square |
 | Signal | `#2f7a34` green | 4.8 | `#86c487` | 7.9 | 1 px, an arrowhead at each input | triangle |
 | Ground net | `#64625b` (as today) | 5.5 | `#b2b0a5` | 7.4 | 1 px | circle |
 
@@ -154,6 +160,72 @@ Which converter serves a pair, and in which order, is data of the types (section
 resistance 50 Ω, edge 1 ns, no delay; ADC and DAC of 8 bits over 0 to 5 V, the ADC sampled at the rise of its clock and
 held to its range (a voltage outside reads the first or last code). An ADC and a DAC that take their range from a
 reference terminal are parts of their own, so that the common one has no terminal to leave open.
+
+## 4a. Time, edges and first values
+
+The rule of every part of the library, those to come included:
+
+1. **The state at time 0 is the operating point.** Nothing that happens while the circuit settles is an event. A source
+   of events, such as a clock, makes each one a picosecond late, so that the level before an edge at time 0 is that of
+   the operating point and the edge is seen, and two sources set to meet do meet.
+2. **A part that keeps a value holds its first value until it takes an edge after the start**: in a transient, an edge at
+   a time above 0; in a DC sweep, an edge after the first point. It learns this from the module `Started` of
+   `logic.msl`, which every such part places. What acts on a level (a reset at once) acts at any time.
+3. **A delay acts in a transient only.** An operating point and a DC sweep show the settled output, so a gate's delay is
+   written `after timed(delay, looped)`, and a memory part's `after kept(delay)`.
+4. **Everything starts settled, and what has a resting state starts in one.** At time 0 a gate gives the output its
+   inputs call for, and its delay counts from then on, as ngspice begins a digital part: so a start makes no edge, and
+   what a latch or a flip-flop made of gates clocks counts nothing. It is so in every analysis.
+   - The simulator changes all gates at once, so some loops that can rest go round at the start. A start that ends in
+     `E0501` or `E0506` before a row is written is looked for (`rest_search.rs`): of each loop that the fault names, as
+     many gates are held as leave no loop in it (`loop_start.rs`). Then, in each loop, **one gate at a time**, in a
+     fixed order, takes the level its inputs call for. When all of them hold what is called for, the loop rests: the run
+     starts there, nothing moves and nothing is told.
+   - A loop that comes back to a state it had left has no rest on that way: it is a ring. One gate of it alone is then
+     held, at its declared level until its delay has passed, and a note names it: each gate held sends a change of its
+     own round, and more would turn the ring faster than its delays allow. It is held only when no other loop at fault
+     feeds the ring, which may settle once that one turns. The other analyses fail with a fault that asks for a
+     transient.
+   - A gate that holds a level acts in an operating point or a sweep once the first point has settled. One `Settled`
+     module tells all gates of the sheet so (`settled` of the palette, joined to the `settled_port` of each), and it is
+     placed only when the drawing has a closed loop with a gate on it: that depends on the wires alone, not on any
+     value. An event of its own in each gate doubled the time of a transient of 200 gates or more.
+   - Every level comes from Piperine's own start (the first row of the transient, or the operating point), so a loop
+     through the analog circuit is searched like any other and no table of the parts is kept. What is held is a param of
+     the run: `loop_param`, `level_param` and `level_signal` of the palette, `looped`, `starts` and `value` of the
+     modules. Nothing is compiled again.
+   - **Which gate, and the order:** the one with a delay without which the fewest parts are left going round, so that
+     loops that share gates are started by a gate they share; then by the kind of part, its delay, and those before and
+     after it along the loop. Neither names nor the order of drawing count; only gates alike in all of that are told
+     apart by name. So of the two states of a latch of two equal gates, the names choose one.
+   - `loops.rs` follows each output to the inputs on its net, and from a logic output through the analog circuit to the
+     logic inputs that read it. The ground, the supplies and what an ideal source holds against them (`holds_voltage`)
+     join nothing. A part the palette marks `memory` ends a way.
+   - **Cost:** one flip-flop of six NAND gates took 4 starts, 24 of them one after another (336 parts) 27, 40 rings
+     apart from one another 4, and random sheets of 20 to 200 gates 1 to 13; a start took 0.3 s with 16 parts and 1.5 s
+     with 336, in a build that is not optimized. Only rings that each let the next one turn ask for one start each (45
+     for 40 of them). At most 50 starts settle the loops (`MOST_STARTS`), or the fault says so and names what was held;
+     50 more look for the rest, and a sheet not done by then is started as one of rings. The stage says which try it is.
+   - The source holds no gate. Run by `piperine` alone, a latch with one side pressed starts right, and a ring, a latch
+     with nothing pressed or a flip-flop of gates may end in `E0501`; the flags of its gates start it:
+     `--param U1.looped=true`, and `--param U1.starts=false` for the other level.
+5. **A logic input sees a level at the steps of the solver**: a signal that goes over and back within one step is not
+   seen. The transient's largest step is there for that.
+6. **A part that keeps a value has a delay of its own**, from an edge or a reset to its outputs: 1 ns as it is placed,
+   and a typed 0 acts as 1 ps (`kept(delay)` of `logic.msl`). So what takes an edge reads what its data was before that
+   instant, however many gates with no delay stand in either clock. In a DC sweep, where no delay acts, it does not
+   hold. Every memory part to come declares `delay` with the default 1 ns in its module and its palette entry.
+7. **A loop with no delay has no answer**: such a run fails, and the fault names the parts and asks for a delay in one of
+   them, which may be the logic output. A fault away from every loop does not speak of one: a long chain through the
+   circuit can use up the rounds the simulator gives one instant (20 between the circuit and the logic).
+8. **What a result cannot show is said beside it.** A DC sweep of parts that keep a value says that no delay acts there,
+   so that one may take a value a step early when a gate stands in its clock. A transient says which of them have a delay
+   (`delay_param`) not below half the period of the fastest clock (`rate_param`) that gets to their clock input
+   (`clock_port`) through gates; a clock that is a voltage has no period the sheet knows, and nothing is said.
+9. **Names the simulator keeps** are refused as they are typed, and by the check of a drawing that has one: from all that
+   is drawn, the words of MSL and what a source may import; from parts and nets, those the source itself writes (`v`,
+   `i`, `emit`, `settle` and the natures); from parts alone, the constants and bare values of the standard library, such
+   as `PI`, which reflection lists.
 
 ## 5. Results
 
@@ -179,8 +251,10 @@ reference terminal are parts of their own, so that the common one has no termina
 - **Cursors** snap to an edge within eight pixels. Measurements of a track: period, frequency, duty, edges between A and B,
   time from an edge of one track to the next edge of another.
 - **On the sheet** after an operating point: `1` or `0` beside a digital net, `0x2A` beside a bus, in the digital colour;
-  the value of a signal as a plain number. In DC and AC, digital nets keep the value of the operating point, and the
-  dialog says so once: "logic is held still in an AC run".
+  the value of a signal as a plain number.
+- **What each analysis gives of a digital net.** A DC sweep gives its settled level at each point. An AC run holds it at
+  the operating point, so it has no curve (`small_signal` of the type in `types.json`): a probe on it is answered by one
+  line with the result, and when only such probes are recorded the other nets are shown in their place.
 - **A probe on a digital wire** is the same probe: its curve is a track. Ctrl+click on a digital net adds its track.
 
 ## 6. The library
@@ -291,8 +365,8 @@ file" with From table (delivery 7).
 | Priority encoder | a1..aN D; y Dn, valid D | Inputs (4) | form | 3 |
 | Adder, Subtractor (2) | a, b Dn, carry in D; sum Dn, carry out D | Bits (4) | form | 3 |
 | Magnitude comparator | a, b Dn; equal, less, greater D | Bits (4), Signed (no) | form | 3 |
-| Bus splitter | bus Dn; b0..b(n−1) D | Bits | run (one bit) | 3 |
-| Bus joiner | b0..b(n−1) D; bus Dn | Bits | form | 3 |
+| Bus splitter | bus Dn; one output for each group | Bits, Groups (one bit each; `8, 8` or `4, 1, 3`, low bits first) | run (one bit) | 3 |
+| Bus joiner | one input for each group; bus Dn | Bits, Groups (as the splitter) | form | 3 |
 | Bit select | bus Dn; y Dm | From bit, To bit | run | 3 |
 | Clock | q D | Frequency (1 kHz), Duty (50 %), Delay (0 s), Starts (low) | run | 1 |
 | Logic constant | q D | Level (low, high) | form | 1 |
@@ -433,11 +507,26 @@ real part); mechanical and hydraulic networks; RAM and processors; a state chart
   type's colour and terminal shape, so the palette teaches the legend. Bipolar, MOSFET, JFET, power and SOI MOSFET fold
   under "Transistors". A group opens in place; one stays open.
 - Search runs over every group at once: title, other names from data ("flip-flop" finds "D flip-flop", "limit" finds
-  Saturation, "inverter" finds NOT), param titles and the simulator's names. Enter places the first.
+  Saturation, "inverter" finds NOT), param titles and the simulator's names. Enter places the first. A hit by the name of a param ranks below every hit by
+  a part's own names, stands apart ("Has a parameter named ...") and is never what Enter takes while a hit by name
+  exists: a part found by a param alone is taken only when the arrows chose it. A title and another name answer
+  equally well, and of two that do, the part the wire in hand joins directly comes first, then the order of the
+  catalog, which has the plain part of a family first. When only params match, a line says to choose with the arrows. Two letters are not looked
+  for inside a word, and a search of blanks alone is no search.
 - A star on a part makes it a favourite; favourites and the eight last placed are a strip at the top. They belong to
   the person, not the project, and are kept with the app's settings.
 - While a wire is in hand the palette lists only parts with a terminal that the wire can join, directly first, through
-  a converter never. A part taken from it is placed with that terminal on the wire's end: draw, pick, done.
+  a converter never. A part taken from it is placed with that terminal on the wire's end: draw, pick, done. A search is
+  wider than the list: a part the wire reaches through a converter counts as joining there, marked with the converters'
+  sign, so that `resis` and Enter take the Resistor for a digital wire. Where it is put down the part lies and the
+  converter is offered, as when the wire is drawn to its terminal; one Undo takes part, converter and wires. The groups,
+  the favourites and the last placed stay with the parts that join directly, which keeps them short.
+- What a wire in hand has laid is kept with it (`Laid`): the pieces, as the steps of the grid they cover, and the
+  drawing and history of before the first one. A part that cannot join the wire takes it back only when nothing was
+  edited since that first piece: the drawing and its history are then those of before, exactly, cuts and junctions and
+  all, with the settings of the runs as they are now. When anything else was done among or after the pieces, a part
+  laid included, the wire is not taken back and nothing is removed from the drawing: it stays, and the notice says so.
+  Every way of letting the wire go passes through `Editing.release`; what is said is read off the drawing.
 
 ## 8. Code
 
@@ -504,7 +593,8 @@ Each is merged alone and leaves the app better. Sizes are against delivery 1 of 
 | 7 | Tables: the grid and file editors of Properties; lookup tables, from table, state space, ROM, truth table, state machine | medium | Fill in a table or point at a file |
 | 8 | Switches and power electronics | medium | A half bridge with a motor and a controller |
 | 9 | Shared and thermal types, by data alone | small | Tri-state buses; heat of a part |
-| 10 | Releases (the user, 2026-12-28; `ROADMAP.md`, piece 10): the gate on every change, packages from a version tag, a zip that stands alone, the icon. To be specified when its turn comes | medium | Download it and start |
+| 10 | Polish (the user, 2026-12-28; `ROADMAP.md`, piece 10): a Fable surveys the whole program for its use and its speed, as a newcomer and as a daily user, with measures; the user approves the list; Sonnets repair | medium | Work without reading a manual or waiting |
+| 11 | Releases (the user, 2026-12-28; `ROADMAP.md`, piece 11): the gate on every change, packages from a version tag, a zip that stands alone, the icon. To be specified when its turn comes | medium | Download it and start |
 
 **At the same time, without treading on each other.** Delivery 1 goes alone: it changes `netlist.rs`, the generator and
 the canvas. After it:
@@ -520,7 +610,7 @@ alone and goes on. Its deliveries 4, 5 and 6 keep their content and are a second
 touch the run dialog, the expressions and the board, not the catalog or the canvas:
 
 ```
-lane A (sheet, catalog):   TW 1 ──► TW 2 ──► TW 5 ──► TW 7 ──► TW 9 ──► TW 10
+lane A (sheet, catalog):   TW 1 ──► TW 2 ──► TW 5 ──► TW 7 ──► TW 9 ──► TW 10 ──► TW 11
 lane B (results):          AR 4 ──► TW 4 ──► AR 5 ──► AR 6
 parts alone, when free:    TW 3, TW 6, TW 8   (after TW 1; TW 6 and TW 8 after TW 2)
 ```

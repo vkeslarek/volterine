@@ -7,11 +7,13 @@
 
 pub mod column_writer;
 pub mod device_plan;
+mod level_changes;
 pub mod manifest;
 pub mod operating;
 mod pyramid;
 pub mod reader;
 pub mod recording;
+mod spread;
 pub mod store;
 
 use std::path::{Path, PathBuf};

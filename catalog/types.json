@@ -1,0 +1,41 @@
+{
+  "grounds_and_supplies": "electrical",
+  "types": [
+    {
+      "id": "electrical",
+      "title": "Electrical",
+      "natures": ["Electrical"],
+      "rank": 2,
+      "joins": ["electrical"],
+      "drivers": "any",
+      "needs_ground": true,
+      "terminal": "circle",
+      "line": "wire-electrical",
+      "line_percent": 100,
+      "terminal_pixels": 0,
+      "label": "accent",
+      "probe": { "letter": "V", "token": "ana", "unit": "V", "current": true, "read": "v({net})" },
+      "records": "steps",
+      "small_signal": true
+    },
+    {
+      "id": "digital",
+      "title": "Digital",
+      "natures": ["Bit"],
+      "rank": 0,
+      "joins": ["digital"],
+      "drivers": "one",
+      "needs_ground": false,
+      "terminal": "square",
+      "line": "wire-digital",
+      "line_percent": 180,
+      "terminal_pixels": 5,
+      "label": "wire-digital",
+      "probe": { "letter": "D", "token": "wire-digital", "unit": "", "current": false, "read": "{net}" },
+      "records": "changes",
+      "small_signal": false,
+      "constant": "logic-constant",
+      "converters": { "electrical": { "from": ["logic-output"], "to": ["logic-input"] } }
+    }
+  ]
+}

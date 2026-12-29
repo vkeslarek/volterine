@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Volterine</title>
+  <rect width="512" height="512" rx="112" fill="#22211e"/>
+  <g fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f08a4b" d="M112 104 L141 166 L193 169 L132 254 L236 262 L175 347 L227 350 L256 412"/>
+    <path stroke="#fbf7ee" d="M256 412 L412 104"/>
+  </g>
+</svg>

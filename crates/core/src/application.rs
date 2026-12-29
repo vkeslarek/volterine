@@ -13,6 +13,7 @@ use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
+use crate::loops::Loops;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::Netlist;
 use crate::project_folder::ProjectFolder;
@@ -251,6 +252,7 @@ impl Application {
         let numbers = match name {
             "window" => self.results.window(&query)?,
             "table" => self.results.table(&query)?,
+            "spread" => self.results.spread(&query)?,
             _ => return Err(Refusal::new(format!("no command `{name}`"))),
         };
         Ok(numbers.into_iter().flat_map(f64::to_le_bytes).collect())
@@ -318,6 +320,7 @@ impl Application {
                 run: None,
                 circuit: None,
                 values_of: Some(run.to_string()),
+                loops: Loops::default(),
             };
             self.simulation.start(number, &job)?;
             fetching.insert(key, Some(number));
@@ -499,6 +502,9 @@ impl Application {
         let number = self.next_job.fetch_add(1, Ordering::Relaxed);
         let analysis = context.run.as_ref().map(|(_, analysis)| analysis.clone());
         let refused = !context.refused.is_empty();
+        let loops = plan
+            .as_ref()
+            .map(|_| Loops::of(&design, &Netlist::of(&design, catalog), catalog));
         context.design = Some(design);
         context.source = source;
         self.contexts().insert(number, context);
@@ -508,6 +514,7 @@ impl Application {
                 run: plan,
                 circuit,
                 values_of: None,
+                loops: loops.unwrap_or_default(),
             };
             self.simulation.start(number, &job)?;
         }
@@ -537,8 +544,10 @@ impl Application {
         }
         let issues: Vec<Issue> = match &context.design {
             Some(design) if !status.faults.is_empty() => {
-                let netlist = Netlist::of(design, self.catalog()?);
-                let diagnosis = Diagnosis::new(design, &netlist, &context.source);
+                let catalog = self.catalog()?;
+                let netlist = Netlist::of(design, catalog);
+                let loops = Loops::of(design, &netlist, catalog);
+                let diagnosis = Diagnosis::new(design, &netlist, &context.source).with_loops(loops);
                 status.faults.iter().map(|fault| diagnosis.issue(fault)).collect()
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),

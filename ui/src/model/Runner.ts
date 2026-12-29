@@ -2,7 +2,9 @@
 
 import { Answers, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
-import type { RecordChoice, RunSettings } from "./Design";
+import type { Design, RecordChoice, RunSettings } from "./Design";
+import type { Editing } from "./Editing";
+import { Offers } from "./Offered";
 import type { Projects } from "./Projects";
 import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
@@ -21,11 +23,15 @@ export class Runner {
   /** For saving before a run. */
   private readonly projects: Projects;
 
+  /** For the wire in hand, which a run lets go. */
+  private readonly editing: Editing;
+
   /** For what a run makes. */
   private readonly results: Results;
 
   /** Runs over the state in `store`. */
-  public constructor(store: Store, backend: Backend, projects: Projects, results: Results) {
+  public constructor(store: Store, backend: Backend, projects: Projects, results: Results, editing: Editing) {
+    this.editing = editing;
     this.results = results;
     this.store = store;
     this.backend = backend;
@@ -47,7 +53,7 @@ export class Runner {
   public settings(changes: Partial<RunSettings>): void {
     const tab = this.store.tab();
     if (tab !== undefined) {
-      this.store.update({ design: { ...tab.design, run: { ...tab.design.run, ...changes } } });
+      this.revise({ ...tab.design, run: { ...tab.design.run, ...changes } });
     }
   }
 
@@ -58,8 +64,21 @@ export class Runner {
       const { analysis, temperature, transient, ac, dc } = tab.design.run;
       const settings = { analysis, temperature, transient, ac, dc };
       const next = choice === undefined ? settings : { ...settings, record: choice };
-      this.store.update({ design: { ...tab.design, run: next } });
+      this.revise({ ...tab.design, run: next });
     }
+  }
+
+  /**
+   * Takes `design`, which changes the settings of the runs alone: a converter offered for the drawing still is, and
+   * carries them.
+   */
+  private revise(design: Design): void {
+    const { tool } = this.store.get();
+    const before = this.store.tab()?.design;
+    if (tool.kind === "wire" && tool.offer !== undefined && tool.offer.over === before) {
+      this.store.set({ tool: { ...tool, offer: Offers.rebased(tool.offer, design) } });
+    }
+    this.store.update({ design });
   }
 
   /**
@@ -75,6 +94,7 @@ export class Runner {
     const checking = command === "start_check";
     const asked = { directory, checking, analysis: undefined, job: undefined, status: undefined };
     this.store.set({ run: asked, notice: undefined, dialog: { kind: "none" } });
+    this.editing.releaseWire();
     this.results.area({ open: true });
     this.store.update({ found: undefined }, directory);
     const went = await this.projects.attempt(async () => {

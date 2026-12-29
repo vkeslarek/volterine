@@ -1,0 +1,26 @@
+[
+  {
+    "modules": ["VoltageControlledVoltageSource"],
+    "params": {"gain": "Voltage gain"}
+  },
+  {
+    "modules": ["VoltageControlledCurrentSource"],
+    "params": {"gain": "Transconductance (S)", "m": "Parallel copies"}
+  },
+  {
+    "modules": ["CurrentControlledCurrentSource"],
+    "params": {"gain": "Current gain", "m": "Parallel copies"}
+  },
+  {
+    "modules": ["CurrentControlledVoltageSource"],
+    "params": {"gain": "Transresistance (Ω)"}
+  },
+  {
+    "modules": ["VoltageControlledSwitch", "CurrentControlledSwitch"],
+    "params": {
+      "vt": "Threshold voltage (V)", "vh": "Voltage hysteresis (V)", "it": "Threshold current (A)",
+      "ih": "Current hysteresis (A)", "ron": "On resistance (Ω)", "roff": "Off resistance (Ω)",
+      "initial": "State at the start"
+    }
+  }
+]

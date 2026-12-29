@@ -11,6 +11,7 @@ import { Theme, type Inks } from "../plot/Inks";
 import type { AxisScale } from "../plot/AxisScale";
 import type { Point } from "../model/Geometry";
 import type { Trace } from "../plot/Trace";
+import type { Spread } from "../model/Peaks";
 import { useStudio, useView } from "./useStudio";
 
 /** The size of an element in CSS pixels, followed. */
@@ -135,6 +136,42 @@ export function useTraces(
   }, [studio, directory, summary, frames, x, pixels]);
   const fetched = useLatest(ask);
   return useMemo(() => (fetched?.run === summary.run ? fetched.traces : new Map()), [fetched, summary.run]);
+}
+
+/**
+ * Where the columns of the panes spend the scale, by column, over the whole run. Every row is read for it, so it is asked
+ * when the run has ended and not while it grows. A newer request is sent at once, and ends the older one in the core.
+ */
+export function useSpreads(
+  summary: ResultSummary,
+  frames: readonly Frame[],
+  logarithmic: boolean,
+): ReadonlyMap<number, Spread> {
+  const studio = useStudio();
+  const directory = useView((state) => States.active(state)?.directory ?? "");
+  // What columns are asked for, and nothing of where they are drawn: a resize asks nothing again.
+  const columns = PlotLayout.columns(frames).join(" ");
+  const [fetched, setFetched] = useState<{ run: string; spreads: ReadonlyMap<number, Spread> } | undefined>(undefined);
+  useEffect(() => {
+    if (columns === "" || directory === "" || summary.state === "running") {
+      return undefined;
+    }
+    let wanted = true;
+    const asked = columns.split(" ").map(Number);
+    void studio.projects.attempt(async () => {
+      const spreads = await studio.results.spreads(directory, summary, asked, logarithmic);
+      if (wanted && spreads.size > 0) {
+        setFetched({ run: summary.run, spreads });
+      }
+    });
+    return () => {
+      wanted = false;
+    };
+  }, [studio, directory, summary, columns, logarithmic]);
+  return useMemo(
+    () => (fetched?.run === summary.run && summary.state !== "running" ? fetched.spreads : new Map()),
+    [fetched, summary.run, summary.state],
+  );
 }
 
 /** The values of the columns of the panes at one place of the scale, by column; none without a place. */

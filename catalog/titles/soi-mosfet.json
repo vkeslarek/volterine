@@ -1,0 +1,11 @@
+[
+  {
+    "modules": ["Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd", "Bsim4Soi"],
+    "params": {
+      "l": "Channel length (m)", "w": "Channel width (m)", "m": "Parallel copies", "nf": "Number of fingers",
+      "vth0": "Threshold voltage at zero bias (V)", "vfb": "Flat-band voltage (V)", "tox": "Oxide thickness (m)",
+      "u0": "Low-field mobility", "vsat": "Saturation velocity (m/s)",
+      "polarity": "Channel type"
+    }
+  }
+]

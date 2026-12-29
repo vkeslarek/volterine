@@ -8,13 +8,18 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::diagnosis::Diagnosis;
+use crate::loop_start::LoopStart;
+use crate::loops::Loops;
 use crate::piperine::{OutputColumn, Piperine, RowSink, RunEvent, RunOrder, SimulationFault};
 use crate::refusal::Refusal;
+use crate::rest_search::RestSearch;
 use crate::results::ResultFolder;
 use crate::results::device_plan::ValuePlan;
 use crate::results::manifest::Manifest;
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::recording::{Recording, ResultRecorder};
+use crate::start_probe::StartProbe;
 
 /// The analysis whose models' values are asked for.
 const ANALYSIS: &str = "op";
@@ -35,6 +40,9 @@ pub struct Job {
     /// The run of the operating point whose models' values are asked for.
     #[serde(default)]
     pub values_of: Option<String>,
+    /// The ways of the values, whose closed loops may need a start looked for.
+    #[serde(default)]
+    pub loops: Loops,
 }
 
 /// What a run of the values gives, which has no rows.
@@ -44,6 +52,10 @@ impl RowSink for NoRows {
     fn columns(&mut self, _columns: &[OutputColumn]) {}
 
     fn row(&mut self, _values: &[f64]) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+
+    fn change(&mut self, _time: f64, _stream: &str, _value: f64) -> ControlFlow<()> {
         ControlFlow::Continue(())
     }
 }
@@ -122,11 +134,10 @@ impl SimulationWorker {
 
     /// Does the job.
     fn work(job: &Job) -> Answer {
-        let done = match &job.values_of {
-            Some(run) => SimulationWorker::values(job, run),
-            None => SimulationWorker::run(job),
+        let Some(run) = &job.values_of else {
+            return SimulationWorker::check_and_run(job);
         };
-        match done {
+        match SimulationWorker::values(job, run) {
             Ok(()) => Answer::Done,
             Err(faults) => Answer::Failed { faults },
         }
@@ -139,16 +150,26 @@ impl SimulationWorker {
         });
     }
 
-    /// Checks the project and does its run.
-    fn run(job: &Job) -> Result<(), Vec<SimulationFault>> {
+    /// The folder of the project that runs, once it passes the check: the one with the meters when the job brings its
+    /// source.
+    fn checked(job: &Job) -> Result<PathBuf, Vec<SimulationFault>> {
         SimulationWorker::stage("checking");
         let directory = match &job.circuit {
             Some(source) => SimulationWorker::metered(&job.directory, source)?,
             None => job.directory.clone(),
         };
         Piperine::check(&directory)?;
+        Ok(directory)
+    }
+
+    /// Checks the project and does its run.
+    fn check_and_run(job: &Job) -> Answer {
+        let directory = match SimulationWorker::checked(job) {
+            Ok(directory) => directory,
+            Err(faults) => return Answer::Failed { faults },
+        };
         let Some((order, recording)) = &job.run else {
-            return Ok(());
+            return Answer::Done;
         };
         SimulationWorker::stage("preparing");
         let mut told = Instant::now();
@@ -162,17 +183,79 @@ impl SimulationWorker {
                 }
             }
         };
-        let mut recorder = ResultRecorder::new(&job.directory, order, recording.clone());
+        SimulationWorker::run(job, &directory, order, recording, &mut events)
+    }
+
+    /// Runs the order. It first starts with nothing held; when its loops do not settle and nothing is written yet, a
+    /// start is looked for and it is run again from there. Only a transient can start a loop that does not rest.
+    fn run(
+        job: &Job,
+        directory: &Path,
+        order: &RunOrder,
+        recording: &Recording,
+        events: &mut dyn FnMut(RunEvent),
+    ) -> Answer {
+        let (ran, answer) = SimulationWorker::record(job, directory, order, recording.clone(), events);
+        let Some(faults) = ran else {
+            return answer;
+        };
+        let transient = order.stop.is_some();
+        let mut tries = 1;
+        let mut probe = |start: &LoopStart<'_>| {
+            tries += 1;
+            SimulationWorker::answer(&Answer::Stage {
+                stage: format!("looking for a start, try {tries}"),
+            });
+            StartProbe::levels(directory, order, start, transient)
+        };
+        let start = match RestSearch::run(&job.loops, faults.clone(), &mut probe) {
+            Ok(start) if transient || !start.is_restless() => start,
+            Ok(_) => return Answer::Failed { faults },
+            Err(faults) => return Answer::Failed { faults },
+        };
+        let mut told = recording.clone();
+        told.notes.extend(start.note());
+        SimulationWorker::record(job, directory, &StartProbe::order(order, &start), told, events).1
+    }
+
+    /// Runs the order once and records it: the answer, and apart the faults of a start that did not settle.
+    fn record(
+        job: &Job,
+        directory: &Path,
+        order: &RunOrder,
+        recording: Recording,
+        events: &mut dyn FnMut(RunEvent),
+    ) -> (Option<Vec<SimulationFault>>, Answer) {
+        let mut recorder = ResultRecorder::new(&job.directory, order, recording);
         let since = Instant::now();
-        let ran = Piperine::run(&directory, order, &mut events, &mut recorder);
-        let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
-        ran?;
-        written.map_err(|fault| vec![fault])?;
-        if let Some(source) = &job.circuit {
-            let folder = ResultFolder::of(&job.directory, &order.analysis);
-            SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source)?;
+        let ran = Piperine::run(directory, order, events, &mut recorder);
+        let restless = ran.as_ref().err().filter(|faults| {
+            let restless = faults.iter().any(Diagnosis::is_restless);
+            restless && !recorder.has_rows()
+        });
+        if let Some(faults) = restless {
+            let answer = Answer::Failed { faults: faults.clone() };
+            return (Some(faults.clone()), answer);
         }
-        Ok(())
+        let written = recorder.finish(ran.as_ref().ok(), since.elapsed().as_secs_f64());
+        let answer = match (ran, written) {
+            (Err(faults), _) => Answer::Failed { faults },
+            (Ok(_), Err(fault)) => Answer::Failed { faults: vec![fault] },
+            (Ok(_), Ok(())) => SimulationWorker::keep_circuit(job, &order.analysis),
+        };
+        (None, answer)
+    }
+
+    /// Keeps the circuit of a run that ran one in place of the project's, beside its result.
+    fn keep_circuit(job: &Job, analysis: &str) -> Answer {
+        let Some(source) = &job.circuit else {
+            return Answer::Done;
+        };
+        let folder = ResultFolder::of(&job.directory, analysis);
+        match SimulationWorker::project(&job.directory, &ResultFolder::circuit(&folder), source) {
+            Ok(()) => Answer::Done,
+            Err(faults) => Answer::Failed { faults },
+        }
     }
 
     /// Reads every value the models report from the circuit that the run `run` kept, and writes `values.json`.

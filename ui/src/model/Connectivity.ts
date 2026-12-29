@@ -172,7 +172,10 @@ export class Connectivity {
     return Geometry.key([wire[0], wire[1]]);
   }
 
-  /** The net at a point: of the wire it lies on, or of the terminal, label or ground there. */
+  /**
+   * The net at a point: of the wire it lies on, on a crossing the upright one, or of the terminal, label or ground there
+   * (SE-15). The core's `Netlist::looked_at` is its twin.
+   */
   public netAt(point: Point): string {
     const [place] = this.index.through(point);
     return this.joins.root(place === undefined ? Geometry.key(point) : this.startOf(place));

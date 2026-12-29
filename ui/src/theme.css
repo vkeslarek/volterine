@@ -17,6 +17,9 @@
   --trace-5: light-dark(#7a3fb8, #c49bf0);
   --trace-6: light-dark(#0d6b6e, #62c9c2);
   --grid: light-dark(#c4c3b6, #55534d);
+  /* The colour of each wire type, at least 4.5 to 1 against the sheet. */
+  --wire-electrical: var(--fg);
+  --wire-digital: light-dark(#1a3a9c, #7f9cf5);
   --on-accent: light-dark(#fbfbf7, #22211e);
   --shade: light-dark(rgb(46 45 41 / 35%), rgb(0 0 0 / 55%));
   --font-title: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -260,7 +263,15 @@ button.group[aria-expanded="true"] svg {
   gap: var(--s1);
 }
 
+.entry {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
 button.part {
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   justify-content: flex-start;
   gap: 2px;
@@ -271,6 +282,89 @@ button.part {
   font-size: 10.5px;
   line-height: 1.25;
   cursor: grab;
+  overflow-wrap: anywhere;
+}
+
+button.part small {
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.entry.marked button.part {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The star of a part is there when the part is pointed at or has the keys, and stays once it is kept. */
+button.star {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.entry:hover button.star,
+.entry:focus-within button.star,
+button.star[aria-pressed="true"] {
+  opacity: 1;
+}
+
+button.star[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+button.star[aria-pressed="true"] svg {
+  fill: currentcolor;
+}
+
+h2.section {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s3) var(--s1) var(--s1);
+  font: 600 10.5px var(--font-title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sign {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  text-align: center;
+  line-height: 11px;
+}
+
+.sign .connected {
+  transform: scale(2);
+}
+
+.folded {
+  margin-left: var(--s3);
+}
+
+.chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s1);
+}
+
+.chips .glyph {
+  width: 26px;
+  height: 26px;
+}
+
+.joins {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s2) var(--s1) 0;
+  font-weight: 600;
 }
 
 button.part[aria-pressed="true"] {
@@ -444,14 +538,14 @@ button.part[aria-pressed="true"] {
 
 .wire {
   fill: none;
-  stroke: var(--fg);
-  stroke-width: max(0.13px, calc(1px / var(--scale, 16)));
+  stroke: var(--wire, var(--fg));
+  stroke-width: calc(var(--weight, 1) * max(0.13px, calc(1px / var(--scale, 16))));
   stroke-linecap: round;
 }
 
 .wire.selected,
 .wire.drawing {
-  stroke: var(--accent);
+  stroke: var(--ink, var(--accent));
   stroke-width: max(0.18px, calc(1.5px / var(--scale, 16)));
 }
 
@@ -468,7 +562,7 @@ button.part[aria-pressed="true"] {
 }
 
 .joint {
-  fill: var(--fg);
+  fill: var(--wire, var(--fg));
 }
 
 .terminal {
@@ -478,7 +572,7 @@ button.part[aria-pressed="true"] {
 }
 
 .connected {
-  fill: var(--fg);
+  fill: var(--wire, var(--fg));
 }
 
 .probe-ring {
@@ -492,11 +586,11 @@ button.part[aria-pressed="true"] {
 }
 
 .label circle {
-  fill: var(--accent);
+  fill: var(--ink, var(--accent));
 }
 
 .label text {
-  fill: var(--accent);
+  fill: var(--ink, var(--accent));
 }
 
 .label.selected text {
@@ -512,7 +606,7 @@ button.part[aria-pressed="true"] {
 
 .probe.voltage line,
 .probe.voltage circle {
-  stroke: var(--ana);
+  stroke: var(--ink, var(--ana));
 }
 
 .probe.current line,
@@ -521,7 +615,7 @@ button.part[aria-pressed="true"] {
 }
 
 .probe.voltage text {
-  fill: var(--ana);
+  fill: var(--ink, var(--ana));
 }
 
 .probe.current text {
@@ -989,6 +1083,11 @@ progress {
   stroke: var(--muted);
 }
 
+.wire.loose {
+  stroke: var(--muted);
+  stroke-dasharray: 0.45 0.35;
+}
+
 .wire.net {
   stroke: var(--accent);
 }
@@ -1055,6 +1154,7 @@ progress {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  container: results / size;
   /* A window made smaller must still show some sheet. */
   max-height: calc(100vh - 226px);
   background: var(--surface);
@@ -1322,6 +1422,14 @@ progress {
   cursor: grabbing;
 }
 
+.plot-surface svg.cursor-x {
+  cursor: ew-resize;
+}
+
+.plot-surface svg.cursor-y {
+  cursor: ns-resize;
+}
+
 .mark line {
   stroke: var(--fg);
   stroke-width: 1;
@@ -1367,12 +1475,190 @@ progress {
   transform: translate(calc(-100% - 14px), -50%);
 }
 
-.plot-hint {
+.plot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+}
+
+.peaks-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 var(--s3) 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.peaks-note button {
+  padding: 0 var(--s2);
+  font-size: 12px;
+}
+
+.plot-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden auto;
+  container-type: size;
+}
+
+.axis-tools {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.axis-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+}
+
+.plot-column:hover .axis-tools,
+.axis-tools:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .axis-tools {
+    opacity: 1;
+  }
+}
+
+.run-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  flex: none;
+}
+
+/* In a low area the lines about the plot give way to its frame: first the notes, then the names, then the bar. */
+.result-signs {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+}
+
+.result-signs > span {
+  display: inline-flex;
+}
+
+@container results (max-height: 240px) {
+  .result-notes:not([role="alert"]) {
+    display: none;
+  }
+
+  .result-signs {
+    display: inline-flex;
+  }
+}
+
+@container results (max-height: 200px) {
+  .plot-head {
+    display: none;
+  }
+}
+
+@container (max-height: 125px) {
+  .run-row {
+    display: none;
+  }
+}
+
+.run-row .axis-tools {
+  top: 3px;
+}
+
+.run-bar {
+  flex: none;
+  overflow: visible;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.run-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.run-bar-beyond {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 1.5;
+}
+
+.run-bar-ground {
+  fill: none;
+  stroke: var(--line);
+}
+
+.run-bar-curve {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.run-bar-window {
+  fill: var(--fg);
+  fill-opacity: 0.09;
+  stroke: var(--muted);
+  cursor: grab;
+}
+
+.run-bar.held,
+.run-bar.held .run-bar-window {
+  cursor: grabbing;
+}
+
+.run-bar-take {
+  fill: transparent;
+  cursor: ew-resize;
+}
+
+.run-bar-handle {
+  fill: var(--muted);
+  pointer-events: none;
+}
+
+.edge-mark {
+  stroke: none;
+}
+
+.edge-mark text {
+  font: 600 9px var(--font-mono);
+  text-anchor: middle;
+}
+
+.empty-pane {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s2);
   margin: 0;
-  padding: 2px var(--s3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.empty-pane button {
+  pointer-events: auto;
 }
 
 .readout {
@@ -1549,4 +1835,141 @@ button.link {
   border: 0;
   color: var(--accent);
   text-decoration: underline;
+}
+
+/* The part a fault offers, under its sentence. */
+.item.offer {
+  color: var(--accent);
+  padding-left: var(--s3);
+}
+
+/* A terminal never smaller on the screen than its type asks, about its own middle. */
+rect.mark {
+  --grown: max(1, calc(var(--least, 0) / var(--scale, 16)));
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--grown));
+}
+
+/* The ring of an open one keeps its width as it grows, so that it never reads as filled. */
+rect.mark.terminal {
+  stroke-width: calc(max(0.09px, calc(1px / var(--scale, 16))) / var(--grown));
+}
+
+/* While a wire is in hand: what it joins is lit, what takes a converter is marked, the rest is dim. */
+.target circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: max(0.12px, calc(1.5px / var(--scale, 16)));
+}
+
+.target.joins circle {
+  fill: var(--accent);
+  fill-opacity: 0.18;
+}
+
+.target.converts circle {
+  stroke-dasharray: 0.3 0.22;
+}
+
+.target text {
+  fill: var(--accent);
+  font: 600 0.9px var(--font-ui);
+  text-anchor: middle;
+}
+
+.target.never circle {
+  fill: var(--bg);
+  fill-opacity: 0.75;
+  stroke: none;
+}
+
+.target-wire {
+  stroke: var(--accent);
+  stroke-width: max(0.5px, calc(5px / var(--scale, 16)));
+  stroke-opacity: 0.2;
+  stroke-linecap: round;
+}
+
+.target-wire.converts {
+  stroke-dasharray: 0.5 0.6;
+}
+
+.target-wire.never {
+  stroke: var(--bg);
+  stroke-opacity: 0.7;
+}
+
+.offer .ghost {
+  opacity: 0.75;
+}
+
+.offer-frame {
+  fill: none;
+  stroke: var(--accent);
+  stroke-dasharray: 0.45 0.3;
+  stroke-width: max(0.1px, calc(1px / var(--scale, 16)));
+}
+
+.offer-bar {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1) var(--s1) var(--s1) var(--s2);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.offer-bar.below {
+  transform: translate(-50%, 0);
+}
+
+.offer-bar button {
+  display: flex;
+  padding: var(--s1);
+}
+
+.target.flagged circle {
+  stroke: var(--error);
+}
+
+.target.flagged text {
+  fill: var(--error);
+}
+
+.target-wire.flagged {
+  stroke: var(--error);
+}
+
+.joins button {
+  display: flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.through {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.by-param > p,
+.apart > p {
+  margin: var(--s4) var(--s1) 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.apart section {
+  opacity: 0.55;
 }

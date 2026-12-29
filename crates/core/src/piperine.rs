@@ -1,15 +1,18 @@
 //! The only code that names Piperine: reflection of its parts, the check of a project and its runs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_api::{
-    CancelToken, Failure, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session, Settings, Shown,
-    Table, TableCell,
+    CancelToken, Failure, HostValue, Progress, Project, Record, RecordField, RequestOverrides, RunSink, Session,
+    Settings, Shown, Table, TableCell,
 };
-use piperine_language::pom::{Design, Reflect, ReflectedModule, ReflectedParam};
+use piperine_language::pom::{
+    Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedModule,
+    ReflectedParam, ReflectedPort, StructData,
+};
 
 use crate::library::Library;
 use crate::refusal::Refusal;
@@ -59,6 +62,29 @@ pub struct ParamSpec {
     pub variants: Vec<String>,
 }
 
+/// The way a value goes through a port that says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PortDirection {
+    /// Into the module.
+    In,
+    /// Out of the module.
+    Out,
+}
+
+/// One port of a module, as Piperine declares it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PortSpec {
+    /// Its name.
+    pub name: String,
+    /// The type it is written with, without the brackets of an array.
+    pub nature: String,
+    /// The way its value goes, when it says so.
+    pub direction: Option<PortDirection>,
+    /// Whether it is an array, whose length is the module's `N`.
+    pub array: bool,
+}
+
 /// One module of the standard library.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ModuleSpec {
@@ -67,12 +93,18 @@ pub struct ModuleSpec {
     /// The namespace to import it from, such as `std::spice::passive`, or `crate::port` for a carried one.
     pub namespace: String,
     /// Its ports in order.
-    pub ports: Vec<String>,
+    pub ports: Vec<PortSpec>,
     /// Its params in order.
     pub params: Vec<ParamSpec>,
 }
 
 impl ModuleSpec {
+    /// The port that a terminal named `name` stands for: `a` for both `a` and `a[1]`.
+    pub fn port(&self, name: &str) -> Option<&PortSpec> {
+        let base = name.split('[').next().unwrap_or(name);
+        self.ports.iter().find(|port| port.name == base)
+    }
+
     /// The param named `name`.
     pub fn param(&self, name: &str) -> Option<&ParamSpec> {
         self.params.iter().find(|param| param.name == name)
@@ -97,6 +129,8 @@ pub struct Reflection {
     pub modules: Vec<ModuleSpec>,
     /// The enums of the files read.
     pub enums: Vec<EnumSpec>,
+    /// The names of the constants and of the bare values every source sees, such as `PI`.
+    pub values: Vec<String>,
 }
 
 /// A fault Piperine found.
@@ -138,6 +172,9 @@ pub struct RunOrder {
     pub temperature: Option<f64>,
     /// End of a transient.
     pub stop: Option<f64>,
+    /// The largest step of a transient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_step: Option<f64>,
     /// The param of a DC sweep, such as `V1.dc`.
     pub sweep: Option<String>,
     /// Start of a sweep.
@@ -152,6 +189,12 @@ pub struct RunOrder {
     pub print: Vec<String>,
     /// Whether to keep what the design emits, to compare with the table.
     pub keep_emitted: bool,
+    /// Flags of the source, such as `U1.looped`, that this run sets true; what is compiled is the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<String>,
+    /// Levels of the source, such as `U1.starts`, that this run sets.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub levels: BTreeMap<String, bool>,
 }
 
 impl RunOrder {
@@ -234,6 +277,10 @@ pub trait RowSink {
 
     /// One row, a number for each column; `NaN` where there is none. `Break` ends the run.
     fn row(&mut self, values: &[f64]) -> ControlFlow<()>;
+
+    /// A value that changed at `time`, which may fall between two rows, told before the rows after it. `stream` is
+    /// the name the source gave the change; `Break` ends the run.
+    fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()>;
 }
 
 /// What a run gave besides the rows handed to its sink.
@@ -281,6 +328,11 @@ impl RunOutput {
             .collect()
     }
 
+    /// The value of the printed signal `print` in an operating point.
+    pub fn reading(&self, print: usize) -> Option<f64> {
+        self.numbers().remove(&print)
+    }
+
     /// The answer of a run whose rows all went to its sink.
     fn without_rows(emitted: Vec<Vec<(String, f64)>>) -> RunOutput {
         RunOutput {
@@ -310,6 +362,7 @@ struct Watch<'events, 'rows> {
 
 impl RunSink for Watch<'_, '_> {
     fn record(&mut self, record: &Record) {
+        self.changed(record);
         if !self.keep || record.stream != "probe" {
             return;
         }
@@ -341,6 +394,27 @@ impl RunSink for Watch<'_, '_> {
     }
 }
 
+impl Watch<'_, '_> {
+    /// Hands the sink a change of a value, which is a record of one field `value` of a level at a time.
+    fn changed(&mut self, record: &Record) {
+        let (Some(time), [(name, value)]) = (record.time, record.fields.as_slice()) else {
+            return;
+        };
+        let level = match value {
+            RecordField::Bool(value) => f64::from(u8::from(*value)),
+            RecordField::Real(value) => *value,
+            RecordField::Integer(value) => Piperine::number(&TableCell::Integer(*value)),
+            RecordField::Wide(value) => value.nearest_f64(),
+            RecordField::Float(_) | RecordField::Text(_) | RecordField::Variant(_) | RecordField::Composite(_) => {
+                return;
+            }
+        };
+        if name == "value" && self.rows.change(time, &record.stream, level).is_break() {
+            self.cancel.cancel();
+        }
+    }
+}
+
 /// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
@@ -363,21 +437,11 @@ impl Piperine {
             )));
         }
         let library = design.std_crate();
-        let enums: Vec<EnumSpec> = library
-            .declarations()
+        let enums: Vec<EnumSpec> = Piperine::enums(library.declarations())
             .into_iter()
-            .filter_map(|declaration| {
-                let found = declaration.as_enum()?;
-                Some(EnumSpec {
-                    name: declaration.name()?.to_string(),
-                    namespace: Piperine::namespace(&declaration.qualified_name()),
-                    variants: found
-                        .variants()
-                        .iter()
-                        .filter_map(|variant| variant.name())
-                        .map(str::to_string)
-                        .collect(),
-                })
+            .map(|choice| EnumSpec {
+                namespace: Piperine::namespace(&choice.namespace),
+                ..choice
             })
             .collect();
         let names: HashSet<&str> = wanted.iter().map(|(_, name)| name.as_str()).collect();
@@ -387,11 +451,32 @@ impl Piperine {
             .filter(|module| module.is_pub() && module.name().is_some_and(|name| names.contains(name)))
             .map(|module| Piperine::module(module, &enums))
             .collect::<Vec<_>>();
-        Ok(Reflection { modules, enums })
+        let values = Piperine::values(library.root());
+        Ok(Reflection { modules, enums, values })
+    }
+
+    /// The names of `library` that stand for a value wherever they are written: the constants of its files and the
+    /// structs with no field.
+    fn values(library: Namespace<'_>) -> Vec<String> {
+        let files = library.submodules().into_iter();
+        files
+            .flat_map(|file| file.items())
+            .filter(|declaration| {
+                let bare = matches!(
+                    declaration.kind(),
+                    DeclarationKind::Struct(StructData {
+                        form: DeclaredFieldsForm::Unit,
+                        ..
+                    })
+                );
+                declaration.is_pub() && (declaration.as_const().is_some() || bare)
+            })
+            .filter_map(|declaration| declaration.name().map(str::to_string))
+            .collect()
     }
 
     /// Reflects the carried modules `wanted`, each as `(file of the library, name)`.
-    pub fn reflect_carried(wanted: &[(String, String)]) -> Result<Vec<ModuleSpec>, Refusal> {
+    pub fn reflect_carried(wanted: &[(String, String)]) -> Result<Reflection, Refusal> {
         let files = Library::files(wanted.iter().map(|(file, _)| file.as_str()));
         let root: String = files.iter().map(|file| format!("mod {};\n", file.name)).collect();
         let mut builder = Design::builder().source("lib.msl", root);
@@ -403,18 +488,56 @@ impl Piperine {
             let message = &found.diagnostic.message;
             return Err(Refusal::new(format!("A carried module does not read: {message}")));
         }
+        let enums: Vec<EnumSpec> = Piperine::enums(design.root_crate().declarations())
+            .into_iter()
+            .map(|choice| EnumSpec {
+                namespace: Piperine::carried_namespace(&choice.namespace),
+                ..choice
+            })
+            .collect();
         let modules = design.modules();
-        wanted
+        let modules = wanted
             .iter()
             .map(|(file, name)| {
                 let found = modules.iter().find(|module| module.name() == Some(name.as_str()));
                 let found = found.ok_or_else(|| Refusal::new(format!("The library has no module `{name}`")))?;
                 Ok(ModuleSpec {
                     namespace: format!("crate::{file}"),
-                    ..Piperine::module(*found, &[])
+                    ..Piperine::module(*found, &enums)
+                })
+            })
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        Ok(Reflection {
+            modules,
+            enums,
+            values: Vec::new(),
+        })
+    }
+
+    /// The enums among `declarations`, each with its namespace as Piperine qualifies it.
+    fn enums(declarations: Vec<Declaration<'_>>) -> Vec<EnumSpec> {
+        declarations
+            .into_iter()
+            .filter_map(|declaration| {
+                let found = declaration.as_enum()?;
+                Some(EnumSpec {
+                    name: declaration.name()?.to_string(),
+                    namespace: declaration.qualified_name(),
+                    variants: found
+                        .variants()
+                        .iter()
+                        .filter_map(|variant| variant.name())
+                        .map(str::to_string)
+                        .collect(),
                 })
             })
             .collect()
+    }
+
+    /// `crate::file` for a qualified name of a carried declaration, `file::Name`.
+    fn carried_namespace(qualified: &str) -> String {
+        let file = qualified.split("::").next().unwrap_or_default();
+        format!("crate::{file}")
     }
 
     /// `std::spice::x` for a qualified name under `spice::x`.
@@ -428,17 +551,27 @@ impl Piperine {
         ModuleSpec {
             name: module.name().unwrap_or_default().to_string(),
             namespace: Piperine::namespace(&module.qualified_name()),
-            ports: module
-                .ports()
-                .iter()
-                .filter_map(|port| port.name())
-                .map(str::to_string)
-                .collect(),
+            ports: module.ports().into_iter().map(Piperine::port).collect(),
             params: module
                 .params()
                 .into_iter()
                 .map(|param| Piperine::param(param, enums))
                 .collect(),
+        }
+    }
+
+    /// The spec of one reflected port.
+    fn port(port: ReflectedPort<'_>) -> PortSpec {
+        let written = port.value_type().text().to_string();
+        let element = written.strip_prefix('[').and_then(|inner| inner.split(';').next());
+        PortSpec {
+            name: port.name().unwrap_or_default().to_string(),
+            array: element.is_some(),
+            nature: element.map_or_else(|| written.clone(), str::to_string),
+            direction: port.direction().map(|direction| match direction {
+                Direction::In => PortDirection::In,
+                Direction::Out => PortDirection::Out,
+            }),
         }
     }
 
@@ -585,16 +718,25 @@ impl Piperine {
     /// What Piperine is asked for `order`.
     fn overrides(order: &RunOrder) -> RequestOverrides {
         let transient = order.analysis == "transient";
+        let at_rest = order.analysis == "op";
+        // The operating point of a sweep is that of its first point.
+        let from = order.sweep.clone().zip(order.from).filter(|_| at_rest);
+        let from = from.map(|(path, from)| (path, HostValue::Real(from)));
+        let held = order.held.iter().map(|path| (path.clone(), HostValue::Bool(true)));
+        let levels = order.levels.iter();
+        let levels = levels.map(|(path, level)| (path.clone(), HostValue::Bool(*level)));
         RequestOverrides {
             analysis: Some(order.analysis.clone()),
             temp: order.temperature,
             stop: order.stop,
-            sweep: order.sweep.clone(),
-            from: order.from,
-            to: order.to,
-            step: order.step,
-            per_decade: order.per_decade,
+            max_step: order.max_step,
+            sweep: order.sweep.clone().filter(|_| !at_rest),
+            from: order.from.filter(|_| !at_rest),
+            to: order.to.filter(|_| !at_rest),
+            step: order.step.filter(|_| !at_rest),
+            per_decade: order.per_decade.filter(|_| !at_rest),
             print: order.print.clone(),
+            params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
             max_steps: Some(MOST_STEPS),
             ..RequestOverrides::default()
@@ -745,5 +887,57 @@ impl Piperine {
                 }
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ops::ControlFlow;
+
+    use super::{OutputColumn, Piperine, RowSink, RunOrder};
+
+    /// What keeps the changes a run tells.
+    #[derive(Default)]
+    struct Told(Vec<(String, f64)>);
+
+    impl RowSink for Told {
+        fn columns(&mut self, _: &[OutputColumn]) {}
+
+        fn row(&mut self, _: &[f64]) -> ControlFlow<()> {
+            ControlFlow::Continue(())
+        }
+
+        fn change(&mut self, _: f64, stream: &str, value: f64) -> ControlFlow<()> {
+            self.0.push((stream.to_string(), value));
+            ControlFlow::Continue(())
+        }
+    }
+
+    #[test]
+    fn a_change_of_a_net_wider_than_one_bit_is_told() {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("src")).expect("a folder");
+        let manifest = "[package]\nname = \"wide\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\n\
+                        analysis = \"transient\"\nstop = 3e-6\n";
+        std::fs::write(folder.path().join("Piperine.toml"), manifest).expect("written");
+        let source = "module Count(in clk: Bit, out q: Bit<UInt<4>> = 0, out wide: Bit<UInt<80>> = 0) {}\n\
+                      digital for Count { on clk.rise() { q <- q + 1; wide <- wide + 1; } }\n\
+                      module Ticks(out q: Bit = false) { let t = every(1u, 1u); }\n\
+                      digital for Ticks { on t { q <- !q; } }\n\
+                      pub module Top() { signal c: Bit; signal n: Bit<UInt<4>>; signal w: Bit<UInt<80>>;\n\
+                      let k = Ticks(c); let u = Count(c, n, w); }\n\
+                      digital for Top { on n.changed() { emit(\"level_n\", value: n); }\n\
+                      on w.changed() { emit(\"level_w\", value: w); } }\n";
+        std::fs::write(folder.path().join("src/lib.msl"), source).expect("written");
+        let order = RunOrder {
+            analysis: "transient".to_string(),
+            stop: Some(3e-6),
+            ..RunOrder::default()
+        };
+        let mut told = Told::default();
+        Piperine::run(folder.path(), &order, &mut |_| {}, &mut told).expect("it runs");
+        for stream in ["level_n", "level_w"] {
+            assert!(told.0.contains(&(stream.to_string(), 1.0)), "{stream}: {:?}", told.0);
+        }
     }
 }

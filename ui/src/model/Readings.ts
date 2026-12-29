@@ -30,12 +30,12 @@ export class CursorFacts {
   }
 
   /**
-   * A value of a unit as it is written; decibels and degrees have no prefix. The decibels of zero are `-inf`; where
-   * there is no value a dash stands.
+   * A value of a unit as it is written; decibels and degrees have no prefix. A number without end, as the decibels of
+   * zero, is `inf` or `-inf`; where there is no value a dash stands.
    */
   public static written(value: number, unit: string): string {
-    if (value === -Infinity) {
-      return `-inf ${unit}`.trim();
+    if (value === -Infinity || value === Infinity) {
+      return `${value > 0 ? "inf" : "-inf"} ${unit}`.trim();
     }
     if (!Number.isFinite(value)) {
       return "—";

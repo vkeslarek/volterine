@@ -1,0 +1,11 @@
+[
+  {
+    "modules": ["Vdmos"],
+    "params": {
+      "vto": "Threshold voltage (V)", "kp": "Transconductance (A/V²)", "m": "Parallel copies",
+      "lambda": "Channel length modulation (1/V)", "rd": "Drain resistance (Ω)", "rs": "Source resistance (Ω)",
+      "rg": "Gate resistance (Ω)", "cgdmax": "Maximum gate-drain capacitance (F)",
+      "cgdmin": "Minimum gate-drain capacitance (F)", "cgs": "Gate-source capacitance (F)", "polarity": "Channel type"
+    }
+  }
+]

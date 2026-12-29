@@ -54,20 +54,21 @@ export class PartText {
     return [x - before, y - 0.75, x - before + wide, y + 0.2];
   }
 
-  /** The name and the values of `component`: over and under one that lies across, beside one that stands. */
+  /** The name and the values of `component`: over and under it, or beside it, as {@link Caption.place} says. */
   public static of(component: Component, catalog: Catalog, left = false): Lines {
-    const [from, top, to, bottom] = catalog.bounds(component);
-    const lying = to - from >= bottom - top;
+    const box = catalog.bounds(component);
+    const [from, , , bottom] = box;
+    const pins = catalog.terminals(component).map((terminal) => terminal.at);
+    const { over, at } = Caption.place(box, pins);
     const side = left ? "end" : "start";
-    const anchor = lying ? "middle" : side;
-    const beside = left ? from - 0.3 : to + 0.3;
-    const x = lying ? (from + to) / 2 : beside;
-    const y = lying ? top - 0.35 : (top + bottom) / 2 - 0.15;
+    const anchor = over ? "middle" : side;
+    const x = !over && left ? from - 0.3 : at[0];
+    const y = at[1];
     return {
       name: { x, y, anchor, text: component.name },
       values: Caption.lines(component, catalog).map((text, place) => ({
         x,
-        y: (lying ? bottom + 1 : y + 1.1) + place * 1.1,
+        y: (over ? bottom + 1 : y + 1.1) + place * 1.1,
         anchor,
         text,
       })),

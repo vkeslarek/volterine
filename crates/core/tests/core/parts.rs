@@ -593,42 +593,111 @@ fn a_file_with_the_line_ends_of_windows_is_still_volterines() {
     assert_eq!(file.read(), None);
 }
 
+/// The sheet of logic parts the names are tried beside.
+struct LogicSheet;
+
+impl LogicSheet {
+    /// A sheet with every logic part and both converters, but for the nets the caller names.
+    fn every_part() -> Drawing {
+        Drawing::new()
+            .part("K1", "clock", [0, 0])
+            .part("H1", "logic-constant", [0, 10])
+            .part("B1", "buffer", [10, 0])
+            .part("N1", "inverter", [10, 10])
+            .part("G1", "and", [20, 0])
+            .part("O1", "or", [20, 10])
+            .part("F1", "d-flip-flop", [30, 0])
+            .part("X1", "logic-output", [40, 0])
+            .part("R1", "resistor", [50, 0])
+            .part("I1", "logic-input", [60, 0])
+            .net(
+                "level",
+                &["H1.q", "B1.a", "N1.a", "G1.a[1]", "O1.a[0]", "O1.a[1]", "F1.reset"],
+            )
+            .net("back", &["F1.q_bar", "F1.d"])
+            .net("edge", &["B1.y", "F1.clk"])
+            .net("set", &["N1.y", "X1.d"])
+            .net("gnd", &["R1.n", "I1.a"])
+    }
+}
+
 #[test]
 fn no_name_of_a_carried_module_is_taken_from_the_drawing() {
-    let carried = &Bench::catalog().palette.carried;
+    let catalog = Bench::catalog();
+    let carried = &catalog.palette.carried;
     assert!(!carried.is_empty());
-    for (module, file) in carried {
-        for name in [module.as_str(), file.as_str()] {
-            let plain = Drawing::new()
-                .part("V1", "voltage-dc", [0, 0])
-                .part("R1", "resistor", [10, 0])
-                .net(name, &["V1.p", "R1.p"])
-                .net("gnd", &["V1.n", "R1.n"]);
-            // The same name as a net beside every carried part, as the name of one, and as the name of a probe.
-            let net = Circuit::loaded("10", "0.999", false)
-                .part("T2", "transformer-tapped", [30, 0])
-                .part("P1", "port", [40, 0])
-                .net(name, &["P1.p", "T2.p1"])
-                .net("gnd", &["T2.n1", "T2.tap"])
-                .part("R2", "resistor", [50, 0])
-                .net("u", &["T2.p2", "R2.p"])
-                .net("w", &["T2.n2", "R2.n"]);
-            let mut part = Circuit::loaded("10", "0.999", false);
-            part.design.components[1].name = name.to_string();
-            let mut probe = Circuit::loaded("10", "0.999", false);
-            probe.design.probes[0].name = name.to_string();
-            let drawings = [("without", plain), ("net", net), ("part", part), ("probe", probe)];
-            for (kind, drawing) in drawings {
-                let ran = Ran::of(&drawing.design);
-                let arguments = json!({ "directory": ran.directory, "design": drawing.design });
-                let saved = Bench::call(&ran.application, "save_project", arguments);
-                assert_eq!(saved["issues"], json!([]), "{name} as {kind}");
-                assert_eq!(
-                    Piperine::check(Path::new(&ran.directory)).err(),
-                    None,
-                    "{name} as {kind}"
-                );
-            }
-        }
+    // Every carried module and file, and every enum a carried file declares.
+    let enums = catalog
+        .enums
+        .values()
+        .filter(|choice| choice.namespace.starts_with("crate::"));
+    let names: std::collections::BTreeSet<&str> = carried
+        .iter()
+        .flat_map(|(module, file)| [module.as_str(), file.as_str()])
+        .chain(enums.map(|choice| choice.name.as_str()))
+        .collect();
+    for name in [
+        "LogicLevel",
+        "ClockEdge",
+        "ResetTiming",
+        "Clock",
+        "LogicOutput",
+        "logic",
+        "converters",
+    ] {
+        assert!(names.contains(name), "{names:?}");
+    }
+    // Every carried part on one sheet, and on it all the names at once, so that one check covers each kind of use.
+    let every = || {
+        LogicSheet::every_part()
+            .part("T1", "transformer", [0, 30])
+            .part("T2", "transformer-tapped", [20, 30])
+            .part("P1", "port", [40, 30])
+            .net("drive", &["P1.p", "T1.p1", "T2.p1"])
+            .net("gnd", &["T1.n1", "T2.n1", "T2.tap", "T1.n2"])
+            .net("u", &["T1.p2", "T2.p2", "T2.n2", "X1.y", "R1.p"])
+            .net("k", &["K1.q", "G1.a[0]"])
+    };
+    let mut plain = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .net("a", &["V1.p", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"]);
+    let (mut nets, mut digital, mut parts, mut probes) = (every(), every(), every(), every());
+    for (place, name) in (0_i32..).zip(&names) {
+        let (load, gate, at) = (format!("L{place}"), format!("M{place}"), 60 + 10 * place);
+        // Two resistors side by side on a net of this name.
+        let two = |drawing: Drawing| {
+            drawing
+                .part(&load, "resistor", [0, at])
+                .part(&gate, "resistor", [20, at])
+                .net(name, &[&format!("{load}.p"), &format!("{gate}.p")])
+                .net("gnd", &[&format!("{load}.n"), &format!("{gate}.n")])
+        };
+        plain = two(plain);
+        nets = two(nets);
+        digital = digital
+            .part(&load, "logic-constant", [0, at])
+            .part(&gate, "buffer", [20, at])
+            .net(name, &[&format!("{load}.q"), &format!("{gate}.a")]);
+        parts = parts
+            .part(name, "resistor", [0, at])
+            .net("u", &[&format!("{name}.p")])
+            .net("gnd", &[&format!("{name}.n")]);
+        probes = probes.voltage(name, "R1.p");
+    }
+    let drawings = [
+        ("without carried parts", plain),
+        ("electrical nets", nets),
+        ("digital nets", digital),
+        ("parts", parts),
+        ("probes", probes),
+    ];
+    for (kind, drawing) in drawings {
+        let ran = Ran::of(&drawing.design);
+        let arguments = json!({ "directory": ran.directory, "design": drawing.design });
+        let saved = Bench::call(&ran.application, "save_project", arguments);
+        assert_eq!(saved["issues"], json!([]), "{kind}");
+        assert_eq!(Piperine::check(Path::new(&ran.directory)).err(), None, "{kind}");
     }
 }

@@ -1,0 +1,214 @@
+//! The logic parts: levels in and out, no supply and no load; a converter joins them to a circuit.
+
+/// A level.
+pub enum LogicLevel { Low, High }
+
+/// The edge of a clock that acts.
+pub enum ClockEdge { Rising, Falling }
+
+/// When a reset acts.
+pub enum ResetTiming { AtOnce, AtClock }
+
+/// The delay a digital part waits now. A gate reads it where it schedules its output, for the time is not known where an
+/// output is only defined. It acts in a transient only: an operating point and a sweep show the settled output. At time
+/// 0 a transient shows it too, and the delay counts from then on. Only a gate with `looped` waits it from the start.
+pub fn timed(delay: f64, looped: bool) -> f64 {
+    if analysis(Analysis::Transient) && (looped || now() > 0.0) { delay } else { 0.0 }
+}
+
+/// Whether a gate gives what its inputs call for: one with `looped` does so where no time passes only once `free`, after
+/// the first point has settled. Its level then stands for the loop it is on: a run finds there a state the loop rests in,
+/// and a ring starts from it.
+pub fn acts(looped: bool, free: bool) -> bool {
+    free || !looped || analysis(Analysis::Transient)
+}
+
+/// The delay a part that keeps a value waits from an edge or a reset. It is never nought: what takes an edge at the
+/// same instant reads what the value was before it, however many gates with no delay stand in either clock. A typed 0
+/// acts as 1 ps. Such a part starts with 1 ns.
+fn kept(delay: f64) -> f64 {
+    timed(if delay > 1p { delay } else { 1p }, false)
+}
+
+/// For every part that keeps a value. It holds its first value through the start of a run and takes an edge only after it,
+/// for what its inputs do until then is settling: in a transient at a time above nought, in a DC sweep after the first
+/// point, which `over` says. A level, such as a reset, acts at any time.
+pub module Started(out over: Bit = false) {}
+
+digital for Started {
+    on settle() && !over {
+        over <- true;
+    }
+}
+
+/// For every gate that holds a level through the start: `free` once the first point has settled, which is when a gate
+/// with `looped` begins to act in an operating point or a DC sweep. A drawing places one for all its gates, and only
+/// when it has a closed loop, so that no other pays for it.
+pub module Settled(out free: Bit = false) {}
+
+digital for Settled {
+    on settle() && !free {
+        free <- true;
+    }
+}
+
+/// A square wave between low and high.
+pub module Clock(out q: Bit = match starts { LogicLevel::High => true, LogicLevel::Low => false }) {
+    /// Frequency [Hz].
+    frequency: f64 = 1k where frequency > 0.0;
+    /// Share of the period that is high [%].
+    duty: f64 = 50.0 where duty > 0.0 && duty < 100.0;
+    /// Time of the first edge [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Level before the first edge.
+    starts: LogicLevel = LogicLevel::Low;
+    // Every edge comes a picosecond late, so that the level before one at time 0 is that of the operating point, and
+    // clocks set to meet do meet.
+    let lead = delay + 1p;
+    let first = every(lead, 1.0 / frequency);
+    let second = every(lead + (match starts { LogicLevel::Low => duty, LogicLevel::High => 100.0 - duty }) / (100.0 * frequency), 1.0 / frequency);
+}
+
+digital for Clock {
+    on first {
+        q <- match starts { LogicLevel::Low => true, LogicLevel::High => false };
+    }
+    on second {
+        q <- match starts { LogicLevel::Low => false, LogicLevel::High => true };
+    }
+}
+
+/// A level that does not change.
+pub module LogicConstant(out q: Bit) {
+    /// Level of the output.
+    level: LogicLevel = LogicLevel::Low;
+    q = match level { LogicLevel::High => true, LogicLevel::Low => false };
+}
+
+/// The output is the input, `delay` later.
+pub module Buffer(in a: Bit, out y: Bit = false, in free: Bit) {
+    /// Delay from input to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal value: Bit;
+    value = a;
+}
+
+digital for Buffer {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// The output is high while the input is low.
+pub module Inverter(in a: Bit, out y: Bit = true, in free: Bit) {
+    /// Delay from input to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = true;
+    signal value: Bit;
+    value = !a;
+}
+
+digital for Inverter {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// High while every input is high.
+pub module AndGate<const N: usize>(in a: [Bit; N], out y: Bit = false, in free: Bit) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal upto: [Bit; N + 1];
+    upto[0] = true;
+    for k in 0..N {
+        upto[k + 1] = upto[k] && a[k];
+    }
+    signal value: Bit;
+    value = upto[N];
+}
+
+digital<N> for AndGate<N> {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// High while any input is high.
+pub module OrGate<const N: usize>(in a: [Bit; N], out y: Bit = false, in free: Bit) {
+    /// Delay from inputs to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Whether it holds a level through the start: in a transient until its delay has passed, else until all is settled.
+    looped: bool = false;
+    /// The level it holds.
+    starts: bool = false;
+    signal upto: [Bit; N + 1];
+    upto[0] = false;
+    for k in 0..N {
+        upto[k + 1] = upto[k] || a[k];
+    }
+    signal value: Bit;
+    value = upto[N];
+}
+
+digital<N> for OrGate<N> {
+    on init() && looped {
+        y <- starts;
+    }
+    on value.changed() || init() {
+        if acts(looped, free) {
+            y <- value after timed(delay, looped);
+        }
+    }
+}
+
+/// `q` takes `d` at each edge of `clk`; a high `reset` clears it.
+pub module DFlipFlop(in d: Bit, in clk: Bit, in reset: Bit, out q: Bit = false, out q_bar: Bit = true) {
+    /// Edge of the clock that takes `d`.
+    edge: ClockEdge = ClockEdge::Rising;
+    /// Whether a high reset clears at once or at the next edge.
+    reset_at: ResetTiming = ResetTiming::AtOnce;
+    /// Delay from the edge or the reset to the outputs [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for DFlipFlop {
+    on reset.changed() || clk.rise() || clk.fall() {
+        let clocked = (now() > 0.0 || started) && match edge { ClockEdge::Rising => clk.rise(), ClockEdge::Falling => clk.fall() };
+        let clears = match reset_at { ResetTiming::AtOnce => reset, ResetTiming::AtClock => reset && clocked };
+        if clears {
+            q <- false after kept(delay);
+            q_bar <- true after kept(delay);
+        } else if clocked && !reset {
+            q <- d after kept(delay);
+            q_bar <- !d after kept(delay);
+        }
+    }
+}

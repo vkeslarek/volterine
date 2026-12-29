@@ -73,6 +73,7 @@ impl SampleResult {
             terminals: vec!["R1.p".to_string()],
             probe: Some(format!("out{number}")),
             print: place,
+            changes: None,
         }
     }
 

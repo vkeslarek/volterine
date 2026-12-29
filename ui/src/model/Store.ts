@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 import { States, type State, type Tab, type Theme } from "./State";
 import { Sheet } from "./Sheet";
+import type { Shelf } from "./Shelf";
 
 /** The store of the state. */
 export class Store {
@@ -11,8 +12,8 @@ export class Store {
   public readonly api: StoreApi<State>;
 
   /** A store with nothing open. */
-  public constructor(theme: Theme = "system", parent?: string) {
-    this.api = createStore<State>(() => States.initial(theme, parent));
+  public constructor(theme: Theme = "system", parent?: string, shelf?: Shelf) {
+    this.api = createStore<State>(() => States.initial(theme, parent, shelf));
   }
 
   /** The state now. */

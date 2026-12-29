@@ -1,0 +1,31 @@
+{
+  "namespaces": {
+    "Vdmos": "mosfet"
+  },
+  "parts": [
+    {
+      "id": "nmos-power",
+      "names": ["n channel"],
+      "title": "N power MOSFET",
+      "letter": "M",
+      "symbol": "nmos-power",
+      "models": ["Vdmos"],
+      "voltages": [["d", "s"], ["g", "s"]], "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
+      "sets": {"polarity": ["Vdmosn"]},
+      "starts": {"vto": "2", "kp": "1"},
+      "common": ["vto", "kp", "m", "lambda", "rd", "rs", "rg", "cgdmax", "cgdmin", "cgs"]
+    },
+    {
+      "id": "pmos-power",
+      "names": ["p channel"],
+      "title": "P power MOSFET",
+      "letter": "M",
+      "symbol": "pmos-power",
+      "models": ["Vdmos"],
+      "polarity": -1, "voltages": [["d", "s"], ["g", "s"]], "ports": ["d", "g", "s"], "caption": ["{vto:V}"],
+      "sets": {"polarity": ["Vdmosp"]},
+      "starts": {"vto": "-2", "kp": "1"},
+      "common": ["vto", "kp", "m", "lambda", "rd", "rs", "rg", "cgdmax", "cgdmin", "cgs"]
+    }
+  ]
+}

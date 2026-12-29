@@ -7,6 +7,9 @@ use serde::Serialize;
 use crate::catalog::Catalog;
 use crate::design::{Component, Design, Label, Measures};
 use crate::issue::Issue;
+use crate::piperine::PortDirection;
+use crate::wire_check::WireCheck;
+use crate::wire_types::Drivers;
 
 /// The name of the reference net.
 pub const GROUND: &str = "gnd";
@@ -22,6 +25,10 @@ pub struct Terminal {
     pub port: String,
     /// Its place.
     pub at: [i32; 2],
+    /// The id of its wire type.
+    pub wire_type: String,
+    /// Whether it gives the value of its net, as an output of a type with a direction does.
+    pub drives: bool,
 }
 
 /// A net: what is joined.
@@ -35,9 +42,19 @@ pub struct Net {
     pub terminals: Vec<String>,
     /// The places of its wires in the design.
     pub wires: Vec<usize>,
+    /// The id of its wire type, the highest rank among what is on it.
+    pub wire_type: String,
 }
 
 impl Net {
+    /// Whether no direction applies to the net, so that a lone terminal on it is a fault of connection alone.
+    fn wire_type_drivers_none(&self, catalog: &Catalog) -> bool {
+        catalog
+            .wire_types
+            .of(&self.wire_type)
+            .is_none_or(|found| found.drivers == Drivers::Any)
+    }
+
     /// What the net is called to a person: its label, or else its first terminal.
     pub fn called(&self) -> String {
         match self.terminals.first() {
@@ -102,15 +119,15 @@ impl Joins {
 
 /// What one set of joined points holds.
 #[derive(Default)]
-struct Group {
+pub(crate) struct Group {
     /// Places of terminals in the list of terminals.
-    terminals: Vec<usize>,
+    pub(crate) terminals: Vec<usize>,
     /// Places of wires.
-    wires: Vec<usize>,
+    pub(crate) wires: Vec<usize>,
     /// Places of labels.
-    labels: Vec<usize>,
+    pub(crate) labels: Vec<usize>,
     /// Whether a ground is on it.
-    grounded: bool,
+    pub(crate) grounded: bool,
 }
 
 /// The sets as they are filled, in the order they are first met.
@@ -151,21 +168,26 @@ impl NaturalOrder {
 impl Netlist {
     /// The terminals of `component`, in the order of its symbol's pins; none for an unknown part.
     pub fn terminals(component: &Component, catalog: &Catalog) -> Vec<Terminal> {
-        let Some(part) = catalog.part(&component.part) else {
-            return Vec::new();
-        };
-        let Some(symbol) = catalog.symbols.get(&part.symbol) else {
-            return Vec::new();
-        };
-        symbol
-            .pins
-            .iter()
-            .zip(&part.ports)
-            .map(|(pin, port)| Terminal {
-                id: format!("{}.{port}", component.name),
-                component: component.name.clone(),
-                port: port.clone(),
-                at: Netlist::placed(component, *pin),
+        let module = catalog.module(&component.model);
+        catalog
+            .pins(component)
+            .into_iter()
+            .map(|(port, pin)| {
+                let spec = module.and_then(|module| module.port(&port));
+                let wire_type = spec.and_then(|spec| catalog.wire_types.named_by(&spec.nature));
+                let drives = wire_type.is_some_and(|found| found.drivers == Drivers::One)
+                    && spec.is_some_and(|spec| spec.direction == Some(PortDirection::Out));
+                Terminal {
+                    id: format!("{}.{port}", component.name),
+                    component: component.name.clone(),
+                    at: Netlist::placed(component, pin),
+                    port,
+                    wire_type: wire_type.map_or_else(
+                        || catalog.wire_types.grounds_and_supplies.clone(),
+                        |found| found.id.clone(),
+                    ),
+                    drives,
+                }
             })
             .collect()
     }
@@ -188,6 +210,14 @@ impl Netlist {
         cross == 0 && within(point[0], x1, x2) && within(point[1], y1, y2)
     }
 
+    /// The place of the wire read by what only looks at `at`, and so joins nothing there (SE-15): the upright one
+    /// through it, else a level one. The front end's `Connectivity.netAt` is its twin.
+    fn wire_read(design: &Design, at: [i32; 2]) -> Option<usize> {
+        let through = || (0..design.wires.len()).filter(|place| Netlist::lies_on(design.wires[*place], at));
+        let upright = through().find(|place| design.wires[*place][0] == design.wires[*place][2]);
+        upright.or_else(|| through().next())
+    }
+
     /// The nets of `design`.
     pub fn of(design: &Design, catalog: &Catalog) -> Netlist {
         let mut components: Vec<&Component> = design.components.iter().collect();
@@ -196,21 +226,21 @@ impl Netlist {
             .iter()
             .flat_map(|component| Netlist::terminals(component, catalog))
             .collect();
-        let groups = Netlist::groups(design, &terminals);
+        let groups = Netlist::groups(design, &terminals, true);
         let mut netlist = Netlist::default();
-        netlist.name_nets(design, &terminals, groups);
+        netlist.name_nets(design, catalog, &terminals, groups);
         netlist.find_faults(design, catalog, &terminals);
         netlist
     }
 
-    /// The sets of joined points, those with terminals first and in their order.
-    fn groups(design: &Design, terminals: &[Terminal]) -> Vec<Group> {
+    /// The sets of joined points, those with terminals first and in their order; `named` joins too what labels of one
+    /// name and grounds join.
+    pub(crate) fn groups(design: &Design, terminals: &[Terminal], named: bool) -> Vec<Group> {
         let points: Vec<[i32; 2]> = terminals
             .iter()
             .map(|terminal| terminal.at)
             .chain(design.labels.iter().map(|label| label.at))
             .chain(design.grounds.iter().copied())
-            .chain(design.probes.iter().filter_map(|probe| probe.at))
             .chain(
                 design
                     .wires
@@ -226,7 +256,9 @@ impl Netlist {
                 joins.join(start, node);
             }
         }
-        Netlist::join_names(design, &mut joins);
+        if named {
+            Netlist::join_names(design, &mut joins);
+        }
         Netlist::collect(design, terminals, &mut joins)
     }
 
@@ -266,7 +298,7 @@ impl Netlist {
     }
 
     /// Names every set that has a terminal, and notes what names each voltage probe and terminal.
-    fn name_nets(&mut self, design: &Design, terminals: &[Terminal], groups: Vec<Group>) {
+    fn name_nets(&mut self, design: &Design, catalog: &Catalog, terminals: &[Terminal], groups: Vec<Group>) {
         let mut used: Vec<&str> = design.labels.iter().map(|label| label.name.as_str()).collect();
         used.extend(design.components.iter().map(|component| component.name.as_str()));
         let mut number = 0;
@@ -288,8 +320,10 @@ impl Netlist {
                     }
                 },
             };
+            let wire_type = WireCheck::type_of(design, catalog, terminals, &group);
             let net = Net {
                 name,
+                wire_type,
                 made,
                 terminals: group
                     .terminals
@@ -301,17 +335,24 @@ impl Netlist {
             for terminal in &net.terminals {
                 self.terminal_nets.insert(terminal.clone(), net.name.clone());
             }
-            self.note_probes(design, terminals, &group.terminals, &net);
+            let grounds = design.grounds.iter().copied().filter(|_| group.grounded);
+            let points: Vec<[i32; 2]> = group
+                .terminals
+                .iter()
+                .map(|place| terminals[*place].at)
+                .chain(labels.iter().map(|label| label.at))
+                .chain(grounds)
+                .collect();
+            self.note_probes(design, &points, &net);
             self.nets.push(net);
         }
     }
 
-    /// Notes the voltage probes that sit on `net`.
-    fn note_probes(&mut self, design: &Design, terminals: &[Terminal], members: &[usize], net: &Net) {
-        let on_net = |at: [i32; 2]| {
-            net.wires.iter().any(|place| Netlist::lies_on(design.wires[*place], at))
-                || members.iter().any(|place| terminals[*place].at == at)
-                || (net.name == GROUND && design.grounds.contains(&at))
+    /// Notes the voltage probes that read `net`, whose terminals, labels and grounds are at `points`.
+    fn note_probes(&mut self, design: &Design, points: &[[i32; 2]], net: &Net) {
+        let on_net = |at: [i32; 2]| match Netlist::wire_read(design, at) {
+            Some(wire) => net.wires.contains(&wire),
+            None => points.contains(&at),
         };
         for probe in design.probes.iter().filter(|probe| probe.measures == Measures::Voltage) {
             if probe.at.is_some_and(on_net) {
@@ -334,10 +375,14 @@ impl Netlist {
         }
     }
 
-    /// Terminals joined to nothing, no ground, and labels and probes on nothing.
+    /// Faults of types and of drive, terminals joined to nothing, no ground, and labels and probes on nothing.
     fn find_faults(&mut self, design: &Design, catalog: &Catalog, terminals: &[Terminal]) {
+        let check = WireCheck::new(design, catalog, terminals);
+        let joined = Netlist::groups(design, terminals, true);
+        self.issues.extend(check.joins(&joined));
+        self.issues.extend(check.drives(&joined));
         for net in &self.nets {
-            if net.name == GROUND || net.terminals.len() > 1 {
+            if net.name == GROUND || net.terminals.len() > 1 || !net.wire_type_drivers_none(catalog) {
                 continue;
             }
             let found = terminals.iter().find(|terminal| terminal.id == net.terminals[0]);
@@ -347,14 +392,15 @@ impl Netlist {
                     .push(Issue::element(&terminal.component, message).placed(terminal.at));
             }
         }
-        if !design
-            .grounds
-            .iter()
-            .any(|ground| Netlist::touches(design, terminals, *ground))
+        if check.needs_ground()
+            && !design
+                .grounds
+                .iter()
+                .any(|ground| Netlist::touches(design, terminals, *ground))
         {
             self.issues.push(Issue::sheet("The design has no ground"));
         }
-        self.find_loose_marks(design, terminals);
+        self.find_loose_marks(design, catalog, terminals);
     }
 
     /// Whether the part of `terminal` may be left with nothing on it.
@@ -371,8 +417,26 @@ impl Netlist {
             || terminals.iter().any(|terminal| terminal.at == at)
     }
 
+    /// Current probes on terminals through which no current flows.
+    fn refused_currents(design: &Design, catalog: &Catalog, terminals: &[Terminal]) -> Vec<Issue> {
+        let probes = design.probes.iter().filter(|probe| probe.measures == Measures::Current);
+        probes
+            .filter_map(|probe| {
+                let id = probe.terminal.as_ref()?;
+                let terminal = terminals.iter().find(|terminal| &terminal.id == id)?;
+                let found = catalog.wire_types.of(&terminal.wire_type)?;
+                if found.probe.current {
+                    return None;
+                }
+                let title = found.title.to_lowercase();
+                let message = format!("Probe `{}`: no current flows in a {title} wire", probe.name);
+                Some(Issue::element(&probe.name, message).placed(terminal.at))
+            })
+            .collect()
+    }
+
     /// Grounds, labels and probes that touch nothing.
-    fn find_loose_marks(&mut self, design: &Design, terminals: &[Terminal]) {
+    fn find_loose_marks(&mut self, design: &Design, catalog: &Catalog, terminals: &[Terminal]) {
         let touches = |at: [i32; 2]| Netlist::touches(design, terminals, at);
         for ground in design.grounds.iter().filter(|ground| !touches(**ground)) {
             self.issues
@@ -382,6 +446,8 @@ impl Netlist {
             let message = format!("Label `{}` is on no wire or terminal", label.name);
             self.issues.push(Issue::element(&label.name, message).placed(label.at));
         }
+        self.issues
+            .extend(Netlist::refused_currents(design, catalog, terminals));
         for probe in &design.probes {
             let found = match probe.measures {
                 Measures::Voltage => self.probe_nets.contains_key(&probe.name),

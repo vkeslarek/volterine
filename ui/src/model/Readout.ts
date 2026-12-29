@@ -3,6 +3,10 @@
 import { Connectivity } from "./Connectivity";
 import type { Segment } from "./Geometry";
 import { Keys, type Selection } from "./Keys";
+import { NetTypes } from "./NetTypes";
+import { Offers } from "./Offered";
+import type { Tool } from "./Tool";
+import type { WireType } from "./WireTypes";
 import type { Sheet } from "./Sheet";
 import type { Gesture } from "./Gesture";
 import { States, type State } from "./State";
@@ -12,6 +16,8 @@ export interface WireMark {
   readonly wire: Segment;
   /** `ground` for a wire of the reference net, `net` for one of the selected net, `selected` for the piece itself. */
   readonly state: string;
+  /** Its type; none for a wire that reaches no terminal. */
+  readonly type: WireType | undefined;
 }
 
 /** What is known of the net of a selected wire. */
@@ -21,6 +27,8 @@ export interface NetFacts {
   readonly ground: boolean;
   readonly labelled: boolean;
   readonly terminals: readonly string[];
+  /** The title of its type of wire; none for a net with nothing on it that has one. */
+  readonly type: string | undefined;
 }
 
 /** Readings of nets. */
@@ -30,6 +38,18 @@ export class Readout {
     const [only = ""] = selection;
     const kind = only.split(":")[0] ?? "";
     return selection.size === 1 ? kind.charAt(0).toUpperCase() + kind.slice(1) : `${String(selection.size)} elements`;
+  }
+
+  /** What each probe reads, by its name, where its wire carries no current: a value rather than a voltage. */
+  public static probes(sheet: Sheet): ReadonlyMap<string, string> {
+    const types = NetTypes.of(sheet);
+    return new Map(
+      sheet.design.probes.flatMap((probe): [string, string][] => {
+        const at = sheet.probeAt(probe);
+        const type = at === undefined ? undefined : types.at(at);
+        return type?.probe.current === false ? [[probe.name, "value"]] : [];
+      }),
+    );
   }
 
   /** Every wire with how it is drawn. */
@@ -44,12 +64,14 @@ export class Readout {
     const alone = selection.size === 1;
     return sheet.design.wires.map((wire) => {
       const net = nets.netOfWire(wire);
+      const type = NetTypes.of(sheet).typeOf(net);
       const states = [
+        type === undefined ? "loose" : "",
         nets.isGround(net) ? "ground" : "",
         alone && chosen.has(net) ? "net" : "",
         selection.has(Keys.wire(wire)) ? "selected" : "",
       ];
-      return { wire, state: states.filter(Boolean).join(" ") };
+      return { wire, state: states.filter(Boolean).join(" "), type };
     });
   }
 
@@ -61,7 +83,8 @@ export class Readout {
     const label = sheet.design.labels.find((each) => nets.netAt(each.at) === net);
     const ground = nets.isGround(net);
     const name = ground ? "gnd" : (label?.name ?? "");
-    return { name, ground, labelled: label !== undefined, terminals };
+    const type = NetTypes.of(sheet).ofWire(wire)?.title;
+    return { name, ground, labelled: label !== undefined, terminals, type };
   }
 
   /** What the keys and the pointer do now, short enough for one line of the smallest window. */
@@ -78,13 +101,13 @@ export class Readout {
     }
     switch (tool.kind) {
       case "place":
-        return "Click to place · R turn · X Y flip · Esc stop";
+        return tool.tie === undefined
+          ? "Click to place · R turn · X Y flip · Esc stop"
+          : "Click to place it on the wire";
       case "paste":
         return "Click to paste · Esc drop";
       case "wire":
-        return tool.from === undefined
-          ? "Click where the wire starts · Esc stop"
-          : "Click to end or turn · Space other leg · Esc drop";
+        return Readout.wireHint(state, tool);
       case "probe":
         return "Click a terminal (current) or a wire (voltage) · Esc stop";
       case "ground":
@@ -94,6 +117,14 @@ export class Readout {
       case "select":
         return Readout.selectionHint(state);
     }
+  }
+
+  /** The hint of the wire tool: one thing to do, or the converter in view with its values. */
+  private static wireHint(state: State, tool: Extract<Tool, { kind: "wire" }>): string {
+    if (tool.offer !== undefined && state.catalog !== undefined) {
+      return Offers.said(state.catalog, tool.offer);
+    }
+    return tool.from === undefined ? "Click where the wire starts" : "Click to end or turn";
   }
 
   /** The hint of a drag of parts, marks or a wire. */

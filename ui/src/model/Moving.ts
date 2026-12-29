@@ -178,8 +178,8 @@ export class Moving {
   }
 
   /**
-   * The design after the move; nothing when it would part or join nets other than by an anchor laid on something. A
-   * voltage probe only looks: one that lands on something reads it there, and the wire that only it hung from goes.
+   * The design after the move; nothing when it would part nets, or join some. A turn or flip joins none. A shift joins
+   * only by an anchor laid on something, and never two terminals of one part. A voltage probe only looks: one that lands on something reads it there, and the wire that only it hung from goes.
    */
   public apply(): Edited | undefined {
     return this.looked() ?? this.chosen();
@@ -273,14 +273,20 @@ export class Moving {
     const after = this.sheet.trimmed({ ...design, components, wires, ...this.marked() });
     const lain = new SegmentIndex(after.wires);
     const still = rewired.still.filter((piece) => lain.through([piece[0], piece[1]]).length > 0);
-    if (!this.contacts(anchors, still).areAll(this.pairs(after, still))) {
+    // A turn or flip is not shown before it is made, and swaps the places of a part's own ends: it joins nothing.
+    const contacts = this.transform.reorients ? new Contacts() : this.contacts(anchors, still);
+    if (!contacts.areAll(this.pairs(after, still))) {
       return undefined;
     }
-    const inserted = this.sheet.inSeries(after, this.laidInSeries(components), still);
+    const series = this.transform.reorients ? [] : this.laidInSeries(components);
+    const inserted = this.sheet.inSeries(after, series, still);
     const edited = {
       design: Sheet.distinct(inserted === after ? after : this.sheet.normal(inserted)),
       keys: this.keys(inserted),
     };
+    if (!this.transform.reorients && this.shorts(edited.design)) {
+      return undefined;
+    }
     const old = new Set(staying);
     const kept = new Set(rewired.wires);
     const added = [...rewired.wires.filter((wire) => !old.has(wire)), ...drawn];
@@ -293,6 +299,23 @@ export class Moving {
       Intrusions.inward(added, inlets);
     const cost = added.reduce((sum, [x1, y1, x2, y2]) => sum + x2 - x1 + y2 - y1 + BEND, 0);
     return { edited, faults, cost };
+  }
+
+  /** Whether two terminals of one part that were apart share a net in `after`. */
+  private shorts(after: Design): boolean {
+    const later = Connectivity.of(new Sheet(after, this.sheet.catalog));
+    return this.sheet.design.components.some((component) => {
+      const ids = this.sheet.catalog.terminals(component).map((terminal) => terminal.id);
+      return ids.some((one, place) =>
+        ids
+          .slice(place + 1)
+          .some(
+            (other) =>
+              this.nets.netOfTerminal(one) !== this.nets.netOfTerminal(other) &&
+              later.netOfTerminal(one) === later.netOfTerminal(other),
+          ),
+      );
+    });
   }
 
   /** The terminals that moved, each with the step from it into its part. */
