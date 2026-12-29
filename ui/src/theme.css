@@ -2506,3 +2506,8 @@ rect.mark.terminal {
   width: 24px;
   background: linear-gradient(90deg, var(--ana), var(--accent));
 }
+
+/* A box beside its words is as wide as the box. */
+.popover input[type="checkbox"] {
+  width: auto;
+}
