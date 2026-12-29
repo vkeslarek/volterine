@@ -130,3 +130,50 @@ frequency compared. A band of no width, `total(onoise, 10, 10)`, is -0 V on any 
 
 Clippy of the core and the 14 tests of `measure` pass (10 s). The 354 model tests pass in 39 s, but in two runs of five one failed on this loaded machine; the one caught
 was `turns`, "keeps every net at each of eight steps", at its limit of 5 s. It is not of this branch. The browser tests were not run again.
+
+## Delivery 5, third time (6710f47)
+
+Verdict: **FAIL**, by one finding, which one condition should close. D5-7 is repaired. D5-6 is repaired for the ring, the ramp and a swing up to four times larger.
+
+### Finding
+
+**D5-8. `frequency` still gives some wrong numbers without a note** (rest of D5-6; AR-20, 5.7). The note looks only at the times between rises. A large
+swing beside small ones is spaced evenly, or there is one period and nothing to compare, and nothing is said. True: 20 kHz.
+
+| Curve | Range | Seen, without a note |
+| --- | --- | --- |
+| 1 V at 20 kHz on 7 V at 1 kHz, **a run of the simulator** | 1 ms | **2.00 kHz**, duty 50 % |
+| The same on 6 V | 1 ms; 0.3 to 1 ms | 2.00 kHz; 3.66 kHz |
+| The same on 5 V | 0.3 to 1 ms | 7.75 kHz (the whole 1 ms has the note) |
+| The same on 8 V | 1 ms; 0.3 to 1.3 ms | 2.00 kHz; 4.00 kHz |
+| 1 V at 20 kHz and 0.6 V at 60 kHz in phase, **a run of the simulator**; 55 to 90 % alike | 1 ms | **59.9 kHz** |
+
+2 and 4 kHz are the frequency of neither sine. The third harmonic was right with the rule before this one.
+
+In each the rises that are counted differ much in height (about 0.7 V and 2.2 V in the last row). A note, or a reason, when the heights differ by more
+than half would say it in all of them.
+
+### What was tried and holds
+
+| Curve, 20 kHz | Seen |
+| --- | --- |
+| Runs of the RLC ring at 19.86 kHz, voltage and current, five windows | 19.86 kHz in all; with 60 Ω, 19.42 kHz (true 19.43) or "less than one period" |
+| Dying sine and ring about 5 V | right |
+| PWM of 5, 50 and 95 %, ringing 10 to 60 % at 1 MHz, 400 kHz and 200 kHz, whole and in windows | frequency and duty right to 1e-3 |
+| Saws, triangle, rectified sine (full and half), crossover distortion, three phases rectified, ripple of a converter with and without the jump of its ESR | right |
+| AM of 15 and 80 % | right to 2e-3; at 95 %, 17.4 kHz with the note |
+| Oscillator starting up | right to 2e-3 |
+| Sine on a swing 3 and 4 times larger, on a ramp 5 times larger | right |
+| Ripple while the converter charges | "less than one period": honest, though the ripple is there |
+| `total` | outside, partly outside and without width: a reason, on a sweep to 10 GHz too; bands inside right to 1e-3 |
+
+### Limits, told by the note
+
+- **Noise.** 1 % of the amplitude is right on a sine; from 3 % on, the number is wrong with the note: 0.56 MHz at 3 %, 5.3 MHz at 5 %, 10 MHz at 10 % (white, at each of
+  60 000 points; with 2 000 points 29 and 76 kHz at 5 and 10 %). On a square wave 1 % already gives 131 kHz. The duty stays within 1.2 % throughout. The rule before gave 20 kHz at 2.5 %.
+- A dip in the middle of each level, from 10 % of the step, or a third harmonic of 25 to 50 %: 60 kHz, with the note.
+- Second harmonic of 40 % or more: 40 kHz, with the note.
+
+### Tests
+
+The 15 browser tests of `curves` and `measure` pass in 103 s, the slowest 15 s on a loaded machine; the 14 of `measure` in the core pass in 8 s.
