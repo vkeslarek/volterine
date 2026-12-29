@@ -326,7 +326,7 @@ describe("the hand on the sheet", () => {
     await bench.newProject("caption");
     await bench.place("Sine voltage", 4, 6);
     await bench.place("Resistor", 14, 2);
-    const caption = (name: string) => bench.page.locator(`.symbol.placed[data-name="${name}"] .value`).textContent();
+    const caption = (name: string) => bench.page.locator(`.symbol[data-name="${name}"] .value`).textContent();
     expect(await caption("V1")).toBe("1 V 1 kHz");
     await Hand.click(4, 6);
     await bench.enter(bench.field("Amplitude (V)"), "5");

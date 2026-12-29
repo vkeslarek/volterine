@@ -217,6 +217,8 @@ interface WrittenPart {
 interface WrittenSymbol {
   readonly pins: number[][];
   readonly box: number[];
+  /** Its strokes: a kind, then what it takes. */
+  readonly draw: (string | number)[][];
   readonly repeat?: { to: number };
 }
 

@@ -15,8 +15,35 @@ export interface Orientation {
   readonly mirror: boolean;
 }
 
+/** How far into a part the name of a pin stands at most, in grid steps. */
+const REACH = 2.8;
+
 /** Geometry on the grid. */
 export class Geometry {
+  /**
+   * The words of `strokes` that name the pin at `pin`: those that stand in line with it, a short way into `body` and off
+   * its middle, where signs of the whole part stand.
+   */
+  public static said(
+    strokes: readonly { readonly kind: string; readonly at?: Point; readonly text?: string }[],
+    pin: Point,
+    body: Box,
+  ): string | undefined {
+    const [outX, outY] = Geometry.facing(pin, body);
+    const middle = outX === 0 ? (body[1] + body[3]) / 2 : (body[0] + body[2]) / 2;
+    const found = strokes.flatMap((stroke) => {
+      if (stroke.kind !== "text" || stroke.at === undefined || stroke.text === undefined) {
+        return [];
+      }
+      const [x, y] = [stroke.at[0] - pin[0], stroke.at[1] - pin[1]];
+      const inward = -(x * outX + y * outY);
+      const aside = Math.abs(x * outY) + Math.abs(y * outX);
+      const centred = Math.abs((outX === 0 ? stroke.at[1] : stroke.at[0]) - middle) < 1;
+      return inward >= 0 && inward <= REACH && aside <= 0.5 && !centred ? [{ inward, text: stroke.text }] : [];
+    });
+    return found.toSorted((one, other) => one.inward - other.inward)[0]?.text;
+  }
+
   /**
    * The way out of `body` at `pin`: that of the side of the body the pin stands nearest to, a side to the left or right
    * before one above or below.

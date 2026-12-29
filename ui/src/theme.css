@@ -494,8 +494,8 @@ button.part[aria-pressed="true"] {
   fill: var(--muted);
 }
 
-.placed text.name,
-.placed text.value,
+:is(.placed, .lettering) text.name,
+:is(.placed, .lettering) text.value,
 .supply text.value,
 .label text,
 .probe text {
@@ -504,17 +504,17 @@ button.part[aria-pressed="true"] {
   fill: var(--fg);
 }
 
-.placed text.value {
+:is(.placed, .lettering) text.value {
   font-weight: 400;
   fill: var(--muted);
 }
 
-.placed text.middle,
+:is(.placed, .lettering) text.middle,
 .supply text.middle {
   text-anchor: middle;
 }
 
-.placed text.end {
+:is(.placed, .lettering) text.end {
   text-anchor: end;
 }
 
@@ -533,7 +533,7 @@ button.part[aria-pressed="true"] {
 }
 
 .symbol text,
-.placed text,
+:is(.placed, .lettering) text,
 .label text,
 .probe text {
   text-rendering: geometricPrecision;
@@ -2128,12 +2128,14 @@ rect.mark {
  * A pin with nothing on it: an arrowhead for one that has a direction, an open dot for one that has none, both in the
  * colour of its type. It grows when the sheet is small, never past a grid step.
  */
-.pin-reach {
-  fill: transparent;
+.pin-shape {
+  pointer-events: bounding-box;
+  transform: scale(min(1.4, max(1, calc(11 / var(--scale, 16)))));
 }
 
-.pin-mark {
-  transform: scale(min(1.4, max(1, calc(11 / var(--scale, 16)))));
+/* A bus is larger, as its wire is thicker. */
+.pin-shape.wide {
+  transform: scale(calc(1.45 * min(1.4, max(1, calc(11 / var(--scale, 16))))));
 }
 
 .pin .mark.terminal {

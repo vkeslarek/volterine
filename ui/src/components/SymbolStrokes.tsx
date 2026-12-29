@@ -1,15 +1,23 @@
 import type { SymbolShape } from "../model/Catalog";
 import { Geometry, type Orientation, type Point } from "../model/Geometry";
 
+/** Which of a symbol is drawn: its strokes, or the words on them. */
+export type Layer = "lines" | "letters";
+
 /** A symbol drawn at a place, in grid steps; its letters stay upright however it is turned. */
-export function SymbolStrokes(props: { shape: SymbolShape; orientation: Orientation; at: Point }) {
-  const { shape, orientation, at } = props;
+export function SymbolStrokes(props: {
+  shape: SymbolShape;
+  orientation: Orientation;
+  at: Point;
+  layer?: Layer | undefined;
+}) {
+  const { shape, orientation, at, layer } = props;
   const flip = orientation.mirror ? -1 : 1;
   const frame = `translate(${String(at[0])} ${String(at[1])}) rotate(${String(orientation.turn * 90)}) scale(${String(flip)} 1)`;
   return (
     <>
       <g transform={frame}>
-        {shape.draw.map((stroke, place) => {
+        {(layer === "letters" ? [] : shape.draw).map((stroke, place) => {
           switch (stroke.kind) {
             case "line":
             case "dashed": {
@@ -28,7 +36,7 @@ export function SymbolStrokes(props: { shape: SymbolShape; orientation: Orientat
           }
         })}
       </g>
-      {shape.draw.map((stroke, place) => {
+      {(layer === "lines" ? [] : shape.draw).map((stroke, place) => {
         if (stroke.kind !== "text" && stroke.kind !== "label" && stroke.kind !== "upright") {
           return null;
         }

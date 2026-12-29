@@ -30,11 +30,12 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
         {legs.map((leg) => (
           <line key={leg.join()} className="wire drawing" x1={leg[0]} y1={leg[1]} x2={leg[2]} y2={leg[3]} />
         ))}
-        <PlacedPart catalog={catalog} component={component} state="" />
+        <PlacedPart catalog={catalog} component={component} layer="lines" state="" />
         {catalog.terminals(component).map((terminal) => {
           const pin = OpenPins.mark(terminal, catalog.data.wireTypes);
           return <PinGlyph key={pin.id} pin={pin} type={catalog.data.wireTypes.of(pin.wireType)} />;
         })}
+        <PlacedPart catalog={catalog} component={component} layer="letters" state="" />
       </g>
     );
   }
@@ -59,10 +60,13 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
     return (
       <g className="ghost">
         {held.design.components.map((component) => (
-          <PlacedPart key={component.name} catalog={catalog} component={component} state="" />
+          <PlacedPart key={component.name} catalog={catalog} component={component} layer="lines" state="" />
         ))}
         <Wiring sheet={held} selection={new Set()} />
         <OpenPinMarks sheet={held} />
+        {held.design.components.map((component) => (
+          <PlacedPart key={component.name} catalog={catalog} component={component} layer="letters" state="" />
+        ))}
       </g>
     );
   }

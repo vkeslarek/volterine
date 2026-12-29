@@ -4,11 +4,24 @@ import type { Catalog } from "./Catalog";
 import { Caption } from "./Caption";
 import { Cover } from "./Cover";
 import type { Component, Design } from "./Design";
-import type { Box } from "./Geometry";
+import type { Box, Point } from "./Geometry";
 import type { Sheet } from "./Sheet";
 
 /** The width of a letter of the sheet's text, in grid steps. */
 const LETTER = 0.57;
+
+/** Half the side of the square the mark of a pin takes, its ring included, in grid steps. */
+const MARK = 0.55;
+
+/** How far a line is pushed at a time, and how often at most. */
+const STEP = 0.25;
+const STEPS = 16;
+
+/** How many steps the name and the values of a part are pushed away from it, to stand clear of pins. */
+export interface Push {
+  readonly name: number;
+  readonly values: number;
+}
 
 /** A line of text on the sheet: its anchor point, which end of it or its middle stands there, and the words. */
 export interface Line {
@@ -22,6 +35,7 @@ export interface Line {
 export interface Lines {
   readonly name: Line;
   readonly values: readonly Line[];
+  readonly push: Push;
 }
 
 /** The lines beside a part. */
@@ -42,11 +56,6 @@ export class PartText {
     return found;
   }
 
-  /** Whether the lines of the part of identity `id` stand left of it on `sheet`. */
-  public static leftward(sheet: Sheet, id: string): boolean {
-    return PartText.placed(sheet).get(id)?.name.anchor === "end";
-  }
-
   /** What a line of text covers. */
   public static box({ x, y, anchor, text }: Line): Box {
     const wide = text.length * LETTER;
@@ -54,8 +63,30 @@ export class PartText {
     return [x - before, y - 0.75, x - before + wide, y + 0.2];
   }
 
-  /** The name and the values of `component`: over and under it, or beside it, as {@link Caption.place} says. */
-  public static of(component: Component, catalog: Catalog, left = false): Lines {
+  /** The squares the pins of `components` take, with their marks. */
+  public static pins(components: readonly Component[], catalog: Catalog): Cover {
+    const taken = new Cover();
+    for (const component of components) {
+      for (const {
+        at: [x, y],
+      } of catalog.terminals(component)) {
+        taken.add([x - MARK, y - MARK, x + MARK, y + MARK]);
+      }
+    }
+    return taken;
+  }
+
+  /**
+   * The name and the values of `component`: over and under it, or beside it, as {@link Caption.place} says, and pushed
+   * away from it until they stand on none of the pins `taken`; `push` when that was worked out before.
+   */
+  public static of(
+    component: Component,
+    catalog: Catalog,
+    left = false,
+    push?: Push,
+    taken: Cover = PartText.pins([component], catalog),
+  ): Lines {
     const box = catalog.bounds(component);
     const [from, , , bottom] = box;
     const pins = catalog.terminals(component).map((terminal) => terminal.at);
@@ -64,15 +95,39 @@ export class PartText {
     const anchor = over ? "middle" : side;
     const x = !over && left ? from - 0.3 : at[0];
     const y = at[1];
+    const name: Line = { x, y, anchor, text: component.name };
+    const values: readonly Line[] = Caption.lines(component, catalog).map((text, place) => ({
+      x,
+      y: (over ? bottom + 1 : y + 1.1) + place * 1.1,
+      anchor,
+      text,
+    }));
+    // Away from the part: up and down from over and under it, outwards from beside it.
+    const beside: Point = [left ? -STEP : STEP, 0];
+    const up: Point = over ? [0, -STEP] : beside;
+    const down: Point = over ? [0, STEP] : beside;
+    const steps = push ?? { name: PartText.clear([name], up, taken), values: PartText.clear(values, down, taken) };
     return {
-      name: { x, y, anchor, text: component.name },
-      values: Caption.lines(component, catalog).map((text, place) => ({
-        x,
-        y: (over ? bottom + 1 : y + 1.1) + place * 1.1,
-        anchor,
-        text,
-      })),
+      name: PartText.moved(name, up, steps.name),
+      values: values.map((line) => PartText.moved(line, down, steps.values)),
+      push: steps,
     };
+  }
+
+  /** The line `steps` times `by` further. */
+  private static moved(line: Line, [x, y]: Point, steps: number): Line {
+    return { ...line, x: line.x + x * steps, y: line.y + y * steps };
+  }
+
+  /** The fewest steps `by` that leave every one of `lines` clear of `taken`; none when no number does. */
+  private static clear(lines: readonly Line[], by: Point, taken: Cover): number {
+    for (let steps = 0; steps <= STEPS; steps += 1) {
+      const free = lines.every((line) => line.text === "" || taken.free(PartText.box(PartText.moved(line, by, steps))));
+      if (free) {
+        return steps;
+      }
+    }
+    return 0;
   }
 
   /** Lays every part's lines, then moves to the left those that a wire runs over. */
@@ -91,7 +146,10 @@ export class PartText {
     ]) {
       drawn.add(box);
     }
-    const laid = new Map(design.components.map((each) => [each.id, PartText.of(each, catalog, false)]));
+    const pins = PartText.pins(design.components, catalog);
+    const laid = new Map(
+      design.components.map((each) => [each.id, PartText.of(each, catalog, false, undefined, pins)]),
+    );
     for (const component of design.components) {
       drawn.add(catalog.bounds(component));
       PartText.boxes(laid.get(component.id)).forEach((box) => {
@@ -100,7 +158,7 @@ export class PartText {
     }
     for (const component of design.components) {
       const right = PartText.boxes(laid.get(component.id));
-      const other = PartText.of(component, catalog, true);
+      const other = PartText.of(component, catalog, true, undefined, pins);
       const upright = other.name.anchor === "end";
       const crossed = right.some((box) => !wires.free(box));
       const left = PartText.boxes(other);

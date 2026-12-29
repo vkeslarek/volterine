@@ -2,14 +2,19 @@ import { Ink } from "../model/Ink";
 import type { OpenPin } from "../model/OpenPins";
 import type { WireType } from "../model/WireTypes";
 
-/** How much larger the arrowhead of a bus is, as its wire is thicker. */
-const WIDE = 1.45;
+/** The arrowhead by the degrees it points at from the right: turned here, so that the mark is one shape. */
+const HEADS: Readonly<Record<number, string>> = {
+  0: "M-0.32 -0.32 L0.34 0 L-0.32 0.32 Z",
+  90: "M0.32 -0.32 L0 0.34 L-0.32 -0.32 Z",
+  180: "M0.32 0.32 L-0.34 0 L0.32 -0.32 Z",
+  270: "M-0.32 0.32 L0 -0.34 L0.32 0.32 Z",
+};
 
 /** The mark of an open pin, which says what it is when pointed at. */
 export function PinGlyph(props: { pin: OpenPin; type: WireType | undefined }) {
   const { pin, type } = props;
   const [x, y] = pin.at;
-  const size = pin.width > 1 ? WIDE : 1;
+  const shape = `mark terminal pin-shape${pin.width > 1 ? " wide" : ""}`;
   return (
     <g
       className={`pin ${pin.form}${pin.width > 1 ? " bus" : ""}${pin.faulty ? " faulty" : ""}`}
@@ -18,19 +23,8 @@ export function PinGlyph(props: { pin: OpenPin; type: WireType | undefined }) {
       transform={`translate(${String(x)} ${String(y)})`}
     >
       <title>{pin.words}</title>
-      <circle className="pin-reach" r={0.45} />
-      <g className="pin-mark">
-        {pin.faulty ? <circle className="pin-fault" r={0.55} /> : null}
-        {pin.form === "dot" ? (
-          <circle className="mark terminal" r={0.26} />
-        ) : (
-          <path
-            className="mark terminal"
-            d="M-0.32 -0.32 L0.34 0 L-0.32 0.32 Z"
-            transform={`rotate(${String(pin.pointing)}) scale(${String(size)})`}
-          />
-        )}
-      </g>
+      {pin.faulty ? <circle className="pin-fault pin-shape" r={0.55} /> : null}
+      {pin.form === "dot" ? <circle className={shape} r={0.26} /> : <path className={shape} d={HEADS[pin.pointing]} />}
     </g>
   );
 }

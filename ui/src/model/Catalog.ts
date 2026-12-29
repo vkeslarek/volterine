@@ -191,6 +191,8 @@ export interface Waveforms {
 export interface Terminal {
   readonly id: string;
   readonly port: string;
+  /** The name the symbol shows at it, else that of the port. */
+  readonly shown: string;
   readonly at: Point;
   /** The id of its wire type. */
   readonly wireType: string;
@@ -462,7 +464,8 @@ export class Catalog {
       const pointing = (Math.round(((drives ? outward : outward + Math.PI) * 2) / Math.PI) * 90 + 360) % 360;
       const width = spec === undefined ? 1 : (sizing?.width(port, spec.nature) ?? 1);
       const id = `${component.name}.${port}`;
-      return { id, port, at, wireType: type?.id ?? wireTypes.marks, drives, pointing, width };
+      const shown = (shape === undefined ? undefined : Geometry.said(shape.draw, pin, body)) ?? port;
+      return { id, port, shown, at, wireType: type?.id ?? wireTypes.marks, drives, pointing, width };
     });
   }
 
