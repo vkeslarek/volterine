@@ -11,7 +11,7 @@ use crate::issue::Issue;
 use crate::kept_names::KeptNames;
 use crate::library::{CarriedFile, Library};
 use crate::loops::Loops;
-use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
+use crate::netlist::{GROUND, NaturalOrder, Net, Netlist, Terminal};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
 use crate::results::manifest::SignalKind;
@@ -400,7 +400,12 @@ impl<'catalog> Generator<'catalog> {
                 continue;
             }
             let terminals = Netlist::terminals(component, self.catalog).into_iter();
-            for terminal in terminals.filter(|terminal| netlist.carries_current(&terminal.id, self.catalog)) {
+            // A signal that reads a node of the circuit draws nothing from it: there is no current to meter.
+            let draws = |terminal: &Terminal| {
+                let own = self.catalog.wire_types.of(&terminal.wire_type);
+                own.is_none_or(|kind| kind.probe.current) && netlist.carries_current(&terminal.id, self.catalog)
+            };
+            for terminal in terminals.filter(draws) {
                 let stem = format!("{}_{}", terminal.component, terminal.port);
                 let meter = TerminalMeter {
                     instance: free(format!("{stem}_meter")),

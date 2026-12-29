@@ -48,6 +48,11 @@ impl Curves {
         curves
     }
 
+    /// The time of the last row.
+    pub fn last(&self) -> f64 {
+        self.time.last().copied().unwrap_or_default()
+    }
+
     /// The values of the probe `name`.
     pub fn values(&self, name: &str) -> &[f64] {
         let found = self.traces.iter().find(|trace| trace.0 == name);

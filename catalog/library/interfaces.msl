@@ -1,0 +1,392 @@
+//! The parts between the circuit, signals and logic but for the logic input and output: comparators, codes of N bits,
+//! samples, pulse widths and the sensors and sources that take a quantity of the circuit to a signal and back.
+
+use crate::converters::{LogicInput, LogicOutput};
+use crate::discrete::closing;
+use crate::logic::{timed, Started};
+use crate::sources::paced;
+
+/// High while `plus` is above `minus`, the hysteresis apart.
+pub module Comparator(plus: VSignal, minus: VSignal, out d: Bit = false) {
+    /// Width of the hysteresis.
+    hysteresis: f64 = 0.0 where hysteresis >= 0.0;
+    /// Delay from the inputs to the output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for Comparator {
+    potential(over) +> v(plus) - v(minus) - hysteresis / 2.0;
+    potential(under) +> v(minus) - v(plus) - hysteresis / 2.0;
+}
+
+digital for Comparator {
+    on rises {
+        d <- true after timed(delay, false);
+    }
+    on falls {
+        d <- false after timed(delay, false);
+    }
+}
+
+/// A logic input and a logic output in a row: a node of the circuit repeated between two voltages of its own.
+pub module LevelShifter(a: Electrical, y: Electrical) {
+    /// Threshold of the input [V].
+    threshold: f64 = 2.5;
+    /// Width of the hysteresis [V].
+    hysteresis: f64 = 0.1 where hysteresis >= 0.0;
+    /// Voltage of a low level out [V].
+    low: f64 = 0.0;
+    /// Voltage of a high level out [V].
+    high: f64 = 3.3;
+    /// Output resistance [ohm].
+    output_resistance: f64 = 50.0 where output_resistance > 0.0;
+    /// Delay from input to output [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    /// Rise and fall time of the output [s].
+    edge_time: f64 = 1n where edge_time > 0.0;
+    signal d: Bit;
+    signal held: Bit = false;
+    let sense = LogicInput(a, d) { threshold: threshold, hysteresis: hysteresis };
+    let drive = LogicOutput(d, y, held) {
+        low: low,
+        high: high,
+        output_resistance: output_resistance,
+        delay: delay,
+        edge_time: edge_time,
+    };
+}
+
+analog for LevelShifter {
+    // The input draws nothing: said, so that the current of the part reads 0.
+    i(a) +> 0.0;
+}
+
+/// How the numbers of a code stand for a range: from nought, or in two's complement about its middle.
+pub enum CodeKind { Plain, TwosComplement }
+
+/// What turns a number from the bottom of a range into its code, and back: the highest bit, in two's complement.
+pub fn flipped(coding: CodeKind, steps: u64) -> u64 {
+    match coding { CodeKind::Plain => 0, CodeKind::TwosComplement => steps / 2 }
+}
+
+/// The step of `steps` that `value` lies in between `low` and `high`, held to the range.
+pub fn step_of(value: f64, low: f64, high: f64, steps: u64) -> u64 {
+    let step = ((value - low) / (high - low) * steps as f64).floor();
+    step.clamp(0.0, (steps - 1) as f64) as u64
+}
+
+/// The code of `a` between `low` and `high`, taken at each rising edge of `clk`.
+pub module Adc<const N: usize>(a: Electrical, in clk: Bit, out code: Bit<UInt<N>> = 0 as UInt<N>) {
+    /// The lowest input [V].
+    low: f64 = 0.0;
+    /// The highest input [V].
+    high: f64 = 5.0 where high > low;
+    /// How the codes stand for the range.
+    coding: CodeKind = CodeKind::Plain;
+    /// Delay from the edge to the code [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital<N> for Adc<N> {
+    on clk.rise() {
+        if now() > 0.0 || started {
+            let steps: u64 = 1 << N;
+            let taken = step_of(v(a), low, high, steps) ^ flipped(coding, steps);
+            code <- taken as UInt<N> after if delay > 1p { delay } else { 1p };
+        }
+    }
+}
+
+/// The code of `a` between nought and `reference`, or about nought in two's complement, at each rising edge of `clk`.
+pub module AdcReference<const N: usize>(a: Electrical, reference: Electrical, in clk: Bit, out code: Bit<UInt<N>> = 0 as UInt<N>) {
+    /// How the codes stand for the range.
+    coding: CodeKind = CodeKind::Plain;
+    /// Delay from the edge to the code [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital<N> for AdcReference<N> {
+    on clk.rise() {
+        if (now() > 0.0 || started) && v(reference) > 0.0 {
+            let steps: u64 = 1 << N;
+            let low = match coding { CodeKind::Plain => 0.0, CodeKind::TwosComplement => -v(reference) / 2.0 };
+            let taken = step_of(v(a), low, low + v(reference), steps) ^ flipped(coding, steps);
+            code <- taken as UInt<N> after if delay > 1p { delay } else { 1p };
+        }
+    }
+}
+
+/// `low` and `code` steps of the range above it.
+pub module Dac<const N: usize>(in code: Bit<UInt<N>>, y: VSignal) {
+    /// The lowest output.
+    low: f64 = 0.0;
+    /// The highest output; the last code is one step below it.
+    high: f64 = 5.0;
+    /// How the codes stand for the range.
+    coding: CodeKind = CodeKind::Plain;
+    /// How long the output takes to a new value [s].
+    settling: f64 = 1u where settling >= 0.0;
+    signal step: Bit<f64> = 0.0;
+    signal value: Bit<UInt<N>>;
+    value = code;
+    let time = if settling > 1p { settling } else { 1p };
+    let moving = transition(step, 0.0, time, time);
+}
+
+digital<N> for Dac<N> {
+    on value.changed() || init() {
+        step <- ((value as u64) ^ flipped(coding, 1 << N)) as f64;
+    }
+}
+
+analog<N> for Dac<N> {
+    potential(y) +> low + moving * (high - low) / (1 << N) as f64;
+    if moving != step {
+        bound_step(paced(time / 200.0));
+    }
+}
+
+/// `code` steps of `reference` above nought, or about nought in two's complement.
+pub module DacReference<const N: usize>(in code: Bit<UInt<N>>, reference: Electrical, y: VSignal) {
+    /// How the codes stand for the range.
+    coding: CodeKind = CodeKind::Plain;
+    /// How long the output takes to a new code [s].
+    settling: f64 = 1u where settling >= 0.0;
+    signal share: VSignal;
+    let core = Dac::<N>(code, share) {
+        low: match coding { CodeKind::Plain => 0.0, CodeKind::TwosComplement => -0.5 },
+        high: match coding { CodeKind::Plain => 1.0, CodeKind::TwosComplement => 0.5 },
+        coding: coding,
+        settling: settling,
+    };
+}
+
+analog<N> for DacReference<N> {
+    potential(y) +> v(share) * v(reference);
+}
+
+/// When a sample and hold follows its input.
+pub enum SampleAt { RisingEdge, WhileHigh }
+
+/// The input as it was at the last rising edge of `clk`, or the input while `clk` is high and then as it was.
+pub module SampleHold(u: VSignal, in clk: Bit, y: VSignal) {
+    /// When it takes its input.
+    samples: SampleAt = SampleAt::RisingEdge;
+    /// Delay from the edge to the output [s]. A 0 acts as 1 ps.
+    delay: f64 = 1n where delay >= 0.0;
+    signal held: Bit<f64> = 0.0;
+    signal follows: Bit = false;
+    signal started: Bit;
+    let start = Started(started);
+}
+
+digital for SampleHold {
+    on settle() && is_static() {
+        held <- v(u);
+        follows <- clk && match samples { SampleAt::RisingEdge => false, SampleAt::WhileHigh => true };
+    }
+    on clk.changed() {
+        if now() > 0.0 || started {
+            let takes = match samples { SampleAt::RisingEdge => clk.rise(), SampleAt::WhileHigh => !clk };
+            if takes {
+                held <- v(u) after if delay > 1p { delay } else { 1p };
+            }
+            follows <- clk && match samples { SampleAt::RisingEdge => false, SampleAt::WhileHigh => true } after if delay > 1p { delay } else { 1p };
+        }
+    }
+}
+
+analog for SampleHold {
+    potential(y) +> if follows { v(u) } else { held };
+}
+
+/// The carrier a duty is compared with.
+pub enum Carrier { Sawtooth, Triangle }
+
+/// Pulses of a period whose share high is the duty, taken at the start of each period: at the start of the period with
+/// a sawtooth, in its middle with a triangle. `q_n` is the complement, and after each change of level both stay low
+/// for the dead time. At an operating point `q` is low; the first period starts at time 0.
+pub module Pwm(duty: VSignal, out q: Bit, out q_n: Bit) {
+    /// Frequency of the pulses [Hz].
+    frequency: f64 = 20k where frequency > 0.0;
+    /// The carrier.
+    carrier: Carrier = Carrier::Sawtooth;
+    /// The value of the duty that is all of a period.
+    full: f64 = 1.0 where full > 0.0;
+    /// How long both outputs stay low after a change of level [s].
+    dead_time: f64 = 0.0 where dead_time >= 0.0;
+    signal want: Bit = false;
+    signal changes: Bit<u32> = 0;
+    signal settled: Bit<u32> = 0;
+    q = want && (dead_time <= 0.0 || settled == changes);
+    q_n = !want && (dead_time <= 0.0 || settled == changes);
+    let period = 1.0 / frequency;
+    let first = at(1p);
+    // The one mechanism of the sampled blocks: a duty that a sampled controller sets at the period's instant is taken.
+    let starts = every(closing(period), period);
+}
+
+digital for Pwm {
+    on first || starts {
+        let share = (v(duty) / full).clamp(0.0, 1.0);
+        let from = match carrier { Carrier::Sawtooth => 0.0, Carrier::Triangle => (1.0 - share) * period / 2.0 };
+        let until = match carrier { Carrier::Sawtooth => share * period, Carrier::Triangle => (1.0 + share) * period / 2.0 };
+        let at_start = share >= 1.0 || (share > 0.0 && from <= 0.0);
+        let count = if at_start != want { changes + 1 } else { changes };
+        if at_start != want {
+            want <- at_start;
+            changes <- count;
+            settled <- count after dead_time.max(1p);
+        }
+        if share > 0.0 && share < 1.0 {
+            if from > 0.0 {
+                want <- true after from;
+                changes <- count + 1 after from;
+                settled <- count + 1 after from + dead_time.max(1p);
+                want <- false after until;
+                changes <- count + 2 after until;
+                settled <- count + 2 after until + dead_time.max(1p);
+            } else {
+                want <- false after until;
+                changes <- count + 1 after until;
+                settled <- count + 1 after until + dead_time.max(1p);
+            }
+        }
+    }
+}
+
+/// The pulses of `Pwm` for a duty given as a number of `N` bits, all ones being all of a period.
+pub module PwmBus<const N: usize>(in duty: Bit<UInt<N>>, out q: Bit, out q_n: Bit) {
+    /// Frequency of the pulses [Hz].
+    frequency: f64 = 20k where frequency > 0.0;
+    /// The carrier.
+    carrier: Carrier = Carrier::Sawtooth;
+    /// How long both outputs stay low after a change of level [s].
+    dead_time: f64 = 0.0 where dead_time >= 0.0;
+    signal share: VSignal;
+    let number = NumberFromBus::<N>(duty, share);
+    let pulses = Pwm(share, q, q_n) {
+        frequency: frequency,
+        carrier: carrier,
+        full: ((1 << N) - 1) as f64,
+        dead_time: dead_time,
+    };
+}
+
+/// A square wave whose frequency a signal sets; it starts high.
+pub module Vco(u: VSignal, out q: Bit = true) {
+    /// Frequency with no input [Hz].
+    centre: f64 = 1k where centre > 0.0;
+    /// Hertz for each unit of the input.
+    gain: f64 = 1k;
+    signal turns: VSignal;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+analog for Vco {
+    potential(turns) +> if is_static() { 0.0 } else { idt(centre + gain * v(u), 0.0) };
+    let wave = (2.0 * PI * v(turns)).sin();
+    potential(over) +> wave;
+    potential(under) +> -wave;
+    let fastest = (centre + gain * v(u)).abs().max(centre);
+    bound_step(paced(0.05 / fastest));
+}
+
+digital for Vco {
+    on rises {
+        q <- true;
+    }
+    on falls {
+        q <- false;
+    }
+}
+
+/// The voltage from `p` to `n` as a signal; it draws nothing.
+pub module VoltageSensor(p: Electrical, n: Electrical, y: VSignal) {
+    /// Signal for each volt.
+    gain: f64 = 1.0;
+}
+
+analog for VoltageSensor {
+    potential(y) +> gain * v(p, n);
+}
+
+/// The current from `p` to `n` through it as a signal; it drops nothing.
+pub module CurrentSensor(p: Electrical, n: Electrical, y: VSignal) {
+    /// Signal for each ampere.
+    gain: f64 = 1.0;
+}
+
+analog for CurrentSensor {
+    v(p, n) +> 0.0;
+    potential(y) +> gain * i(p, n);
+}
+
+/// A voltage source that a signal sets.
+pub module VoltageFromSignal(u: VSignal, p: Electrical, n: Electrical) {
+    /// Volts for each unit of the signal.
+    gain: f64 = 1.0;
+}
+
+analog for VoltageFromSignal {
+    v(p, n) +> gain * v(u);
+}
+
+/// A current source that a signal sets; the current goes from `p` through it to `n`.
+pub module CurrentFromSignal(u: VSignal, p: Electrical, n: Electrical) {
+    /// Amperes for each unit of the signal.
+    gain: f64 = 1.0;
+}
+
+analog for CurrentFromSignal {
+    i(p, n) +> gain * v(u);
+}
+
+/// The number on a bus as a signal.
+pub module NumberFromBus<const N: usize>(in bus: Bit<UInt<N>>, y: VSignal) {
+    /// Whether the number is in two's complement.
+    signed: bool = false;
+    let core = Dac::<N>(bus, y) {
+        low: if signed { -((1 << N) as f64) / 2.0 } else { 0.0 },
+        high: if signed { ((1 << N) as f64) / 2.0 } else { (1 << N) as f64 },
+        coding: if signed { CodeKind::TwosComplement } else { CodeKind::Plain },
+        settling: 0.0,
+    };
+}
+
+/// The nearest whole number of the signal on a bus, held to what the bits hold.
+pub module BusFromNumber<const N: usize>(u: VSignal, out q: Bit<UInt<N>> = 0 as UInt<N>) {
+    /// Whether the number is in two's complement.
+    signed: bool = false;
+    signal held: Bit<f64> = 0.0;
+    signal over: Tracked;
+    signal under: Tracked;
+    let rises = above(over);
+    let falls = above(under);
+}
+
+digital<N> for BusFromNumber<N> {
+    on rises || falls || init() {
+        let half = if signed { (1 << (N - 1)) as f64 } else { 0.0 };
+        let nearest = v(u).round().clamp(-half, (1 << N) as f64 - 1.0 - half);
+        held <- nearest;
+        let code = if nearest < 0.0 { nearest + (1 << N) as f64 } else { nearest };
+        q <- code as u64 as UInt<N>;
+    }
+}
+
+analog<N> for BusFromNumber<N> {
+    potential(over) +> v(u) - held - 0.5;
+    potential(under) +> held - 0.5 - v(u);
+}

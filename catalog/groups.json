@@ -16,5 +16,6 @@
   {"file": "maths", "title": "Maths"},
   {"file": "continuous", "title": "Continuous"},
   {"file": "discontinuities", "title": "Discontinuities"},
-  {"file": "discrete", "title": "Discrete"}
+  {"file": "discrete", "title": "Discrete"},
+  {"file": "measuring", "title": "Measuring"}
 ]

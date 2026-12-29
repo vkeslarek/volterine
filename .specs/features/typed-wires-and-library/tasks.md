@@ -128,3 +128,34 @@ there yet (6), digital logic tracks (4).
 | T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
 | T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
 | T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 6: tasks
+
+The converters of N bits, sample and hold, PWM, the sensors and the meters (design, sections 6 and 9). The new parts
+are in `interfaces.msl` and `measuring.msl`: `converters.msl` stays as it was, so that a project of before generates
+the same text.
+
+## Behaviours of this delivery
+
+- Comparator, level shifter, ADC and DAC of N bits (each also with a reference), sample and hold, oscillator set by a
+  signal, voltage and current sensors and sources, number and bus both ways.
+- PWM of a signal or of a bus: sawtooth or triangle, dead time between the outputs, 0 and all of a period; the duty
+  is taken at the start of each period, by the mechanism the sampled blocks share.
+- Mean and RMS over a window, peak and minimum hold, power, frequency, phase, duty, edge count, stop the run. A meter
+  gives a signal or a bus, which probes, plots and the values on the sheet read as any other.
+- What the operating point gives, and what a value at an edge does, is said in the part's help.
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | The two library files, their palettes, symbols, titles and the group Measuring | all | core `interfaces`: every part on one sheet against closed forms, a buck converter under a sampled controller among them |
+| T35 | On the sheet: a buck drawn with the palette, run and read | PWM, meters | browser `converters` |
+| T36 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+## Not in
+
+- The converter offered on the spot for a bus (ADC, DAC) and the comparator: the offer stays the logic input and
+  output.
+- A number on the sheet after a transient: the values on the sheet are those of an operating point.
+- The message of "Stop the run".
