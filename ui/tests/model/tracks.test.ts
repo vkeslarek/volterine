@@ -63,6 +63,17 @@ describe("tracks", () => {
     ]);
     const rows: Trace = { kind: "samples", x: new Float64Array([0, 0.5, 0.5, 1]), y: new Float64Array([5, 5, 9, 9]) };
     expect(Sample.bands(Sample.track(rows)).map(([, , , text]) => text)).toEqual(["0x5", "0x9"]);
+    // A bus that changes and comes back at one instant keeps a mark there.
+    const back: Trace = {
+      kind: "samples",
+      x: new Float64Array([0, 0.5, 0.5, 0.5, 1]),
+      y: new Float64Array([2, 2, 3, 2, 2]),
+    };
+    expect(Sample.bands(Sample.track(back))).toEqual([
+      ["value", 0, 500, "0x2"],
+      ["changing", 500, 501, undefined],
+      ["value", 500, 1000, "0x2"],
+    ]);
     const unknown: Trace = { kind: "samples", x: new Float64Array([0, 1]), y: new Float64Array([NaN, NaN]) };
     expect(Sample.bands(Sample.track(unknown, 1))).toEqual([["none", 0, 1000, "unknown"]]);
   });
@@ -83,6 +94,15 @@ describe("tracks", () => {
     };
     expect(Tracks.line(rows, states)).toMatchObject({ y: new Float64Array([1, 0.5, 0.5, 0]) });
     expect(Sample.bands(bit)).toEqual([["none", 500, 1000, "X"]]);
+  });
+
+  it("shorten a long value in its middle, and hold a level from row to row", () => {
+    expect(CursorFacts.short("0b10000000000000000000000000000101")).toBe("0b1000…00101");
+    const swept: Trace = { kind: "samples", x: new Float64Array([0, 1, 2]), y: new Float64Array([0, 1, 1]) };
+    expect(Tracks.stepped(swept)).toMatchObject({
+      x: new Float64Array([0, 1, 1, 2, 2]),
+      y: new Float64Array([0, 0, 1, 1, 1]),
+    });
   });
 
   it("list what a signal passed through when it changed several times at one instant", () => {
@@ -135,5 +155,9 @@ describe("tracks", () => {
     ]);
     const alone = PlotLayout.frames(plot(signals.slice(1)), summary, 800, 400, new Subjects(undefined));
     expect(alone.map((frame) => frame.kind)).toEqual(["track", "track"]);
+    // A long name keeps all its letters: the frames leave it the room.
+    const named = [Sample.signal("bit(v(counter_q), 0)", 3, 1)];
+    const roomy = PlotLayout.frames(plot(named), { ...summary, signals: named }, 800, 400, new Subjects(undefined));
+    expect(roomy.map((frame) => frame.box.left)).toEqual([144]);
   });
 });

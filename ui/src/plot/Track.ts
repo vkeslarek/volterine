@@ -51,10 +51,14 @@ export class Tracks {
     const found: Stretch[] = [];
     const take = (start: number, end: number, value: number | undefined) => {
       const [from, to] = [Math.max(0, x.share(start)), Math.min(1, x.share(end))];
+      const last = found.at(-1);
       if (!(to > from)) {
+        // Another value held for no time is kept as a change of no width: it would be lost between its neighbours.
+        if (start === end && from === to && last !== undefined && !Object.is(last.value, value)) {
+          found.push({ from, to, value: undefined });
+        }
         return;
       }
-      const last = found.at(-1);
       if (last !== undefined && Object.is(last.value, value) && from - last.to < 1e-9) {
         found[found.length - 1] = { from: last.from, to, value };
       } else {
@@ -80,6 +84,18 @@ export class Tracks {
       take(edge(place), edge(place + 1), Number.isNaN(least) || Number.isNaN(greatest) ? Number.NaN : held);
     });
     return found;
+  }
+
+  /** `trace` as a level holds it: each row's value until the next row, in every analysis. */
+  public static stepped(trace: Trace): Trace {
+    if (trace.kind !== "samples") {
+      return trace;
+    }
+    const last = trace.x.length - 1;
+    const rows = Math.max(0, 2 * last + 1);
+    const x = Float64Array.from({ length: rows }, (_, place) => trace.x[Math.ceil(place / 2)] ?? Number.NaN);
+    const y = Float64Array.from({ length: rows }, (_, place) => trace.y[Math.floor(place / 2)] ?? Number.NaN);
+    return { ...trace, x, y };
   }
 
   /** What is drawn of `track` in `box`: of a bus its values and changes, of a bit only where it has no value. */

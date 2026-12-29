@@ -22,6 +22,7 @@ pub(crate) struct Signal {
     terminals: &'static [&'static str],
     values: Vec<f64>,
     degrees: Option<Vec<f64>>,
+    bits: Option<u32>,
 }
 
 impl Signal {
@@ -33,6 +34,15 @@ impl Signal {
             terminals: &[],
             values,
             degrees: None,
+            bits: None,
+        }
+    }
+
+    /// The quantity as a digital signal of `bits`.
+    pub(crate) fn digital(self, bits: u32) -> Signal {
+        Signal {
+            bits: Some(bits),
+            ..self
         }
     }
 }
@@ -59,7 +69,7 @@ impl Written {
             columns.push(&signal.values);
             sources.push(ColumnSource::Value(place));
             let mut entry = SignalEntry {
-                bits: None,
+                bits: signal.bits,
                 name: signal.name.to_string(),
                 unit: signal.unit.to_string(),
                 kind: match signal.terminals {
@@ -299,6 +309,7 @@ impl Shape {
                     .map(|each| (each.1 + 180.0).rem_euclid(360.0) - 180.0)
                     .collect(),
             ),
+            bits: None,
         };
         let design = Design::empty();
         let written = Written::of(design, ("frequency", "Hz", true), &frequencies, vec![signal]);
@@ -898,7 +909,12 @@ fn a_level_is_stepped_edge_by_edge_taken_bit_by_bit_measured_and_written_as_its_
     // A count of two bits, one step each second, each change between two rows at one instant; a clock beside it.
     let at = [0.0, 1.0, 1.0, 1.5, 2.0, 2.0, 3.0, 3.0, 4.0];
     let count = [0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 40_000.0, 40_000.0];
-    let written = Written::timed(&at, vec![Signal::of("count", "", count.to_vec())]);
+    let clock = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+    let signals = vec![
+        Signal::of("count", "", count.to_vec()).digital(16),
+        Signal::of("clock", "", clock.to_vec()).digital(1),
+    ];
+    let written = Written::timed(&at, signals);
     let edge = |from: f64, toward: &str, within: f64| {
         let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
                             "column": 0, "at": from, "toward": toward, "within": within });
@@ -926,6 +942,15 @@ fn a_level_is_stepped_edge_by_edge_taken_bit_by_bit_measured_and_written_as_its_
     assert_eq!(written.number("maximum(count)").0, 40_000.0);
     // The lowest bit rises at 1 and falls at 2.
     assert_eq!(written.number("edges(bit(count, 0))").0, 2.0);
+    // Each change of a count of two bits is an edge, and what reads levels is refused of it, as is a bit it lacks.
+    assert_eq!(written.number("edges(count)").0, 3.0);
+    written.holds("delay(clock, count)", 0.75, "s", 1e-12);
+    for text in ["period(count)", "rise_time(count + 1)"] {
+        let said = written.fault(text).1;
+        assert!(said.contains("a bus is a count"), "{text}: {said}");
+    }
+    let said = written.fault("bit(count, 16)").1;
+    assert!(said.contains("bits 0 to 15"), "{said}");
     let asked = json!({ "directory": written.folder.path(), "analysis": "transient", "run": written.run,
                         "scale": "time", "changes": true,
                         "columns": [{ "title": "count", "column": 0, "whole": true }] });

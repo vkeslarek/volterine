@@ -113,6 +113,22 @@ pub enum Data {
     Complex(Vec<f64>, Vec<f64>),
 }
 
+/// What a curve that changes in steps holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steps {
+    /// A digital signal as it was recorded, of this many bits.
+    Signal(u32),
+    /// A number worked out from a bus.
+    Count,
+}
+
+impl Steps {
+    /// Whether it counts rather than being high or low.
+    pub fn counts(self) -> bool {
+        !matches!(self, Steps::Signal(1))
+    }
+}
+
 /// A value of an expression.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Value {
@@ -124,6 +140,8 @@ pub struct Value {
     pub bare: bool,
     /// What is to be said beside it: how much a mean hides.
     pub note: Option<String>,
+    /// What it holds in steps, when it comes of a digital signal.
+    pub steps: Option<Steps>,
 }
 
 impl Value {
@@ -134,6 +152,7 @@ impl Value {
             unit: Unit::NONE,
             bare: true,
             note: None,
+            steps: None,
         }
     }
 
@@ -144,6 +163,7 @@ impl Value {
             unit,
             bare: false,
             note: None,
+            steps: None,
         }
     }
 
@@ -154,6 +174,7 @@ impl Value {
             unit,
             bare: false,
             note: None,
+            steps: None,
         }
     }
 
@@ -213,7 +234,16 @@ impl Value {
             Some(rows) => Data::Real((0..rows).map(|row| join(left.at(row), right.at(row)).held()).collect()),
         };
         let note = left.note.clone().or_else(|| right.note.clone());
-        Value { data, unit, bare, note }
+        // What is made of a count counts too; what is made of bits alone is left to its levels.
+        let counted = [left.steps, right.steps].into_iter().flatten().any(Steps::counts);
+        let steps = counted.then_some(Steps::Count);
+        Value {
+            data,
+            unit,
+            bare,
+            note,
+            steps,
+        }
     }
 
     /// The value made row by row with `change`; complex when `complex` says so.

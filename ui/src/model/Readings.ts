@@ -30,6 +30,9 @@ export interface Fact {
   readonly text: string;
 }
 
+/** The most letters of a value in a column of the readout. */
+const WIDEST = 12;
+
 /** Writing what the cursors read. */
 export class CursorFacts {
   /** What stands where a measurement has no number. */
@@ -46,6 +49,11 @@ export class CursorFacts {
       return CursorFacts.written(value, unit);
     }
     return Number.isFinite(value) ? Levels.written(value, level.bits, level.form, level.states) : "—";
+  }
+
+  /** A value too long for its column, with its middle left out: both ends are what tells two apart. */
+  public static short(text: string): string {
+    return text.length <= WIDEST ? text : `${text.slice(0, WIDEST / 2)}…${text.slice(1 - WIDEST / 2)}`;
   }
 
   /** Whether a unit is written without a prefix. */

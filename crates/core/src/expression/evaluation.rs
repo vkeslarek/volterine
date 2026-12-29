@@ -7,8 +7,8 @@ use crate::expression::names::Names;
 use crate::expression::response::Response;
 use crate::expression::syntax::{Node, Operator, Span, Term};
 use crate::expression::unit::Unit;
-use crate::expression::value::{Complex, Data, Value};
-use crate::expression::waveform::{Periodic, Points};
+use crate::expression::value::{Complex, Data, Steps, Value};
+use crate::expression::waveform::{Edge, Periodic, Points};
 
 /// Why an expression gave no value.
 #[derive(Debug, Clone, PartialEq)]
@@ -210,6 +210,13 @@ impl Evaluation<'_> {
                 if !(0.0..64.0).contains(&which) || which.fract() != 0.0 {
                     return Err(arguments.wrong(1, "is the number of a bit, from 0."));
                 }
+                if let Some(Steps::Signal(bits)) = value.steps
+                    && which >= f64::from(bits)
+                {
+                    let last = bits.saturating_sub(1);
+                    let message = format!("asks for a bit that is not there: the signal has bits 0 to {last}.");
+                    return Err(arguments.wrong(1, message));
+                }
                 let step = which.exp2();
                 value.mapped(Unit::NONE, false, |number| {
                     Complex::real((number.real / step).floor().rem_euclid(2.0))
@@ -338,6 +345,15 @@ impl Evaluation<'_> {
         if needs == Needs::Frequency && arguments.function.name != "total" {
             return self.of_response(arguments, &scale);
         }
+        if arguments.value(0)?.steps.is_some_and(Steps::counts) {
+            let levels = matches!(
+                arguments.function.name,
+                "frequency" | "period" | "duty" | "rise_time" | "fall_time" | "overshoot" | "settling_time"
+            );
+            if levels {
+                return Err(arguments.wrong(0, "is of levels, and a bus is a count: take one bit, as `bit(x, 0)`."));
+            }
+        }
         self.of_points(arguments, &scale, unit)
     }
 
@@ -418,7 +434,10 @@ impl Evaluation<'_> {
             "frequency" => Evaluation::periodic(curve.period(), |period| 1.0 / period, Unit::HERTZ),
             "period" => Evaluation::periodic(curve.period(), |period| period, scale_unit),
             "duty" => Evaluation::periodic(curve.duty(), |share| share, Unit::PERCENT),
-            "edges" => number(curve.edges().map(|edges| edges.len() as f64), Unit::NONE),
+            "edges" => number(
+                self.edges(arguments, 0, &curve).map(|edges| edges.len() as f64),
+                Unit::NONE,
+            ),
             "rise_time" => number(curve.transition(false), scale_unit),
             "fall_time" => number(curve.transition(true), scale_unit),
             "overshoot" => number(curve.overshoot(), Unit::PERCENT),
@@ -426,7 +445,12 @@ impl Evaluation<'_> {
                 let band = arguments.number(1, Unit::PERCENT, 2.0)?;
                 number(curve.settling(band), scale_unit)
             }
-            "delay" => number(Evaluation::delay(&curve, &points(1)?), scale_unit),
+            "delay" => {
+                let other = points(1)?;
+                let first = self.edges(arguments, 0, &curve);
+                let next = self.edges(arguments, 1, &other);
+                number(first.and_then(|one| Evaluation::delay(&one, &next?)), scale_unit)
+            }
             _ => {
                 let root = Unit::SECOND.raised(-0.5).unwrap_or_default();
                 Ok(Value::number(curve.total_of_density(), unit.times(root)))
@@ -466,11 +490,20 @@ impl Evaluation<'_> {
         Ok(Some([from, to]))
     }
 
+    /// The edges of argument `place`, whose points are `points`: each change of a count, the passes of anything else.
+    fn edges(&self, arguments: &Arguments, place: usize, points: &Points) -> Result<Vec<Edge>, String> {
+        let counts = arguments
+            .values
+            .get(place)
+            .is_some_and(|value| value.0.steps.is_some_and(Steps::counts));
+        if counts { Ok(points.changes()) } else { points.edges() }
+    }
+
     /// From the first edge of `one` to the next edge of `two`, each half way.
-    fn delay(one: &Points, two: &Points) -> Result<f64, String> {
-        let first = one.edges()?.first().map(|edge| edge.middle);
+    fn delay(one: &[Edge], two: &[Edge]) -> Result<f64, String> {
+        let first = one.first().map(|edge| edge.middle);
         let first = first.ok_or_else(|| "The first curve has no whole edge in this range.".to_string())?;
-        let next = two.edges()?.into_iter().find(|edge| edge.middle >= first);
+        let next = two.iter().find(|edge| edge.middle >= first);
         let next = next.ok_or_else(|| "The second curve has no edge after the first one's.".to_string())?;
         Ok(next.middle - first)
     }

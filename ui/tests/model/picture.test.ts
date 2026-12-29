@@ -13,7 +13,10 @@ describe("a picture taken out", () => {
     const side = { scale: new AxisScale({ from: 0, to: 2 }), ticks: [{ value: 0, share: 0, label: "0" }], title: "V" };
     const svg = VectorPainter.svg({
       background: "white",
-      legend: [{ name: "a<b & c", colour: "red" }],
+      legend: [
+        { name: "a<b & c", colour: "red" },
+        { name: "bit(v(q8), 0)", colour: "blue" },
+      ],
       marks: [{ name: "A", x: 50, top: 0, bottom: 100 }],
       notes: ["rms(a) = 1 V"],
       picture: {
@@ -50,6 +53,9 @@ describe("a picture taken out", () => {
     expect(svg).toContain(">a&lt;b &amp; c</text>");
     expect(svg).toContain(">rms(a) = 1 V</text>");
     expect(svg).toContain('x1="50" x2="50"');
+    // The second name does not fit beside the first and takes a row of its own, above the panes.
+    expect(svg).toContain('<rect x="8" y="20"');
+    expect(svg).toContain("translate(0 32)");
   });
 });
 

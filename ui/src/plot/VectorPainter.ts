@@ -16,6 +16,8 @@ export interface PaintedMark {
   readonly x: number;
   readonly top: number;
   readonly bottom: number;
+  /** Whether its name is written here; it is when nothing says otherwise. */
+  readonly lettered?: boolean;
 }
 
 /** What a picture holds beyond the plot. */
@@ -36,8 +38,31 @@ const SHARP = 2;
 /** Writing SVG and PNG. */
 export class VectorPainter {
   /** The size of the picture of `scene`. */
-  public static size({ picture, notes }: Scene): { width: number; height: number } {
-    return { width: picture.width, height: picture.height + LINE * (notes.length + 1) + 4 };
+  public static size(scene: Scene): { width: number; height: number } {
+    const { picture, notes } = scene;
+    const lines = notes.length + VectorPainter.rows(scene);
+    return { width: picture.width, height: picture.height + LINE * lines + 4 };
+  }
+
+  /** The rows the legend takes. */
+  private static rows(scene: Scene): number {
+    return (VectorPainter.placed(scene).at(-1)?.row ?? 0) + 1;
+  }
+
+  /** Where each name of the legend stands: it goes on in a new row where the picture ends. */
+  private static placed({ legend, picture }: Scene) {
+    let left = 8;
+    let row = 0;
+    return legend.map(({ name, colour }) => {
+      const width = 24 + name.length * 7;
+      if (left > 8 && left + width > picture.width) {
+        left = 8;
+        row += 1;
+      }
+      const at = left;
+      left += width;
+      return { name, colour, at, row };
+    });
   }
 
   /** `scene` as an SVG document. */
@@ -46,15 +71,16 @@ export class VectorPainter {
     const { width, height } = VectorPainter.size(scene);
     const { text, font } = picture.ink;
     const panes = picture.panes.map((pane, place) => VectorPainter.pane(picture, pane, place));
+    const head = LINE * VectorPainter.rows(scene);
     const notes = scene.notes.map((note, place) =>
-      VectorPainter.text(note, 8, picture.height + LINE * (place + 1) + LINE, "start", text),
+      VectorPainter.text(note, 8, head + picture.height + LINE * (place + 1), "start", text),
     );
     const size = font.split(" ")[0] ?? "11px";
     return [
       `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" `,
       `viewBox="0 0 ${String(width)} ${String(height)}" font-family="monospace" font-size="${size}">`,
       `<rect width="100%" height="100%" fill="${background}"/>`,
-      `<g transform="translate(0 ${String(LINE)})">`,
+      `<g transform="translate(0 ${String(head)})">`,
       ...panes,
       ...VectorPainter.marks(scene),
       `</g>`,
@@ -81,24 +107,20 @@ export class VectorPainter {
   }
 
   /** The names of the curves over the plot, each with its colour. */
-  private static legend({ legend, picture }: Scene): string[] {
-    let left = 8;
-    return legend.flatMap(({ name, colour }) => {
-      const at = left;
-      left += 24 + name.length * 7;
-      return [
-        `<rect x="${String(at)}" y="4" width="10" height="10" fill="${colour}"/>`,
-        VectorPainter.text(name, at + 14, 13, "start", picture.ink.text),
-      ];
-    });
+  private static legend(scene: Scene): string[] {
+    const ink = scene.picture.ink.text;
+    return VectorPainter.placed(scene).flatMap(({ name, colour, at, row }) => [
+      `<rect x="${String(at)}" y="${String(4 + LINE * row)}" width="10" height="10" fill="${colour}"/>`,
+      VectorPainter.text(name, at + 14, 13 + LINE * row, "start", ink),
+    ]);
   }
 
   /** The cursors and markers. */
   private static marks({ marks, picture }: Scene): string[] {
-    return marks.flatMap(({ name, x, top, bottom }) => [
+    return marks.flatMap(({ name, x, top, bottom, lettered }) => [
       `<line x1="${String(x)}" x2="${String(x)}" y1="${String(top)}" y2="${String(bottom)}" `,
       `stroke="${picture.ink.text}" stroke-dasharray="4 3"/>`,
-      VectorPainter.text(name, x + 4, top + 12, "start", picture.ink.text),
+      ...(lettered === false ? [] : [VectorPainter.text(name, x + 4, top + 12, "start", picture.ink.text)]),
     ]);
   }
 

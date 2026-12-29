@@ -19,6 +19,8 @@ export interface Mark {
   /** Where the curve crosses it, when it does inside the pane. */
   readonly dot: number | undefined;
   readonly colour: number;
+  /** Whether its name is written here: once, on the first pane. */
+  readonly lettered: boolean;
 }
 
 /** Placing marks. */
@@ -51,7 +53,7 @@ export class OverlayMarks {
           drawn === undefined ? undefined : OverlayMarks.height(pane, drawn, values?.get(drawn.column), frame);
         const curve: Curve | undefined = drawn?.curve;
         const edges = { top: pane.box.top, bottom: pane.box.top + pane.box.height };
-        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0 }];
+        return [{ name, kind, x, ...edges, dot, colour: curve?.colour ?? 0, lettered: place === 0 }];
       };
       return [
         ...cursors.flatMap(([name, cursor, values]) =>

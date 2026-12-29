@@ -40,6 +40,10 @@ export interface Frame {
 /** The room around the frames, in CSS pixels. */
 const MARGIN = { left: 58, right: 14, axis: 54, top: 18, bottom: 24, between: 30 } as const;
 
+/** The width of a letter of the name of a track, about, and the room around it. */
+const LETTER = 6.6;
+const ROOM = 12;
+
 /** The least height of a frame, in CSS pixels. */
 const LEAST = 60;
 
@@ -91,7 +95,10 @@ export class PlotLayout {
       panes.length = 0;
     }
     const two = panes.some((pane) => pane.drawn.some((drawn) => drawn.side === "right"));
-    const across = Math.max(1, width - MARGIN.left - (two ? MARGIN.axis : MARGIN.right));
+    // The names of the tracks stand left of them, whole: the frames give them the room, up to half of the plot.
+    const names = Math.max(0, ...digital.map(({ name }) => Math.ceil(name.length * LETTER) + ROOM));
+    const left = Math.max(MARGIN.left, Math.min(names, Math.floor(width / 2)));
+    const across = Math.max(1, width - left - (two ? MARGIN.axis : MARGIN.right));
     const under = digital.length * (TRACK.height + TRACK.between);
     const free = Math.max(2, height - MARGIN.top - MARGIN.bottom - MARGIN.between * (panes.length - 1) - under);
     let top = MARGIN.top;
@@ -101,7 +108,7 @@ export class PlotLayout {
       const lower = Math.max(LEAST, Math.floor(free * 0.42));
       const shared = place === 0 ? Math.max(LEAST, Math.min(Math.floor(free * share), free - LEAST)) : lower;
       const height = panes.length === 1 ? Math.max(1, Math.floor(free)) : shared;
-      const box = { left: MARGIN.left, top, width: across, height };
+      const box = { left, top, width: across, height };
       top += box.height + MARGIN.between;
       const unitOf = (side: Side) => pane.drawn.find((drawn) => drawn.side === side)?.unit;
       const fallback = pane.kind === "phase" ? DEGREES : pane.kind === "magnitude" ? DECIBELS : undefined;
@@ -111,7 +118,7 @@ export class PlotLayout {
     const below = curved.length === 0 ? top : top - MARGIN.between + TRACK.between;
     const tracks = digital.map(({ curve, name, signal }, place): Frame => {
       const box = {
-        left: MARGIN.left,
+        left,
         top: below + place * (TRACK.height + TRACK.between),
         width: across,
         height: TRACK.height,
@@ -214,7 +221,8 @@ export class PlotLayout {
           written: (value: number) => Levels.written(value, bits, curve.form, signal.states),
         };
         // A bit is a line at two heights; a bus is drawn from its stretches.
-        const line = trace === undefined || signal.states === undefined ? trace : Tracks.line(trace, signal.states);
+        const held = trace === undefined ? undefined : Tracks.stepped(trace);
+        const line = held === undefined || signal.states === undefined ? held : Tracks.line(held, signal.states);
         const lines = bits === 1 && line !== undefined ? [{ trace: line, side: "left" as const, colour: level }] : [];
         const left = { scale: new AxisScale(LEVEL, false), ticks: [], title: "" };
         return { ...shared, left, right: undefined, curves: lines, track };
