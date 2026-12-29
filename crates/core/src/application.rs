@@ -26,6 +26,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::derived::ExpressionQuery;
+use crate::results::edge::EdgeQuery;
 use crate::results::export::{Export, ExportQuery};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
@@ -240,6 +241,10 @@ impl Application {
                 Application::answer(&self.results.measurement(&query, self.catalog()?)?)?
             }
             "functions" => Application::answer(&FUNCTIONS)?,
+            "edge" => {
+                let query: EdgeQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.edge(&query)?)?
+            }
             "statistics" => {
                 let query: StatisticsQuery = Application::read(name, arguments.clone())?;
                 Application::answer(&self.results.statistics(&query)?)?

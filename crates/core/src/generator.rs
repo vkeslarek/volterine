@@ -45,6 +45,10 @@ pub struct PrintSignal {
     pub probe: Option<String>,
     /// The stream that tells each change of it, for a net whose values may change between two steps.
     pub changes: Option<String>,
+    /// The bits of a digital signal; none for an analog one.
+    pub bits: Option<u32>,
+    /// Whether it is a digital signal that nothing drives.
+    pub undriven: bool,
     /// For a signal with no curve in a small-signal analysis, what its wire is called.
     pub no_small_signal: Option<String>,
 }
@@ -205,6 +209,20 @@ impl Wiring<'_> {
     fn held_in_small_signal(&self, name: &str) -> Option<String> {
         let found = self.kind_of(name).filter(|found| !found.small_signal)?;
         Some(found.title.to_lowercase())
+    }
+
+    /// The bits of the net `name` when it is of a type that records its changes, and whether nothing drives it.
+    fn levels(&self, name: &str) -> (Option<u32>, bool) {
+        let digital = self
+            .kind_of(name)
+            .is_some_and(|found| found.records == Records::Changes);
+        let net = self
+            .netlist
+            .nets
+            .iter()
+            .find(|each| each.name == name)
+            .filter(|_| digital);
+        (net.map(|net| net.width), net.is_some_and(|net| !net.driven))
     }
 
     /// The unit of what a net reads, and the stream of its changes when its type has one.
@@ -1372,6 +1390,9 @@ impl<'catalog> Generator<'catalog> {
                         (wiring.reading(probe)?, "A", SignalKind::Current, terminals, None)
                     }
                 };
+                let read = wiring.netlist.probe_nets.get(&probe.name);
+                let voltage = read.filter(|_| probe.measures == Measures::Voltage);
+                let (bits, undriven) = voltage.map_or((None, false), |net| wiring.levels(net));
                 Some(PrintSignal {
                     signal,
                     label: probe.name.clone(),
@@ -1380,6 +1401,8 @@ impl<'catalog> Generator<'catalog> {
                     terminals,
                     probe: Some(probe.identity().to_string()),
                     changes,
+                    bits,
+                    undriven,
                     no_small_signal: match probe.measures {
                         Measures::Voltage => wiring.held_in_small_signal(wiring.netlist.probe_nets.get(&probe.name)?),
                         Measures::Current => None,
@@ -1396,6 +1419,7 @@ impl<'catalog> Generator<'catalog> {
         nets.into_iter()
             .map(|net| {
                 let (unit, changes) = wiring.read_as(&net.name);
+                let (bits, undriven) = wiring.levels(&net.name);
                 PrintSignal {
                     signal: net.name.clone(),
                     label: net.called(),
@@ -1404,6 +1428,8 @@ impl<'catalog> Generator<'catalog> {
                     terminals: net.terminals.clone(),
                     probe: None,
                     changes,
+                    bits,
+                    undriven,
                     no_small_signal: wiring.held_in_small_signal(&net.name),
                 }
             })

@@ -128,3 +128,28 @@ there yet (6), digital logic tracks (4).
 | T31 | The signs of a sum as buttons, marked at its inputs | TW-27 | vitest `signals`; browser `signals` |
 | T32 | A journey in headless Chrome: draw a loop of blocks, take the offered converter, set signs, save and reopen; README | TW-03, TW-07 | browser `signals` |
 | T33 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+# Typed wires and library, delivery 4: tasks
+
+Bounds: design.md sections 5 and 9, the delivery "Logic tracks under the curves". Branch `feature/logic-tracks`, on
+`feature/board`. Behaviours are TW-16 to TW-19 and TW-22 of spec.md.
+
+## Behaviours of this delivery
+
+In: a digital signal is a track under the analog curves of its plot, with their time axis, zoom and cursors; a bus is
+hexagons with its value in hexadecimal, decimal, signed decimal or binary, and opens into its bits; what has no value or
+no driver is drawn as that; a pulse shows at every zoom; step to the next edge and cursors that snap; tracks reordered
+and carried between plots; CSV (the changes), PNG and SVG; period, duty and delay between edges by the measurements that
+exist.
+
+Not in: values of digital nets on the sheet after an operating point (TW-20), and the frame time of TW-32 in the native
+window, which is of the speed figures and not of the gate.
+
+## Tasks
+
+| # | Task | Proof |
+| --- | --- | --- |
+| T34 | Core: the bits of a digital signal and whether it is driven; the next, previous and nearest edge; `bit(x, n)`; a CSV of changes with whole values | core `measure` |
+| T35 | Tracks in the plot: their frames, their shapes (bit, bus, unknown, not driven), the values in the number forms | vitest `tracks` |
+| T36 | On the screen: painted and exported, stepped, snapped, reordered, the form and the bits of a bus | browser `tracks` |
+| T37 | The whole gate | fmt, clippy, cargo test, npm lint, test, build, test:browser |

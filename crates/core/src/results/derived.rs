@@ -234,6 +234,9 @@ impl ResultReader {
     fn entry(query: &ExpressionQuery, computed: &Computed) -> SignalEntry {
         let columns = &computed.columns;
         SignalEntry {
+            // A bit taken of a bus is a level as any other.
+            bits: query.text.starts_with("bit(").then_some(1),
+            undriven: false,
             name: query.text.clone(),
             unit: computed.unit.clone(),
             kind: SignalKind::Quantity,

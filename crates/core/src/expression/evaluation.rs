@@ -204,6 +204,17 @@ impl Evaluation<'_> {
         let complex = value.is_complex();
         Ok(match name {
             "abs" | "mag" => value.mapped(unit, false, |number| Complex::real(number.magnitude())),
+            "bit" => {
+                let value = arguments.real(0)?;
+                let which = arguments.number(1, Unit::NONE, 0.0)?;
+                if !(0.0..64.0).contains(&which) || which.fract() != 0.0 {
+                    return Err(arguments.wrong(1, "is the number of a bit, from 0."));
+                }
+                let step = which.exp2();
+                value.mapped(Unit::NONE, false, |number| {
+                    Complex::real((number.real / step).floor().rem_euclid(2.0))
+                })
+            }
             "real" => value.mapped(unit, false, |number| Complex::real(number.real)),
             "imag" => value.mapped(unit, false, |number| Complex::real(number.imaginary)),
             "phase" => Evaluation::unwrapped(value),

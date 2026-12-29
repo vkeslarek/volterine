@@ -229,6 +229,8 @@ impl RunPlan {
                 probe: signal.probe,
                 print,
                 changes: signal.changes.filter(|_| analysis == Analysis::Transient),
+                bits: signal.bits,
+                undriven: signal.undriven,
             });
         }
         planned
