@@ -450,8 +450,10 @@ and N9 are closed; N7 by the bus, but for P1 to P3; N5 but for a word (P4).
 
 ## Tests
 
-None of the branch's own is slow: 4, 6 and 9 s. The 244 tests of the core pass and take 811 s of tests in all under load. Those over 20 s, none of this
-branch: `small_signal::one_model_of_each_family...` 58 s, `power::every_switch_and_power_part...` 35, `steps::a_slow_ramp_is_drawn...` 25,
+None of the branch's own is slow: 4, 6 and 9 s. The 244 tests of the core pass, in two runs: 227 before the verifier's limit of 7 minutes ended the first, the
+other 17 in a second. They add up to about 865 s of tests, under load. Those over 20 s, none of this branch:
+`small_signal::one_model_of_each_family...` 58 s, `power::every_switch_and_power_part...` 35,
+`steps::a_waveform_of_a_thousand_points...` 33, `steps::a_slow_ramp_is_drawn...` 25,
 `logic_start::a_ring_turns...` 21, `interfaces::every_converter_and_meter...` 21, `signals::every_block...` 21,
 `gate_flip_flops::every_form_of_flip_flop...` 20. P1 needs one line where the bus is run, P2 one refusal.
 
