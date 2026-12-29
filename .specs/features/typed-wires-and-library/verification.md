@@ -948,11 +948,11 @@ On 757b046. **Verdict: PASS**, with one small repair by the verifier (the groups
 | # | Verdict | Seen |
 | --- | --- | --- |
 | P1 | cured | 192 parts, those of tables included, in the eight turns: no name or value on a mark, none over its own body. 212 of 1536 are pushed, never more than half a step. With a wire out of each pin the lines cross as many wires as before. Of two equal parts three steps apart, 162 of 4608 pairs now touch by their texts (MOSFETs with a bulk, counters) |
-| P2 | cured | A label alone on a pin leaves its mark |
+| P2 | cured | A label alone on a pin leaves its mark; a probe alone was read in the code, not tried |
 | P4 | cured | The words of the symbol and of the hover agree in the three parts (by the test of the model) |
 | P3 | no harm | See below |
 
-500 parts, 2500 open pins or more, twenty moves each, against `main`; the nodes are 13 507 against 8 007:
+500 parts, 1750 open pins, twenty moves each, against `main`; the nodes are 13 507 against 8 007:
 
 | | nodes restyled | style and layout | script |
 | --- | --- | --- | --- |
