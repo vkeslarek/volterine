@@ -10,6 +10,7 @@ import { CursorFacts } from "../../model/Readings";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { Readouts } from "../../model/Readouts";
 import { ReadingsPanel, type Folding } from "../../model/ReadingsPanel";
+import { MeasureList } from "../measure/MeasureList";
 import { MeasurePanel } from "../measure/MeasurePanel";
 
 /** The readings of a plot: what its cursors and markers read and its measurements. Folded while it has none. */
@@ -65,6 +66,7 @@ export function CursorReadout(props: {
     <aside className="readout" aria-label="Readings">
       <header>
         <h3>Readings</h3>
+        {plot.curves.length === 0 ? null : <MeasureList summary={summary} plot={plot} />}
         {fold}
       </header>
       {read ? (

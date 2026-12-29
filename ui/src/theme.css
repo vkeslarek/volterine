@@ -1580,6 +1580,17 @@ progress {
   color: var(--muted);
 }
 
+/* The axis a curve is read on, as the axis is titled, with the way to it. */
+.legend .side {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+  font: 10px/14px var(--font-mono);
+}
+
 .legend em {
   font-size: 12px;
 }
@@ -1756,7 +1767,10 @@ progress {
 .run-row {
   position: relative;
   display: flex;
-  align-items: center;
+  /* The bar stands clear of the numbers of the scale over it and of the line under the plot. */
+  align-items: flex-end;
+  padding-bottom: 2px;
+  box-sizing: border-box;
   height: var(--bar-row);
   flex: none;
 }
@@ -1883,8 +1897,30 @@ progress {
 
 .readout header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.readout header h3 {
+  margin-right: auto;
+}
+
+/* The formula's field takes its own line under the title. */
+.readout header > :not(h3, select, .fold) {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.readout header select {
+  /* As wide as its own words: the list it opens is as wide as its longest line. */
+  width: 12ch;
+  flex: none;
+  box-sizing: content-box;
+  min-height: 0;
+  height: 20px;
+  padding-block: 0;
+  font-size: 12px;
 }
 
 .readout h3 {
@@ -1898,7 +1934,16 @@ progress {
 }
 
 .readout table {
+  width: 100%;
   border-collapse: collapse;
+}
+
+.readout tbody th {
+  width: 100%;
+}
+
+.readout tbody .swatch {
+  margin-right: var(--s1);
 }
 
 .readout th,
@@ -1942,8 +1987,16 @@ progress {
   font-family: var(--font-mono);
 }
 
+/* Two columns: the distance and its rate along the scale, then the rise and the slope. */
 .readout dl {
-  margin: var(--s2) 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: var(--s3);
+  margin: var(--s1) 0;
+}
+
+.readout dl div:nth-child(3) {
+  order: 1;
 }
 
 .readout dl div {
@@ -2650,6 +2703,35 @@ rect.mark.terminal {
   height: 20px;
 }
 
+.card-name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.card-name svg {
+  display: none;
+}
+
+/* A plot with no name of its own says nothing its tab does not: a pencil, and the field once it is taken. */
+.card-name.unnamed svg {
+  display: block;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.card-name.unnamed input:focus {
+  background: var(--surface);
+}
+
+.card-name.unnamed:focus-within svg {
+  display: none;
+}
+
 .card-head input {
   flex: 1;
   min-width: 0;
@@ -2690,14 +2772,22 @@ rect.mark.terminal {
   pointer-events: auto;
 }
 
-.card:has(.plot-head.drawn) > .card-head input {
+.card:has(.plot-head.drawn) > .card-head .card-name {
   flex: none;
   width: 90px;
   margin-right: auto;
 }
 
+.card:has(.plot-head.drawn) > .card-head .card-name.unnamed:not(:focus-within) {
+  width: 20px;
+}
+
 .card:has(.plot-head.drawn) .plot-head {
   padding: 0 84px 0 118px;
+}
+
+.card:has(.card-name.unnamed) .card-body .plot-head.drawn {
+  padding-left: 58px;
 }
 
 .card-body {

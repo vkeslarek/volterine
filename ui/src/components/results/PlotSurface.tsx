@@ -106,6 +106,8 @@ export function PlotSurface(props: {
             void studio.hover.settle(card, gesture.which);
           } else if (gesture?.kind === "put") {
             void studio.hover.put(card, gesture.what, to);
+            // It is placed: a next drag moves the plot again, and the line itself may still be dragged.
+            studio.results.hold(PlotTools.START);
           }
           setGesture(undefined);
         }}

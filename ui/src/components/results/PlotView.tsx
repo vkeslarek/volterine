@@ -67,6 +67,7 @@ export function PlotView(props: {
   const small = useTraces(summary, frames, whole, ratio);
   const data = useLimits(summary, frames, small, offered, plot.logarithmicY, x.logarithmic);
   const sides = useMemo(() => PlotLayout.sides(frames), [frames]);
+  const axes = useMemo(() => PlotLayout.axes(frames), [frames]);
   const box = frames.at(-1)?.box;
   const last = panes.at(-1);
   const curvesInSmall = useMemo(
@@ -100,7 +101,7 @@ export function PlotView(props: {
   return (
     <div className="plot-column">
       <div className="plot-head drawn">
-        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} sides={sides} />
+        <PlotLegend summary={summary} plot={plot} lacking={props.lacking} sides={sides} axes={axes} />
         <ExpressionAdder summary={summary} />
         <LetGoNote plot={plot} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />

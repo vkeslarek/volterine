@@ -125,9 +125,11 @@ describe("the results area", () => {
     await Area.ran("cursors");
     await Area.over(0.25, 0.4);
     await bench.page.keyboard.press("a");
+    const readout = bench.results.locator(".readout");
+    // The first cursor opens the readings, which narrows the plot: the next place is taken on the plot as it is then.
+    await readout.locator("table").waitFor();
     await Area.over(0.75, 0.4);
     await bench.page.keyboard.press("b");
-    const readout = bench.results.locator(".readout");
     await expect.poll(() => readout.innerText()).toContain("1/Δx");
     expect(await readout.innerText()).toMatch(/Δx\s+[\d.]+ µs/);
     await bench.page.keyboard.press("m");
@@ -145,6 +147,9 @@ describe("the results area", () => {
     await bench.page.mouse.click(...(await Area.point(0.1, 0.4)));
     await expect.poll(async () => Number(await lines())).toBeLessThan(before);
     await expect.poll(() => readout.innerText()).toMatch(/A [\d.]+ µs/);
+    expect(await bench.results.getByRole("button", { name: "Move", exact: true }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
     await bench.results.getByRole("combobox", { name: "Add a measurement" }).selectOption("0 mean");
     await expect.poll(() => bench.results.locator(".measures li").innerText()).toMatch(/Mean probe1\s+[\d.]+ \S?V/);
     await bench.results.getByRole("button", { name: "Zoom to a box" }).click();

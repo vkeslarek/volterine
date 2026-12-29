@@ -41,7 +41,7 @@ export interface Frame {
 const MARGIN = { left: 58, right: 14, axis: 54, top: 16, bottom: 16, between: 30 } as const;
 
 /** The heights of the lines of the results area around the drawing, and the border of a plot, in CSS pixels. */
-const ROWS = { head: 28, tools: 24, legend: 22, bar: 18, border: 3 } as const;
+const ROWS = { head: 28, tools: 24, legend: 22, bar: 19, border: 3 } as const;
 
 /** The width of a letter of the name of a track, about, and the room around it. */
 const LETTER = 6.6;
@@ -293,6 +293,19 @@ export class PlotLayout {
   public static sides(frames: readonly Pick<Frame, "drawn" | "units">[]): Map<string, Side> {
     const two = frames.filter((frame) => frame.units.right !== undefined);
     return new Map(two.flatMap((frame) => frame.drawn.map((drawn) => [Curves.key(drawn.curve), drawn.side])));
+  }
+
+  /** The title of the axis each curve is read on, by the key of the curve, in a pane that has two axes. */
+  public static axes(frames: readonly Pick<Frame, "drawn" | "units">[]): Map<string, string> {
+    const two = frames.filter((frame) => frame.units.right !== undefined);
+    return new Map(
+      two.flatMap((frame) =>
+        frame.drawn.map((drawn) => {
+          const unit = frame.units[drawn.side] ?? "";
+          return [Curves.key(drawn.curve), unit === "" ? UNITLESS : unit];
+        }),
+      ),
+    );
   }
 
   /**

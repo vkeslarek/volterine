@@ -50,7 +50,7 @@ at their lower edge.
 | `-`, `+` and the double arrow by an axis            | less, more, and all of that axis; they show under the pointer   |
 | drag, over the plot                                 | move, with the Move tool (pressed at the start)                 |
 | drag, over the plot with Zoom to a box              | zoom into the box                                               |
-| click, with Cursor A, Cursor B or Marker            | put it there                                                    |
+| click, with Cursor A, Cursor B or Marker            | put it there; Move is pressed again                             |
 | `Ctrl` or middle button and drag, on plot or axis   | pan                                                             |
 | drag the window of the bar under the plot           | move along the whole run                                        |
 | drag an end of that window                          | magnify or show more                                            |

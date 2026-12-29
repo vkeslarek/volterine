@@ -7,7 +7,7 @@ import type { AxisScale } from "../../plot/AxisScale";
 import { useChange } from "../../hooks/useCard";
 
 /** The height of the bar in CSS pixels. */
-const HEIGHT = 16;
+const HEIGHT = 14;
 
 /** A drag of the window: what was taken, where, and what showed then. */
 interface Held {

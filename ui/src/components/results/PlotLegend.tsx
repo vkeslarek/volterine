@@ -15,6 +15,8 @@ export function PlotLegend(props: {
   values?: boolean;
   /** The side each curve is read on, by its key, where the plot has two axes. */
   sides?: ReadonlyMap<string, Side>;
+  /** The title of that axis, by the key of the curve. */
+  axes?: ReadonlyMap<string, string>;
 }) {
   const change = useChange();
   const subjects = useSubjects();
@@ -28,6 +30,7 @@ export function PlotLegend(props: {
           summary={summary}
           entry={entry}
           side={props.sides?.get(Curves.key(entry.curve))}
+          axis={props.axes?.get(Curves.key(entry.curve))}
         />
       ))}
       {phased ? (

@@ -1,4 +1,4 @@
-import { PanelLeft, PanelRight, PenLine, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, PenLine, X } from "lucide-react";
 import { useState } from "react";
 
 import { useFunctions, useTarget } from "../../hooks/useComputed";
@@ -14,7 +14,12 @@ import { useStudio } from "../../hooks/useStudio";
 import { LevelTools } from "./LevelTools";
 
 /** One curve of the legend: its name, a button that writes it anew and one that takes it out. */
-export function LegendEntryView(props: { summary: ResultSummary; entry: LegendEntry; side: Side | undefined }) {
+export function LegendEntryView(props: {
+  summary: ResultSummary;
+  entry: LegendEntry;
+  side: Side | undefined;
+  axis?: string | undefined;
+}) {
   const change = useChange();
   const studio = useStudio();
   const card = useCard();
@@ -49,7 +54,9 @@ export function LegendEntryView(props: { summary: ResultSummary; entry: LegendEn
       <span>{name}</span>
       {props.side === undefined ? null : (
         <i className="side" title={`Read on the ${props.side} axis`}>
-          {props.side === "left" ? <PanelLeft size={12} /> : <PanelRight size={12} />}
+          {props.side === "left" ? <ArrowLeft size={10} /> : null}
+          {props.axis}
+          {props.side === "right" ? <ArrowRight size={10} /> : null}
         </i>
       )}
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}

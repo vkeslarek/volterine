@@ -22,7 +22,7 @@ export function MeasureList(props: { summary: ResultSummary; plot: PlotState }) 
   const [typing, setTyping] = useState(false);
   const groups = Picking.list(functions, props.plot.curves, subjects);
   return (
-    <div className="measure-new">
+    <>
       <select
         aria-label="Add a measurement"
         value=""
@@ -61,6 +61,6 @@ export function MeasureList(props: { summary: ResultSummary; plot: PlotState }) 
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }
