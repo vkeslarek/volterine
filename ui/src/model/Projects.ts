@@ -1,6 +1,8 @@
 /** Opening, saving, closing and analysing projects. */
 
 import { Answers } from "./Answers";
+import { Board } from "./Board";
+import { BoardDocument } from "./BoardDocument";
 import type { Backend } from "./Backend";
 import { CatalogReader } from "./Catalog";
 import type { Editing } from "./Editing";
@@ -80,9 +82,19 @@ export class Projects {
       return false;
     }
     return this.attempt(async () => {
-      const answer = await this.backend.call("save_project", { directory, design: tab.design });
+      const { board } = tab.results;
+      // A board that could not be read is left on disk until the person makes one of their own.
+      const left = board.file === "broken" && board.revision === 0;
+      const written = !left && (board.file !== "none" || board.cards.length > 0 || Board.dirty(board));
+      const plots = written ? { board: BoardDocument.written(board.cards) } : {};
+      const answer = await this.backend.call("save_project", { directory, design: tab.design, ...plots });
       const inTheWay = Answers.inTheWay(answer);
       this.store.update({ saved: tab.design, issues: Answers.issues(answer), inTheWay }, directory);
+      const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
+      if (results !== undefined && written) {
+        const saved = { ...results.board, saved: board.revision, file: "read" as const };
+        this.store.update({ results: { ...results, board: saved } }, directory);
+      }
     });
   }
 
@@ -151,9 +163,13 @@ export class Projects {
     const project = Answers.project(answer);
     const { tabs } = this.store.get();
     const present = tabs.some((tab) => tab.directory === project.directory);
-    const added = present ? tabs : [...tabs, States.tab(project.directory, project.design)];
+    const { board, fault } = BoardDocument.opened(answer);
+    const added = present ? tabs : [...tabs, States.tab(project.directory, project.design, undefined, board)];
     this.store.set({ tabs: added, dialog: { kind: "none" } });
     this.activate(project.directory);
+    if (!present && fault !== undefined) {
+      this.store.set({ notice: fault });
+    }
     if (!present && project.design.components.length > 0) {
       this.editing.fit();
     }

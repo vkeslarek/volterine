@@ -1,14 +1,14 @@
-import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
 import { Curves } from "../../model/Curve";
 import { Legend } from "../../model/Legend";
 import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { LegendEntryView } from "../measure/LegendEntryView";
+import { useChange } from "../../hooks/useCard";
 
 /** The curves of a plot by name, each with a button that takes it out. */
 export function PlotLegend(props: { summary: ResultSummary; plot: PlotState; lacking: ReadonlyMap<string, string> }) {
-  const studio = useStudio();
+  const change = useChange();
   const subjects = useSubjects();
   const { summary, plot, lacking } = props;
   const phased = summary.signals.some((signal) => signal.phase !== undefined);
@@ -25,7 +25,7 @@ export function PlotLegend(props: { summary: ResultSummary; plot: PlotState; lac
               checked={plot.wrapped}
               onChange={(event) => {
                 const wrapped = event.target.checked;
-                studio.results.change((current) => ({ ...current, wrapped, y: {} }));
+                change((current) => ({ ...current, wrapped, y: {} }));
               }}
             />
             wrap phase

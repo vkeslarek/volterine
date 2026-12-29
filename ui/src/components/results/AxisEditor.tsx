@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import { useStudio } from "../../hooks/useStudio";
 import { AxisForm, type AxisSide } from "../../model/AxisForm";
 import type { PanePicture } from "../../plot/Picture";
+import { useChange } from "../../hooks/useCard";
 
 /** The axis being typed: of a pane, the scale or one side. */
 export interface EditedAxis {
@@ -12,7 +12,7 @@ export interface EditedAxis {
 
 /** The range of an axis as text, and whether it is logarithmic. */
 export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePicture[]; close: () => void }) {
-  const studio = useStudio();
+  const change = useChange();
   const view = AxisForm.of(props.panes[props.edited.pane], props.edited.side);
   const [from, setFrom] = useState(view?.from ?? "");
   const [to, setTo] = useState(view?.to ?? "");
@@ -38,7 +38,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
           setRefused(typed);
           return;
         }
-        studio.results.change((plot) => AxisForm.applied(plot, props.edited.side, view.unit, typed));
+        change((plot) => AxisForm.applied(plot, props.edited.side, view.unit, typed));
         props.close();
       }}
     >

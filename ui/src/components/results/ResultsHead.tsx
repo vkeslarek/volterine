@@ -6,6 +6,7 @@ import { ANALYSIS_TITLES, RunWords } from "../../model/RunWords";
 import { Results } from "../../model/Results";
 import type { Tab } from "../../model/State";
 import { BarButton } from "../BarButton";
+import { BoardTools } from "./BoardTools";
 import { ResultSigns } from "./ResultSigns";
 
 /** The tabs of the analyses, what the one in view holds, and the buttons of the area. */
@@ -18,7 +19,7 @@ export function ResultsHead(props: { tab: Tab }) {
   const { tab } = props;
   const summary = Results.shown(tab);
   const plot = Results.plot(tab);
-  const plots = summary !== undefined && summary.analysis !== "op" && plot !== undefined;
+  const plots = summary !== undefined && summary.analysis !== "op" && summary.signals.length > 0;
   return (
     <header className="results-head">
       <div className="segmented" role="tablist" aria-label="Results by analysis">
@@ -48,10 +49,11 @@ export function ResultsHead(props: { tab: Tab }) {
       <span className="spring" />
       {plots ? (
         <>
+          <BoardTools results={tab.results} />
           <BarButton
             icon={Table2}
             label="Table"
-            on={plot.table}
+            on={plot?.table ?? false}
             act={() => {
               studio.results.change((current) => ({ ...current, table: !current.table }));
             }}

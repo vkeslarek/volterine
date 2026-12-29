@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useCard } from "../../hooks/useCard";
 import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
 import { useInks, useSize, useTraces, useValues } from "../../hooks/usePlot";
@@ -36,6 +37,7 @@ export function PlotView(props: {
   lacking: ReadonlyMap<string, string>;
 }) {
   const studio = useStudio();
+  const card = useCard();
   const { summary, plot } = props;
   const { curves, wrapped } = plot;
   const holder = useRef<HTMLDivElement>(null);
@@ -90,8 +92,8 @@ export function PlotView(props: {
     });
   };
   useEffect(() => {
-    studio.hover.seeing({ frames, panes, data });
-  }, [studio, frames, panes, data]);
+    studio.hover.seeing(card, { frames, panes, data, analysis: summary.analysis });
+  }, [studio, card, frames, panes, data, summary.analysis]);
   return (
     <div className="plot-column">
       <div className="plot-head">
