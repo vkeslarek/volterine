@@ -43,6 +43,7 @@ export interface PlotPress {
   readonly at: Point;
   readonly button: number;
   readonly control: boolean;
+  readonly shift: boolean;
 }
 
 /** How near a cursor line a press takes it. */
@@ -91,8 +92,9 @@ export class PlotGestures {
   }
 
   /**
-   * The gesture a press starts with `tool` in hand. Ctrl with a drag and the middle button move, the numbers of an axis
-   * stretch it and a cursor's line is taken, whatever the tool.
+   * The gesture a press starts with `tool` in hand. Ctrl with a drag and the middle button move, Shift with a drag takes
+   * a box and the numbers of an axis stretch it, whatever the tool; a cursor's line is taken by those that put nothing
+   * down.
    */
   public static press(
     plot: PlotState,
@@ -115,20 +117,33 @@ export class PlotGestures {
     if (spot.zone !== "frame") {
       return { kind: "stretch", pane: spot.pane, zone: spot.zone, from: press.at, view };
     }
+    if (tool === "zoom" || tool === "move") {
+      return PlotGestures.dragging(plot, view, spot, press, tool);
+    }
+    return press.shift
+      ? { kind: "box", pane: spot.pane, from: press.at, to: press.at }
+      : { kind: "put", what: tool, pane: spot.pane };
+  }
+
+  /** The gesture of a press inside a frame with a tool that puts nothing down. */
+  private static dragging(
+    plot: PlotState,
+    view: PanePicture,
+    spot: Spot,
+    press: PlotPress,
+    tool: "move" | "zoom",
+  ): PlotGesture {
     const near = (["a", "b"] as const).find((which) => {
       const cursor = plot[which];
       const across = cursor === undefined ? Infinity : view.box.left + view.x.share(cursor.at) * view.box.width;
       return Math.abs(across - press.at[0]) <= REACH;
     });
-    if (near !== undefined) {
+    if (near !== undefined && !press.shift) {
       return { kind: "cursor", which: near, pane: spot.pane };
     }
-    if (tool === "move") {
-      return { kind: "pan", pane: spot.pane, zone: spot.zone, from: press.at, view };
-    }
-    return tool === "zoom"
-      ? { kind: "box", pane: spot.pane, from: press.at, to: press.at }
-      : { kind: "put", what: tool, pane: spot.pane };
+    return tool === "move" && !press.shift
+      ? { kind: "pan", pane: spot.pane, zone: spot.zone, from: press.at, view }
+      : { kind: "box", pane: spot.pane, from: press.at, to: press.at };
   }
 
   /** The plot as a pan to `at` leaves it, with data kept in sight. */

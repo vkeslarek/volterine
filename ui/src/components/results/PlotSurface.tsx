@@ -54,7 +54,6 @@ export function PlotSurface(props: {
   );
   const moveTo = (next: Point) => {
     setPointer(next);
-    studio.hover.at(next, card);
     if (gesture?.kind === "pan") {
       change((current) => PlotGestures.panned(current, gesture, next, data));
     } else if (gesture?.kind === "stretch") {
@@ -88,12 +87,14 @@ export function PlotSurface(props: {
             document.activeElement.blur();
           }
           event.currentTarget.setPointerCapture(event.pointerId);
-          const press = { at: Screen.point(event), button: event.button, control: event.ctrlKey || event.metaKey };
-          setGesture(PlotGestures.press(plot, panes, press, tool));
+          const { screen: at, ...buttons } = Screen.press(event);
+          setGesture(PlotGestures.press(plot, panes, { at, ...buttons }, tool));
           props.edit(undefined);
         }}
         onPointerMove={(event) => {
-          moveTo(Screen.point(event));
+          const next = Screen.point(event);
+          studio.hover.at(next, card, [event.clientX, event.clientY]);
+          moveTo(next);
         }}
         onPointerUp={(event) => {
           const to = Screen.point(event);
@@ -111,9 +112,9 @@ export function PlotSurface(props: {
           }
           setGesture(undefined);
         }}
-        onPointerLeave={() => {
+        onPointerLeave={(event) => {
           setPointer(undefined);
-          studio.hover.at(undefined, card);
+          studio.hover.moved([event.clientX, event.clientY]);
         }}
         onDoubleClick={(event) => {
           const found = PlotGestures.spot(panes, Screen.point(event));

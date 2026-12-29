@@ -1388,6 +1388,13 @@ progress {
   border-left: 1px solid var(--line);
 }
 
+/* In a narrow window, or with large text, the whole row still shows. */
+@container results (max-width: 800px) {
+  .tool-row button {
+    padding-inline: 5px;
+  }
+}
+
 .export-place {
   display: contents;
 }
@@ -1784,7 +1791,7 @@ progress {
   display: flex;
   /* The bar stands clear of the numbers of the scale over it and of the line under the plot. */
   align-items: flex-end;
-  padding-bottom: 2px;
+  padding-bottom: 5px;
   box-sizing: border-box;
   height: var(--bar-row);
   flex: none;
@@ -1809,7 +1816,7 @@ progress {
 }
 
 .run-row .axis-tools {
-  top: 3px;
+  top: 1px;
 }
 
 .run-bar {
@@ -2798,7 +2805,8 @@ rect.mark.terminal {
 }
 
 .card:has(.plot-head.drawn) .plot-head {
-  padding: 0 84px 0 118px;
+  /* As wide as the name and the three buttons of the card, which stand over this line. */
+  padding: 0 138px 0 118px;
 }
 
 .card:has(.card-name.unnamed) .card-body .plot-head.drawn {

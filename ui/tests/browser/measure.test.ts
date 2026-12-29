@@ -77,10 +77,16 @@ describe("measuring and taking out", () => {
     await field.fill("probe1 * 2");
     await field.press("Enter");
     await expect.poll(() => Area.legend()).toEqual(["probe1", "probe1 * 2"]);
-    await list.selectOption("formula");
+    // The field takes what is typed at once, and Esc closes it.
     const typed = bench.results.getByRole("textbox", { name: "Measurement" });
-    await typed.fill("maximum(probe1 * 2)");
-    await typed.press("Enter");
+    await list.selectOption("formula");
+    await typed.waitFor();
+    await bench.page.keyboard.press("Escape");
+    await expect.poll(() => typed.count()).toBe(0);
+    await list.selectOption("formula");
+    await typed.waitFor();
+    await bench.page.keyboard.type("maximum(probe1 * 2)");
+    await bench.page.keyboard.press("Enter");
     await expect.poll(() => Area.value("maximum(probe1 * 2)")).toMatch(/^3\.9\d* V$/);
     // Between two cursors on the falling side there is no rise, and the panel says so in place of a number.
     await Area.over(0.7);
