@@ -27,6 +27,8 @@ export class Projects {
   private readonly editing: Editing;
   /** The saves under way, by project. */
   private readonly saving = new Map<string, Saving>();
+  /** What was said of the last failed save, by project folder. */
+  private readonly failedSaves = new Map<string, string>();
 
   /** The projects of the state in `store`. */
   public constructor(store: Store, backend: Backend, editing: Editing) {
@@ -110,6 +112,17 @@ export class Projects {
     await Promise.all([...this.saving.values()].map((saving) => saving.done));
   }
 
+  /** Keeps what is said of a save of `directory` that failed, and takes it back when one of them goes well. */
+  private tellOfSave(directory: string, went: boolean): void {
+    const { notice } = this.store.get();
+    if (!went) {
+      if (notice !== undefined) this.failedSaves.set(directory, notice);
+      return;
+    }
+    if (notice !== undefined && notice === this.failedSaves.get(directory)) this.store.set({ notice: undefined });
+    this.failedSaves.delete(directory);
+  }
+
   /** Sends what waits, one drawing after another; one that failed is told and does not hold up the next. */
   private async travel(directory: string, saving: Saving): Promise<boolean> {
     let went = false;
@@ -121,6 +134,7 @@ export class Projects {
         const inTheWay = Answers.inTheWay(answer);
         this.store.update({ saved: design, issues: Answers.issues(answer), inTheWay }, directory);
       });
+      this.tellOfSave(directory, went);
     }
     this.saving.delete(directory);
     return went;

@@ -120,6 +120,14 @@ describe("saves of one project", () => {
     expect(disk.written).toBe(newest);
     expect(disk.asked.filter((name) => name === "save_project")).toHaveLength(2);
     expect(projects.unsaved()).toBe(false);
+
+    // What is said of a save that failed goes once one goes well.
+    void projects.save("/p");
+    await disk.answer("the disk is full");
+    expect(disk.studio.store.get().notice).toBe("the disk is full");
+    void projects.save("/p");
+    await disk.answer();
+    expect(disk.studio.store.get().notice).toBeUndefined();
   });
 
   it("tell of one that failed and go on, and hold the closing and the opening until the last is answered", async () => {

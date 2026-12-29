@@ -11,7 +11,7 @@ use crate::issue::Issue;
 use crate::kept_names::KeptNames;
 use crate::library::{CarriedFile, Library};
 use crate::loops::Loops;
-use crate::netlist::{GROUND, NaturalOrder, Net, Netlist};
+use crate::netlist::{GROUND, NaturalOrder, Net, Netlist, Terminal};
 use crate::piperine::{ModuleSpec, ParamKind, ParamSpec};
 use crate::quantity::Quantity;
 use crate::results::manifest::SignalKind;
@@ -340,21 +340,19 @@ impl<'catalog> Generator<'catalog> {
             return Generator::stub(issues);
         }
         let senses = Generator::senses(design, &netlist);
-        let meters = if variant == Variant::Metered {
-            self.meters(design, &netlist)
-        } else {
-            BTreeMap::new()
-        };
         let mut wiring = Wiring {
             readings: BTreeMap::new(),
             quiet: variant == Variant::Quiet,
             senses,
-            meters,
+            meters: BTreeMap::new(),
             settled: self.settled(design, &netlist),
             netlist: &netlist,
             types: &self.catalog.wire_types,
         };
         wiring.readings = self.readings(design, &wiring);
+        if variant == Variant::Metered {
+            wiring.meters = self.meters(design, &wiring);
+        }
         let mut source = self.write(design, package, &wiring);
         source.meters = wiring.meters.values().cloned().collect();
         source.probe_signals = Generator::probe_signals(design, &wiring);
@@ -383,28 +381,24 @@ impl<'catalog> Generator<'catalog> {
     }
 
     /// The meters of a design: one for each terminal that carries a current, of a part that has not one current of its
-    /// own.
-    fn meters(&self, design: &Design, netlist: &Netlist) -> BTreeMap<String, TerminalMeter> {
+    /// own. A terminal that is read as a signal draws none and has no meter.
+    fn meters(&self, design: &Design, wiring: &Wiring<'_>) -> BTreeMap<String, TerminalMeter> {
+        let netlist = wiring.netlist;
         let mut taken: BTreeSet<String> = netlist.nets.iter().map(|net| net.name.clone()).collect();
         taken.extend(design.components.iter().map(|component| component.name.clone()));
-        let mut free = |wanted: String| {
-            let mut name = wanted;
-            while !taken.insert(name.clone()) {
-                name.push('_');
-            }
-            name
-        };
         let mut meters = BTreeMap::new();
         for component in &design.components {
             if netlist.has_one_current(component, self.catalog) {
                 continue;
             }
             let terminals = Netlist::terminals(component, self.catalog).into_iter();
-            for terminal in terminals.filter(|terminal| netlist.carries_current(&terminal.id, self.catalog)) {
-                let stem = format!("{}_{}", terminal.component, terminal.port);
+            let drawing = |terminal: &Terminal| {
+                netlist.carries_current(&terminal.id, self.catalog) && !wiring.readings.contains_key(&terminal.id)
+            };
+            for terminal in terminals.filter(drawing) {
                 let meter = TerminalMeter {
-                    instance: free(format!("{stem}_meter")),
-                    metered: free(format!("{stem}_metered")),
+                    instance: Generator::port_name(&terminal.id, "meter", &mut taken),
+                    metered: Generator::port_name(&terminal.id, "metered", &mut taken),
                     terminal: terminal.id.clone(),
                 };
                 meters.insert(terminal.id.clone(), meter);
@@ -680,13 +674,9 @@ impl<'catalog> Generator<'catalog> {
 
     /// The reading part of every terminal of a list that is on a net of another nature than its own.
     fn readings(&self, design: &Design, wiring: &Wiring<'_>) -> BTreeMap<String, Reading> {
-        let taken: BTreeSet<&str> = wiring
-            .netlist
-            .nets
-            .iter()
-            .map(|net| net.name.as_str())
-            .chain(design.components.iter().map(|component| component.name.as_str()))
-            .collect();
+        let nets = wiring.netlist.nets.iter().map(|net| net.name.clone());
+        let parts = design.components.iter().map(|component| component.name.clone());
+        let mut taken: BTreeSet<String> = nets.chain(parts).collect();
         let mut readings = BTreeMap::new();
         for component in &design.components {
             let Some(module) = self.catalog.module(&component.model) else {
@@ -704,11 +694,10 @@ impl<'catalog> Generator<'catalog> {
                     let Some(from) = wiring.pin(&terminal).filter(|net| wiring.nature(net) != port.nature) else {
                         continue;
                     };
-                    let stem: String = terminal.chars().filter(char::is_ascii_alphanumeric).collect();
-                    let net = Generator::free_name(&format!("{stem}_read"), &taken);
+                    let net = Generator::port_name(&terminal, "read", &mut taken);
                     let reading = Reading {
                         from: from.to_string(),
-                        instance: format!("{net}_by"),
+                        instance: Generator::taken_name(&format!("{net}_by"), &mut taken),
                         net,
                         nature: port.nature.clone(),
                         part: part.clone(),
@@ -737,23 +726,16 @@ impl<'catalog> Generator<'catalog> {
 
     /// The sense net of every terminal that a current probe reads.
     fn senses(design: &Design, netlist: &Netlist) -> BTreeMap<String, String> {
-        let taken: BTreeSet<&str> = netlist
-            .nets
-            .iter()
-            .map(|net| net.name.as_str())
-            .chain(design.components.iter().map(|component| component.name.as_str()))
-            .collect();
+        let nets = netlist.nets.iter().map(|net| net.name.clone());
+        let parts = design.components.iter().map(|component| component.name.clone());
+        let mut taken: BTreeSet<String> = nets.chain(parts).collect();
         design
             .probes
             .iter()
             .filter(|probe| probe.measures == Measures::Current)
             .filter_map(|probe| probe.terminal.clone())
             .map(|terminal| {
-                let stem: String = terminal
-                    .chars()
-                    .map(|each| if each.is_ascii_alphanumeric() { each } else { '_' })
-                    .collect();
-                let name = Generator::free_name(&format!("{stem}_sense"), &taken);
+                let name = Generator::port_name(&terminal, "sense", &mut taken);
                 (terminal, name)
             })
             .collect()
@@ -776,6 +758,15 @@ impl<'catalog> Generator<'catalog> {
             .any(waits);
         let driver = driven.then(|| Generator::free_name("settled_start", &taken));
         Some(Settled { net, driver })
+    }
+
+    /// The one rule for a name made from a port: the component, port and element of `terminal`, such as `B1.u[0]`,
+    /// joined by `_` (`B1_u_0`), then `_` and `what` it names; legal, and apart from the names `taken`, which it
+    /// then is one of.
+    fn port_name(terminal: &str, what: &str, taken: &mut BTreeSet<String>) -> String {
+        let pieces = terminal.split(|each: char| !(each.is_ascii_alphanumeric() || each == '_'));
+        let stem: Vec<&str> = pieces.filter(|piece| !piece.is_empty()).collect();
+        Generator::taken_name(&format!("{}_{what}", stem.join("_")), taken)
     }
 
     /// `stem`, with as many `_` after it as keep it apart from the names `taken`.

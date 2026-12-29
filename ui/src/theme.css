@@ -2364,3 +2364,8 @@ rect.mark.terminal {
   border-radius: var(--radius);
   white-space: nowrap;
 }
+
+/* A box beside its words is as wide as the box. */
+.popover input[type="checkbox"] {
+  width: auto;
+}

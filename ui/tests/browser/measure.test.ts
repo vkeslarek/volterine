@@ -106,6 +106,9 @@ describe("measuring and taking out", () => {
     const light = (await Area.take("Drawing (SVG)")).toString();
     expect(light).toContain('fill="rgb(251, 251, 247)"');
     expect(light).toContain(">probe1 * 2</text>");
+    // The words of the menu stay inside it, and it inside the window.
+    const menu = bench.results.getByRole("group", { name: "Export" });
+    expect(await menu.evaluate((each) => each.scrollWidth - each.clientWidth)).toBe(0);
     await bench.results.getByRole("checkbox", { name: "Light colours" }).uncheck();
     expect((await Area.take("Drawing (SVG)")).toString()).toContain('fill="rgb(43, 42, 38)"');
     const picture = await Area.take("Picture (PNG)");
