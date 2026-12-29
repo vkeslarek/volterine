@@ -36,6 +36,9 @@ pub struct Family {
     pub regions: Vec<String>,
     /// Params set where the model has them, so that every slope is more than noise.
     pub params: BTreeMap<String, String>,
+    /// The values that must not be shown at any point, the model not reporting what they would need.
+    #[serde(default)]
+    pub silent: Vec<String>,
 }
 
 /// What is written in `proofs.json`.
@@ -47,18 +50,20 @@ pub struct Proofs {
     light: BTreeMap<String, Vec<String>>,
     /// The models that take up to a minute each to compile, by family.
     heavy: BTreeMap<String, Vec<String>>,
+    /// One model that compiles in seconds of each family: what `cargo test` proves.
+    everyday: BTreeMap<String, Vec<String>>,
     /// The families whose models' values take so much memory to gather that few copies go on one sheet, and how many.
     together: BTreeMap<String, usize>,
 }
 
 impl Proofs {
-    /// The proofs of the list called `list`: `light` or `heavy`.
+    /// The proofs of the list called `list`: `everyday`, `light` or `heavy`.
     pub fn of(list: &str) -> Vec<Proof> {
         let written: Proofs = serde_json::from_str(PROOFS).expect("the proofs are written");
-        let models = if list == "heavy" {
-            &written.heavy
-        } else {
-            &written.light
+        let models = match list {
+            "heavy" => &written.heavy,
+            "light" => &written.light,
+            _ => &written.everyday,
         };
         models
             .iter()
@@ -160,6 +165,11 @@ impl Solved {
     fn add(&mut self, other: Solved) {
         self.copies.extend(other.copies);
         self.sources.extend(other.sources);
+    }
+
+    /// What the panel shows of copy `copy`.
+    pub fn readout(&self, copy: usize) -> &Value {
+        &self.copies[copy]
     }
 
     /// The number of the line `name` of the list `list` of copy `copy`.
@@ -333,7 +343,18 @@ impl Proof {
                     ));
                 }
             }
+            let ports = &Bench::catalog().part(&self.family.parts[0]).expect("a part").ports;
             for first in entry.first.iter().filter(|first| !first.n_only || *sign > 0.0) {
+                if self.family.silent.contains(&first.name) {
+                    let shown = solved.number(place, "main", &first.name);
+                    if shown.is_some() {
+                        wrong.push(format!(
+                            "{} sign {sign} point {}: {} {shown:?} is shown beside a conducting diode",
+                            self.model, copy.point, first.name
+                        ));
+                    }
+                    continue;
+                }
                 let Some(slope) = &first.slope else {
                     // A voltage of the model, such as a threshold, is turned around in the P twin.
                     let twin = find(-*sign, copy.point, None, copy.multiplied).expect("the twin");
@@ -352,6 +373,10 @@ impl Proof {
                     continue;
                 };
                 let (current, voltage) = (turned(&slope.current), turned(&slope.voltage));
+                // A part whose bulk is tied to its source has no voltage of its own to move.
+                if !ports.contains(&voltage) {
+                    continue;
+                }
                 let [up, down] = [STEP, -STEP].map(|step| {
                     find(*sign, copy.point, Some((voltage.clone(), step)), copy.multiplied).expect("the stepped copy")
                 });

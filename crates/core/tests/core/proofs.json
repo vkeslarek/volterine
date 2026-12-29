@@ -28,16 +28,17 @@
         {"d": -0.02, "g": 3.5, "s": 0.0, "b": -0.5}
       ],
       "regions": [],
-      "params": {}
+      "params": {"corsrd": "0"}
     },
     "power": {
       "parts": ["nmos-power", "pmos-power"],
       "points": [
         {"d": 5.0, "g": 3.0, "s": 0.0},
         {"d": 0.2, "g": 4.0, "s": 0.0},
-        {"d": -0.3, "g": 4.0, "s": 0.0}
+        {"d": -0.3, "g": 4.0, "s": 0.0},
+        {"d": -0.5, "g": 4.0, "s": 0.0}
       ],
-      "regions": ["saturation", "linear", "linear, reversed"],
+      "regions": ["saturation", "linear", "linear, reversed", "linear, reversed"],
       "params": {}
     },
     "bipolar": {
@@ -90,6 +91,99 @@
       "regions": [],
       "params": {}
     },
+    "mosfet-diode": {
+      "parts": ["nmos4", "pmos4"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0, "b": -0.1},
+        {"d": -0.7, "g": 2.0, "s": 0.0, "b": -0.1},
+        {"d": -0.6, "g": 3.0, "s": 0.0, "b": -0.05}
+      ],
+      "regions": [],
+      "params": {"lambda": "0.02"}
+    },
+    "mosfet-tied": {
+      "parts": ["nmos", "pmos"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0},
+        {"d": -0.7, "g": 2.0, "s": 0.0},
+        {"d": -0.5, "g": 2.0, "s": 0.0},
+        {"d": -0.3, "g": 2.0, "s": 0.0}
+      ],
+      "regions": [],
+      "params": {"lambda": "0.02", "gamma": "0.5"}
+    },
+    "submicron-diode": {
+      "parts": ["nmos4", "pmos4"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0, "b": -0.1},
+        {"d": -0.7, "g": 2.0, "s": 0.0, "b": -0.1},
+        {"d": -0.6, "g": 3.0, "s": 0.0, "b": -0.05}
+      ],
+      "regions": [],
+      "params": {"ad": "1e-10"}
+    },
+    "submicron-tied": {
+      "parts": ["nmos", "pmos"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0},
+        {"d": -0.7, "g": 2.0, "s": 0.0},
+        {"d": -0.52, "g": 2.0, "s": 0.0},
+        {"d": -0.3, "g": 2.0, "s": 0.0}
+      ],
+      "regions": [],
+      "params": {"ad": "1e-10"}
+    },
+    "submicron-diode-silent": {
+      "parts": ["nmos4", "pmos4"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0, "b": -0.1},
+        {"d": -0.7, "g": 2.0, "s": 0.0, "b": -0.1}
+      ],
+      "regions": [],
+      "params": {"ad": "1e-10"},
+      "silent": ["gds", "gmbs"]
+    },
+    "submicron-tied-silent": {
+      "parts": ["nmos", "pmos"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0},
+        {"d": -0.7, "g": 2.0, "s": 0.0}
+      ],
+      "regions": [],
+      "params": {"ad": "1e-10"},
+      "silent": ["gds"]
+    },
+    "lateral-diode": {
+      "parts": ["nmos4", "pmos4"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0, "b": -0.1},
+        {"d": -0.7, "g": 2.0, "s": 0.0, "b": -0.1},
+        {"d": -0.6, "g": 3.0, "s": 0.0, "b": -0.05}
+      ],
+      "regions": [],
+      "params": {"corsrd": "0"}
+    },
+    "lateral-tied": {
+      "parts": ["nmos", "pmos"],
+      "points": [
+        {"d": -0.8, "g": 0.0, "s": 0.0},
+        {"d": -0.7, "g": 2.0, "s": 0.0},
+        {"d": -0.5, "g": 2.0, "s": 0.0},
+        {"d": -0.3, "g": 2.0, "s": 0.0}
+      ],
+      "regions": [],
+      "params": {"corsrd": "0"}
+    },
+    "power-diode": {
+      "parts": ["nmos-power", "pmos-power"],
+      "points": [
+        {"d": -0.9, "g": 0.0, "s": 0.0},
+        {"d": -0.8, "g": 5.0, "s": 0.0}
+      ],
+      "regions": [],
+      "params": {},
+      "silent": ["gds"]
+    },
     "diode": {
       "parts": ["diode", "diode"],
       "points": [
@@ -100,11 +194,18 @@
       "params": {}
     }
   },
-  "light": {"bipolar": ["Bjt", "Vbic", "Hicum2"], "mosfet": ["Mos1", "Mos2", "Mos3", "Mos6", "Mos9"], "power": ["Vdmos"], "jfet": ["Jfet", "Jfet2"], "mesfet": ["Mesfet", "Mesa"], "hemt": ["Hfet1", "Hfet2"], "diode": ["Diode", "GeometricDiode"]},
+  "light": {"bipolar": ["Bjt", "Vbic", "Hicum2"], "mosfet": ["Mos1", "Mos2", "Mos3", "Mos6", "Mos9"], "mosfet-diode": ["Mos1", "Mos2", "Mos3", "Mos6", "Mos9"], "mosfet-tied": ["Mos1", "Mos2", "Mos3", "Mos6", "Mos9"], "power": ["Vdmos"], "power-diode": ["Vdmos"], "jfet": ["Jfet", "Jfet2"], "mesfet": ["Mesfet", "Mesa"], "hemt": ["Hfet1", "Hfet2"], "diode": ["Diode", "GeometricDiode"]},
   "heavy": {
     "soi": ["Bsim4Soi", "Bsim3SoiPd", "Bsim3SoiFd", "Bsim3SoiDd"],
     "lateral": ["HisimHv1", "HisimHv2"],
+    "submicron-diode": ["Bsim3V0", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4", "Hisim2"],
+    "submicron-tied": ["Bsim3V0", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4", "Hisim2"],
+    "submicron-diode-silent": ["Bsim3V1"],
+    "submicron-tied-silent": ["Bsim3V1"],
+    "lateral-diode": ["HisimHv1"],
+    "lateral-tied": ["HisimHv1"],
     "submicron": ["Bsim1", "Bsim2", "Bsim3V0", "Bsim3V1", "Bsim3V32", "Bsim3", "Bsim4V5", "Bsim4V6", "Bsim4V7", "Bsim4", "Hisim2"]
   },
-  "together": {"soi": 6, "lateral": 6}
+  "everyday": {"bipolar": ["Bjt"], "mosfet": ["Mos1"], "mosfet-diode": ["Mos1"], "mosfet-tied": ["Mos1"], "power": ["Vdmos"], "power-diode": ["Vdmos"], "jfet": ["Jfet"], "mesfet": ["Mesfet"], "hemt": ["Hfet1"], "diode": ["Diode"]},
+  "together": {"soi": 6, "lateral": 6, "lateral-diode": 6, "lateral-tied": 6}
 }

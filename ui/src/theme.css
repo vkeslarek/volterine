@@ -511,6 +511,10 @@ button.part[aria-pressed="true"] {
   text-anchor: middle;
 }
 
+.placed text.end {
+  text-anchor: end;
+}
+
 .symbol.selected line,
 .symbol.selected path,
 .symbol.selected circle {
@@ -1812,6 +1816,37 @@ tr[aria-selected="true"] td {
 details.more summary {
   cursor: pointer;
   color: var(--muted);
+}
+
+/* The heading keeps one height, so that the lines under it stay where they are while the model is read and after. */
+.device-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 24px;
+}
+
+.device-head h3 {
+  flex: none;
+  margin: 0;
+}
+
+.reading {
+  display: flex;
+  gap: var(--s1);
+  min-width: 0;
+  margin: 0 0 0 auto;
+}
+
+.reading span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.held {
+  color: var(--muted);
+  cursor: help;
 }
 
 .device h4 {

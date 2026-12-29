@@ -7,11 +7,10 @@ import { Connectivity } from "./Connectivity";
 import { Cover } from "./Cover";
 import type { Component } from "./Design";
 import type { Box, Point, Segment } from "./Geometry";
-import { PartText, type Line } from "./PartText";
+import { PartText } from "./PartText";
 import type { Sheet } from "./Sheet";
 
-/** The width of a letter of the sheet's text, and of a letter of a value's, in grid steps. */
-const LETTER = 0.57;
+/** The width of a letter of a value's text, in grid steps. */
 const SMALL = 0.51;
 /** How far a voltage keeps from the wires of other nets. */
 const APART = 0.45;
@@ -133,9 +132,10 @@ export class Placement {
     const { catalog, design } = this.sheet;
     for (const component of design.components) {
       this.cover.add(catalog.bounds(component));
-      const { name, values } = PartText.of(component, catalog);
+    }
+    for (const { name, values } of PartText.placed(this.sheet).values()) {
       for (const line of [name, ...values]) {
-        this.cover.add(Placement.lettered(line));
+        this.cover.add(PartText.box(line));
       }
     }
   }
@@ -169,13 +169,6 @@ export class Placement {
         this.cover.add([at[0], at[1] - 0.9, at[0] + 0.7, at[1]]);
       }
     }
-  }
-
-  /** What a line of text covers. */
-  private static lettered({ x, y, middle, text }: Line): Box {
-    const wide = text.length * LETTER;
-    const left = middle ? x - wide / 2 : x;
-    return [left, y - 0.75, left + wide, y + 0.2];
   }
 
   /** How good a wire is for a value: its length, a level one first. */

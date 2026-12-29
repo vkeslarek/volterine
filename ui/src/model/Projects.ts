@@ -103,6 +103,9 @@ export class Projects {
         await this.backend.call("cancel_job", { job });
       });
     }
+    void this.attempt(async () => {
+      await this.backend.call("close_project", { directory });
+    });
     if (active === directory) {
       // What is said is of what is on disk: pieces that were never saved go with the tab.
       this.editing.releaseWire({ drawing: tab.saved, title: States.title(directory) });
