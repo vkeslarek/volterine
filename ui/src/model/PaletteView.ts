@@ -10,9 +10,6 @@ import type { Reachable } from "./Reachable";
 import { TOOLS, type Tool } from "./Tool";
 import type { WireType } from "./WireTypes";
 
-/** How many parts a wire in hand may leave and still have every group open. */
-const FEW = 48;
-
 /** What a part whose words are found apart ranks behind every part found by the phrase. */
 const SCATTERED = 10;
 
@@ -43,6 +40,12 @@ export interface Fold {
   readonly groups: readonly Group[];
   /** Whether the groups lie under one name. */
   readonly folded: boolean;
+}
+
+/** Which fold and which group are open: one of each. */
+export interface Open {
+  readonly fold: string | undefined;
+  readonly group: string | undefined;
 }
 
 /** A heading with the groups under it: the type of wire it stands for, or a heading of its own. */
@@ -409,10 +412,11 @@ export class PaletteView {
     return wire === undefined || wire.ports(part).length > 0;
   }
 
-  /** Whether the parts of `sections` are few enough to show every group open. */
-  public static few(sections: readonly Section[]): boolean {
-    const groups = sections.flatMap((section) => section.folds.flatMap((fold) => fold.groups));
-    return groups.reduce((count, group) => count + group.parts.length, 0) <= FEW;
+  /** What is open until the person chooses: the first group under the heading of `type`, without one the first of all. */
+  public static opened(sections: readonly Section[], type?: WireType): Open {
+    const section = sections.find((each) => type !== undefined && each.type?.id === type.id) ?? sections[0];
+    const fold = section?.folds[0];
+    return { fold: fold?.folded === true ? fold.name : undefined, group: fold?.groups[0]?.name };
   }
 
   /** The tool that holds `part`: tied to the wire in hand when that wire has a place to end on it. */

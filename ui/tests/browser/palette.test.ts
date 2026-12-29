@@ -78,6 +78,8 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
     expect(await Sight.lit("converts")).toBeGreaterThan(0);
     expect(await Sight.lit("never")).toBeGreaterThan(0);
     expect(await bench.page.locator(".palette .joins").innerText()).toContain("digital wire");
+    // One group is open, of the wire's own type, and in sight.
+    expect(await bench.page.locator(".palette button.group[aria-expanded='true']").allInnerTexts()).toEqual(["Logic"]);
     expect(await bench.part("Inverter (NOT)").count()).toBe(1);
     expect(await bench.part("Resistor").count()).toBe(0);
     await Sight.picture(`${theme}-wire-in-hand`);

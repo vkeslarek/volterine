@@ -41,6 +41,7 @@ at their lower edge.
 | `F4`, then `Esc`                                    | the results over the whole window, and back                     |
 | `Shift`+`F4`                                        | close the results area, and open it                             |
 | `A`, `B`, over the plot                             | put cursor A or B under the pointer, on the nearest curve       |
+| `[` / `]`, over the plot                            | the cursor on a digital signal to the edge before it, or after  |
 | `M`, over the plot                                  | put a marker there; its name is typed in the column of readings |
 | wheel, over the plot                                | zoom along time or frequency, about the pointer                 |
 | `Shift` and wheel, over the plot                    | zoom the values                                                 |

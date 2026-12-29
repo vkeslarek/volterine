@@ -3,6 +3,7 @@ import type { Component } from "../model/Design";
 import { Fields } from "../model/Fields";
 import { ParamList } from "../model/ParamList";
 import type { Sheet } from "../model/Sheet";
+import { Tables } from "../model/Tabled";
 import { ParamField } from "./ParamField";
 import { SelectField } from "./SelectField";
 
@@ -35,6 +36,8 @@ export function WaveformFields(props: { sheet: Sheet; component: Component }) {
             <ParamField
               key={param.name}
               param={param}
+              table={Tables.waveform(model, param)}
+              owner={component.id}
               value={component.waveform?.params[param.name] ?? ""}
               commit={(value) => {
                 studio.editing.param(component.name, param.name, value, true);

@@ -14,9 +14,11 @@ import { Moving, Transforms, type Transform } from "./Moving";
 import { Results } from "./Results";
 import { SheetValues } from "./SheetValues";
 import { Names } from "./Names";
+import type { Edits } from "./Edits";
 import type { History } from "./History";
 import { Sliding } from "./Sliding";
 import { Sheet, type Edited } from "./Sheet";
+import type { Tab } from "./State";
 import type { Store } from "./Store";
 import { TOOLS, type Tool } from "./Tool";
 import { Viewport } from "./Viewport";
@@ -50,10 +52,13 @@ export interface Release {
 export class Editing {
   /** Where the state is. */
   private readonly store: Store;
+  /** The edits still on their way. */
+  private readonly edits: Edits;
 
-  /** Edits of the state in `store`. */
-  public constructor(store: Store) {
+  /** Edits of the state in `store`, after those of `edits` that are on their way. */
+  public constructor(store: Store, edits: Edits) {
     this.store = store;
+    this.edits = edits;
   }
 
   /**
@@ -223,15 +228,33 @@ export class Editing {
 
   /** Back one change. */
   public undo(): void {
-    const tab = this.store.tab();
-    this.restore(tab?.history.undo(tab.design));
-    this.dropRoute();
+    this.step((tab) => tab.history.undo(tab.design));
   }
 
   /** Forward one change. */
   public redo(): void {
+    this.step((tab) => tab.history.redo(tab.design));
+  }
+
+  /**
+   * Takes a step of the history. What was typed before it and is still being read lands first, so that the step is
+   * over it; what a table holds unread was meant for the drawing of before, and goes.
+   */
+  private step(taken: (tab: Tab) => ReturnType<History["undo"]>): void {
     const tab = this.store.tab();
-    this.restore(tab?.history.redo(tab.design));
+    if (tab === undefined) {
+      return;
+    }
+    if (this.edits.busy) {
+      void this.edits.done().then(() => {
+        if (this.store.get().active === tab.directory) {
+          this.step(taken);
+        }
+      });
+      return;
+    }
+    this.store.update({ held: {} });
+    this.restore(taken(tab));
     this.dropRoute();
   }
 

@@ -11,10 +11,13 @@ import type { ResultSummary } from "../../model/ResultAnswers";
 import { ExpressionField } from "./ExpressionField";
 import { MeasurePicker } from "./MeasurePicker";
 import { useCard, useChange } from "../../hooks/useCard";
+import { useStudio } from "../../hooks/useStudio";
+import { LevelTools } from "./LevelTools";
 
 /** One curve of the legend: its name, a button that measures it, one that writes it anew and one that takes it out. */
 export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState; entry: LegendEntry }) {
   const change = useChange();
+  const studio = useStudio();
   const card = useCard();
   const { summary, plot, entry } = props;
   const [open, setOpen] = useState<"measure" | "edit" | undefined>(undefined);
@@ -34,10 +37,25 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
       onDragStart={(event) => {
         event.dataTransfer.setData(CARRIED, Board.carrying(card, curve));
       }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes(CARRIED)) {
+          event.preventDefault();
+        }
+      }}
+      onDrop={(event) => {
+        const held = event.dataTransfer.getData(CARRIED);
+        // A curve dropped on one of the plot stands before it; a drop on the plot itself is the card's.
+        if (held !== "" && entry.signal?.bits !== undefined) {
+          event.preventDefault();
+          event.stopPropagation();
+          studio.results.arrange((board) => Board.dropped(board, held, card, curve));
+        }
+      }}
     >
       <span className={entry.family === undefined ? `swatch trace-${String(curve.colour % 6)}` : "swatch family"} />
       <span>{name}</span>
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}
+      {entry.signal?.bits === undefined ? null : <LevelTools curve={curve} name={name} signal={entry.signal} />}
       {entry.signal === undefined ? null : (
         <button
           type="button"

@@ -153,7 +153,7 @@ describe("transformers and ports", () => {
     const design = await bench.saved("ports");
     expect(design.components.map((each) => each.params["number"])).toEqual(["1", "2", "3"]);
     expect(design.components.map((each) => each.turn)).toEqual([0, 1, 2]);
-    const captions = await bench.page.locator("g.placed text.value").allTextContents();
+    const captions = await bench.page.locator("g[data-name] text.value").allTextContents();
     expect(captions).toEqual(["#1 50 Ω", "#2 50 Ω", "#3 50 Ω"]);
   });
 });

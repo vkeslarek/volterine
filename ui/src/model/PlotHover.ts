@@ -2,12 +2,13 @@
 
 import type { PanePicture } from "../plot/Picture";
 import type { Point } from "./Geometry";
-import { Plot } from "./Plot";
+import { Plot, type PlotState } from "./Plot";
 import { PlotGestures } from "./PlotGestures";
 import { PlotLayout, type Frame } from "./PlotLayout";
 import { PlotLimits, type Extents } from "./PlotLimits";
 import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
+import { SNAP, Stepping, type Toward } from "./Stepping";
 import type { Store } from "./Store";
 
 /** What a plot shows now, as the pointer meets it. */
@@ -17,6 +18,8 @@ export interface PlotSight {
   readonly data?: Extents;
   /** The analysis the plot is of. */
   readonly analysis?: ResultAnalysis;
+  /** Its cursors and curves. */
+  readonly plot?: PlotState;
 }
 
 /** The arrows: which axis each moves, and which way. */
@@ -67,6 +70,13 @@ export class PlotHover {
       this.results.change((plot) => Plot.fitted(plot), card);
     } else if (name === "a" || name === "b") {
       void this.place(card, name, at);
+    } else if (name === "[" || name === "]") {
+      const { plot, frames } = this.sight(card);
+      const [which] = plot === undefined ? [] : Stepping.cursors(plot, frames);
+      if (which === undefined) {
+        return false;
+      }
+      void this.step(card, which, name === "[" ? "previous" : "next");
     } else if (name === "m") {
       void this.mark(card, at);
     } else {
@@ -81,6 +91,39 @@ export class PlotHover {
     if (cursor !== undefined) {
       this.results.change((plot) => ({ ...plot, [which]: cursor }), card);
     }
+  }
+
+  /** Takes the cursor `which` of the plot `card`, on a digital signal, to the edge `toward` from it. */
+  public async step(card: number, which: "a" | "b", toward: Toward, within = 0): Promise<void> {
+    const { plot, frames, analysis } = this.sight(card);
+    const tab = this.store.tab();
+    const summary = tab?.results.list.find((each) => each.analysis === analysis);
+    if (tab === undefined || summary === undefined) {
+      return;
+    }
+    const where = { directory: tab.directory, summary, frames };
+    const at = await Stepping.found(this.results, where, plot?.[which], toward, within);
+    if (at !== undefined) {
+      this.results.change((current) => {
+        const cursor = current[which];
+        return cursor === undefined ? current : { ...current, [which]: { ...cursor, at } };
+      }, card);
+    }
+  }
+
+  /** Stands the cursor `which`, left near an edge of its digital signal, on that edge. */
+  public async settle(card: number, which: "a" | "b"): Promise<void> {
+    const { plot, panes } = this.sight(card);
+    const cursor = plot?.[which];
+    const [view] = panes;
+    if (cursor !== undefined && view !== undefined) {
+      await this.step(card, which, "nearest", PlotHover.near(view, cursor.at));
+    }
+  }
+
+  /** How far along the scale of `view` an edge is near enough to `at`. */
+  private static near(view: PanePicture, at: number): number {
+    return Math.abs(view.x.value(view.x.share(at) + SNAP / view.box.width) - at);
   }
 
   /** What the plot `card` shows. */
@@ -127,6 +170,13 @@ export class PlotHover {
     });
     const nearest = distances.indexOf(Math.min(...distances));
     const drawn = frame.drawn[nearest];
-    return drawn === undefined ? undefined : { at: x, curve: drawn.curve };
+    if (drawn === undefined) {
+      return undefined;
+    }
+    const cursor = { at: x, curve: drawn.curve };
+    const where = { directory: tab.directory, summary, frames: sight.frames };
+    const within = PlotHover.near(view, x);
+    const edge = await Stepping.found(this.results, where, cursor, "nearest", within);
+    return edge === undefined ? cursor : { ...cursor, at: edge };
   }
 }

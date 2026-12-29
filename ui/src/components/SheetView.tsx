@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import { useStudio, useView } from "../hooks/useStudio";
 import { useSheetSurface } from "../hooks/useSheetSurface";
 import { Gestures } from "../model/Gesture";
-import { Keys } from "../model/Keys";
 import { Screen } from "../model/Screen";
 import { SheetPreview } from "../model/SheetPreview";
 import { States } from "../model/State";
@@ -12,9 +11,9 @@ import { Grid } from "./Grid";
 import { HintLine } from "./HintLine";
 import { Marks } from "./Marks";
 import { OfferBar } from "./OfferBar";
+import { OpenPinMarks } from "./OpenPinMarks";
 import { Overlay } from "./Overlay";
-import { PlacedPart } from "./Parts";
-import { PartText } from "../model/PartText";
+import { PlacedParts } from "./PlacedParts";
 import { ValueMarks } from "./ValueMarks";
 import { ValuesNote } from "./ValuesNote";
 import { ValueTip } from "./ValueTip";
@@ -86,15 +85,9 @@ export function SheetView() {
           style={{ "--scale": viewport.scale() }}
         >
           <Wiring sheet={sheet} selection={selection} />
-          {sheet.design.components.map((component) => (
-            <PlacedPart
-              key={component.name}
-              catalog={catalog}
-              component={component}
-              left={PartText.leftward(sheet, component.id)}
-              state={selection.has(Keys.component(component)) ? "selected" : ""}
-            />
-          ))}
+          <PlacedParts sheet={sheet} selection={selection} layer="lines" />
+          <OpenPinMarks sheet={sheet} />
+          <PlacedParts sheet={sheet} selection={selection} layer="letters" />
           <Marks sheet={sheet} selection={selection} />
           <ValueMarks sheet={sheet} zoom={viewport.zoom} />
           <Overlay sheet={sheet} />

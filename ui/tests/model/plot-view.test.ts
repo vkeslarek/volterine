@@ -289,7 +289,7 @@ describe("the bar and the drags", () => {
 
   it("keeps each frame 60 pixels high", () => {
     for (const bode of [false, true]) {
-      const height = PlotLayout.needed(bode ? 2 : 1);
+      const height = PlotLayout.needed(Array.from({ length: bode ? 2 : 1 }, () => ({ kind: "curves" })));
       const signal = View.frame().drawn[0]?.signal;
       const summary = {
         analysis: "ac" as const,

@@ -99,6 +99,8 @@ export function PlotSurface(props: {
             if (pane !== undefined) {
               change((current) => PlotGestures.boxed(current, pane, gesture.from, to, data));
             }
+          } else if (gesture?.kind === "cursor") {
+            void studio.hover.settle(card, gesture.which);
           }
           setGesture(undefined);
         }}

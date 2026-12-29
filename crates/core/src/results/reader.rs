@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
+use crate::generator::Generator;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
@@ -117,7 +118,7 @@ impl ResultReader {
 
     /// The results of the project at `directory`, told against `design`; `running` are the analyses a job is doing now.
     pub fn list(&self, directory: &Path, design: &Design, catalog: &Catalog, running: &[String]) -> Vec<ResultSummary> {
-        let circuit = RunPlan::circuit(design, catalog);
+        let circuit = RunPlan::circuit(design, &Generator::new(catalog).reading(directory));
         let mut found = Vec::new();
         for analysis in ANALYSES {
             let name = analysis.simulator_name();

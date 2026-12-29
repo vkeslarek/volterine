@@ -22,6 +22,9 @@ pub struct ExportColumn {
     pub title: String,
     /// The column of the result.
     pub column: usize,
+    /// Whether its values are whole, the level of a bit or of a bus: written with every digit.
+    #[serde(default)]
+    pub whole: bool,
 }
 
 /// What a CSV of a result holds.
@@ -44,6 +47,9 @@ pub struct ExportQuery {
     /// The greatest.
     #[serde(default)]
     pub to: Option<f64>,
+    /// Whether only the rows where a column changes are written, with the first and the last: the file of levels.
+    #[serde(default)]
+    pub changes: bool,
     /// The file to write; the text is answered without one.
     #[serde(default)]
     pub path: Option<PathBuf>,
@@ -81,6 +87,7 @@ impl Export {
         ];
         let mut written = 0;
         let mut row = 0;
+        let mut held: Vec<u64> = Vec::new();
         while row < manifest.rows {
             let count = CHUNK.min(manifest.rows - row);
             let chunks = files
@@ -92,12 +99,25 @@ impl Export {
                 if at < from || at > to {
                     continue;
                 }
+                if query.changes {
+                    let now: Vec<u64> = chunks[1..].iter().map(|column| column[place].to_bits()).collect();
+                    if now == held && row + place + 1 < manifest.rows {
+                        continue;
+                    }
+                    held = now;
+                }
                 write!(target, "{at:e}").map_err(failed)?;
-                for column in &chunks[1..] {
+                for (column, asked) in chunks[1..].iter().zip(&query.columns) {
                     target.write_all(b",").map_err(failed)?;
+                    let value = column[place];
                     // No number is an empty cell; a number without end stays one.
-                    if !column[place].is_nan() {
-                        write!(target, "{:e}", column[place]).map_err(failed)?;
+                    if value.is_nan() {
+                        continue;
+                    }
+                    if asked.whole {
+                        write!(target, "{value:.0}").map_err(failed)?;
+                    } else {
+                        write!(target, "{value:e}").map_err(failed)?;
                     }
                 }
                 target.write_all(b"\n").map_err(failed)?;

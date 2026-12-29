@@ -8,7 +8,7 @@
   {"modules": ["Dac"], "params": {"low": "Lowest output", "high": "Highest output", "coding": "Code", "settling": "Settling time (s)"}},
   {"modules": ["DacReference"], "params": {"coding": "Code", "settling": "Settling time (s)"}},
   {"modules": ["SampleHold"], "params": {"samples": "Samples at", "delay": "Delay (s)"}},
-  {"modules": ["Pwm"], "params": {"frequency": "Frequency (Hz)", "carrier": "Carrier", "full": "Duty of 1 is", "dead_time": "Dead time (s)"}},
+  {"modules": ["Pwm"], "params": {"frequency": "Frequency (Hz)", "carrier": "Carrier", "full": "Value for 100 %", "dead_time": "Dead time (s)"}},
   {"modules": ["PwmBus"], "params": {"frequency": "Frequency (Hz)", "carrier": "Carrier", "dead_time": "Dead time (s)"}},
   {"modules": ["Vco"], "params": {"centre": "Centre frequency (Hz)", "gain": "Gain (Hz per unit)"}},
   {"modules": ["VoltageSensor"], "params": {"gain": "Gain (per volt)"}},

@@ -26,6 +26,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::derived::ExpressionQuery;
+use crate::results::edge::{EdgeQuery, InstantQuery};
 use crate::results::export::{Export, ExportQuery};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
@@ -35,6 +36,7 @@ use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
+use crate::table_file::{Shape, TableFiles, Target};
 use crate::time_step::TimeStep;
 use crate::toolchain::Toolchain;
 
@@ -81,6 +83,22 @@ struct Arguments {
     /// Whether the person chose to write over a board of a newer Volterine.
     #[serde(default, rename = "replaceBoard")]
     replace_board: bool,
+    /// A model.
+    model: Option<String>,
+    /// One of its params.
+    param: Option<String>,
+    /// What a param holds.
+    value: Option<String>,
+    /// The text of a file, or what was pasted or typed into a table.
+    text: Option<String>,
+    /// The column of a table where a paste begins.
+    column: Option<usize>,
+    /// The inputs of the truth table pasted into.
+    inputs: Option<usize>,
+    /// Whether the text was typed in one cell.
+    typed: Option<bool>,
+    /// The reading chosen of a file that may be read in more than one way.
+    reading: Option<String>,
 }
 
 impl Arguments {
@@ -202,12 +220,18 @@ impl Application {
             serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))?;
         match name {
             "catalog" => Application::answer(self.catalog()?),
+            "take_table_file" => self.take_table_file(arguments),
+            "table_file" => self.table_file(arguments),
+            "read_numbers" => self.read_numbers(arguments),
             "create_project" => self.create_project(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
             "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?),
-            "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
+            "analyze" => self.analyze(
+                &Arguments::need(arguments.design, "design")?,
+                arguments.directory.as_deref(),
+            ),
             "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
             "start_run" => self.start_run(
                 &Arguments::folder(arguments.directory, "directory")?,
@@ -240,6 +264,14 @@ impl Application {
                 Application::answer(&self.results.measurement(&query, self.catalog()?)?)?
             }
             "functions" => Application::answer(&FUNCTIONS)?,
+            "edge" => {
+                let query: EdgeQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.edge(&query)?)?
+            }
+            "instant" => {
+                let query: InstantQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.instant(&query)?)?
+            }
             "statistics" => {
                 let query: StatisticsQuery = Application::read(name, arguments.clone())?;
                 Application::answer(&self.results.statistics(&query)?)?
@@ -328,8 +360,55 @@ impl Application {
             Some(board) => folder.save_board(board, arguments.board_changed, arguments.replace_board)?,
             None => false,
         };
-        let drawn = Generator::new(catalog).generate(&design, "design");
+        let drawn = Generator::new(catalog)
+            .reading(&folder.directory)
+            .generate(&design, "design");
         Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way, "boardKept": kept }))
+    }
+
+    /// Copies a file a person chose for a table into the project, and answers what the param then holds.
+    fn take_table_file(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let files = TableFiles::of(&Arguments::folder(arguments.directory, "directory")?);
+        let (model, param) = (
+            Arguments::need(arguments.model, "model")?,
+            Arguments::need(arguments.param, "param")?,
+        );
+        let shape = self.table_shape(&model, &param)?;
+        let name = Arguments::need(arguments.name, "name")?;
+        let text = Arguments::need(arguments.text, "text")?;
+        Application::answer(&files.take(&name, &text, &shape, arguments.reading.as_deref())?)
+    }
+
+    /// The table of a param that names a file of the project.
+    fn table_file(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let files = TableFiles::of(&Arguments::folder(arguments.directory, "directory")?);
+        let (model, param) = (
+            Arguments::need(arguments.model, "model")?,
+            Arguments::need(arguments.param, "param")?,
+        );
+        let value = Arguments::need(arguments.value, "value")?;
+        Application::answer(&files.read(&value, &self.table_shape(&model, &param)?)?)
+    }
+
+    /// The cells of what a person pasted into a table or typed in one of its cells.
+    fn read_numbers(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let (model, param) = (
+            Arguments::need(arguments.model, "model")?,
+            Arguments::need(arguments.param, "param")?,
+        );
+        let target = Target {
+            column: Arguments::need(arguments.column, "column")?,
+            inputs: arguments.inputs,
+            typed: arguments.typed.unwrap_or(false),
+        };
+        let text = Arguments::need(arguments.text, "text")?;
+        Application::answer(&self.table_shape(&model, &param)?.pasted(&text, target)?)
+    }
+
+    /// What a file of the table `param` of `model` must hold.
+    fn table_shape(&self, model: &str, param: &str) -> Result<Shape<'_>, Refusal> {
+        let shape = self.catalog()?.shape(model, param);
+        shape.ok_or_else(|| Refusal::new(format!("`{model}` has no table `{param}`")))
     }
 
     /// The form of each analysis of the catalog, filled from the drawing.
@@ -343,9 +422,14 @@ impl Application {
     }
 
     /// The faults and nets of a drawing that is not saved.
-    fn analyze(&self, design: &Design) -> Result<Value, Refusal> {
+    fn analyze(&self, design: &Design, directory: Option<&str>) -> Result<Value, Refusal> {
         let catalog = self.catalog()?;
-        let source = Generator::new(catalog).generate(design, "design");
+        let generator = Generator::new(catalog);
+        let generator = match directory {
+            Some(directory) => generator.reading(Path::new(directory)),
+            None => generator,
+        };
+        let source = generator.generate(design, "design");
         let netlist = Netlist::of(design, catalog);
         Ok(json!({ "issues": source.issues, "nets": netlist.nets }))
     }
@@ -596,14 +680,19 @@ impl Application {
                 if let Some(fetching) = fetching.as_mut() {
                     self.end_readings(fetching, &folder.directory);
                 }
-                source = Generator::new(catalog).generate_metered(&design, &folder.package()?);
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate_metered(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
             if analysis == Analysis::Pss {
-                source = Generator::new(catalog).generate_quiet(&design, &folder.package()?);
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate_quiet(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
-            match RunPlan::of(&design, analysis, &source, catalog) {
+            let generator = Generator::new(catalog).reading(&folder.directory);
+            match RunPlan::of(&design, analysis, &source, &generator) {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));

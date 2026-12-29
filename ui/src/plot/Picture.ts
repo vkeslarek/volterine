@@ -5,6 +5,7 @@
 
 import type { AxisScale, Tick } from "./AxisScale";
 import type { Trace } from "./Trace";
+import type { Track } from "./Track";
 
 /** A rectangle in pixels of the plot. */
 export interface Box {
@@ -43,6 +44,8 @@ export interface PanePicture {
   readonly left: SidePicture;
   readonly right: SidePicture | undefined;
   readonly curves: readonly CurvePicture[];
+  /** Of the pane of a digital signal: what it is. */
+  readonly track?: Track;
 }
 
 /** The colours and font of the axes. */

@@ -196,3 +196,90 @@ the same text.
 ## Not in
 
 - The comparator among the converters offered on the spot: its second input would be left open.
+
+# Delivery 7: tables
+
+## Behaviours of this delivery
+
+TW-25 to TW-29 and TW-41 for: Lookup table, Lookup table of two inputs, Nonlinear resistor, From table, State space,
+ROM, Truth table, State machine. The grid and file editors of Properties.
+
+## Rules this delivery fixes
+
+| Rule | What it is |
+| --- | --- |
+| A table in `design.json` | The text of its param, as today: pairs `x y, x y`; numbers `1 2`; rows of numbers `1 2; 3 4`; levels `0110`, where `?` is a row with no output and `!` one with two |
+| A file | Copied to `tables/` of the project; the param holds `file:tables/name.csv#digest`. Volterine reads it and writes its numbers into the source, so the project runs alone and the units of a header (`time [ms]`) are taken, which `parse_table` cannot |
+| A file gone, or that does not read | A fault of the part, with the file and the line; the project opens |
+| A file changed since it was chosen | Told under the field; the run takes what it holds |
+| Unsorted rows, equal abscissas | Refused: abscissas must grow. A jump is two points a little apart |
+| A state that goes only to itself | A final state, drawn as one. A next state that does not exist is refused; a state nothing reaches from state 0 is remarked under the grid |
+| Between points of a table of two inputs | Straight lines or the nearest point: Piperine's `table_model` has one dimension, so no smooth one is offered |
+| A clock edge together with its input | The new level is taken, as in the logic library |
+| Where a part stands | All in groups of their own, `tables` and `logic-tables` |
+
+## Tasks
+
+| # | Task | Behaviours | Proof |
+| --- | --- | --- | --- |
+| T34 | `tables.msl`, two palette, symbol and title files; kinds of rows of numbers and words; sizes by the entries of a table; the faults of a table | TW-25 to TW-29 | core `tables`: one sheet with every part against closed forms; the refusals by text |
+| T35 | Files: taken into the project with their units, read, gone, changed, unreadable | TW-28, TW-41 | core `tables` |
+| T36 | The grid: cells, paste, rows added and dropped, faults at the cell, curve and state diagram, file | TW-28 | vitest `grids` |
+| T37 | A journey in headless Chrome; README | TW-28 | browser `tables` |
+| T38 | The whole gate | all | fmt, clippy, cargo test, npm lint, test, build, test:browser |
+
+## Numbers into a table (repairs after verifications 1, 2 and 3)
+
+One reader (`number_block.rs`) serves typed cells, pasted blocks and files, by one rule:
+
+- Cells are set apart by tabs if the text has any, else by semicolons, else by blanks or by commas.
+- A comma may be a decimal one, one of thousands or (where no tab or semicolon is there) set cells apart. A
+  point is the decimal mark, as in MSL, and is never asked: `1.234` is 1.234, also as Portuguese Excel copies 1234 with its
+  mark; only decimal commas beside it, or two points in one number, make it one of thousands (`1.234,56`, `1.234.567`).
+  Every reading by the comma of the whole text in which each cell is a number is kept, then those
+  that fit the table's columns (in a file, a point has a time and a value). One left is used, several are asked side by
+  side (`0,5` is 0.5 / `0,5` is 0 and 5) and a file keeps the choice in its param (`:comma`), none is refused.
+- A typed cell is one number, never two. What is refused or asked stays in its cell, marked, until it is settled:
+  it belongs to that part (its identity, not its name) and goes with any undo or redo, with the part, with a row dropped or
+  added, and with a paste over it. Until then it is a problem of the sheet: the footer names the part and the row, a run
+  stops there, closing asks, and the file keeps the last good value.
+- Beside the grid of a file or of a paste stands how it was read: `2 columns, comma between`.
+- A save and an undo wait for what is still being read, a cell open at the save included.
+- A line before the numbers that begins with `#` and a blank or a word is a comment; `#N/A`, `###` and `#DIV/0!` are
+  faults at their cell.
+- A first row is a header only when no cell of it can be a number and each reads as a name or a unit; a unit scales its
+  column. A byte order mark is skipped.
+- An empty cell stays empty (`?` in the text of the param), marked at its cell and refused in a file.
+- A paste wider than the table, or a truth table's rows of other than inputs and output, is refused with the counts.
+- A ROM file holds words alone, or `address,word` under that header with the addresses in order.
+- Smooth is a monotone cubic (harmonic mean of the neighbouring slopes, level where they turn), and the curve beside
+  the grid is drawn by the same rule.
+
+
+# Typed wires and library, delivery 4: tasks
+
+Bounds: design.md sections 5 and 9, the delivery "Logic tracks under the curves". Branch `feature/logic-tracks`, on
+`feature/board`. Behaviours are TW-16 to TW-19 and TW-22 of spec.md.
+
+## Behaviours of this delivery
+
+In: a digital signal is a track under the analog curves of its plot, with their time axis, zoom and cursors; a bus is
+hexagons with its value in hexadecimal, decimal, signed decimal or binary, and opens into its bits; a stretch with no value is
+hatched; a pulse shows at every zoom; step to the next edge and cursors that snap; tracks reordered
+and carried between plots; CSV (the changes), PNG and SVG; period, duty and delay between edges by the measurements that
+exist.
+
+Also: several changes at one time are listed in the readout; after an operating point a digital net says its level or
+count on the sheet in its colour (TW-20); a bit of a type with states is a middle line when Z and hatched when X.
+
+Not in: the frame time of TW-32 in the native
+window, which is of the speed figures and not of the gate.
+
+## Tasks
+
+| # | Task | Proof |
+| --- | --- | --- |
+| T34 | Core: the bits of a digital signal; the next, previous and nearest edge; `bit(x, n)` and `edges(x)`; a CSV of changes with whole values | core `measure` |
+| T35 | Tracks in the plot: their frames, their shapes (bit, bus, unknown), the values in the number forms | vitest `tracks` |
+| T36 | On the screen: painted and exported, stepped, snapped, reordered, the form and the bits of a bus | browser `tracks` |
+| T37 | The whole gate | fmt, clippy, cargo test, npm lint, test, build, test:browser |

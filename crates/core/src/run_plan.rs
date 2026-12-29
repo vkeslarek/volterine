@@ -97,8 +97,9 @@ impl RunPlan {
         design: &Design,
         analysis: Analysis,
         source: &GeneratedSource,
-        catalog: &Catalog,
+        generator: &Generator<'_>,
     ) -> Result<RunPlan, Vec<Issue>> {
+        let catalog = generator.catalog();
         let mut settings = Settings {
             design,
             issues: Vec::new(),
@@ -106,7 +107,7 @@ impl RunPlan {
         let mut order = settings.order(analysis, catalog);
         let mut issues = settings.issues;
         if AnalysisRequest::serves(analysis) {
-            return RunPlan::of_form(design, analysis, source, catalog, order, issues);
+            return RunPlan::of_form(design, analysis, source, generator, order, issues);
         }
         let (signals, held) = RunPlan::signals(design, catalog, analysis, source);
         if signals.is_empty() {
@@ -131,7 +132,7 @@ impl RunPlan {
         let recording = Recording {
             signals: planned,
             scale: RunPlan::scale(analysis, order.sweep.as_deref(), design, catalog),
-            circuit: RunPlan::circuit(design, catalog),
+            circuit: RunPlan::circuit(design, generator),
             notes: RunPlan::notes(design, analysis, &held, catalog),
             disk_floor: DISK_FLOOR,
             parts,
@@ -147,18 +148,18 @@ impl RunPlan {
         design: &Design,
         analysis: Analysis,
         source: &GeneratedSource,
-        catalog: &Catalog,
+        generator: &Generator<'_>,
         base: RunOrder,
         mut issues: Vec<Issue>,
     ) -> Result<RunPlan, Vec<Issue>> {
         if !issues.is_empty() {
             return Err(issues);
         }
-        let request = AnalysisRequest::of(design, catalog, analysis, base)?;
+        let request = AnalysisRequest::of(design, generator.catalog(), analysis, base)?;
         let mut order = request.order;
         let signals = match analysis {
             Analysis::Pss => {
-                let (signals, held) = RunPlan::signals(design, catalog, analysis, source);
+                let (signals, held) = RunPlan::signals(design, generator.catalog(), analysis, source);
                 if signals.is_empty() {
                     issues.push(Issue::sheet(RunPlan::nothing_to_record(source, &held)));
                 }
@@ -180,7 +181,7 @@ impl RunPlan {
         let recording = Recording {
             signals,
             scale: request.scale,
-            circuit: RunPlan::circuit(design, catalog),
+            circuit: RunPlan::circuit(design, generator),
             notes: RunPlan::held(analysis, source),
             disk_floor: DISK_FLOOR,
             parts: DevicePlan::default(),
@@ -229,6 +230,7 @@ impl RunPlan {
                 probe: signal.probe,
                 print,
                 changes: signal.changes.filter(|_| analysis == Analysis::Transient),
+                bits: signal.bits,
             });
         }
         planned
@@ -304,11 +306,12 @@ impl RunPlan {
         Some(order)
     }
 
-    /// The source of the circuit of `design`, probes left out: a probe only looks.
-    pub fn circuit(design: &Design, catalog: &Catalog) -> String {
+    /// The source of the circuit of `design`, probes left out: a probe only looks. With a generator that reads the
+    /// project, the numbers of its table files are in it, so that a file edited by hand makes another circuit.
+    pub fn circuit(design: &Design, generator: &Generator<'_>) -> String {
         let mut unprobed = design.clone();
         unprobed.probes.clear();
-        Generator::new(catalog).generate(&unprobed, "design").text
+        generator.generate(&unprobed, "design").text
     }
 
     /// Why there is nothing to record.

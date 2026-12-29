@@ -19,5 +19,7 @@
   {"file": "discrete", "title": "Discrete"},
   {"file": "switches", "title": "Switches"},
   {"file": "power", "title": "Power electronics"},
-  {"file": "measuring", "title": "Measuring"}
+  {"file": "measuring", "title": "Measuring"},
+  {"file": "tables", "title": "Lookup tables"},
+  {"file": "logic-tables", "title": "Tables of logic"}
 ]

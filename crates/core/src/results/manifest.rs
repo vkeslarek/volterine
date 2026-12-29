@@ -64,6 +64,9 @@ pub struct SignalEntry {
     pub phase: Option<usize>,
     /// The column of its phase without jumps, in an AC sweep.
     pub unwrapped: Option<usize>,
+    /// The bits of a digital signal; none for an analog one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bits: Option<u32>,
 }
 
 /// One value of an operating point.

@@ -164,6 +164,8 @@ describe("typed wires", () => {
     await bench.page.locator("svg.canvas").click({ position: { x: 10, y: 10 } });
     const offer = bench.page.getByRole("button", { name: "Place Logic constant on U5.a" });
     await offer.waitFor();
+    // The open input says what it is, stressed as the problem it is.
+    expect(await bench.page.locator('.pin.faulty[data-pin="U5.a"] title').textContent()).toBe("a: digital, input");
     await Sight.picture("offer");
     await offer.click();
     await bench.page.keyboard.press("Control+s");
