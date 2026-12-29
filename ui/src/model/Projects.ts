@@ -3,11 +3,19 @@
 import { Answers } from "./Answers";
 import type { Backend } from "./Backend";
 import { CatalogReader } from "./Catalog";
+import type { Design } from "./Design";
 import type { Editing } from "./Editing";
 import { Laid } from "./Laid";
 import { States } from "./State";
 import type { Store } from "./Store";
 import { TOOLS } from "./Tool";
+
+/** The saves of one project: one travels, and the newest drawing asked for meanwhile waits for it. */
+interface Saving {
+  waiting: Design | undefined;
+  /** How the last one ended, once nothing waits. */
+  done: Promise<boolean>;
+}
 
 /** The projects in the tabs. */
 export class Projects {
@@ -17,6 +25,8 @@ export class Projects {
   private readonly backend: Backend;
   /** For the view of a project just opened. */
   private readonly editing: Editing;
+  /** The saves under way, by project. */
+  private readonly saving = new Map<string, Saving>();
 
   /** The projects of the state in `store`. */
   public constructor(store: Store, backend: Backend, editing: Editing) {
@@ -59,6 +69,8 @@ export class Projects {
 
   /** Opens the project of `directory`; one that is open already is brought to view. */
   public async open(directory: string): Promise<boolean> {
+    // A drawing on its way to disk may be this project's.
+    await this.settled();
     return this.attempt(async () => {
       this.show(await this.backend.call("open_project", { directory }));
     });
@@ -73,21 +85,56 @@ export class Projects {
     this.store.set({ active: directory, gesture: undefined });
   }
 
-  /** Writes the design and its source. */
+  /**
+   * Writes the design and its source, after any save of the project that is under way; answers once the newest drawing
+   * asked for is written, or was not.
+   */
   public async save(directory = this.store.get().active): Promise<boolean> {
     const tab = this.store.get().tabs.find((candidate) => candidate.directory === directory);
+    const under = this.saving.get(directory);
     if (tab === undefined) {
-      return false;
+      return under?.done ?? false;
     }
-    return this.attempt(async () => {
-      const answer = await this.backend.call("save_project", { directory, design: tab.design });
-      const inTheWay = Answers.inTheWay(answer);
-      this.store.update({ saved: tab.design, issues: Answers.issues(answer), inTheWay }, directory);
-    });
+    if (under !== undefined) {
+      under.waiting = tab.design;
+      return under.done;
+    }
+    const saving: Saving = { waiting: tab.design, done: Promise.resolve(false) };
+    this.saving.set(directory, saving);
+    saving.done = this.travel(directory, saving);
+    return saving.done;
+  }
+
+  /** Waits until no save is under way. */
+  public async settled(): Promise<void> {
+    await Promise.all([...this.saving.values()].map((saving) => saving.done));
+  }
+
+  /** Sends what waits, one drawing after another; one that failed is told and does not hold up the next. */
+  private async travel(directory: string, saving: Saving): Promise<boolean> {
+    let went = false;
+    while (saving.waiting !== undefined) {
+      const design = saving.waiting;
+      saving.waiting = undefined;
+      went = await this.attempt(async () => {
+        const answer = await this.backend.call("save_project", { directory, design });
+        const inTheWay = Answers.inTheWay(answer);
+        this.store.update({ saved: design, issues: Answers.issues(answer), inTheWay }, directory);
+      });
+    }
+    this.saving.delete(directory);
+    return went;
   }
 
   /** Closes a tab; one with changes asks first unless `discard` is set. */
   public close(directory: string, discard = false): void {
+    const under = this.saving.get(directory);
+    if (!discard && under !== undefined) {
+      void under.done.then(() => {
+        this.close(directory);
+      });
+      return;
+    }
     const { tabs, active, run } = this.store.get();
     const tab = tabs.find((candidate) => candidate.directory === directory);
     if (tab === undefined) {
@@ -141,9 +188,9 @@ export class Projects {
     });
   }
 
-  /** Whether some tab has changes that are not on disk. */
+  /** Whether some tab has changes that are not on disk, or a save has not been answered. */
   public unsaved(): boolean {
-    return this.store.get().tabs.some((tab) => States.dirty(tab));
+    return this.saving.size > 0 || this.store.get().tabs.some((tab) => States.dirty(tab));
   }
 
   /** Adds the project of an answer as a tab, or brings its tab to view. */
