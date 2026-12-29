@@ -35,7 +35,7 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
         event.dataTransfer.setData(CARRIED, Board.carrying(card, curve));
       }}
     >
-      <span className={`swatch trace-${String(curve.colour % 6)}`} />
+      <span className={entry.family === undefined ? `swatch trace-${String(curve.colour % 6)}` : "swatch family"} />
       <span>{name}</span>
       {entry.missing === undefined ? null : <em>{entry.missing}</em>}
       {entry.signal === undefined ? null : (
@@ -84,7 +84,9 @@ export function LegendEntryView(props: { summary: ResultSummary; plot: PlotState
         className="tool"
         aria-label={`Remove ${name}`}
         onClick={() => {
-          change((current) => Plot.removed(current, curve));
+          change((current) =>
+            (entry.family?.curves ?? [curve]).reduce((left, each) => Plot.removed(left, each), current),
+          );
         }}
       >
         <X size={12} />

@@ -2493,3 +2493,9 @@ rect.mark.terminal {
 .kept-curve {
   display: block;
 }
+
+/* The one swatch of a family: its scale from the first value to the last. */
+.swatch.family {
+  width: 24px;
+  background: linear-gradient(90deg, var(--ana), var(--accent));
+}

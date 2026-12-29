@@ -7,7 +7,11 @@ import { Board, type BoardState, type Card } from "../../src/model/Board";
 import { BoardDocument } from "../../src/model/BoardDocument";
 import { Curves } from "../../src/model/Curve";
 import { Json } from "../../src/model/Json";
+import { Legend } from "../../src/model/Legend";
 import { Plot } from "../../src/model/Plot";
+import { PlotLayout } from "../../src/model/PlotLayout";
+import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
+import { Subjects } from "../../src/model/Subjects";
 
 /** What the tests make of a board. */
 class Made {
@@ -31,6 +35,15 @@ class Made {
       const { column, row, width, height } = place;
       return `${String(id)}: ${String(column)},${String(row)} ${String(width)}x${String(height)}`;
     });
+  }
+
+  /** A finished transient of `signals`. */
+  public static result(signals: Signal[]): ResultSummary {
+    return {
+      ...{ analysis: "transient", run: "1", state: "done", rows: 2, reach: [0, 1], signals },
+      ...{ scale: { name: "time", unit: "s", logarithmic: false }, readings: [], notes: [], elapsed: 1 },
+      ...{ stale: false, gone: undefined, superseded: false, table: undefined, references: [] },
+    };
   }
 
   public static names(board: BoardState, id: number): string[] {
@@ -90,5 +103,31 @@ describe("the board", () => {
     board = Board.added(board, "transient", "histogram", Plot.of([{ ...Curves.computed("u"), colour: 0 }]));
     board = Board.changed(board, 3, (card) => ({ ...card, ...Plot.added(card, Curves.computed("v")) }));
     expect(Made.names(board, 3)).toEqual(["v"]);
+  });
+
+  it("a family is one scale and one legend", () => {
+    const signal = (name: string, column: number, varied?: number): Signal => ({
+      ...{ name, unit: "V", kind: "quantity", terminals: [], probe: undefined, column },
+      ...{ phase: undefined, unwrapped: undefined },
+      ...(varied === undefined ? {} : { varied }),
+    });
+    const signals = [signal("out@1", 0, 1000), signal("out@2", 1, 2000), signal("in", 2), signal("out@3", 3, 5000)];
+    const curves = signals.map((each, colour) => ({ ...Curves.of(each), colour }));
+    const entries = Legend.entries(curves, signals, new Subjects(undefined));
+    expect(entries.map((entry) => entry.name)).toEqual(["3 curves, 1 k to 5 k", "in"]);
+    expect(entries[0]?.family?.curves).toHaveLength(3);
+    const answered = Made.result(signals);
+    const plot = Plot.of(curves);
+    const subjects = new Subjects(undefined);
+    const frames = PlotLayout.frames(plot, answered, 400, 300, subjects);
+    const none = { kind: "samples", x: new Float64Array(), y: new Float64Array() } as const;
+    const traces = new Map(signals.map((each) => [each.column, none]));
+    const [pane] = PlotLayout.panes(plot, answered, frames, traces, ["red", "blue"]);
+    expect(pane?.curves.map((curve) => curve.colour)).toEqual([
+      "color-mix(in oklab, red 0%, blue)",
+      "color-mix(in oklab, red 25%, blue)",
+      "red",
+      "color-mix(in oklab, red 100%, blue)",
+    ]);
   });
 });

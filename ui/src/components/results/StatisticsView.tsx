@@ -17,7 +17,7 @@ export function StatisticsView(props: { summary: ResultSummary; card: Card; lack
   const studio = useStudio();
   const subjects = useSubjects();
   const { summary, card } = props;
-  const entries = Legend.entries(card.curves, summary.signals, subjects, props.lacking);
+  const entries = Legend.each(card.curves, summary.signals, subjects, props.lacking);
   const signals = entries.flatMap(({ signal }) => (signal === undefined ? [] : [signal]));
   const wanted = card.kind === "scatter" ? 2 : 1;
   const complete = signals.length === wanted;
