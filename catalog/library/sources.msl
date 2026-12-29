@@ -1,0 +1,242 @@
+//! The sources of a signal. A signal is one real number over time and has no load: each part here alone gives its net.
+//! A source that jumps or turns a corner says so at its instant, and one that moves bounds the step of the solver while
+//! it does, so that no step moves it by more than a two-hundredth of its swing.
+
+/// The step a run may take while a source moves: `wanted`, and never finer than the run allows an edge to be.
+pub fn paced(wanted: f64) -> f64 {
+    let finest = simparam("finest_edge_step").unwrap_or(0.0);
+    if finest > wanted { finest } else { wanted }
+}
+
+/// A value that does not change.
+pub module Constant(y: VSignal) {
+    /// What it gives.
+    value: f64 = 1.0;
+    /// Small-signal magnitude.
+    acmag: f64 = 0.0;
+    /// Small-signal phase [degrees].
+    acphase: f64 = 0.0;
+}
+
+analog for Constant {
+    potential(y) +> value + ac_stim(acmag, acphase * PI / 180.0);
+}
+
+/// One value, then another, with a straight rise between them.
+pub module Step(y: VSignal) {
+    /// When it rises [s].
+    start: f64 = 1m where start >= 0.0;
+    /// Value before.
+    initial: f64 = 0.0;
+    /// Value after.
+    final_value: f64 = 1.0;
+    /// How long the rise lasts [s]; 0 jumps.
+    rise_time: f64 = 1u where rise_time >= 0.0;
+    /// Small-signal magnitude.
+    acmag: f64 = 0.0;
+    /// Small-signal phase [degrees].
+    acphase: f64 = 0.0;
+    signal edge: Bit<UInt<2>> = 0;
+    // An edge comes a picosecond late, so that the value before one at time 0 is that of the operating point.
+    let begins = at(start + 1p);
+    let ends = at(start + rise_time + 2p);
+}
+
+digital for Step {
+    on begins {
+        edge <- 1;
+    }
+    on ends {
+        edge <- 2;
+    }
+}
+
+analog for Step {
+    let rising = initial + (final_value - initial) * ((now() - start) / (rise_time + 1p)).clamp(0.0, 1.0);
+    let level = if edge == 2 { final_value } else if edge == 1 { rising } else { initial };
+    potential(y) +> level + ac_stim(acmag, acphase * PI / 180.0);
+    if edge == 1 && rise_time > 0.0 {
+        bound_step(paced(rise_time / 200.0));
+    }
+}
+
+/// A value that stays, then grows at a constant rate.
+pub module Ramp(y: VSignal) {
+    /// Growth [1/s].
+    slope: f64 = 1.0;
+    /// When it starts [s].
+    start: f64 = 0.0 where start >= 0.0;
+    /// Value before the start.
+    initial: f64 = 0.0;
+    signal going: Bit = false;
+    let begins = at(start + 1p);
+}
+
+digital for Ramp {
+    on begins {
+        going <- true;
+    }
+}
+
+analog for Ramp {
+    potential(y) +> initial + if going { slope * (now() - start) } else { 0.0 };
+}
+
+/// A sine wave.
+pub module SineWave(y: VSignal) {
+    /// Height from the middle to a peak.
+    amplitude: f64 = 1.0;
+    /// Frequency [Hz].
+    frequency: f64 = 1k where frequency > 0.0;
+    /// Phase at time 0 [degrees].
+    phase: f64 = 0.0;
+    /// The middle.
+    offset: f64 = 0.0;
+    /// Small-signal magnitude.
+    acmag: f64 = 0.0;
+    /// Small-signal phase [degrees].
+    acphase: f64 = 0.0;
+}
+
+analog for SineWave {
+    let wave = offset + amplitude * (2.0 * PI * frequency * now() + phase * PI / 180.0).sin();
+    potential(y) +> wave + ac_stim(acmag, acphase * PI / 180.0);
+    bound_step(paced(0.01 / frequency));
+}
+
+/// A train of pulses that jump between two values.
+pub module PulseTrain(y: VSignal) {
+    /// Value between pulses.
+    low: f64 = 0.0;
+    /// Value of a pulse.
+    high: f64 = 1.0;
+    /// Time from one pulse to the next [s].
+    period: f64 = 1m where period > 0.0;
+    /// Share of the period that the pulse lasts [%].
+    duty: f64 = 50.0 where duty > 0.0 && duty < 100.0;
+    /// Time of the first pulse [s].
+    delay: f64 = 0.0 where delay >= 0.0;
+    signal on_now: Bit = false;
+    let rises = every(delay + 1p, period);
+    let falls = every(delay + period * duty / 100.0 + 1p, period);
+}
+
+digital for PulseTrain {
+    on rises {
+        on_now <- true;
+    }
+    on falls {
+        on_now <- false;
+    }
+}
+
+analog for PulseTrain {
+    potential(y) +> if on_now { high } else { low };
+}
+
+/// Straight up and straight down between minus and plus the amplitude; a symmetry of 100 % is a sawtooth.
+pub module TriangleWave(y: VSignal) {
+    /// Height from the middle to a peak.
+    amplitude: f64 = 1.0;
+    /// Frequency [Hz].
+    frequency: f64 = 1k where frequency > 0.0;
+    /// Share of the period that rises [%].
+    symmetry: f64 = 50.0 where symmetry > 0.0 && symmetry <= 100.0;
+    signal rising: Bit = true;
+    signal since: Bit<f64> = 0.0;
+    let span = 1.0 / frequency;
+    let up = span * symmetry / 100.0;
+    let bottom = every(span, span);
+    let top = every(up, span);
+}
+
+digital for TriangleWave {
+    on bottom {
+        rising <- true;
+        since <- now();
+    }
+    on top {
+        if symmetry < 100.0 {
+            rising <- false;
+            since <- now();
+        }
+    }
+}
+
+analog for TriangleWave {
+    let lasts = if rising { up } else { span - up };
+    let along = ((now() - since) / lasts).clamp(0.0, 1.0);
+    potential(y) +> if rising { amplitude * (2.0 * along - 1.0) } else { amplitude * (1.0 - 2.0 * along) };
+    bound_step(paced(lasts / 200.0));
+}
+
+/// A sine whose frequency moves evenly from one value to another, and then stays.
+pub module Chirp(y: VSignal) {
+    /// Height from the middle to a peak.
+    amplitude: f64 = 1.0;
+    /// Frequency at time 0 [Hz].
+    start_frequency: f64 = 100.0 where start_frequency > 0.0;
+    /// Frequency at the end of the sweep [Hz].
+    end_frequency: f64 = 10k where end_frequency > 0.0;
+    /// How long the frequency moves [s].
+    sweep_time: f64 = 10m where sweep_time > 0.0;
+    signal swept: Bit = false;
+    let ends = at(sweep_time);
+}
+
+digital for Chirp {
+    on ends {
+        swept <- true;
+    }
+}
+
+analog for Chirp {
+    let rate = (end_frequency - start_frequency) / sweep_time;
+    let t = now();
+    let turns = if swept {
+        start_frequency * sweep_time + rate * sweep_time * sweep_time / 2.0 + end_frequency * (t - sweep_time)
+    } else {
+        start_frequency * t + rate * t * t / 2.0
+    };
+    potential(y) +> amplitude * (2.0 * PI * turns).sin();
+    bound_step(paced(0.01 / if swept { end_frequency } else { start_frequency + rate * t }));
+}
+
+/// A normal random number, held for a sample time.
+pub module RandomNumber(y: VSignal) {
+    /// Standard deviation.
+    deviation: f64 = 1.0 where deviation >= 0.0;
+    /// Mean.
+    mean: f64 = 0.0;
+    /// How long each number lasts [s].
+    sample_time: f64 = 100u where sample_time > 0.0;
+    /// Where the sequence starts: the same seed gives the same numbers.
+    seed: u64 = 1;
+    signal held: Bit<f64> = 0.0;
+    signal state: Bit<u64> = 0;
+    let tick = every(sample_time, sample_time);
+}
+
+digital for RandomNumber {
+    on init() {
+        let (drawn, next) = normal(seed, mean, deviation);
+        held <- drawn;
+        state <- next;
+    }
+    on tick {
+        let (drawn, next) = normal(state, mean, deviation);
+        held <- drawn;
+        state <- next;
+    }
+}
+
+analog for RandomNumber {
+    potential(y) +> held;
+}
+
+/// The time of the run [s]; 0 at an operating point.
+pub module TimeValue(y: VSignal) {}
+
+analog for TimeValue {
+    potential(y) +> now();
+}

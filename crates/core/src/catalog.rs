@@ -9,7 +9,7 @@ use crate::catalog_files::CatalogFiles;
 use crate::design::{Component, Params};
 use crate::kept_names::KeptNames;
 use crate::param_title::ParamTitle;
-use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, Reflection};
+use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, PortDirection, Reflection};
 use crate::refusal::Refusal;
 use crate::wire_types::{Drivers, WireTypes};
 
@@ -35,6 +35,13 @@ pub struct Part {
     pub models: Vec<String>,
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
+    /// The ports that drive their nets, among those whose type cannot say it in the module (`direction_by_part`);
+    /// the others of such a type read theirs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<String>,
+    /// The list params that may be left empty: `[]` is then written, as MSL takes no length from a default.
+    #[serde(default)]
+    pub empty: Vec<String>,
     /// -1 for the part whose voltages and currents conduct the other way, such as a P-type transistor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polarity: Option<i8>,
@@ -152,21 +159,30 @@ pub struct Repeats {
 }
 
 impl Repeats {
-    /// How many elements `component` asks for, `starts` saying it when the component does not.
+    /// How many elements `component` asks for, `starts` saying it when the component does not: a number, or one
+    /// element for each sign of a text such as `+-`.
     pub fn count(&self, component: &Params, starts: &Params) -> Option<u32> {
         let written = component.get(&self.param).or_else(|| starts.get(&self.param));
-        let count = written.map_or(Some(self.least), |text| text.trim().parse().ok())?;
+        let signs = |text: &str| {
+            let length = text.chars().all(|each| matches!(each, '+' | '-')).then_some(text.len());
+            u32::try_from(length?).ok()
+        };
+        let number = |text: &str| text.trim().parse().ok().or_else(|| signs(text.trim()));
+        let count = written.map_or(Some(self.least), |text| number(text))?;
         (self.least..=self.most).contains(&count).then_some(count)
     }
 }
 
 /// How the pins of a repeated port are laid out on a symbol: two apart, alternately above and below the first two, so
 /// that no pin moves when more are asked for, each with a lead to the body.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PinRepeat {
     /// Where each pin's lead ends on the body.
     pub to: f64,
+    /// The param whose characters are written one beside each pin, such as the signs of a sum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
 }
 
 impl PinRepeat {
@@ -387,6 +403,7 @@ impl Catalog {
         }
         let enums = enums.into_iter().map(|choice| (choice.name.clone(), choice)).collect();
         let wire_types = WireTypes::written()?;
+        Catalog::direct(&palette, &wire_types, &mut modules);
         let mut catalog = Catalog {
             palette,
             symbols,
@@ -401,6 +418,26 @@ impl Catalog {
         let imported = names.filter(|name| catalog.is_taken(name)).cloned().collect();
         catalog.kept_names = KeptNames::of(values, &catalog.wire_types, imported);
         Ok(catalog)
+    }
+
+    /// Gives each port whose type says no direction in MSL the one its part says.
+    fn direct(palette: &Palette, types: &WireTypes, modules: &mut BTreeMap<String, ModuleSpec>) {
+        for part in &palette.parts {
+            for model in &part.models {
+                let Some(module) = modules.get_mut(model) else {
+                    continue;
+                };
+                for port in &mut module.ports {
+                    if types
+                        .named_by(&port.nature)
+                        .is_some_and(|found| found.direction_by_part)
+                    {
+                        let drives = part.outputs.contains(&port.name);
+                        port.direction = Some(if drives { PortDirection::Out } else { PortDirection::In });
+                    }
+                }
+            }
+        }
     }
 
     /// Takes from `modules` the params that a run sets, with the defaults they have.

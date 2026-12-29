@@ -8,6 +8,7 @@ import { DeviceValues } from "./DeviceValues";
 import { MoreParams } from "./MoreParams";
 import { ParamField } from "./ParamField";
 import { SelectField } from "./SelectField";
+import { SignsField } from "./SignsField";
 import { TextField } from "./TextField";
 import { WaveformFields } from "./WaveformFields";
 
@@ -21,6 +22,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
     return <p className="hint">This part is not in the catalog.</p>;
   }
   const list = ParamList.of(module, part);
+  const signs = module.params.find((param) => param.name === part.repeats?.param && param.kind === "signs");
   const [value] = list.common;
   const naming = value === undefined ? props.taking : undefined;
   const commit = (name: string, value: string) => {
@@ -61,7 +63,16 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
             }}
           />
         ))}
-      {part.repeats === undefined ? null : (
+      {signs === undefined ? null : (
+        <SignsField
+          label={signs.title}
+          value={component.params[signs.name] ?? part.starts[signs.name] ?? ""}
+          least={part.repeats?.least ?? 0}
+          most={part.repeats?.most ?? 0}
+          commit={(value) => studio.editing.fields((current) => Resizing.resized(current, component, value))}
+        />
+      )}
+      {part.repeats === undefined || signs !== undefined ? null : (
         <TextField
           label={part.repeats.title}
           value={String(sheet.catalog.count(part, component))}

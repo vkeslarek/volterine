@@ -9,7 +9,7 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design, Waveform};
 use volterine_core::piperine::Piperine;
 
-use crate::support::{Bench, Drawing};
+use crate::support::{Bench, Drawing, Phasor};
 
 /// The resistance of each winding when the part is placed, in ohms.
 const WINDING: f64 = 0.01;
@@ -17,47 +17,6 @@ const WINDING: f64 = 0.01;
 const PRIMARY: f64 = 0.01;
 /// The share by which a result may differ from the equations.
 const CLOSE: f64 = 1e-6;
-
-/// A complex number.
-#[derive(Debug, Clone, Copy)]
-struct Phasor {
-    /// The real part.
-    real: f64,
-    /// The imaginary part.
-    imaginary: f64,
-}
-
-impl Phasor {
-    /// A number of the two parts.
-    fn new(real: f64, imaginary: f64) -> Phasor {
-        Phasor { real, imaginary }
-    }
-
-    /// The sum.
-    fn plus(self, other: Phasor) -> Phasor {
-        Phasor::new(self.real + other.real, self.imaginary + other.imaginary)
-    }
-
-    /// The product.
-    fn times(self, other: Phasor) -> Phasor {
-        Phasor::new(
-            self.real * other.real - self.imaginary * other.imaginary,
-            self.real * other.imaginary + self.imaginary * other.real,
-        )
-    }
-
-    /// The quotient.
-    fn over(self, other: Phasor) -> Phasor {
-        let square = other.real * other.real + other.imaginary * other.imaginary;
-        let turned = self.times(Phasor::new(other.real, -other.imaginary));
-        Phasor::new(turned.real / square, turned.imaginary / square)
-    }
-
-    /// The magnitude.
-    fn magnitude(self) -> f64 {
-        self.real.hypot(self.imaginary)
-    }
-}
 
 /// Two coupled windings driven by 1 V at the primary.
 struct Windings {

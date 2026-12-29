@@ -17,12 +17,22 @@ export class ParamValue {
         return /^\d+$/.test(text.trim()) ? undefined : "a whole number";
       case "points":
         return ParamValue.isPoints(text) ? undefined : "pairs of time and value: 0 0, 1u 5";
+      case "numbers":
+        return ParamValue.isNumbers(text) ? undefined : "numbers, from the highest power: 1m 1";
+      case "signs":
+        return /^[+-]+$/.test(text) ? undefined : "a + or a - for each input";
       case "boolean":
       case "choice":
       case "waveform":
       case "unsupported":
         return undefined;
     }
+  }
+
+  /** Whether `text` is numbers set apart by blanks or commas. */
+  private static isNumbers(text: string): boolean {
+    const words = text.split(/[\s,]+/).filter((word) => word !== "");
+    return words.length > 0 && words.every((word) => Quantity.read(word) !== undefined);
   }
 
   /** Whether `text` is `t v, t v, ...`. */

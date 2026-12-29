@@ -1,0 +1,262 @@
+//! Parts with a state over continuous time. At an operating point and in a DC sweep an integrator holds its initial
+//! value and every other state rests, so that a loop closed through one has an answer there.
+
+/// The width under a limit within which an integrator slows to a stop.
+pub fn slowing(limit: f64) -> f64 {
+    if limit.abs() < 1e300 { 1e-6 * (1.0 + limit.abs()) } else { 1.0 }
+}
+
+/// How much of `rate` an integrator at `value` takes: all of it away from the limits, none that pushes past one.
+pub fn share(rate: f64, value: f64, lower: f64, upper: f64) -> f64 {
+    let room = if rate > 0.0 { (upper - value) / slowing(upper) } else { (value - lower) / slowing(lower) };
+    room.clamp(0.0, 1.0)
+}
+
+/// The integral of the input times a gain, between limits.
+pub module Integrator(u: VSignal, y: VSignal) {
+    /// Factor of the input.
+    gain: f64 = 1.0;
+    /// Value at the start.
+    initial: f64 = 0.0;
+    /// The least it may be.
+    lower: f64 = -1e308;
+    /// The most it may be.
+    upper: f64 = 1e308 where upper > lower;
+    signal state: State;
+}
+
+analog for Integrator {
+    if is_static() {
+        pos(state) +> initial;
+    } else {
+        rate(state) +> ddt(state) - gain * v(u) * share(gain * v(u), pos(state), lower, upper);
+    }
+    potential(y) +> pos(state).clamp(lower, upper);
+}
+
+digital for Integrator {
+    on settle() && (initial < lower || initial > upper) {
+        fatal("the initial value lies outside the limits");
+    }
+}
+
+/// An integrator that a high level holds at a value.
+pub module ResetIntegrator(u: VSignal, in reset: Bit, y: VSignal) {
+    /// Factor of the input.
+    gain: f64 = 1.0;
+    /// Value at the start.
+    initial: f64 = 0.0;
+    /// Value while the reset is high.
+    reset_value: f64 = 0.0;
+    /// The least it may be.
+    lower: f64 = -1e308;
+    /// The most it may be.
+    upper: f64 = 1e308 where upper > lower;
+    signal state: State;
+}
+
+analog for ResetIntegrator {
+    if reset {
+        pos(state) +> reset_value;
+    } else if is_static() {
+        pos(state) +> initial;
+    } else {
+        rate(state) +> ddt(state) - gain * v(u) * share(gain * v(u), pos(state), lower, upper);
+    }
+    potential(y) +> pos(state).clamp(lower, upper);
+}
+
+digital for ResetIntegrator {
+    on settle() && (initial < lower || initial > upper) {
+        fatal("the initial value lies outside the limits");
+    }
+}
+
+/// The rate of change of the input, filtered when a filter time is given.
+pub module Differentiator(u: VSignal, y: VSignal) {
+    /// Factor.
+    gain: f64 = 1.0;
+    /// Time constant of the filter [s]; 0 for none.
+    filter_time: f64 = 0.0 where filter_time >= 0.0;
+    signal state: State;
+}
+
+analog for Differentiator {
+    if filter_time > 0.0 {
+        rate(state) +> filter_time * ddt(state) - v(u) + pos(state);
+        potential(y) +> gain * (v(u) - pos(state)) / filter_time;
+    } else {
+        pos(state) +> 0.0;
+        potential(y) +> gain * ddt(u);
+    }
+}
+
+/// The input delayed by a lag of the first order: gain / (1 + s T).
+pub module FirstOrderLag(u: VSignal, y: VSignal) {
+    /// Time constant [s].
+    time_constant: f64 = 1m where time_constant > 0.0;
+    /// Gain at rest.
+    gain: f64 = 1.0;
+    signal state: State;
+}
+
+analog for FirstOrderLag {
+    rate(state) +> time_constant * ddt(state) - gain * v(u) + pos(state);
+    potential(y) +> pos(state);
+}
+
+/// A system of the second order: gain w² / (s² + 2 d w s + w²).
+pub module SecondOrder(u: VSignal, y: VSignal) {
+    /// Natural frequency [Hz].
+    frequency: f64 = 1k where frequency > 0.0;
+    /// Damping ratio.
+    damping: f64 = 0.7 where damping >= 0.0;
+    /// Gain at rest.
+    gain: f64 = 1.0;
+    signal value: State;
+    signal slope: State;
+}
+
+analog for SecondOrder {
+    let w = 2.0 * PI * frequency;
+    rate(value) +> ddt(value) - w * pos(slope);
+    rate(slope) +> ddt(slope) - w * (gain * v(u) - pos(value) - 2.0 * damping * pos(slope));
+    potential(y) +> pos(value);
+}
+
+/// Gain (1 + s lead) / (1 + s lag).
+pub module LeadLag(u: VSignal, y: VSignal) {
+    /// Lead time [s].
+    lead_time: f64 = 1m where lead_time >= 0.0;
+    /// Lag time [s].
+    lag_time: f64 = 100u where lag_time > 0.0;
+    /// Gain at rest.
+    gain: f64 = 1.0;
+    signal state: State;
+}
+
+analog for LeadLag {
+    rate(state) +> lag_time * ddt(state) - v(u) + pos(state);
+    potential(y) +> gain * (pos(state) + lead_time / lag_time * (v(u) - pos(state)));
+}
+
+/// The coefficients from the lowest power on, from those written from the highest.
+fn ascending<const N: usize>(written: [f64; N]) -> [f64; N] {
+    let turned = [0.0; N];
+    for k in 0..N {
+        turned[k] = written[N - 1 - k];
+    }
+    turned
+}
+
+/// A ratio of two polynomials in s, their coefficients written from the highest power. With a pole at s = 0 its states
+/// are held at 0 at an operating point, as an integrator's, and the output keeps its direct part.
+pub module TransferFunction<const N: usize, const D: usize>(u: VSignal, y: VSignal) where D >= 1 && N <= D {
+    /// Numerator, from the highest power.
+    numerator: [f64; N];
+    /// Denominator, from the highest power.
+    denominator: [f64; D] where denominator[0] != 0.0;
+    let top_down = ascending(numerator);
+    let bottom_up = ascending(denominator);
+    signal states: [State; D - 1];
+    let top = if D > 1 { ddt(states[D - 2]) } else { v(u) / denominator[0] };
+}
+
+analog<N, D> for TransferFunction<N, D> {
+    // Held states say nothing of the highest derivative, which is then the input's alone.
+    let highest = if is_static() && bottom_up[0] == 0.0 { v(u) / denominator[0] } else { top };
+    let sum = 0.0;
+    for k in 0..N {
+        sum += top_down[k] * if k + 1 < D { pos(states[k]) } else { highest };
+    }
+    potential(y) +> sum;
+    for k in 0..D - 1 {
+        if k + 2 < D {
+            rate(states[k]) +> ddt(states[k]) - pos(states[k + 1]);
+        }
+    }
+    if D > 1 {
+        let balance = bottom_up[D - 1] * top - v(u);
+        for j in 0..D - 1 {
+            balance += bottom_up[j] * pos(states[j]);
+        }
+        rate(states[D - 2]) +> if is_static() && bottom_up[0] == 0.0 { pos(states[0]) } else { balance };
+    }
+}
+
+/// Whether no root is at 0.
+fn apart_from_zero<const N: usize>(roots: [(f64, f64); N]) -> bool {
+    roots.iter().all(|root| root.0 != 0.0 || root.1 != 0.0)
+}
+
+/// A system given by its zeros and poles in rad/s; the gain is that at rest.
+pub module ZerosAndPoles<const N: usize, const D: usize>(u: VSignal, y: VSignal) where N <= D {
+    /// Zeros as real and imaginary parts [rad/s].
+    zeros: [(f64, f64); N] where apart_from_zero(zeros);
+    /// Poles as real and imaginary parts [rad/s].
+    poles: [(f64, f64); D] where apart_from_zero(poles);
+    /// Gain at rest.
+    gain: f64 = 1.0;
+    let shaped = laplace_zp::<N, D>(v(u)) { zeros: zeros, poles: poles };
+}
+
+analog<N, D> for ZerosAndPoles<N, D> {
+    potential(y) +> gain * shaped;
+}
+
+/// The input as it was a time ago; the operating point's until then.
+pub module TransportDelay(u: VSignal, y: VSignal) {
+    /// The delay [s].
+    delay_time: f64 = 1m where delay_time > 0.0;
+}
+
+analog for TransportDelay {
+    potential(y) +> delay(u, delay_time);
+    // What jumps at the input comes out within a fiftieth of the delay of its time: nothing lands a step on it.
+    let finest = simparam("finest_edge_step").unwrap_or(0.0);
+    bound_step(if finest > delay_time / 50.0 { finest } else { delay_time / 50.0 });
+}
+
+/// What a controller does when its output is held at a limit.
+pub enum AntiWindup { Off, Clamp, BackCalculation }
+
+/// A PID controller: proportional, integral and a filtered derivative, between limits.
+pub module Pid(e: VSignal, y: VSignal) {
+    /// Proportional gain.
+    proportional: f64 = 1.0;
+    /// Integral gain [1/s].
+    integral: f64 = 0.0;
+    /// Derivative gain [s].
+    derivative: f64 = 0.0;
+    /// Filter coefficient of the derivative [1/s].
+    filter: f64 = 100.0 where filter > 0.0;
+    /// Value of the integral at the start.
+    initial: f64 = 0.0;
+    /// The least the output may be.
+    lower: f64 = -1e308;
+    /// The most the output may be.
+    upper: f64 = 1e308 where upper > lower;
+    /// What the integral does at a limit.
+    anti_windup: AntiWindup = AntiWindup::Off;
+    /// How fast back-calculation takes the integral back [1/s].
+    back_gain: f64 = 1.0 where back_gain >= 0.0;
+    signal total: State;
+    signal slow: State;
+}
+
+analog for Pid {
+    rate(slow) +> ddt(slow) - filter * (v(e) - pos(slow));
+    let wanted = proportional * v(e) + pos(total) + derivative * filter * (v(e) - pos(slow));
+    if is_static() {
+        pos(total) +> initial;
+    } else {
+        let growth = integral * v(e);
+        let taken = match anti_windup {
+            AntiWindup::Off => growth,
+            AntiWindup::Clamp => growth * share(growth, wanted, lower, upper),
+            AntiWindup::BackCalculation => growth + back_gain * (wanted.clamp(lower, upper) - wanted),
+        };
+        rate(total) +> ddt(total) - taken;
+    }
+    potential(y) +> wanted.clamp(lower, upper);
+}

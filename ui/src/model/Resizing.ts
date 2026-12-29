@@ -3,6 +3,7 @@
  * something is on.
  */
 
+import { Catalog } from "./Catalog";
 import { Connectivity } from "./Connectivity";
 import type { Component } from "./Design";
 import { Fields, type Naming } from "./Fields";
@@ -60,11 +61,11 @@ export class Resizing {
     if (repeats === undefined) {
       return { fault: "This part has a fixed number of terminals." };
     }
-    const count = Number(value);
+    const count = Catalog.counted(value);
     if (!Number.isInteger(count) || count < repeats.least || count > repeats.most) {
       return { fault: `${repeats.title} goes from ${String(repeats.least)} to ${String(repeats.most)}.` };
     }
-    const changed = { ...component, params: Fields.withParam(component.params, repeats.param, String(count)) };
+    const changed = { ...component, params: Fields.withParam(component.params, repeats.param, value.trim()) };
     const after = new Sheet(Fields.replaced(sheet.design, changed), sheet.catalog);
     const left = new Set(after.terminals().map((terminal) => terminal.id));
     const lost = sheet.catalog.terminals(component).find(({ id }) => !left.has(id) && Resizing.used(sheet, id));

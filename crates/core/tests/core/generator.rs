@@ -118,10 +118,12 @@ fn the_designs_give_their_sources() {
 #[test]
 fn every_part_with_each_model_passes_the_check() {
     let catalog = Bench::catalog();
-    // One constant drives every input that carries no current; every output keeps a net of its own.
+    // One constant of each kind drives every input that carries no current; every output keeps a net of its own.
     let mut drawing = Drawing::new()
         .part("H1", "logic-constant", [0, -40])
-        .net("level", &["H1.q"]);
+        .net("level", &["H1.q"])
+        .part("H2", "signal-constant", [0, -60])
+        .net("number", &["H2.y"]);
     let mut number = 0;
     for part in &catalog.palette.parts {
         for model in &part.models {
@@ -134,7 +136,8 @@ fn every_part_with_each_model_passes_the_check() {
                 let net = match terminal.wire_type.as_str() {
                     "electrical" => "gnd",
                     _ if terminal.drives => own.as_str(),
-                    _ => "level",
+                    "digital" => "level",
+                    _ => "number",
                 };
                 drawing = drawing.net(net, &[&terminal.id]);
             }
