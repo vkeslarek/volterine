@@ -86,6 +86,9 @@ export function useWheel(
   }, [element]);
 }
 
+/** How long a view stands still, in milliseconds, before it is at rest. */
+const REST = 200;
+
 /**
  * The traces of the panes over the range `x`, by column. What was fetched before is drawn where it falls until the new
  * range comes; another run's traces are not.
@@ -104,6 +107,18 @@ export function useTraces(
   if (wanted !== held) {
     setHeld(wanted);
   }
+  // The columns of a wider window stand between those of the screen: at rest the view is asked for alone.
+  useEffect(() => {
+    if (wanted === undefined || wanted.only(x)) {
+      return undefined;
+    }
+    const rest = setTimeout(() => {
+      setHeld(WindowSpan.alone(x, pixels));
+    }, REST);
+    return () => {
+      clearTimeout(rest);
+    };
+  }, [wanted, x, pixels]);
   const ask = useMemo(() => {
     if (wanted === undefined || directory === "") {
       return undefined;

@@ -24,6 +24,11 @@ describe("the window a plot asks for", () => {
       expect(WindowSpan.next(held, view.panned(5), 100).pixels).toBe(100);
       expect(WindowSpan.next(held, view.zoomedAt(0.5, 2), 100).pixels).toBe(100);
       expect(WindowSpan.next(held, view, 120).pixels).toBe(120);
+      // At rest the view alone, and no more columns than the core gives.
+      expect([held.only(view), WindowSpan.alone(view, 100).only(view)]).toEqual([false, true]);
+      const wide = WindowSpan.next(WindowSpan.alone(view, 4000), view.panned(0.1), 4000);
+      expect(wide.pixels).toBe(8192);
+      expect(view.panned(0.1).share(wide.to)).toBeCloseTo(1 + 2096 / 4000);
     }
   });
 });

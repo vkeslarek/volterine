@@ -1,9 +1,9 @@
 /** What a plot asks of the core for a view, so that moving a view along asks nothing while what is held covers it. */
 
-import type { AxisScale, Range } from "../plot/AxisScale";
+import { AxisScale, type Range } from "../plot/AxisScale";
 
-/** How far beside a view, in widths of it, a view being moved along is asked. */
-const BESIDE = 1;
+/** The most columns of pixels the core divides a window into. */
+const MOST = 8192;
 /** What two shares of a view may differ by and be the same: rounding. */
 const SLACK = 1e-6;
 
@@ -18,33 +18,45 @@ export class WindowSpan {
   private readonly view: Range;
   private readonly shown: number;
 
+  /** The window of the view `view` of `shown` columns with `beside` more, of the same width, on each side. */
   private constructor(view: AxisScale, shown: number, beside: number) {
-    this.from = beside === 0 ? view.from : view.value(-beside);
-    this.to = beside === 0 ? view.to : view.value(1 + beside);
+    this.from = beside === 0 ? view.from : view.value(-beside / shown);
+    this.to = beside === 0 ? view.to : view.value(1 + beside / shown);
     this.logarithmic = view.logarithmic;
-    this.pixels = shown * (1 + 2 * beside);
+    this.pixels = shown + 2 * beside;
     this.view = { from: view.from, to: view.to };
     this.shown = shown;
+  }
+
+  /** The window of the view `x` alone. */
+  public static alone(x: AxisScale, pixels: number): WindowSpan {
+    return new WindowSpan(x, pixels, 0);
+  }
+
+  /** Whether this is the view `x` alone, whose columns of pixels are those of the screen. */
+  public only(x: AxisScale): boolean {
+    return x.same(new AxisScale(this, this.logarithmic));
   }
 
   /**
    * What to ask for the view `x` of `pixels` columns when `held` was asked last: `held` itself while it has all of the
    * view in the same detail; the view alone when its width or detail changed or nothing of it is held; and, when it moved
-   * along, a view's width more on each side.
+   * along, a view's width more on each side, or as much of it as the core gives in that detail.
    */
   public static next(held: WindowSpan | undefined, x: AxisScale, pixels: number): WindowSpan {
     if (held === undefined || held.shown !== pixels || held.logarithmic !== x.logarithmic) {
-      return new WindowSpan(x, pixels, 0);
+      return WindowSpan.alone(x, pixels);
     }
     const width = x.share(held.view.to) - x.share(held.view.from);
     if (Math.abs(width - 1) > SLACK) {
-      return new WindowSpan(x, pixels, 0);
+      return WindowSpan.alone(x, pixels);
     }
     const [first, last] = [x.share(held.from), x.share(held.to)];
     if (first <= SLACK && last >= 1 - SLACK) {
       return held;
     }
+    const beside = Math.max(0, Math.min(pixels, Math.floor((MOST - pixels) / 2)));
     // A view with nothing of what is held was jumped to: more beside it would be read for nothing.
-    return new WindowSpan(x, pixels, first < 1 && last > 0 ? BESIDE : 0);
+    return new WindowSpan(x, pixels, first < 1 && last > 0 ? beside : 0);
   }
 }
