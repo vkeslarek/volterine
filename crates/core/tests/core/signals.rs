@@ -313,14 +313,14 @@ impl Forms {
                 &[half, ("method", "Trapezoid"), ("initial", "1")],
                 "rmp",
             )
-            .block("Hz", "discrete-transfer-function", &[half], "stp")
+            .block("Hz", "discrete-transfer-function", &[half], "mid")
             .block("Ma", "moving-average", &[half, ("samples", "4")], "rmp")
             .block("Dd", "discrete-derivative", &[half], "rmp")
             .part(
                 "Dp",
                 "discrete-pid",
                 &[half, ("proportional", "2"), ("integral", "1k")],
-                &[("e", "stp"), ("y", "dpy")],
+                &[("e", "mid"), ("y", "dpy")],
             )
             .read("Dp", "Dp.y")
             // Sampled blocks that share their instants: two delays, two holds, a counter, a loop through an integrator of
@@ -344,7 +344,7 @@ impl Forms {
             .part("Be", "sum", &[], &[("u[0]", "two"), ("u[1]", "Biy"), ("y", "Bey")])
             .part("Bg", "signal-gain", &[("gain", "1k")], &[("u", "Bey"), ("y", "Bgy")])
             .block("Bi", "discrete-integrator", &[half, ("method", "Backward")], "Bgy")
-            .part("Ph", "zero-order-hold", &[half], &[("u", "stp"), ("y", "Phy")])
+            .part("Ph", "zero-order-hold", &[half], &[("u", "mid"), ("y", "Phy")])
             .part(
                 "Pp",
                 "discrete-pid",
@@ -352,6 +352,15 @@ impl Forms {
                 &[("e", "Phy"), ("y", "Ppy")],
             )
             .read("Pp", "Pp.y")
+            // A step between two instants of the sampled blocks.
+            .part("Sm", "signal-step", &[("start", "1.2m")], &[("y", "mid")])
+            // Blocks of 1 ms and 10 ms that share an instant, each way round: the one that closes first and the other.
+            .block("Ja", "zero-order-hold", &[("period", "1m")], "rmp")
+            .block("Jb", "zero-order-hold", &[("period", "10m")], "Jay")
+            .block("Jc", "zero-order-hold", &[("period", "10m")], "rmp")
+            .block("Jd", "zero-order-hold", &[("period", "1m")], "Jcy")
+            .block("Je", "unit-delay", &[("period", "1m")], "rmp")
+            .block("Jf", "zero-order-hold", &[("period", "10m")], "Jey")
             // A pole at 0, with a direct part.
             .block(
                 "Ta",
@@ -478,7 +487,7 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
     assert!(untried.is_empty(), "{untried:?}");
     Forms::reopened(&drawing.design);
 
-    let read = Read(Curves::of(drawing.design.clone(), "4m"));
+    let read = Read(Curves::of(drawing.design.clone(), "11m"));
     let r = Forms::ramp;
     let s = Forms::sine;
     let steady = [0.4e-3, 1.4e-3, 2.6e-3, 3.4e-3];
@@ -628,6 +637,11 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
             ("Ro", &|t| if t < 1e-3 { 0.0 } else { 1.0 }),
             ("Rf", &|t| if t < 1e-3 { 2.0 } else { 0.0 }),
         ],
+    );
+    read.holds(
+        &[10.5e-3],
+        1e-6,
+        &[("Jb", &|_| 8.0), ("Jd", &|_| 8.0), ("Jf", &|_| 7.0)],
     );
     // Jumps and corners are where the solver stops.
     for (name, at) in [
@@ -803,6 +817,36 @@ impl Forms {
         assert_ne!(answer["state"], "done", "{answer}");
         answer.to_string()
     }
+}
+
+/// A run ends by 9223 s: its times are counted in femtoseconds. At 9000 s a double steps by 1.8 ps.
+#[test]
+fn a_chain_of_sampled_blocks_is_on_time_after_a_thousand_samples_late_in_a_run() {
+    let period = ("period", "9");
+    let drawing = Blocks::new()
+        .part("S1", "signal-ramp", &[], &[("y", "rmp")])
+        .part("S4", "signal-constant", &[], &[("y", "one")])
+        .block("Ua", "unit-delay", &[period], "rmp")
+        .block("Ub", "unit-delay", &[period], "Uay")
+        .part(
+            "Cn",
+            "sum",
+            &[("signs", "++")],
+            &[("u[0]", "one"), ("u[1]", "Cdy"), ("y", "Cny")],
+        )
+        .read("Cn", "Cn.y")
+        .part("Cd", "unit-delay", &[period], &[("u", "Cny"), ("y", "Cdy")])
+        .drawing;
+    let read = Read(Curves::of(drawing.design, "9009"));
+    // A block that closed late would lose a count of the counter, and a sample of the chain.
+    read.holds(
+        &[8995.5, 9004.5],
+        1e-6,
+        &[
+            ("Ub", &|t| (t / 9.0).floor() * 9.0 - 18.0),
+            ("Cn", &|t| (t / 9.0).floor() + 1.0),
+        ],
+    );
 }
 
 #[test]

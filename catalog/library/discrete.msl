@@ -5,11 +5,15 @@
 //! One rule makes the blocks that share an instant one difference equation, y[k] = g(x[k], u[k]) and
 //! x[k+1] = f(x[k], u[k]): at the instant each block opens, giving g of its state and of its input as it is, so that a
 //! chain or a loop of them is solved together; the instant has settled a moment later, where each takes f, holds what
-//! it gave and closes. A block whose output is its state alone only moves it at the opening.
+//! it gave and closes. A block whose output is its state alone only moves it at the opening. What a block gave holds
+//! after it closes, so blocks of different periods that share an instant agree in whatever order they close.
 
-/// How long an instant takes to settle: shorter than the picosecond by which an edge of a source comes late.
-pub fn settling() -> f64 {
-    0.5p
+/// When a block of `period` takes its inputs: a ten-millionth of its period after its instant, and never less than
+/// 4 fs, the time of a run being counted in femtoseconds. Two limits: the two moments stay apart in a double for some
+/// 4e8 samples of the block, and an edge that falls within a ten-millionth of a period after an instant is seen at it.
+pub fn closing(period: f64) -> f64 {
+    let relative = 1e-7 * period;
+    period + if relative > 4e-15 { relative } else { 4e-15 }
 }
 
 /// Whether a part takes its samples now: in a transient, once it has started.
@@ -24,7 +28,7 @@ pub module ZeroOrderHold(u: VSignal, y: VSignal) {
     signal held: Bit<f64> = 0.0;
     signal open: Bit = false;
     let tick = every(period, period);
-    let taken = every(period + settling(), period);
+    let taken = every(closing(period), period);
 }
 
 digital for ZeroOrderHold {
@@ -53,7 +57,7 @@ pub module UnitDelay(u: VSignal, y: VSignal) {
     signal last: Bit<f64> = 0.0;
     signal shown: Bit<f64> = 0.0;
     let tick = every(period, period);
-    let taken = every(period + settling(), period);
+    let taken = every(closing(period), period);
 }
 
 digital for UnitDelay {
@@ -98,7 +102,7 @@ pub module DiscreteTransferFunction<const N: usize, const D: usize>(u: VSignal, 
     signal shown: Bit<f64> = 0.0;
     signal open: Bit = false;
     let tick = every(period, period);
-    let taken = every(period + settling(), period);
+    let taken = every(closing(period), period);
     let bottom = summed(denominator);
     let drift = bottom.abs() < 1e-12;
     let rest = if drift { 0.0 } else { summed(numerator) / bottom };
@@ -180,7 +184,7 @@ pub module DiscreteIntegrator(u: VSignal, y: VSignal) {
     signal shown: Bit<f64> = 0.0;
     signal open: Bit = false;
     let tick = every(period, period);
-    let taken = every(period + settling(), period);
+    let taken = every(closing(period), period);
     let now_weighs = weight_now(method, period);
 }
 
@@ -232,7 +236,7 @@ pub module MovingAverage(u: VSignal, y: VSignal) {
     signal shown: Bit<f64> = 0.0;
     signal open: Bit = false;
     let tick = every(period, period);
-    let taken = every(period + settling(), period);
+    let taken = every(closing(period), period);
 }
 
 digital for MovingAverage {
@@ -305,7 +309,7 @@ pub module DiscretePid(e: VSignal, y: VSignal) {
     signal summing: VSignal;
     signal lagging: VSignal;
     let tick = every(period, period);
-    let taken = every(period + settling(), period);
+    let taken = every(closing(period), period);
 }
 
 digital for DiscretePid {
