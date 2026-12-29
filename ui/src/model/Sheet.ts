@@ -437,6 +437,20 @@ export class Sheet {
     return Sheet.nearest(candidates, point, reach);
   }
 
+  /**
+   * The point of the ground or supply whose symbol runs over the grid point `at`: a wire ended there is meant for it, and
+   * would hang loose under the drawing.
+   */
+  public markDrawnOver(at: Point): Point | undefined {
+    const supplies = new Set(this.catalog.data.supplies.map((supply) => supply.label));
+    const inside = ([left, top, right, bottom]: Box): boolean =>
+      at[0] > left && at[0] < right && at[1] > top && at[1] < bottom;
+    return (
+      this.design.grounds.find((ground) => inside(this.groundExtent(ground))) ??
+      this.design.labels.find((label) => supplies.has(label.name) && inside(this.labelExtent(label)))?.at
+    );
+  }
+
   /** The points of the grounds and labels. */
   public marks(): Point[] {
     return [...this.design.grounds, ...this.design.labels.map((label) => label.at)];
