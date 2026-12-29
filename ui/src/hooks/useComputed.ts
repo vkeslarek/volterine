@@ -78,7 +78,7 @@ export function useDerived(summary: ResultSummary | undefined, plot: PlotState |
   return useMemo(() => Results.derived(summary, curves, held), [summary, curves, held]);
 }
 
-/** The text and the answer of each measurement of the plot, by its number. */
+/** The answer of each measurement of the plot, by its number: that of the range before while the new one is asked for, and never that of another text. */
 export function useMeasured(summary: ResultSummary, plot: PlotState) {
   const studio = useStudio();
   const target = useTarget(summary);
@@ -91,7 +91,7 @@ export function useMeasured(summary: ResultSummary, plot: PlotState) {
       return undefined;
     }
     return async () => {
-      const answers = new Map<number, Answered>();
+      const answers = new Map<number, { text: string; answer: Answered }>();
       for (const [id, text, range] of Results.requests(requests)) {
         const { directory, summary: asked } = target;
         const measured = () => studio.computing.measure(target, text, range);
@@ -101,11 +101,17 @@ export function useMeasured(summary: ResultSummary, plot: PlotState) {
         if (answer === undefined) {
           return undefined;
         }
-        answers.set(id, answer);
+        answers.set(id, { text, answer });
       }
       return { run: target.summary.run, answers };
     };
   }, [studio, target, requests]);
   const fetched = useLatest(ask);
-  return fetched?.run === summary.run ? fetched.answers : new Map<number, Answered>();
+  const answers = fetched?.run === summary.run ? fetched.answers : undefined;
+  return new Map(
+    Results.requests(requests).flatMap(([id, text]): [number, Answered][] => {
+      const held = answers?.get(id);
+      return held?.text === text ? [[id, held.answer]] : [];
+    }),
+  );
 }
