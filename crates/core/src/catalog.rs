@@ -130,6 +130,9 @@ pub struct Part {
     /// Whether a part that keeps a value gives its input at every point of a DC sweep, as a sample and hold does.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follows_at_rest: bool,
+    /// The unit of what each signal output gives, by port, where the part has one.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub units: IndexMap<String, String>,
     /// The output whose value the sheet shows beside the part after a transient or a DC sweep: a meter's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shows: Option<Shows>,

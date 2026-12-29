@@ -111,6 +111,10 @@ struct Wiring<'design> {
     netlist: &'design Netlist,
     /// The types of their wires.
     types: &'design WireTypes,
+    /// The drawing, and its parts.
+    design: &'design Design,
+    /// The catalog of parts.
+    catalog: &'design Catalog,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
     /// The terminals of lists that read a net of another type through a part, by their ids.
@@ -263,13 +267,30 @@ impl Wiring<'_> {
         net.filter(|_| digital).map(|net| net.width)
     }
 
+    /// The unit the part that drives the net `name` declares for what it gives, when it declares one.
+    fn declared_unit(&self, name: &str) -> Option<&str> {
+        let net = self.netlist.nets.iter().find(|each| each.name == name)?;
+        net.terminals.iter().find_map(|id| {
+            let (component, port) = id.split_once('.')?;
+            let placed = self.design.component(component)?;
+            let part = self.catalog.part(&placed.part)?;
+            let shown = part.shows.as_ref().filter(|shows| shows.output == port);
+            let unit = part.units.get(port).or(shown.map(|shows| &shows.unit));
+            unit.map(String::as_str).filter(|unit| !unit.is_empty())
+        })
+    }
+
     /// The unit of what a net reads, and the stream of its changes when its type has one.
     fn read_as(&self, name: &str) -> (&str, Option<String>) {
         let Some(found) = self.kind_of(name) else {
             return ("", None);
         };
         let changes = (found.records == Records::Changes).then(|| format!("{CHANGES}{name}"));
-        (&found.probe.unit, changes)
+        let unit = match found.probe.unit.is_empty() {
+            true => self.declared_unit(name).unwrap_or_default(),
+            false => &found.probe.unit,
+        };
+        (unit, changes)
     }
 
     /// The expression that reads a probe.
@@ -426,6 +447,8 @@ impl<'catalog> Generator<'catalog> {
             settled: self.settled(design, &netlist),
             netlist: &netlist,
             types: &self.catalog.wire_types,
+            design,
+            catalog: self.catalog,
         };
         wiring.states = Generator::state_reads(design, &netlist, wiring.types);
         wiring.readings = self.readings(design, &wiring);

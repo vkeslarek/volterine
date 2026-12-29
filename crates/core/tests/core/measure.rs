@@ -327,8 +327,13 @@ fn arithmetic_follows_the_units() {
         vec![
             Signal::of("u", "V", vec![2.0, 4.0, 6.0]),
             Signal::of("flow", "A", vec![1.0, 2.0, 3.0]),
+            Signal::of("turning", "rad/s", vec![10.0, 20.0, 30.0]),
+            Signal::of("setpoint", "", vec![1.0, 1.0, 1.0]),
         ],
     );
+    // A signal keeps the unit its part declares, and one that says none may be taken from it.
+    written.holds("mean(turning)", 20.0, "rad/s", 1e-15);
+    written.holds("maximum(turning - setpoint)", 29.0, "rad/s", 1e-15);
     written.holds("maximum(u * flow)", 18.0, "W", 1e-15);
     // A name that is not a plain word stands between quotes wherever a name does.
     written.holds("maximum(\"u\" * \"flow\")", 18.0, "W", 1e-15);

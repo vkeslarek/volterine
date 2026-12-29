@@ -103,8 +103,10 @@ impl Evaluation<'_> {
     fn common(one: &Value, two: &Value) -> Result<Unit, String> {
         if one.bare {
             Ok(two.unit)
-        } else if two.bare || one.unit == two.unit {
+        } else if two.bare || one.unit == two.unit || (two.unit == Unit::NONE && one.unit.is_declared()) {
             Ok(one.unit)
+        } else if one.unit == Unit::NONE && two.unit.is_declared() {
+            Ok(two.unit)
         } else {
             let said = |unit: Unit| match unit.written() {
                 written if written.is_empty() => "a number without unit".to_string(),

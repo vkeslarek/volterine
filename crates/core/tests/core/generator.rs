@@ -309,3 +309,19 @@ digital for Top {
     assert_eq!(Checked::faults(&chain, "gates"), Vec::<String>::new());
     assert_eq!(Checked::faults(&latch, "gates"), Vec::<String>::new());
 }
+
+#[test]
+fn a_signal_has_the_unit_its_part_declares() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("M1", "dc-motor", [20, 0])
+        .part("K", "signal-constant", [40, 0])
+        .net("a", &["V1.p", "M1.plus"])
+        .net("gnd", &["V1.n", "M1.minus"])
+        .net("load", &["K.y", "M1.load"])
+        .voltage("speed", "M1.speed");
+    let source = Generator::new(Bench::catalog()).generate(&drawing.design, "motor");
+    let units =
+        [&source.probe_signals, &source.net_signals].map(|signals| signals.iter().any(|signal| signal.unit == "rad/s"));
+    assert_eq!(units, [true, true], "{:?}", source.issues);
+}
