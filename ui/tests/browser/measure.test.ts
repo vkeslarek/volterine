@@ -118,6 +118,32 @@ describe("measuring and taking out", () => {
     free();
     await expect.poll(() => asked).toBe(2);
     await bench.page.unrouteAll({ behavior: "wait" });
+    // A view moved along is drawn once a move, from one window asked wide enough to hold it.
+    await bench.page.mouse.wheel(0, -400);
+    await expect.poll(() => drawing.getAttribute("data-span")).not.toMatch(/^0 /);
+    await bench.page.waitForTimeout(300);
+    let windows = 0;
+    bench.page.on("request", (request) => {
+      windows += (request.postData() ?? "").includes('"name":"window"') ? 1 : 0;
+    });
+    await drawing.evaluate((canvas: HTMLElement) => {
+      let times = 0;
+      new MutationObserver((records) => {
+        times += records.length;
+        canvas.dataset["times"] = String(times);
+      }).observe(canvas, { attributeFilter: ["data-span"] });
+    });
+    await bench.page.keyboard.down("Control");
+    await bench.page.mouse.down();
+    for (let move = 1; move <= 8; move += 1) {
+      await Area.over(0.7 - 0.01 * move);
+    }
+    await bench.page.mouse.up();
+    await bench.page.keyboard.up("Control");
+    await bench.page.waitForTimeout(300);
+    expect(windows).toBe(1);
+    // Eight moves, and once more when the wider window comes.
+    expect(Number(await drawing.getAttribute("data-times"))).toBeLessThanOrEqual(9);
   });
 
   it("export and read the file back", async () => {

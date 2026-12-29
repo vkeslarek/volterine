@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { Screen } from "../model/Screen";
 import { States } from "../model/State";
+import { WindowSpan } from "../model/WindowSpan";
 import type { Frame } from "../model/PlotLayout";
 import { PlotLayout } from "../model/PlotLayout";
 import type { ResultSummary } from "../model/ResultAnswers";
@@ -98,16 +99,20 @@ export function useTraces(
   const studio = useStudio();
   const directory = useView((state) => States.active(state)?.directory ?? "");
   const pixels = Math.round((frames[0]?.box.width ?? 0) * ratio);
+  const [held, setHeld] = useState<WindowSpan | undefined>(undefined);
+  const wanted = pixels < 1 ? undefined : WindowSpan.next(held, x, pixels);
+  if (wanted !== held) {
+    setHeld(wanted);
+  }
   const ask = useMemo(() => {
-    if (pixels < 1 || directory === "") {
+    if (wanted === undefined || directory === "") {
       return undefined;
     }
-    const span = { from: x.from, to: x.to, logarithmic: x.logarithmic };
     return async () => ({
       run: summary.run,
-      traces: await studio.results.window(directory, summary, frames, span, pixels),
+      traces: await studio.results.window(directory, summary, frames, wanted, wanted.pixels),
     });
-  }, [studio, directory, summary, frames, x, pixels]);
+  }, [studio, directory, summary, frames, wanted]);
   const fetched = useLatest(ask);
   return useMemo(() => (fetched?.run === summary.run ? fetched.traces : new Map()), [fetched, summary.run]);
 }
