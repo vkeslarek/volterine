@@ -9,7 +9,7 @@
 - The code editor colours the MSL, saves, and shows what `piperine check` says at the line it says it of.
 - The MSL that Volterine writes from a drawing opens for reading only until `code-and-drawing` lands.
 - Results belong to the drawing or the bench that ran, as now.
-- A kind of file is a kind of editor: another one, such as a board, comes in by the same door.
+- A kind of file is a kind of editor: another one comes in by the same door.
 
 **To settle**: which code editor to embed, and its weight in the program; where the list of files goes beside the palette; what
 opens again with the project; two windows on one project.

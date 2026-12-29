@@ -1,6 +1,6 @@
 # Workspace improvements
 
-**Status**: an idea, written 2026-12-29. Not refined, not approved, no design. It starts after release 0.1.0.
+**Status**: an idea, written 2026-12-29. Not refined, not approved, no design. It is release 0.2.
 
 Volterine opens one drawing in one window, and the drawing is the project: the MSL is written from it and a change of the code
 does not come back. This group makes it a workspace: one window, a tab for each file, and the editor that suits the file.
@@ -29,4 +29,4 @@ Pieces 1 to 3 are the first version. The order of the rest is open.
 
 ## Later, not part of this group
 
-A board editor and footprints: another kind of file in the same window, with module, symbol and footprint kept apart.
+Footprints and the way to KiCad (release 0.4), with module, symbol and footprint kept apart. Volterine makes no board editor.
