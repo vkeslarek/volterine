@@ -87,11 +87,9 @@ export class Converting {
       if (place === undefined) {
         break;
       }
-      const wired = this.wired(place);
-      if (wired !== undefined && best === undefined) {
-        last = Math.min(TRIED, tried + MORE);
-      }
-      if (wired !== undefined && (best === undefined || wired.cost < best.cost)) {
+      const wired = this.wired(place, best?.cost ?? Number.POSITIVE_INFINITY);
+      if (wired !== undefined) {
+        last = best === undefined ? Math.min(TRIED, tried + MORE) : last;
         best = wired;
         if (wired.corners <= PLAIN && wired.crossings === 0 && wired.hidden === 0) {
           break;
@@ -190,14 +188,13 @@ export class Converting {
 
   /** How long the two wires would be, with a charge for a pin that faces away from where its wire goes. */
   private cost(component: Component, pins: Pins): number {
-    const length = (one: Point, two: Point): number => Math.abs(one[0] - two[0]) + Math.abs(one[1] - two[1]);
     const away = (pin: Point, goal: Point): number => {
       const [outX, outY] = Geometry.between(component.at, pin);
       const [goalX, goalY] = Geometry.between(component.at, goal);
       return outX * goalX + outY * goalY > 0 ? 0 : 12;
     };
     // The end counts double, so that the converter is by where the wire was dropped.
-    const wires = length(this.from, pins.wire) + 2 * length(this.to, pins.end);
+    const wires = Converting.apart(this.from, pins.wire) + 2 * Converting.apart(this.to, pins.end);
     const bends = [
       [this.from, pins.wire],
       [this.to, pins.end],
@@ -212,34 +209,49 @@ export class Converting {
     );
   }
 
-  /** The sheet with the part and its two wires, when that changes no net but the two it stands between. */
-  private wired(place: Place): Wired | undefined {
+  /**
+   * The sheet with the part and its two wires, when they read better than `under` and change no net but the two the part
+   * stands between. What costs least to know is asked first: the leads as they fly, then as they run, then the nets.
+   */
+  private wired(place: Place, under: number): Wired | undefined {
     const { component, pins } = place;
+    if (Converting.apart(this.from, pins.wire) + Converting.apart(pins.end, this.to) >= under) {
+      return undefined;
+    }
     const { catalog, design } = this.sheet;
     const added = new Sheet({ ...design, components: [...design.components, component] }, catalog);
     const first = added.route(this.from, pins.wire, false);
     const one = new Sheet(added.wired(first), catalog);
     const second = one.route(pins.end, this.to, false);
     const two = one.wired(second);
-    const after = new Sheet(two, catalog);
     const leads = [...first, ...second];
     const solid = [...added.design.components.map((each) => catalog.bounds(each)), ...this.captions()];
     const hidden = leads.filter((lead) => solid.some((box) => Converting.under(lead, box))).length;
-    if (!this.stands(after, component) || Joining.refusal(this.sheet, after) !== undefined) {
-      return undefined;
-    }
     const corners = first.length + second.length - 2;
     const crossings = leads.flatMap((lead) =>
       [...design.wires, ...leads].filter((wire) => Converting.cross(lead, wire)),
     );
-    const length = leads.reduce((sum, [x1, y1, x2, y2]) => sum + Math.abs(x2 - x1) + Math.abs(y2 - y1), 0);
+    const length = leads.reduce((sum, lead) => sum + Converting.apart(...Geometry.ends(lead)), 0);
+    const cost = length + CORNER * corners + CROSSING * crossings.length + HIDDEN * hidden;
+    if (cost >= under) {
+      return undefined;
+    }
+    const after = new Sheet(two, catalog);
+    if (!this.stands(after, component) || Joining.refusal(this.sheet, after) !== undefined) {
+      return undefined;
+    }
     return {
       converted: { design: two, keys: [Keys.component(component)], component },
       corners,
       crossings: crossings.length,
       hidden,
-      cost: length + CORNER * corners + CROSSING * crossings.length + HIDDEN * hidden,
+      cost,
     };
+  }
+
+  /** The steps of the grid between two points. */
+  private static apart(one: Point, two: Point): number {
+    return Math.abs(one[0] - two[0]) + Math.abs(one[1] - two[1]);
   }
 
   /** Whether a wire runs inside `box`, not merely up to its edge. */
