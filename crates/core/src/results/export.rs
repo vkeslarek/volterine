@@ -62,12 +62,13 @@ impl Export {
             return Err(Refusal::new("the result was replaced by another run"));
         }
         let failed = |error: std::io::Error| Refusal::new(format!("the file cannot be written: {error}"));
-        // What has states is written from the column of what its wires hold.
+        // What has states is written from the column of what its wires hold, asked for by that column or by the other.
         let taken: Vec<(usize, &[String], u32)> = query
             .columns
             .iter()
             .map(|each| {
-                let signal = manifest.signals.iter().find(|signal| signal.column == each.column);
+                let mut signals = manifest.signals.iter();
+                let signal = signals.find(|signal| [Some(signal.column), signal.coded].contains(&Some(each.column)));
                 let coded = signal.and_then(|signal| Some((signal.coded?, signal.states.as_slice(), signal.bits)));
                 coded.unwrap_or((each.column, &[], 1))
             })

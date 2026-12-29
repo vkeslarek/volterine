@@ -188,6 +188,21 @@ impl Manifest {
             let message = format!("`{}` was written by another Volterine", path.display());
             return Err(Refusal::new(message));
         }
+        // Before a column held the number of wires with states, it held what each wire holds: not to be read as one.
+        let coded = |signal: &SignalEntry, held: bool| signal.states.is_empty() || held;
+        let signals = manifest
+            .signals
+            .iter()
+            .all(|signal| coded(signal, signal.coded.is_some()));
+        // A run stopped before its first row has readings with neither.
+        let readings = &manifest.readings;
+        let readings = readings
+            .iter()
+            .all(|each| coded(&each.signal, each.coded.is_some() || each.value.is_none()));
+        if !(signals && readings) {
+            let message = "an earlier Volterine wrote it, and kept shared wires another way: run it again";
+            return Err(Refusal::new(message));
+        }
         Ok(Some(manifest))
     }
 

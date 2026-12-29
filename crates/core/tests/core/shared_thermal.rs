@@ -1,8 +1,11 @@
 //! Shared wires and thermal wires, by simulation: the one table that resolves what drives a shared wire, what reads and
 //! holds it, what a result says of a wire that nothing drove or whose drives disagreed, and heat against closed forms.
 
+use std::path::Path;
+
 use volterine_core::design::{Analysis, Design};
 use volterine_core::netlist::Netlist;
+use volterine_core::results::ResultFolder;
 
 use crate::logic::Curves;
 use crate::power::Refused;
@@ -281,16 +284,16 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
     let directory = Bench::project(application, folder.path(), "csv", &timed);
     let found = Bench::result(application, &directory);
     let summary = &found["summary"];
-    // A column for each wire asked for, in the order asked.
-    let column = |name: &str| {
+    // A column for each wire asked for, in the order asked: its number, or as the page asks, what its wires hold.
+    let column = |name: &str, asked: &str| {
         let signals = summary["signals"].as_array().expect("signals");
         let found = signals.iter().find(|signal| signal["name"] == name);
         let found = found.unwrap_or_else(|| panic!("no {name} in {summary}"));
-        serde_json::json!({ "title": name, "column": found["column"] })
+        serde_json::json!({ "title": name, "column": found[asked] })
     };
     let query = serde_json::json!({
         "directory": directory, "analysis": "transient", "run": summary["run"], "scale": "time",
-        "columns": [column("plain"), column("wide")],
+        "columns": [column("plain", "column"), column("wide", "coded")],
     });
     let answer = Bench::call(application, "export_csv", query);
     let csv = answer["text"].as_str().expect("text");
@@ -313,6 +316,18 @@ fn a_shared_wire_is_resolved_by_one_table_and_told_of() {
         refused.contains("A wire with a Z or an unknown bit has no number there"),
         "{refused}"
     );
+
+    // A result kept before its number had a column of its own is not read as numbers: it is asked for again.
+    let path = ResultFolder::manifest(&ResultFolder::of(Path::new(&directory), "transient"));
+    let kept = std::fs::read_to_string(&path).expect("manifest");
+    std::fs::write(&path, kept.replace("\"coded\"", "\"before\"")).expect("written");
+    let listed = Bench::call(
+        application,
+        "results",
+        serde_json::json!({ "directory": directory, "design": timed }),
+    );
+    let gone = listed["results"][0]["gone"].as_str().unwrap_or_default();
+    assert!(gone.contains("earlier Volterine wrote it"), "{listed}");
 
     // A loop through a Tri-state output has a delay, and is not told it has none.
     let mut looped = Sheet::new()

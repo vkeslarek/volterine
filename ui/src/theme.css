@@ -1739,6 +1739,13 @@ progress {
   vertical-align: bottom;
 }
 
+/* What each wire of a wide bus holds takes a second line, so that both cursors stay in the column. */
+.readout tbody td {
+  max-width: 14ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .readout td.held {
   font-weight: 700;
 }

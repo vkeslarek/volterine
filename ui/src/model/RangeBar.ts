@@ -150,18 +150,19 @@ export class RangeBar {
 
   /**
    * The curve of `trace` in a box `width` by `height` over the run `whole`, its values from `within` over the height:
-   * the path of an SVG, a stroke from the greatest to the least of each place.
+   * the path of an SVG, a stroke from the greatest to the least of each place. A value that is no number breaks it.
    */
   public static path(trace: Trace, whole: AxisScale, within: Range, width: number, height: number): string {
     const scale = AxisScale.around(within.from, within.to);
     const down = (value: number) => ((1 - Math.min(1, Math.max(0, scale.share(value)))) * (height - 2) + 1).toFixed(1);
     const across = (at: number) => (whole.share(at) * width).toFixed(1);
     if (trace.kind === "samples") {
-      const points = [...trace.x].flatMap((at, place) => {
-        const value = trace.y[place] ?? Number.NaN;
-        return Number.isFinite(value) ? [`${across(at)} ${down(value)}`] : [];
-      });
-      return points.length === 0 ? "" : `M${points.join("L")}`;
+      const usable = (place: number) => Number.isFinite(trace.y[place]);
+      return [...trace.x]
+        .map((at, place) =>
+          usable(place) ? `${usable(place - 1) ? "L" : "M"}${across(at)} ${down(trace.y[place] ?? Number.NaN)}` : "",
+        )
+        .join("");
     }
     const { from, to, logarithmic } = trace.span;
     const span = new AxisScale({ from, to }, logarithmic);
