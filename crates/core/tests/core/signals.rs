@@ -354,13 +354,13 @@ impl Forms {
             .read("Pp", "Pp.y")
             // A step between two instants of the sampled blocks.
             .part("Sm", "signal-step", &[("start", "1.2m")], &[("y", "mid")])
-            // Blocks of 1 ms and 10 ms that share an instant, each way round: the one that closes first and the other.
-            .block("Ja", "zero-order-hold", &[("period", "1m")], "rmp")
-            .block("Jb", "zero-order-hold", &[("period", "10m")], "Jay")
-            .block("Jc", "zero-order-hold", &[("period", "10m")], "rmp")
-            .block("Jd", "zero-order-hold", &[("period", "1m")], "Jcy")
-            .block("Je", "unit-delay", &[("period", "1m")], "rmp")
-            .block("Jf", "zero-order-hold", &[("period", "10m")], "Jey")
+            // Blocks of 0.5 ms and 2 ms that share an instant, each way round: the one that closes first and the other.
+            .block("Ja", "zero-order-hold", &[("period", "500u")], "rmp")
+            .block("Jb", "zero-order-hold", &[("period", "2m")], "Jay")
+            .block("Jc", "zero-order-hold", &[("period", "2m")], "rmp")
+            .block("Jd", "zero-order-hold", &[("period", "500u")], "Jcy")
+            .block("Je", "unit-delay", &[("period", "500u")], "rmp")
+            .block("Jf", "zero-order-hold", &[("period", "2m")], "Jey")
             // A pole at 0, with a direct part.
             .block(
                 "Ta",
@@ -487,7 +487,7 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
     assert!(untried.is_empty(), "{untried:?}");
     Forms::reopened(&drawing.design);
 
-    let read = Read(Curves::of(drawing.design.clone(), "11m"));
+    let read = Read(Curves::of(drawing.design.clone(), "4m"));
     let r = Forms::ramp;
     let s = Forms::sine;
     let steady = [0.4e-3, 1.4e-3, 2.6e-3, 3.4e-3];
@@ -639,9 +639,9 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
         ],
     );
     read.holds(
-        &[10.5e-3],
+        &[2.6e-3],
         1e-6,
-        &[("Jb", &|_| 8.0), ("Jd", &|_| 8.0), ("Jf", &|_| 7.0)],
+        &[("Jb", &|_| 0.0), ("Jd", &|_| 0.0), ("Jf", &|_| -0.5)],
     );
     // Jumps and corners are where the solver stops.
     for (name, at) in [
@@ -851,6 +851,15 @@ fn a_chain_of_sampled_blocks_is_on_time_after_a_thousand_samples_late_in_a_run()
 
 #[test]
 fn what_a_drawing_or_a_run_of_signals_cannot_be_is_refused_by_name() {
+    let sampled = Bench::catalog()
+        .palette
+        .parts
+        .iter()
+        .filter(|part| part.group == "Discrete");
+    for part in sampled {
+        let help = part.help.as_deref().unwrap_or_default();
+        assert!(help.contains("jumps exactly at a sample"), "{}: {help}", part.id);
+    }
     let faults = |blocks: Blocks| -> Vec<String> {
         let netlist = Netlist::of(&blocks.drawing.design, Bench::catalog());
         netlist.issues.into_iter().map(|issue| issue.message).collect()

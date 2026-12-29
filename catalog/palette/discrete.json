@@ -1,4 +1,5 @@
 {
+  "help": "An input that jumps exactly at a sample may be read before, after or on the way; move the edge or the sample to be sure.",
   "carried": {"ZeroOrderHold": "discrete", "UnitDelay": "discrete", "DiscreteIntegrator": "discrete", "DiscreteTransferFunction": "discrete", "MovingAverage": "discrete", "DiscretePid": "discrete", "DiscreteDerivative": "discrete"},
   "parts": [
     {"id": "zero-order-hold", "help": "An AC run gives the difference equation, without the droop of the hold.", "followed": ["period"], "names": ["sample and hold", "sampler", "ZOH"], "title": "Zero-order hold", "letter": "B", "symbol": "zero-order-hold", "models": ["ZeroOrderHold"], "ports": ["u", "y"], "outputs": ["y"], "caption": ["{period:s}"], "starts": {"period": "100u"}, "common": ["period"]},
