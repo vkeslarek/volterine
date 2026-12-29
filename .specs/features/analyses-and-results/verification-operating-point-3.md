@@ -72,3 +72,36 @@ Hiding is not told on the screen, and the reason recorded is not right.
 
 The gate, the whole browser suite, `proofs heavy`, the other heavy models (`Bsim3V1` has the same rule for its diodes as `Vdmos`),
 the native window, a reading that waits for a run of another project.
+
+# Fourth verdict
+
+Judged: `216cf42`, merged with `origin/main`: the repairs of the third verdict and what the merge can lose.
+**Verdict: PASS.** No fault; three frictions.
+
+| What | How | Result |
+| --- | --- | --- |
+| P4, leak | `nmos-power` at 48 V and 100 V, `pmos-power` at -48 V, cut off and carrying, 125 degrees: `0 S`, the difference 1e-12 S. In the window, 48 V: `0 S` | repaired |
+| P4, forward | `nmos-power` at -0.8 V, and at -0.5 V hot: held. At -0.45 V 3 S against 3.45 S by the difference, which takes in `gm`; the diode adds 1e-5 S | right |
+| P4, breakdown | `bv` 50: held at 50.2 V and 50.6 V, N and P | right but for friction 1 |
+| Diode, bipolar, MOSFET | `Diode` at 0.7 V, -5 V to -1000 V and broken down; `Bjt` active at 40 V, saturated, reverse, cut off, PNP; `Mos1` reversed with its diode and at 60 V: all as the difference | right |
+| Bulk and source | one net, ground or not, and the part that ties them: 220.7 mS; the bulk's own supply at 0 V: 1.43 mS | right |
+| HiSIM HV v1 | `d` 0.2 V and -0.3 V: shown on both. With `corsrd` 0 the slope of the current; by default that inside the resistance, as the hint says | right |
+| A held value | a mark in the value's place, its reason on hover and for a screen reader | done |
+| The reading | on the heading's line; no line below moves from the first word to the last value | done |
+
+Tests run: `proofs quick`, 2 of 2, no disagreement, 427 s; `operating`, `analyses` and `typed` of the browser suite, 24 of 24,
+105 s; `operating`, `pointer` and `wires` of the model tests, 64 of 64; `faults`, `operating`, `reading_rules` and
+`mixed_analyses` of the core, 25 of 25, 110 s (without the two that go over every model).
+
+## Frictions
+
+1. The 0.2 V under the breakdown of a `Vdmos` show `0 S`: with `bv` 50 at 50.15 V the diode carries 27 nA and its slope is 1 uS.
+   The design says so ("no more than a leak of 1 nS drives"); the panel does not.
+2. The same limit holds back the value of a diode with a large saturation current that only leaks: `is` 52p at 125 degrees and
+   12 V, or `is` 1u at 48 V. The slope is 1e-12 S, and the reason given, that the diode conducts, is not so.
+3. With a 0 V source as an ammeter between source and ground, and the bulk at ground, a reversed channel reads 1.43 mS and
+   without it 220.7 mS. It follows from the rule of one net.
+
+## Not judged
+
+The gate, the rest of the browser suite, `proofs heavy`, `Bsim3V1`'s diodes (the same rule, not run), the native window.
