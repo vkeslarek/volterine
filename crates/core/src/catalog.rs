@@ -551,6 +551,48 @@ pub struct Symbol {
     pub holds: Option<HeldValue>,
 }
 
+/// How far from its terminal a word still names it.
+const REACH: f64 = 2.8;
+
+impl Symbol {
+    /// The words of the drawing that name the terminal at `pin`: those in line with it, a short way into the body and
+    /// off its middle, where signs of the whole part stand.
+    pub fn said(&self, pin: [i32; 2]) -> Option<&str> {
+        let [left, top, width, height] = self.bounds;
+        let [x, y] = pin.map(f64::from);
+        let sides = [
+            (x - left, [-1.0, 0.0]),
+            (left + width - x, [1.0, 0.0]),
+            (y - top, [0.0, -1.0]),
+            (top + height - y, [0.0, 1.0]),
+        ];
+        let [out_x, out_y] = sides
+            .into_iter()
+            .reduce(|one, other| if other.0 < one.0 { other } else { one })?
+            .1;
+        let middle = if out_x == 0.0 {
+            top + height / 2.0
+        } else {
+            left + width / 2.0
+        };
+        let words = self.draw.iter().filter_map(|stroke| {
+            if stroke.get(0)?.as_str()? != "text" {
+                return None;
+            }
+            let at = [stroke.get(1)?.as_f64()?, stroke.get(2)?.as_f64()?];
+            let [along, across] = [at[0] - x, at[1] - y];
+            let inward = -(along * out_x + across * out_y);
+            let aside = (along * out_y).abs() + (across * out_x).abs();
+            let centred = (at[usize::from(out_x == 0.0)] - middle).abs() < 1.0;
+            let names = (0.0..=REACH).contains(&inward) && aside <= 0.5 && !centred;
+            names.then_some((inward, stroke.get(3)?.as_str()?))
+        });
+        words
+            .min_by(|one, other| one.0.total_cmp(&other.0))
+            .map(|(_, text)| text)
+    }
+}
+
 /// A value written in the body of a symbol, which is as wide as the text needs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

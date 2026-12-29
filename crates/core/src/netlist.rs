@@ -24,6 +24,8 @@ pub struct Terminal {
     pub component: String,
     /// The port of its module.
     pub port: String,
+    /// The name the symbol draws at it, else that of the port.
+    pub shown: String,
     /// Its place.
     pub at: [i32; 2],
     /// The id of its wire type.
@@ -170,6 +172,24 @@ impl NaturalOrder {
     }
 }
 
+impl Terminal {
+    /// The terminal with its part, as a list of them names it.
+    pub fn whole(&self) -> String {
+        match self.shown.eq_ignore_ascii_case(&self.port) {
+            true => format!("`{}.{}`", self.component, self.shown),
+            false => format!("`{}.{}` (`{}`)", self.component, self.shown, self.port),
+        }
+    }
+
+    /// The terminal as a fault names it: as its symbol draws it, then by the name of its port when that says more.
+    pub fn called(&self) -> String {
+        match self.shown.eq_ignore_ascii_case(&self.port) {
+            true => format!("`{}`", self.shown),
+            false => format!("`{}` (`{}`)", self.shown, self.port),
+        }
+    }
+}
+
 impl Netlist {
     /// Whether a current flows into the terminal `id`, by the type of its wire.
     pub fn carries_current(&self, id: &str, catalog: &Catalog) -> bool {
@@ -201,6 +221,9 @@ impl Netlist {
         let sizing = catalog
             .part(&component.part)
             .map(|part| Sizing::of(part, &component.params));
+        let symbol = catalog
+            .part(&component.part)
+            .and_then(|part| catalog.symbols.get(&part.symbol));
         catalog
             .pins(component)
             .into_iter()
@@ -213,8 +236,11 @@ impl Netlist {
                     .as_ref()
                     .zip(spec)
                     .map_or(1, |(sizing, spec)| sizing.width(&port, &spec.nature));
+                // The pins of a repeated port are written beside them by their places, not by the symbol.
+                let said = symbol.and_then(|symbol| symbol.said(pin));
                 Terminal {
                     width,
+                    shown: said.map_or_else(|| port.clone(), str::to_string),
                     id: format!("{}.{port}", component.name),
                     component: component.name.clone(),
                     at: Netlist::placed(component, pin),
@@ -429,7 +455,11 @@ impl Netlist {
             }
             let found = terminals.iter().find(|terminal| terminal.id == net.terminals[0]);
             if let Some(terminal) = found.filter(|terminal| !Netlist::may_be_open(design, catalog, terminal)) {
-                let message = format!("{}: terminal `{}` is not connected", terminal.component, terminal.port);
+                let message = format!(
+                    "{}: terminal {} is not connected",
+                    terminal.component,
+                    terminal.called()
+                );
                 self.issues
                     .push(Issue::element(&terminal.component, message).placed(terminal.at));
             }
