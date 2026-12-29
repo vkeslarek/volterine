@@ -209,19 +209,23 @@ export class Board {
    * chart of the reflections of S parameters. Made by the run, not by the person: nothing to save or undo.
    */
   public static started(board: BoardState, analysis: ResultAnalysis, plot: PlotState): BoardState {
-    const width = analysis === "sp" ? 7 : COLUMNS;
-    const curves = Board.fresh(board, Board.freeId(board), analysis, "curves", plot, width);
-    const made: Card[] = [curves];
-    if (analysis === "sp") {
-      const id = curves.id + 1;
-      const place = { ...curves.place, column: width, width: COLUMNS - width };
-      made.push({ ...curves, id, kind: "reflection", curves: [], place });
-    }
+    // One place of the whole width, which the two plots of S parameters share.
+    const whole = Board.fresh(board, Board.freeId(board), analysis, "curves", plot, COLUMNS);
+    const { id, place } = whole;
+    const width = 7;
+    const chart = { column: width, row: place.row, width: COLUMNS - width, height: place.height };
+    const made: Card[] =
+      analysis === "sp"
+        ? [
+            { ...whole, place: { ...place, width } },
+            { ...whole, id: id + 1, kind: "reflection", curves: [], place: chart },
+          ]
+        : [whole];
     // Plots that no undo takes away: they stand in every board that can be come back to.
     const append = (cards: readonly Card[]) => [...cards, ...made];
     return {
       ...board,
-      cards: append(board.cards),
+      cards: Board.apart(append(board.cards)),
       past: board.past.map(append),
       future: board.future.map(append),
       expected: board.expected.filter((each) => each !== analysis),
@@ -260,8 +264,8 @@ export class Board {
   }
 
   /**
-   * `board` with the plot `id` taken one step of the arrows: a column to a side, or past the next plot above or below,
-   * by the rule of the pointer. The same board when there is nowhere to go.
+   * `board` with the plot `id` taken one step of the arrows: a column to a side, or to the far side of the next plot
+   * above or below, wherever that one stands. The same board when there is nowhere to go.
    */
   public static nudged(board: BoardState, id: number, [across, down]: readonly [number, number]): BoardState {
     const held = board.cards.find((card) => card.id === id);
@@ -282,8 +286,7 @@ export class Board {
     if (next === undefined) {
       return board;
     }
-    const row = down > 0 ? place.row + next.height : next.row;
-    return Board.moved(board, id, { ...place, row });
+    return Board.placed(board, id, { ...place, row: down > 0 ? next.row + next.height : next.row });
   }
 
   /**
@@ -430,7 +433,7 @@ export class Board {
       return board;
     }
     const past = [...board.past, board.cards].slice(-REMEMBERED);
-    return { ...board, cards, past, future: [], revision: board.revision + 1 };
+    return { ...board, cards: Board.apart(cards), past, future: [], revision: board.revision + 1 };
   }
 
   /** `board` with its plots placed as in `cards`; the same board when each stands where it did. */
