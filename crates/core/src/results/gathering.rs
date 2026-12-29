@@ -2,13 +2,10 @@
 //! once, and they are made while the stores are free for others.
 
 use std::fs::File;
-use std::num::NonZeroU64;
 use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-
-use rustix::fs::{Advice, fadvise};
 
 use crate::refusal::Refusal;
 use crate::results::store::Counts;
@@ -73,13 +70,20 @@ impl Run {
 
     /// Tells the system of every run, so that it fetches them together, and reads them in turn.
     pub(crate) fn read_all(runs: &[Run], counts: &Counts) -> Result<Vec<Chunk>, Refusal> {
-        for run in runs {
-            let length = NonZeroU64::new((run.end - run.first) as u64 * 8);
-            // Only a hint: a system that does not take it reads as it did.
-            let _unheeded = fadvise(&run.file, run.first as u64 * 8, length, Advice::WillNeed);
-        }
+        runs.iter().for_each(Run::tell);
         runs.iter().map(|run| run.read(counts)).collect()
     }
+
+    /// Tells the system of it. Only a hint: where it is not taken the run is read as it would have been.
+    #[cfg(target_os = "linux")]
+    fn tell(&self) {
+        let length = std::num::NonZeroU64::new((self.end - self.first) as u64 * 8);
+        let _unheeded = rustix::fs::fadvise(&self.file, self.first as u64 * 8, length, rustix::fs::Advice::WillNeed);
+    }
+
+    /// Other systems lack the call: the run is read without it.
+    #[cfg(not(target_os = "linux"))]
+    fn tell(&self) {}
 
     /// Reads it.
     fn read(&self, counts: &Counts) -> Result<Chunk, Refusal> {
