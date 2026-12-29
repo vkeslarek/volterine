@@ -15,7 +15,7 @@ export function ExpressionAdder(props: { summary: ResultSummary }) {
   const functions = useFunctions();
   const target = useTarget(props.summary);
   return (
-    <div className="adder">
+    <div className="curve-adder">
       <button
         type="button"
         className="tool"

@@ -47,7 +47,7 @@ fn the_palette_names_what_piperine_has() {
         let counted = part.repeats.as_ref().map(|repeats| &repeats.param);
         for name in part.starts.keys().chain(&part.common) {
             assert!(
-                known(name) || counted == Some(name),
+                known(name) || counted == Some(name) || part.shapes(name),
                 "{}: no model has a param `{name}`",
                 part.id
             );

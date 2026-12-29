@@ -2,9 +2,10 @@
 
 import { describe, expect, it } from "vitest";
 
-import { Catalog, type ParamSpec } from "../../src/model/Catalog";
+import { type ParamSpec } from "../../src/model/Catalog";
 import { ParamValue } from "../../src/model/ParamValue";
 import { Signs } from "../../src/model/Signs";
+import { Sizing } from "../../src/model/Sizing";
 
 /** A param of one kind, enough to check a field. */
 class Field {
@@ -29,8 +30,8 @@ describe("signs and lists", () => {
     expect(Signs.turned("+-", 0)).toBe("--");
     expect(Signs.longer("+-")).toBe("+-+");
     expect(Signs.shorter("+-+")).toBe("+-");
-    expect(Catalog.counted("+-+")).toBe(3);
-    expect(Catalog.counted("4")).toBe(4);
+    expect(Sizing.counted("+-+")).toBe(3);
+    expect(Sizing.counted("4")).toBe(4);
     expect(Signs.inputs("+-").map((input) => input.named)).toEqual(["Input 1 is added", "Input 2 is taken away"]);
   });
 

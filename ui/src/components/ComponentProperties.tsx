@@ -5,6 +5,7 @@ import { ParamList } from "../model/ParamList";
 import { Resizing } from "../model/Resizing";
 import type { Sheet } from "../model/Sheet";
 import { DeviceValues } from "./DeviceValues";
+import { GroupsField } from "./GroupsField";
 import { MoreParams } from "./MoreParams";
 import { ParamField } from "./ParamField";
 import { SelectField } from "./SelectField";
@@ -28,6 +29,13 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
   const commit = (name: string, value: string) => {
     studio.editing.param(component.name, name, value, false);
   };
+  // The param of the repeated port is what is typed, which for a power of two is not the count of its terminals.
+  const shaped =
+    part.repeats === undefined
+      ? ""
+      : part.repeats.ofTwo === true
+        ? (component.params[part.repeats.param] ?? part.starts[part.repeats.param] ?? "")
+        : String(sheet.catalog.count(part, component));
   return (
     <>
       <p className="kind">{part.title}</p>
@@ -63,6 +71,23 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
             }}
           />
         ))}
+      {(part.settings ?? [])
+        .filter((setting) => setting.param !== part.repeats?.param)
+        .map((setting) => (
+          <TextField
+            key={setting.param}
+            label={setting.title}
+            value={component.params[setting.param] ?? part.starts[setting.param] ?? ""}
+            taking={undefined}
+            commit={(value) => {
+              if (part.repeats?.groupsOf === setting.param) {
+                return studio.editing.fields((current) => Resizing.resized(current, component, value, setting.param));
+              }
+              commit(setting.param, value);
+              return undefined;
+            }}
+          />
+        ))}
       {signs === undefined ? null : (
         <SignsField
           label={signs.title}
@@ -72,11 +97,18 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
           commit={(value) => studio.editing.fields((current) => Resizing.resized(current, component, value))}
         />
       )}
-      {part.repeats === undefined || signs !== undefined ? null : (
+      {part.repeats === undefined || signs !== undefined ? null : part.repeats.groupsOf === undefined ? (
         <TextField
           label={part.repeats.title}
-          value={String(sheet.catalog.count(part, component))}
+          value={shaped}
           taking={undefined}
+          commit={(value) => studio.editing.fields((current) => Resizing.resized(current, component, value))}
+        />
+      ) : (
+        <GroupsField
+          sheet={sheet}
+          component={component}
+          repeats={part.repeats}
           commit={(value) => studio.editing.fields((current) => Resizing.resized(current, component, value))}
         />
       )}

@@ -2,6 +2,8 @@
 
 import type { Catalog } from "./Catalog";
 import { Connectivity } from "./Connectivity";
+import { NetTypes } from "./NetTypes";
+import type { Wired } from "./NetValue";
 import { Curves, type CurveName, type Subject } from "./Curve";
 import type { Design, Probe } from "./Design";
 import type { Signal } from "./ResultAnswers";
@@ -74,6 +76,26 @@ export class Subjects {
   public terminal(terminal: string): CurveName {
     const subject = { kind: "terminal", terminal } as const;
     return { subject, called: this.name({ subject, called: terminal }) };
+  }
+
+  /**
+   * The wire whose value `signal` reads, to write it by its type; none for a signal that reads no net of the drawing,
+   * as a current or a quantity, or one in another unit.
+   */
+  public wire(signal: Signal): Wired | undefined {
+    if (this.sheet === undefined) {
+      return undefined;
+    }
+    const nets = Connectivity.of(this.sheet);
+    const probed = signal.probe === undefined ? undefined : this.probed(this.probeOf(signal.probe));
+    const terminal = signal.terminals.map((id) => this.names.get(id)).find((id) => id !== undefined);
+    const net = probed?.net ?? (terminal === undefined ? undefined : nets.netOfTerminal(terminal));
+    if (net === undefined) {
+      return undefined;
+    }
+    const types = NetTypes.of(this.sheet);
+    const type = types.typeOf(net);
+    return type?.probe.unit === signal.unit ? { type, width: types.widthOf(net) } : undefined;
   }
 
   /** `identity.port` of the terminal that the drawing calls `id`. */

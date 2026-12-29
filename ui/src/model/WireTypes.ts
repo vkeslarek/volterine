@@ -22,6 +22,12 @@ export interface Converters {
   readonly to: readonly string[];
 }
 
+/** The parts between two widths of one type, by the way the value goes, the first offered first. */
+export interface Resize {
+  readonly wider: readonly string[];
+  readonly narrower: readonly string[];
+}
+
 /** One type of wire. */
 export interface WireType {
   readonly id: string;
@@ -35,6 +41,10 @@ export interface WireType {
   readonly line: string;
   /** How thick its wires are drawn, in percent of the plain wire. */
   readonly linePercent: number;
+  /** How much thicker a wire of several bits is, in percent of its own thickness. */
+  readonly widePercent?: number | undefined;
+  /** Whether what a wire of it carries is a whole number of its bits, written in full. */
+  readonly whole?: boolean | undefined;
   /** The least side of its terminals on the screen, in pixels; 0 leaves them to the zoom. */
   readonly terminalPixels: number;
   /** The colour token of its labels. */
@@ -42,6 +52,8 @@ export interface WireType {
   readonly probe: ProbeKind;
   /** The part that holds an undriven net of this type at a value. */
   readonly constant: string | undefined;
+  /** The parts between two widths of it. */
+  readonly resize?: Resize | undefined;
   readonly converters: Readonly<Record<string, Converters>>;
 }
 
@@ -65,7 +77,12 @@ export class WireTypes {
 
   /** The type a port written as `nature` has. */
   public namedBy(nature: string): WireType | undefined {
-    return this.list.find((each) => each.natures.includes(nature));
+    return this.list.find((each) =>
+      each.natures.some((name) => {
+        const [before = "", after] = name.split("{width}");
+        return after === undefined ? name === nature : nature.startsWith(before) && nature.endsWith(after);
+      }),
+    );
   }
 
   /** The type of a net whose members have the types `members`: the highest rank among them. */

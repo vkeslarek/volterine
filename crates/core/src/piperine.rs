@@ -37,6 +37,8 @@ pub enum ParamKind {
     Choice,
     /// A list of pairs, such as of time and value.
     Points,
+    /// A list of levels, written as `0110`.
+    Bits,
     /// A list of numbers, such as the coefficients of a polynomial.
     Numbers,
     /// One sign, `+` or `-`, for each of a list of inputs.
@@ -722,8 +724,28 @@ impl Piperine {
                 .params()
                 .into_iter()
                 .map(|param| Piperine::param(param, enums))
+                .map(|param| Piperine::sized(param, &module))
                 .collect(),
         }
+    }
+
+    /// A list of `bool` as long as a list of terminals says which way each of them is taken: its signs. One whose
+    /// length sizes no port is the levels of a pattern.
+    fn sized(mut param: ParamSpec, module: &ReflectedModule<'_>) -> ParamSpec {
+        if param.kind == ParamKind::Signs {
+            let length = param
+                .written_type
+                .rsplit_once("; ")
+                .map(|(_, length)| format!("; {length}"));
+            let sizes_a_port = module.ports().into_iter().any(|port| {
+                let written = port.value_type().text().to_string();
+                length.as_deref().is_some_and(|length| written.ends_with(length))
+            });
+            if !sizes_a_port {
+                param.kind = ParamKind::Bits;
+            }
+        }
+        param
     }
 
     /// The spec of one reflected port.
@@ -1303,6 +1325,8 @@ mod tests {
 
     #[test]
     fn a_periodic_run_that_fails_is_tried_again_with_a_finer_step() {
+        // Every run also goes with the application's limit of steps when its order names none.
+        assert_eq!(Piperine::overrides(&RunOrder::default()).max_steps, Some(100_000_000));
         assert_eq!(Piperine::periodic_steps(1.0, None), vec![2e-3, 5e-4]);
         assert_eq!(Piperine::periodic_steps(1.0, Some(1e-3)), vec![1e-3, 5e-4]);
         assert_eq!(Piperine::periodic_steps(1.0, Some(1e-4)), vec![1e-4]);

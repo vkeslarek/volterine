@@ -25,7 +25,7 @@ The output settles between 14.49 V and 15.77 V: the numbers are read [further do
 
 > [!NOTE]
 > Volterine is young. There is no release to download: you build it from source, on Linux. It runs ten analyses and its
-> parts are the analog parts of SPICE, nine blocks of logic and conversion and 49 signal blocks. What it does not do yet is listed under [Status](#status-and-what-comes-next).
+> parts are the analog parts of SPICE and a library of logic and conversion, and 49 signal blocks. What it does not do yet is listed under [Status](#status-and-what-comes-next).
 > Every picture and number on this page comes from the program as it is on `main`.
 
 **Contents:** [Four circuits](#four-circuits) ·
@@ -152,11 +152,12 @@ voltage, and a logic input does the reverse.
 - **Draw.** Click a part in the palette and click the sheet, or drag it there. `R` turns it and `X` or `Y` flips it,
   before or after it is placed. Click a terminal to start a wire. A part that is moved or turned keeps its wires. Undo,
   redo, copy, paste and duplicate work as elsewhere.
-- **Choose from 107 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
+- **Choose from 137 parts:** resistors, capacitors, inductors, two transformers (one centre-tapped), voltage and current
   sources (DC, AC, pulse, sine), diodes (Zener, Schottky, LED, varactor), bipolar transistors, MOSFETs, JFETs, MESFETs,
-  an ideal operational amplifier, controlled sources, switches and transmission lines; a clock, a logic constant, a buffer, an inverter, AND and OR gates of 2 to 8 inputs, a D
-  flip-flop, and a logic input and output between logic and the circuit; signal sources, maths, continuous blocks
-  (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
+  an ideal operational amplifier, controlled sources, switches and transmission lines; clocks and other sources of levels, gates of 2 to 8 inputs,
+  flip-flops and latches, counters, registers, multiplexers, decoders, adders and comparators over buses of up to 32 bits,
+  splitters and joiners, delays, and a logic input and output between logic and the circuit; signal sources, maths,
+  continuous blocks (integrator, transfer function, PID, delay), discontinuities and sampled blocks. A transistor's model is chosen from the device models of SPICE, from level 1 to BSIM4, HiSIM and SOI.
 - **Find a part.** The groups stand under the colour and shape of the kind of wire they work with. The search reads
   names, other names (`flip-flop`, `not gate`), SPICE letters, parameter titles and the simulator's own names (`vth0`),
   and `Enter` takes the first. Star the parts you use; they and the last placed stay at the top.
@@ -167,7 +168,8 @@ voltage, and a logic input does the reverse.
   at; each has its own line and terminal shape, so it is read without colour. End a wire of one on the other and the
   converter between them is offered where the wire ends, with buttons to place it or go back. While a wire is in hand the
   terminals it can join are lit, and a part taken from the palette lands on its end. A digital net that nothing drives is flagged while
-  you draw, with the offer of a constant.
+  you draw, with the offer of a constant. A bus is drawn thicker with its width on it; where two widths meet, a splitter,
+  joiner or bit select set to fit is offered.
 - **Set values with their units.** Each parameter has a title and a unit (`Capacitance (F)`, `Threshold voltage (V)`);
   values take SI suffixes (`100n`, `10k`). The common parameters come first, and the rest of a model's unfold below.
 - **Name things.** A label names a net, and the name is the net's name in the code. Ground and the supply symbols
@@ -299,9 +301,10 @@ a minute with the large transistor models; after that, runs come from a cache.
 Volterine is at the start. Today:
 
 - There is no release and no installer, and it is built and run on Linux only.
-- Logic is nine parts, one bit to a wire: no buses, counters or registers. Signal blocks have no table source, three-phase source or state-space block. Levels are drawn in the
-  same plot as the voltages; there are no tracks of their own. AC, noise, S parameters, poles and zeros, the transfer
-  function and sensitivity hold logic at its operating point.
+- Logic has no truth tables, ROM or state machines. Signal blocks have no table source, three-phase source or
+  state-space block. Levels, and buses as numbers, are drawn in the same plot as the voltages; there are no tracks of
+  their own. AC, noise, S parameters, poles and zeros, the transfer function and sensitivity hold logic at its operating
+  point.
 - A periodic steady state cannot run a circuit with some transistor models (the Gummel-Poon BJT among them), with a
   lossless or lossy line, with a pulse or piecewise-linear source (use a sine, or a long transient), with logic that
   switches (a clock or a logic input), or with logic that keeps a value (a D flip-flop, or gates in a closed loop); the

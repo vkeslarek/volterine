@@ -50,7 +50,7 @@ export class Offers {
       return undefined;
     }
     const converting = new Converting(sheet, from, to);
-    const choices = verdict.choices.flatMap((id) => converting.place(id) ?? []);
+    const choices = verdict.choices.flatMap((id) => converting.place(id, verdict.fitted?.[id]) ?? []);
     return { over: sheet.design, choices, chosen: 0 };
   }
 

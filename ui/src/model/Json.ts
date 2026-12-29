@@ -66,6 +66,11 @@ export class Json {
     return this.raw;
   }
 
+  /** This value as text, or nothing for any other shape. */
+  public either(): string | undefined {
+    return typeof this.raw === "string" ? this.raw : undefined;
+  }
+
   /** This value as a number. */
   public number(): number {
     if (typeof this.raw !== "number") {

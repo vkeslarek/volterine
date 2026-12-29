@@ -44,6 +44,7 @@ impl Checked {
             .part("H2", "signal-constant", [0, -60])
             .net("number", &["H2.y"]);
         let mut number = 0;
+        let mut widths = std::collections::BTreeSet::new();
         for part in &catalog.palette.parts {
             for model in part.models.iter().take(models) {
                 number += 1;
@@ -55,12 +56,24 @@ impl Checked {
                     let net = match terminal.wire_type.as_str() {
                         "electrical" => "gnd",
                         _ if terminal.drives => own.as_str(),
-                        "digital" => "level",
+                        "digital" if terminal.width == 1 => "level",
+                        "digital" => {
+                            widths.insert(terminal.width);
+                            &format!("level{}", terminal.width)
+                        }
                         _ => "number",
                     };
                     drawing = drawing.net(net, &[&terminal.id]);
                 }
             }
+        }
+        // And one of each width of a bus.
+        for width in widths {
+            let name = format!("H{width}0");
+            drawing = drawing
+                .part(&name, "bus-constant", [width as i32 * 20, -80])
+                .set(&name, "bits", &width.to_string())
+                .net(&format!("level{width}"), &[&format!("{name}.q")]);
         }
         for (place, waveform) in catalog.palette.waveforms.models.iter().enumerate() {
             let name = format!("W{place}");

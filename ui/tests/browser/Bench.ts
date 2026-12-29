@@ -155,7 +155,11 @@ export class Bench {
 
   /** Saves and reads `design.json` of a project. */
   public async saved(name: string): Promise<Design> {
-    await this.page.keyboard.press("Control+s");
+    // Waited for by its answer: with nothing to save there is no dot, and the file would be read or written under it.
+    await Promise.all([
+      this.page.waitForResponse((response) => (response.request().postData() ?? "").includes('"save_project"')),
+      this.page.keyboard.press("Control+s"),
+    ]);
     await this.page.getByRole("tab", { name }).locator(".dot").waitFor({ state: "detached" });
     return DesignReader.read(new Json(JSON.parse(readFileSync(join(this.folder, name, "design.json"), "utf8"))));
   }

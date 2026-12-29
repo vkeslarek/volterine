@@ -17,6 +17,10 @@ import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
 import { Table, type TableColumn } from "../../src/model/Table";
 import { AxisScale } from "../../src/plot/AxisScale";
+import { Keys } from "../../src/model/Keys";
+import { States } from "../../src/model/State";
+import { Studio } from "../../src/model/Studio";
+import { Results as Shown } from "../../src/model/Results";
 import { Raster } from "../../src/plot/Raster";
 import { Traces, type Columns } from "../../src/plot/Trace";
 import { Bench as ModelBench } from "./support";
@@ -231,6 +235,43 @@ describe("a curve", () => {
     expect(Drawn.subjects(renamed.design).signal(iout, signals)?.column).toBe(1);
   });
 
+  it("of a part is not shown on a copy of it, which is said to have no current recorded", () => {
+    const studio = new Studio({
+      call: () => Promise.reject(new Error("no core")),
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const tab = States.tab("/p", Drawn.design);
+    const results = {
+      ...tab.results,
+      list: [Results.of(Drawn.signals())],
+      shown: "transient" as const,
+      plots: { transient: Plot.of([]) },
+    };
+    studio.store.set({ catalog: ModelBench.catalog(), tabs: [{ ...tab, results }], active: "/p" });
+    const [part] = Drawn.design.components;
+    studio.store.update({ selection: new Set(part === undefined ? [] : [Keys.component(part)]) }, "/p");
+    studio.editing.copy();
+    const { clipboard } = studio.store.get();
+    if (clipboard !== undefined) {
+      studio.editing.drop(clipboard, [30, 0]);
+    }
+    const sheet = studio.store.sheet();
+    const copied = sheet?.design.components.at(-1);
+    if (sheet === undefined || part === undefined || copied === undefined || copied.name === part.name) {
+      throw new Error("nothing was copied");
+    }
+    const curves = () => Shown.plot(studio.store.tab())?.curves.length;
+    studio.results.plotElement(sheet, Keys.component(copied));
+    expect([curves(), studio.store.get().notice]).toEqual([
+      0,
+      `No current of ${copied.name} was recorded: put a current probe on it and run again.`,
+    ]);
+    studio.results.plotElement(sheet, Keys.component(part));
+    expect(curves()).toBe(1);
+  });
+
   it("is said to be gone with its probe, and is back at undo", () => {
     const deleted = { ...Drawn.design, probes: [] };
     const [entry] = Legend.entries([{ ...vout, colour: 2 }], signals, Drawn.subjects(deleted));
@@ -302,7 +343,10 @@ describe("a value that is not there", () => {
     expect(PlotLayout.shown("magnitude", 0)).toBe(-Infinity);
     expect(CursorFacts.written(-Infinity, "dB")).toBe("-inf dB");
     // A number without end reads apart from no number at all.
-    expect([Infinity, Number.NaN].map((value) => Table.cell(value, "V", "curves"))).toEqual(["inf V", "—"]);
+    expect([Infinity, Number.NaN].map((value) => Table.cell(value, { unit: "V", kind: "curves" }))).toEqual([
+      "inf V",
+      "—",
+    ]);
     const reading = { key: "a", name: "a", unit: "V", colour: 0, a: 1, b: Number.NaN, holdsA: true, holdsB: true };
     const facts = CursorFacts.between(1e-3, 3e-3, "s", [reading]);
     expect(facts.map((fact) => fact.text)).toEqual(["2 ms", "—", "—", "500 Hz"]);
@@ -386,9 +430,14 @@ describe("a table", () => {
   });
 
   it("copies every number at full precision, divided by tabs", () => {
-    const columns: TableColumn[] = [{ title: "out", unit: "V", column: 0, kind: "curves", own: "V" }];
-    const rows = [Float64Array.of(0, 1e-9), Float64Array.of(1 / 3, 2)];
-    expect(Table.copied("time (s)", columns, rows)).toBe("time (s)\tout (V)\n0\t0.3333333333333333\n1e-9\t2");
+    const columns: TableColumn[] = [
+      { title: "out", unit: "V", column: 0, kind: "curves", own: "V" },
+      { title: "in", unit: "A", column: 1, kind: "curves", own: "A" },
+    ];
+    const rows = [Float64Array.of(0, 1e-9), Float64Array.of(1 / 3, 2), Float64Array.of(4, 5)];
+    expect(Table.copied("time (s)", columns, rows)).toBe(
+      "time (s)\tout (V)\tin (A)\n0\t0.3333333333333333\t4\n1e-9\t2\t5",
+    );
   });
 });
 
