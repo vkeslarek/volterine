@@ -67,7 +67,9 @@ impl NumberBlock {
                 None if single && NumberBlock::is_decimal_comma(line.trim()) => {
                     vec![NumberBlock::pointed(line.trim())]
                 }
-                None => NumberBlock::cut_at_commas(line.trim(), columns).map_err(|said| Unread { line: number, said })?,
+                None => {
+                    NumberBlock::cut_at_commas(line.trim(), columns).map_err(|said| Unread { line: number, said })?
+                }
             };
             let row = Line {
                 number,
@@ -216,6 +218,9 @@ impl NumberBlock {
                 .next()
                 .is_some_and(|first| first.is_alphabetic() || matches!(first, '[' | '('))
         };
-        cells.iter().any(|cell| !cell.is_empty()) && cells.iter().all(|cell| cell.is_empty() || (named(cell) && !number(cell)))
+        cells.iter().any(|cell| !cell.is_empty())
+            && cells
+                .iter()
+                .all(|cell| cell.is_empty() || (named(cell) && !number(cell)))
     }
 }

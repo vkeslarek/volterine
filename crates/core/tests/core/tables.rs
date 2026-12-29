@@ -384,7 +384,12 @@ fn a_table_that_cannot_be_is_refused_at_its_part() {
             "-1m 0, 1m 1",
             "`points`: row 1 is at -1m: the first may not be below 0",
         ),
-        ("lookup-table", "points", "0 0, ? 1", "`points`: row 2, column 1 is empty"),
+        (
+            "lookup-table",
+            "points",
+            "0 0, ? 1",
+            "`points`: row 2, column 1 is empty",
+        ),
         (
             "state-space",
             "b",
@@ -530,7 +535,10 @@ fn a_file_of_a_table_is_taken_with_its_units_and_told_when_it_is_gone_or_changed
     // A byte order mark hides no row.
     let marked = take("bom.csv", "\u{feff}0,1\n1,3\n").expect("taken");
     let arguments = json!({ "directory": directory, "model": "FromTable", "param": "points", "value": marked });
-    assert_eq!(Bench::call(application, "table_file", arguments)["grid"], json!("0 1, 1 3"));
+    assert_eq!(
+        Bench::call(application, "table_file", arguments)["grid"],
+        json!("0 1, 1 3")
+    );
     let rom = |text: &str| Filled::take(&directory, "Rom", "contents", "rom.hex", text);
     let addresses = rom("0,0A\n1,1F\n").expect_err("refused");
     assert!(addresses.contains("may be one number or two"), "{addresses}");

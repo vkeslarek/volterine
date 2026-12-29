@@ -126,16 +126,12 @@ impl TableFiles {
             kept.to_string()
         }
     }
-
 }
 
 impl Shape<'_> {
     /// The columns a row has, where the table says.
     fn width(&self) -> Option<usize> {
-        match self.kind {
-            ParamKind::Matrix => None,
-            _ => Some(self.columns.len()).filter(|width| *width > 0),
-        }
+        Some(self.columns.len()).filter(|width| *width > 0 && self.kind != ParamKind::Matrix)
     }
 
     /// What a paste or a typed cell beginning at `target` holds: its numbers as typed, one under a header's unit
@@ -191,7 +187,11 @@ impl Shape<'_> {
                 inputs + 1
             )));
         }
-        match cells.iter().take(inputs).find(|cell| !matches!(cell.as_str(), "0" | "1")) {
+        match cells
+            .iter()
+            .take(inputs)
+            .find(|cell| !matches!(cell.as_str(), "0" | "1"))
+        {
             None => Ok(()),
             Some(cell) => Err(Refusal::new(format!(
                 "pasted row {}: an input is `{cell}`, and it must be 0 or 1",
@@ -251,7 +251,8 @@ impl Shape<'_> {
                 match numbers.as_slice() {
                     [address, word] if *address == wanted => numbers = vec![word.clone()],
                     _ => {
-                        let said = format!("a row is an address and its word, the addresses in order: this is {wanted}");
+                        let said =
+                            format!("a row is an address and its word, the addresses in order: this is {wanted}");
                         return Err(at(line.number, said));
                     }
                 }
@@ -262,7 +263,10 @@ impl Shape<'_> {
                 } else {
                     ""
                 };
-                return Err(at(line.number, format!("{} numbers, and a row has two{hint}", numbers.len())));
+                return Err(at(
+                    line.number,
+                    format!("{} numbers, and a row has two{hint}", numbers.len()),
+                ));
             }
             lines.extend(std::iter::repeat_n(line.number, if words { numbers.len() } else { 1 }));
             rows.push(numbers);

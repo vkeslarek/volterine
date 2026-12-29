@@ -258,7 +258,10 @@ impl Table<'_> {
         let found = self.rows.iter().map(|row| row.first().copied().unwrap_or_default());
         let wrong = found.enumerate().find_map(|(place, level)| match level {
             "?" => Some(TableFault::at(place, format!("{} has no output", row(place)))),
-            "!" => Some(TableFault::at(place, format!("{} has two different outputs", row(place)))),
+            "!" => Some(TableFault::at(
+                place,
+                format!("{} has two different outputs", row(place)),
+            )),
             _ => None,
         });
         wrong.or_else(|| {
@@ -287,7 +290,8 @@ impl Table<'_> {
             let written = row.first()?;
             let word = Generator::whole(written)?;
             (word > most).then(|| {
-                let said = format!("the word at address {place} is {written}: with {bits} data bits it goes up to {most}");
+                let said =
+                    format!("the word at address {place} is {written}: with {bits} data bits it goes up to {most}");
                 TableFault::at(place, said)
             })
         })
