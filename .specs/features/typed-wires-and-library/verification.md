@@ -407,7 +407,7 @@ Not checked: the whole gate, the native window, a waveform's points from a file,
 
 # Delivery 7 (tables): verification 2
 
-Verdict: **FAIL**. T2, T3, T5, T6, T7, T9 and T10 are closed. Two things stop it: the reader still takes a decimal comma for two numbers without
+Verdict: **FAIL**. T2 to T7, T9 and T10 are closed; T1 in part (U1), T8 in part (U6). Two things stop it: the reader still takes a decimal comma for two numbers without
 a word in three common cases (U1), and what is typed in a cell is no longer in the save that follows it (U2), which is also what
 "hung" the browser test.
 
