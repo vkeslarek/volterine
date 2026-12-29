@@ -12,6 +12,8 @@ use crate::param_title::ParamTitle;
 use crate::piperine::{EnumSpec, ModuleSpec, ParamKind, Piperine, PortDirection, Reflection};
 use crate::refusal::Refusal;
 use crate::sizing::Sizing;
+use crate::table_file::Shape;
+use crate::table_grid::Grid;
 use crate::wire_types::{Drivers, WireTypes};
 
 /// One part of the palette.
@@ -61,6 +63,9 @@ pub struct Part {
     /// The params that hold a number of some bits, each with the setting or param that says how many.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub below_two_to: IndexMap<String, String>,
+    /// The params that are tables, each with what it must be.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub grids: IndexMap<String, Grid>,
     /// An array of outputs that is written one instance of the module to each element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub each: Option<Each>,
@@ -259,6 +264,31 @@ pub enum Size {
     Length {
         /// The param.
         length: String,
+    },
+    /// The pairs of a table of points.
+    Pairs {
+        /// The param.
+        pairs: String,
+    },
+    /// The rows of a matrix.
+    Rows {
+        /// The param.
+        rows: String,
+    },
+    /// The numbers of a list.
+    Count {
+        /// The param.
+        count: String,
+    },
+    /// The bits that number the rows of a matrix, two at least: a bus of one bit is a single level.
+    RowBits {
+        /// The param.
+        row_bits: String,
+    },
+    /// Two to the power of a setting.
+    TwoTo {
+        /// The setting.
+        two_to: String,
     },
     /// The width of the element of the repeated port that an instance is for.
     Element {
@@ -622,6 +652,23 @@ impl Catalog {
     /// The part with id `id`.
     pub fn part(&self, id: &str) -> Option<&Part> {
         self.palette.parts.iter().find(|part| part.id == id)
+    }
+
+    /// What a file of the table `param` of `model` must hold; a list of points with no titles is one of times.
+    pub fn shape(&self, model: &str, param: &str) -> Option<Shape<'_>> {
+        let kind = self.module(model)?.param(param)?.kind;
+        let part = self
+            .palette
+            .parts
+            .iter()
+            .find(|part| part.models.iter().any(|each| each == model));
+        let columns = part
+            .and_then(|part| part.grids.get(param))
+            .map(|grid| grid.columns.as_slice());
+        Some(Shape {
+            kind,
+            columns: columns.unwrap_or_default(),
+        })
     }
 
     /// The module named `name`.

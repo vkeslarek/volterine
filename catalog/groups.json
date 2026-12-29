@@ -16,5 +16,7 @@
   {"file": "maths", "title": "Maths"},
   {"file": "continuous", "title": "Continuous"},
   {"file": "discontinuities", "title": "Discontinuities"},
-  {"file": "discrete", "title": "Discrete"}
+  {"file": "discrete", "title": "Discrete"},
+  {"file": "tables", "title": "Lookup tables"},
+  {"file": "logic-tables", "title": "Tables of logic"}
 ]

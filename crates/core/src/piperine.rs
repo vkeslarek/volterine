@@ -43,6 +43,10 @@ pub enum ParamKind {
     Numbers,
     /// One sign, `+` or `-`, for each of a list of inputs.
     Signs,
+    /// Rows of numbers: a matrix, or a table of whole numbers.
+    Matrix,
+    /// A list of whole numbers, the words of a memory.
+    Words,
     /// The waveform of a source.
     Waveform,
     /// A type a form cannot hold.
@@ -777,6 +781,8 @@ impl Piperine {
             "u32" | "i32" | "u64" | "i64" | "usize" => ParamKind::Integer,
             _ if choice.is_some() => ParamKind::Choice,
             _ if base.starts_with("[(f64, f64);") => ParamKind::Points,
+            _ if base.starts_with("[[") => ParamKind::Matrix,
+            _ if base.starts_with("[u64;") => ParamKind::Words,
             _ if base.starts_with("[f64;") => ParamKind::Numbers,
             _ if base.starts_with("[bool;") => ParamKind::Signs,
             _ => ParamKind::Unsupported,

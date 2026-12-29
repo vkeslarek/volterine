@@ -33,6 +33,7 @@ use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
+use crate::table_file::{Shape, TableFiles};
 use crate::time_step::TimeStep;
 use crate::toolchain::Toolchain;
 
@@ -71,6 +72,14 @@ struct Arguments {
     run: Option<String>,
     /// The identity of a part.
     part: Option<String>,
+    /// A model.
+    model: Option<String>,
+    /// One of its params.
+    param: Option<String>,
+    /// What a param holds.
+    value: Option<String>,
+    /// The text of a file.
+    text: Option<String>,
 }
 
 impl Arguments {
@@ -192,11 +201,16 @@ impl Application {
             serde_json::from_value(arguments).map_err(|error| Refusal::new(format!("`{name}`: {error}")))?;
         match name {
             "catalog" => Application::answer(self.catalog()?),
+            "take_table_file" => self.take_table_file(arguments),
+            "table_file" => self.table_file(arguments),
             "create_project" => self.create_project(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?),
-            "analyze" => self.analyze(&Arguments::need(arguments.design, "design")?),
+            "analyze" => self.analyze(
+                &Arguments::need(arguments.design, "design")?,
+                arguments.directory.as_deref(),
+            ),
             "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
             "start_run" => self.start_run(
                 &Arguments::folder(arguments.directory, "directory")?,
@@ -290,8 +304,40 @@ impl Application {
         let design = Arguments::need(arguments.design, "design")?;
         let catalog = self.catalog()?;
         let source = folder.save(&design, catalog)?;
-        let drawn = Generator::new(catalog).generate(&design, "design");
+        let drawn = Generator::new(catalog)
+            .reading(&folder.directory)
+            .generate(&design, "design");
         Ok(json!({ "issues": drawn.issues, "inTheWay": source.in_the_way }))
+    }
+
+    /// Copies a file a person chose for a table into the project, and answers what the param then holds.
+    fn take_table_file(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let files = TableFiles::of(&Arguments::folder(arguments.directory, "directory")?);
+        let (model, param) = (
+            Arguments::need(arguments.model, "model")?,
+            Arguments::need(arguments.param, "param")?,
+        );
+        let shape = self.table_shape(&model, &param)?;
+        let name = Arguments::need(arguments.name, "name")?;
+        let value = files.take(&name, &Arguments::need(arguments.text, "text")?, &shape)?;
+        Ok(json!({ "value": value }))
+    }
+
+    /// The table of a param that names a file of the project.
+    fn table_file(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let files = TableFiles::of(&Arguments::folder(arguments.directory, "directory")?);
+        let (model, param) = (
+            Arguments::need(arguments.model, "model")?,
+            Arguments::need(arguments.param, "param")?,
+        );
+        let value = Arguments::need(arguments.value, "value")?;
+        Application::answer(&files.read(&value, &self.table_shape(&model, &param)?)?)
+    }
+
+    /// What a file of the table `param` of `model` must hold.
+    fn table_shape(&self, model: &str, param: &str) -> Result<Shape<'_>, Refusal> {
+        let shape = self.catalog()?.shape(model, param);
+        shape.ok_or_else(|| Refusal::new(format!("`{model}` has no table `{param}`")))
     }
 
     /// The form of each analysis of the catalog, filled from the drawing.
@@ -305,9 +351,14 @@ impl Application {
     }
 
     /// The faults and nets of a drawing that is not saved.
-    fn analyze(&self, design: &Design) -> Result<Value, Refusal> {
+    fn analyze(&self, design: &Design, directory: Option<&str>) -> Result<Value, Refusal> {
         let catalog = self.catalog()?;
-        let source = Generator::new(catalog).generate(design, "design");
+        let generator = Generator::new(catalog);
+        let generator = match directory {
+            Some(directory) => generator.reading(Path::new(directory)),
+            None => generator,
+        };
+        let source = generator.generate(design, "design");
         let netlist = Netlist::of(design, catalog);
         Ok(json!({ "issues": source.issues, "nets": netlist.nets }))
     }
@@ -558,11 +609,15 @@ impl Application {
                 if let Some(fetching) = fetching.as_mut() {
                     self.end_readings(fetching, &folder.directory);
                 }
-                source = Generator::new(catalog).generate_metered(&design, &folder.package()?);
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate_metered(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
             if analysis == Analysis::Pss {
-                source = Generator::new(catalog).generate_quiet(&design, &folder.package()?);
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate_quiet(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
             match RunPlan::of(&design, analysis, &source, catalog) {

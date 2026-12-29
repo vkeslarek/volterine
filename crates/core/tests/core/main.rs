@@ -26,5 +26,6 @@ mod simulation;
 mod small_signal;
 mod steps;
 mod support;
+mod tables;
 mod titles;
 mod types;

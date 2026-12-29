@@ -96,7 +96,7 @@ impl Library {
     }
 
     /// FNV-1a of `text`: enough to tell a changed file, with no promise against one made to pass.
-    fn digest(text: &str) -> u64 {
+    pub(crate) fn digest(text: &str) -> u64 {
         text.bytes().fold(0xcbf2_9ce4_8422_2325, |digest, byte| {
             (digest ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         })
