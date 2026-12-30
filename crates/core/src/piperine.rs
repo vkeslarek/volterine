@@ -268,6 +268,10 @@ pub struct RunOrder {
     /// The fast step of a fast transient: the smallest detail it keeps. None for a precise run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fast_step: Option<f64>,
+    /// A transient that goes until it is stopped: the simulated seconds it keeps, `stop` being the stretch it goes at
+    /// a time. None for a run that ends at its stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endless: Option<f64>,
     /// The param of a DC sweep, such as `V1.dc`.
     pub sweep: Option<String>,
     /// Start of a sweep.
@@ -329,6 +333,7 @@ impl RunOrder {
             print: Vec::new(),
             keep_emitted: false,
             fast_step: None,
+            endless: None,
             ..order.clone()
         };
         bare(self) == bare(other)
@@ -639,6 +644,8 @@ struct Watch<'events, 'rows> {
     row: Vec<f64>,
     /// Whether the run is a transient, whose columns the sink already has.
     transient: bool,
+    /// Whether the run goes until it is stopped, so that no share of it is done.
+    endless: bool,
     /// Whether the run is a sweep whose rows are handed over as they are made.
     sweep: Option<&'rows RunOrder>,
     /// The columns told to the sink for a sweep.
@@ -702,7 +709,7 @@ impl RunSink for Watch<'_, '_> {
     }
 
     fn progress(&mut self, progress: &Progress) {
-        if progress.stop > 0.0 {
+        if progress.stop > 0.0 && !self.endless {
             (self.events)(RunEvent::Share((progress.at.time / progress.stop).clamp(0.0, 1.0)));
         }
     }
@@ -797,6 +804,9 @@ impl Watch<'_, '_> {
 /// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
+
+/// The steps of a transient that goes until it is stopped: all that Piperine counts, a day of running and more.
+const ENDLESS_STEPS: u32 = 4_000_000_000;
 const _: () = assert!(
     MOST_STEPS > 2_000_000,
     "a run goes past the limit Piperine has by itself"
@@ -1228,6 +1238,7 @@ impl Piperine {
             rows,
             row: Vec::new(),
             transient,
+            endless: order.endless.is_some(),
             sweep: SWEPT.contains(&order.analysis.as_str()).then_some(order),
             told: Vec::new(),
             cancel,
@@ -1240,7 +1251,8 @@ impl Piperine {
         };
         // A transient gives its rows as it makes them; any other analysis gives a table at its end.
         let ran = if transient {
-            Piperine::go_through(&mut session, &mut watch, control)
+            let stretch = order.endless.and(order.stop);
+            Piperine::go_through(&mut session, &mut watch, control, stretch)
                 .map(|()| None)
                 .map_err(|failure| *failure)
         } else {
@@ -1290,10 +1302,24 @@ impl Piperine {
         Ok(output)
     }
 
-    /// Runs a transient to its end, holding and going on as it is told; one told to end is ended where it is.
-    fn go_through(session: &mut Session, watch: &mut Watch<'_, '_>, control: &RunControl) -> Result<(), Box<Failure>> {
+    /// Runs a transient to its end, holding and going on as it is told; one told to end is ended where it is. With a
+    /// `stretch` it has no end: at each stop the stop is moved that much on.
+    fn go_through(
+        session: &mut Session,
+        watch: &mut Watch<'_, '_>,
+        control: &RunControl,
+        stretch: Option<f64>,
+    ) -> Result<(), Box<Failure>> {
+        let mut until = stretch.unwrap_or(0.0);
         loop {
             let stop = session.run_until(&[], None, watch)?;
+            if let Some(stretch) = stretch
+                && stop.reason == StopReason::StopTime
+            {
+                until += stretch;
+                session.continue_to(until)?;
+                continue;
+            }
             if stop.reason != StopReason::Cancelled || watch.broken || control.wanted() == Wanted::End {
                 break;
             }
@@ -1538,7 +1564,11 @@ impl Piperine {
             simparam: ports.into_iter().chain(edges).collect(),
             params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
-            max_steps: Some(order.max_steps.unwrap_or(MOST_STEPS)),
+            max_steps: Some(order.max_steps.unwrap_or(if order.endless.is_some() {
+                ENDLESS_STEPS
+            } else {
+                MOST_STEPS
+            })),
             ..RequestOverrides::default()
         }
     }

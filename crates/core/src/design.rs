@@ -261,6 +261,8 @@ impl RunSettings {
                 stop: text("1m"),
                 max_step: String::new(),
                 fast: false,
+                endless: false,
+                keep: String::new(),
                 fast_step: String::new(),
             },
             ac: AcSettings {
@@ -296,6 +298,12 @@ pub struct TransientSettings {
     /// The smallest detail typed, in seconds; empty takes it from the plot.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fast_step: String,
+    /// Whether the run goes until the person stops it, the stop time being the stretch it goes at a time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub endless: bool,
+    /// The simulated time such a run keeps, in seconds; empty keeps ten stretches.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub keep: String,
 }
 
 /// Settings of an AC sweep.

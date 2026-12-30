@@ -29,6 +29,9 @@ const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
 /// The room a run leaves free on the disk of the project.
 pub const DISK_FLOOR: u64 = 2 << 30;
 
+/// The most rows a run that goes until it is stopped keeps, however long a time it was asked to keep.
+const MOST_KEPT: usize = 4_000_000;
+
 /// One signal to record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlannedSignal {
@@ -97,8 +100,12 @@ pub struct Recording {
 
 /// The sink that writes one result.
 pub struct ResultRecorder {
-    /// Where it goes.
+    /// The folder of the analysis.
+    base: PathBuf,
+    /// Where it goes: the base, or a folder in it once rows were dropped.
     folder: PathBuf,
+    /// How often rows were dropped.
+    moves: usize,
     /// What it records.
     recording: Recording,
     /// What the run holds at its start.
@@ -142,7 +149,9 @@ impl ResultRecorder {
         });
         let short = ShortLevels::of(order.fast_step, &recording.signals);
         ResultRecorder {
-            folder: ResultFolder::of(project, &order.analysis),
+            base: ResultFolder::base(project, &order.analysis),
+            folder: ResultFolder::base(project, &order.analysis),
+            moves: 0,
             recording,
             start: HeldStart {
                 held: order.held.clone(),
@@ -174,11 +183,11 @@ impl ResultRecorder {
     /// Puts the last result of this analysis away and makes an empty folder. The folder of results keeps itself out of
     /// git, whatever the project ignores.
     fn clear(&self) -> Result<(), SimulationFault> {
-        if self.folder.exists() {
-            std::fs::remove_dir_all(&self.folder).map_err(|error| self.disk_fault(error))?;
+        if self.base.exists() {
+            std::fs::remove_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
         }
-        std::fs::create_dir_all(&self.folder).map_err(|error| self.disk_fault(error))?;
-        let ignore = self.folder.with_file_name(".gitignore");
+        std::fs::create_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
+        let ignore = self.base.with_file_name(".gitignore");
         std::fs::write(ignore, "*\n").map_err(|error| self.disk_fault(error))
     }
 
@@ -229,11 +238,58 @@ impl ResultRecorder {
         let written = writer.row(at, values);
         let rows = writer.rows();
         written.map_err(|error| self.disk_fault(error))?;
-        if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) && !self.has_room() {
-            self.manifest.state = ResultState::Disk;
-            return Ok(false);
+        if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) {
+            if !self.has_room() {
+                self.manifest.state = ResultState::Disk;
+                return Ok(false);
+            }
+            self.drop_oldest(at)?;
         }
         Ok(true)
+    }
+
+    /// Of a run that goes until it is stopped, at the time `at`: once it holds twice what it keeps, writes what it
+    /// keeps into a new folder and names that one as the result. The one before stays for a look that began in it.
+    fn drop_oldest(&mut self, at: f64) -> Result<(), SimulationFault> {
+        let Some(keep) = self.manifest.order.endless else {
+            return Ok(());
+        };
+        let Some(writer) = self.writer.as_ref() else {
+            return Ok(());
+        };
+        let long = writer.first().is_some_and(|first| at - first > 2.0 * keep);
+        if !long && writer.rows() <= 2 * MOST_KEPT {
+            return Ok(());
+        }
+        let from = writer.row_of(at - keep, MOST_KEPT);
+        if from == 0 {
+            return Ok(());
+        }
+        let next = self.base.join((self.moves + 1).to_string());
+        std::fs::create_dir_all(&next).map_err(|error| self.disk_fault(error))?;
+        let Some(writer) = self.writer.take() else {
+            return Ok(());
+        };
+        let writer = writer
+            .moved(&self.folder, &next, &self.sources, from)
+            .map_err(|error| self.disk_fault(error))?;
+        self.manifest.kept_from = writer.first();
+        self.writer = Some(writer);
+        self.manifest
+            .write(&next)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))?;
+        let named = self.base.join("current.next");
+        std::fs::write(&named, (self.moves + 1).to_string())
+            .and_then(|()| std::fs::rename(&named, ResultFolder::current(&self.base)))
+            .map_err(|error| self.disk_fault(error))?;
+        // The folder before the one just left goes; what is in the base itself goes file by file with the next run.
+        if self.moves > 1 {
+            std::fs::remove_dir_all(self.base.join((self.moves - 1).to_string()))
+                .map_err(|error| self.disk_fault(error))?;
+        }
+        self.moves += 1;
+        self.folder = next;
+        Ok(())
     }
 
     /// Ends the result of a run that gave `output` after `elapsed` seconds, or `failed`.

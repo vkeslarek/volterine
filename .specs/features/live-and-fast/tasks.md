@@ -67,6 +67,11 @@ Phases 1 and 2 meet in `piperine.rs` and `Runner.ts`: two lanes at most, the cor
 | T11 | S | The axis of the whole run while it goes; **Follow** on the bar of the whole run | VL-13, VL-14 | model `live`: the range of a running result with and without a chosen one; the window followed, and let go by a gesture |
 | T12 | S | The speed program prints the frame time while a result of a million rows grows, and the memory of the worker | VL-18 | `cd ui && npm run speed`, printed in `verification.md`; no test |
 
+## The bench, brought forward (user, 2026-12-29)
+
+After phase 2 and before phase 3, the tasks of `amendment-bench.md` in this order: B8, B7, B9 (with the clock of B2),
+B5, B6, B4, B1 to B3. B10 and B11 (touching) stay out.
+
 ## Phase 3: the precise stretch
 
 | Task | Size | What | Behaviours | Proof |

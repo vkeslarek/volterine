@@ -18,6 +18,9 @@ use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
 use crate::time_step::RUN_PARTS;
 use crate::time_step::TimeStep;
 
+/// The stretches a run that goes until it is stopped keeps, while the person writes no time.
+const STRETCHES_KEPT: f64 = 10.0;
+
 /// The settings of one analysis read as numbers, with the faults met.
 struct Settings<'design> {
     /// The design.
@@ -44,6 +47,24 @@ impl Settings<'_> {
             }
             None => value,
         }
+    }
+
+    /// Makes `order` a transient that goes until it is stopped. Its largest step is written, since Piperine's own
+    /// would grow with the stop as the stop is moved on.
+    fn endless(&mut self, order: &mut RunOrder) {
+        let Some(stop) = order.stop else { return };
+        order.max_step = order.max_step.or(Some(stop / RUN_PARTS));
+        let typed = self.design.run.transient.keep.trim();
+        let keep = if typed.is_empty() {
+            Some(stop * STRETCHES_KEPT)
+        } else {
+            self.number(typed, "keep the last", "s")
+        };
+        if keep.is_some_and(|keep| keep <= 0.0) {
+            let message = format!("Run setting `keep the last`: `{typed}` must be longer than no time");
+            self.issues.push(Issue::sheet(message));
+        }
+        order.endless = keep;
     }
 
     /// The fast step of a fast transient of `stop` seconds.
@@ -85,6 +106,9 @@ impl Settings<'_> {
                     let automatic = TimeStep::of(self.design, catalog, span);
                     order.max_step = automatic.step;
                     self.issues.extend(automatic.problem.map(Issue::sheet));
+                }
+                if settings.transient.endless {
+                    self.endless(&mut order);
                 }
                 if settings.transient.fast {
                     order.fast_step = order.stop.map(|stop| self.detail(catalog, stop));

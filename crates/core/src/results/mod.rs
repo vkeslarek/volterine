@@ -36,9 +36,24 @@ impl ResultFolder {
         project.join("target").join("results")
     }
 
-    /// The folder of the result of `analysis` of the project at `project`.
-    pub fn of(project: &Path, analysis: &str) -> PathBuf {
+    /// The folder of the result of `analysis` of the project at `project`, which holds the whole of it.
+    pub fn base(project: &Path, analysis: &str) -> PathBuf {
         ResultFolder::root(project).join(analysis)
+    }
+
+    /// The folder that holds the files of that result now: the base, or the folder in it that a run that drops its
+    /// oldest rows was last written over into.
+    pub fn of(project: &Path, analysis: &str) -> PathBuf {
+        let base = ResultFolder::base(project, analysis);
+        match std::fs::read_to_string(ResultFolder::current(&base)) {
+            Ok(number) => base.join(number.trim()),
+            Err(_) => base,
+        }
+    }
+
+    /// The path of the file in the base folder `base` that names the folder the result is in.
+    pub fn current(base: &Path) -> PathBuf {
+        base.join("current")
     }
 
     /// The path of the manifest in `folder`.

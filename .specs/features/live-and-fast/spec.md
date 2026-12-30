@@ -53,6 +53,11 @@ check, and offers **Run precisely**, for the whole run or for the stretch one is
 | A first-order method, looser Newton, an averaged converter | Piperine's, and left out there | Piperine |
 | Changing `EdgeStep` | It is measured here (VL-33) and decided by the user after | a task of its own, once decided |
 
+## Known limits
+
+- The application follows one run at a time: a run started in another project stops the run of the first, which keeps
+  its rows (VL-19 asks that only a run of the same project would).
+
 ## Assumptions
 
 | Decision | Chosen | Rationale |

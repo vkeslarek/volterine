@@ -7,6 +7,12 @@
 marcador de tempo em algum lugar, como se fosse um circuito feito no bench rodando ao vivo. Vale isso e um tipo de
 'osciloscópio' nos probes."
 
+**Order, changed by the user, 2026-12-29** ("deixar ele rodando enquanto tu mexe no osciloscópio é necessário... Esse
+é o live"): the run with no stop (VL-47, VL-48) and the scope (VL-41 to VL-46) come into this delivery, first: B8, then
+B7 and B9 with the clock (VL-34), then B5 and B6 on a run that goes, then the pace (B4), then the values of the moment
+and the wire colours (B1 to B3). Working the scope never stops, slows or restarts the run; a held scope stays on what it
+shows while its rows are kept, and says so when they are dropped. Touching (step 4) stays out.
+
 ## What a person does, in one paragraph
 
 While a transient runs the drawing is the bench: a clock of the simulated time stays in sight, each probe and meter

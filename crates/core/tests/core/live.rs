@@ -405,3 +405,46 @@ fn a_sweep_gives_each_point_as_it_is_made_and_keeps_them_when_stopped() {
     let output = Piperine::run(Path::new(&directory), &order, &mut |_| {}, &mut rows, &control).expect("the sweep");
     assert_eq!((rows.rows, output.stopped), (3, true));
 }
+
+#[test]
+fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Held::design(false);
+    design.run.transient.stop = "100u".to_string();
+    design.run.transient.endless = true;
+    design.run.transient.keep = "300u".to_string();
+    let directory = Bench::project(application, folder.path(), "endless", &design);
+    let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+    let job = json!({ "job": start["job"] });
+    // It drops its oldest rows twice over, and is still going.
+    let since = Instant::now();
+    let summary = loop {
+        let answer = Held::until(&job, |answer| answer["state"] == "running");
+        assert_eq!(answer["share"], Value::Null, "{answer}");
+        let listed = Bench::call(
+            application,
+            "results",
+            json!({ "directory": directory, "design": design }),
+        );
+        let found = listed["results"].get(0).cloned().unwrap_or_default();
+        if found["kept_from"].as_f64() > Some(1e-3) {
+            break found;
+        }
+        assert!(since.elapsed() < Duration::from_secs(120), "{listed} {answer}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(summary["span"], Value::Null, "{summary}");
+    assert_eq!(summary["endless"], json!(true), "{summary}");
+    Bench::call(application, "stop_job", job.clone());
+    Held::until(&job, |answer| answer["state"] == "cancelled");
+    let summary = Sheet::summary(&directory);
+    let from = summary["kept_from"].as_f64().expect("a start");
+    let [first, last] = [0, 1].map(|end| summary["reach"][end].as_f64().expect("a reach"));
+    assert_eq!(summary["state"], json!("stopped"), "{summary}");
+    assert_eq!(first.to_bits(), from.to_bits(), "{summary}");
+    assert!(last - first >= 3e-4 && last - first < 2e-3, "{summary}");
+    let result = Bench::read(application, &directory, "transient");
+    let times = result["scale"]["values"].as_array().expect("a scale");
+    assert_eq!(times.len() as u64, summary["rows"].as_u64().expect("rows"));
+}

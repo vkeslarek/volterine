@@ -131,6 +131,9 @@ pub struct Manifest {
     pub order: RunOrder,
     /// The source of the circuit that ran, probes left out: a drawing that gives another one has changed.
     pub circuit: String,
+    /// The time of the first row kept, once a run that goes until it is stopped has dropped the ones before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_from: Option<f64>,
     /// The rows of each column; 0 while they are still coming.
     pub rows: usize,
     /// The scale; none for an operating point.
@@ -168,6 +171,7 @@ impl Manifest {
             state: ResultState::Running,
             order,
             circuit,
+            kept_from: None,
             rows: 0,
             scale: None,
             signals: Vec::new(),

@@ -45,6 +45,10 @@ pub struct ResultSummary {
     pub rows: usize,
     /// The least and the greatest value of the scale.
     pub reach: Option<[f64; 2]>,
+    /// Whether the run goes, or went, until it was stopped.
+    pub endless: bool,
+    /// The time of the first row such a run keeps, once it dropped the ones before.
+    pub kept_from: Option<f64>,
     /// The ends of the scale of the whole run asked for, while it goes.
     pub span: Option<[f64; 2]>,
     /// The scale.
@@ -200,7 +204,8 @@ impl ResultReader {
             _ => manifest.readings.clone(),
         };
         let order = &manifest.order;
-        let span = going
+        // A run that goes until it is stopped has no end to be drawn up to: its plots go with what it keeps.
+        let span = (going && order.endless.is_none())
             .then(|| match order.stop {
                 Some(stop) => Some([0.0, stop]),
                 None => order.from.zip(order.to).map(|(from, to)| [from.min(to), from.max(to)]),
@@ -213,6 +218,8 @@ impl ResultReader {
             state: Some(state),
             rows: store.rows,
             reach,
+            endless: order.endless.is_some(),
+            kept_from: manifest.kept_from,
             scale: manifest.scale.clone(),
             signals: manifest.signals.clone(),
             readings,
@@ -252,9 +259,15 @@ impl ResultReader {
         manifest: Manifest,
         counted: &Arc<Counts>,
     ) -> Result<&'stores mut ResultStore, Refusal> {
+        // One store for an analysis, so that a folder left behind is let go.
+        let held = if folder.join("..").join("current").exists() {
+            folder.parent().unwrap_or(folder)
+        } else {
+            folder
+        };
         let kept = stores
-            .remove(folder)
-            .filter(|store| store.manifest.run == manifest.run && store.is_present());
+            .remove(held)
+            .filter(|store| store.manifest.run == manifest.run && store.is_at(folder) && store.is_present());
         let store = match kept {
             Some(mut store) => {
                 store.manifest = manifest;
@@ -263,7 +276,7 @@ impl ResultReader {
             }
             None => ResultStore::counted(folder, manifest, counted)?,
         };
-        Ok(stores.entry(folder.to_path_buf()).or_insert(store))
+        Ok(stores.entry(held.to_path_buf()).or_insert(store))
     }
 
     /// Does `work` on the store a query names.
