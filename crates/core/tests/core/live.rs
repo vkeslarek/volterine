@@ -670,6 +670,61 @@ fn a_live_run_asked_for_a_longer_screen_keeps_it_by_the_peaks_of_its_rows() {
     assert!((exact - 5e-5).abs() < 1e-9, "{exact}");
 }
 
+/// A sink that reads the time of each row and asks for no more once it passed `end`.
+struct Until {
+    end: f64,
+    reached: f64,
+}
+
+impl RowSink for Until {
+    fn columns(&mut self, _: &[OutputColumn]) {}
+
+    fn row(&mut self, row: &[f64]) -> ControlFlow<()> {
+        self.reached = row[0];
+        match self.reached < self.end {
+            true => ControlFlow::Continue(()),
+            false => ControlFlow::Break(()),
+        }
+    }
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+}
+
+/// The stops of a live run add up in doubles: after thousands of stretches its last step and its stop are one unit of
+/// the last place apart, which once ended the run as failed.
+#[test]
+fn a_live_run_goes_past_nine_seconds_of_its_circuit() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .part("C1", "capacitor", [20, 0])
+        .set("R1", "r", "1k")
+        .set("C1", "c", "1u")
+        .net("src", &["V1.p", "R1.p"])
+        .net("o", &["R1.n", "C1.p"])
+        .net("gnd", &["V1.n", "C1.n"])
+        .design;
+    design.run.analysis = Analysis::Transient;
+    design.run.transient.fast = true;
+    let directory = Bench::project(application, folder.path(), "long", &design);
+    let order = RunOrder {
+        analysis: "transient".to_string(),
+        // A stretch that is no round number of ticks, so that the stops add up off them.
+        stop: Some(7.000_000_000_001_3e-3),
+        endless: Some(1e-2),
+        fast_step: Some(1e-5),
+        ..RunOrder::default()
+    };
+    let mut rows = Until { end: 9.5, reached: 0.0 };
+    let control = RunControl::default();
+    Piperine::run(Path::new(&directory), &order, &mut |_| {}, &mut rows, &control).expect("a run with no end");
+    assert!(rows.reached >= rows.end, "{}", rows.reached);
+}
+
 /// A folder on disk.
 struct Folder;
 
