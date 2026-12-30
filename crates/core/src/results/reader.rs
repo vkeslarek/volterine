@@ -185,6 +185,18 @@ impl ResultReader {
             .retain(|folder, _| !folder.starts_with(directory) || (!whole && folder.exists()));
     }
 
+    /// Does `work` on the folders of the results of the project at `directory` with none of their files held: Windows
+    /// refuses to move a folder that holds an open file. None is opened until `work` is over; what is looked at after it
+    /// is opened again.
+    pub fn released<T>(&self, directory: &Path, work: impl FnOnce() -> T) -> T {
+        let mut stores = self.stores();
+        stores.retain(|folder, _| !folder.starts_with(directory));
+        let done = work();
+        self.measures()
+            .retain(|folder, _| !folder.starts_with(directory) || folder.exists());
+        done
+    }
+
     /// The rows and the reach of the result in `folder`, which has ended and whose files take `bytes`: measured once.
     fn measured(&self, folder: &Path, manifest: &Manifest, bytes: u64) -> Result<Measured, Refusal> {
         let known = self.measures().get(folder).cloned();

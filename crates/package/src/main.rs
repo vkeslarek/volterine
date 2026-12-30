@@ -1,10 +1,12 @@
-//! `volterine-package --starter FILE --window FILE --out FOLDER`, run at the root of the repository with the front end's
-//! packages installed: fetches the compiler Piperine pins, and writes the folder of the package and its archive.
+//! `volterine-package --window FILE --out FOLDER [--starter FILE]`, run at the root of the repository with the front
+//! end's packages installed, on the system the package is for: fetches the compiler Piperine pins, and writes the folder
+//! of the package and its archive. Linux's has a starter, Windows' none.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use volterine_core::piperine::Piperine;
+use volterine_package::delivery::Delivery;
 use volterine_package::libraries::Libraries;
 use volterine_package::package::{Archive, Package, Written};
 
@@ -13,7 +15,7 @@ const DISTRIBUTION: &str = "https://static.rust-lang.org/dist";
 
 /// What the command line asks.
 struct Order {
-    /// The starter's program.
+    /// The starter's program; none on Windows.
     starter: PathBuf,
     /// The window's program.
     window: PathBuf,
@@ -28,10 +30,13 @@ impl Order {
             let at = arguments.iter().position(|argument| argument == name);
             at.and_then(|at| arguments.get(at + 1))
                 .map(PathBuf::from)
-                .ok_or_else(|| format!("usage: volterine-package --starter FILE --window FILE --out FOLDER ({name})"))
+                .ok_or_else(|| format!("usage: volterine-package --window FILE --out FOLDER [--starter FILE] ({name})"))
         };
         Ok(Order {
-            starter: value("--starter")?,
+            starter: match Delivery::here() {
+                Delivery::Linux => value("--starter")?,
+                Delivery::Windows => PathBuf::new(),
+            },
             window: value("--window")?,
             out: value("--out")?,
         })
@@ -61,22 +66,35 @@ impl Order {
 
     /// Makes the package of the repository at `root`.
     fn carry_out(&self, root: &Path) -> Result<Written, String> {
-        let libraries = Libraries::of(root);
+        let delivery = Delivery::here();
+        let libraries = Libraries::of(root, delivery);
         let piperine = self.out.join("piperine-LICENSE");
         std::fs::create_dir_all(&self.out).map_err(|error| error.to_string())?;
         std::fs::write(&piperine, libraries.piperine_licence()?).map_err(|error| error.to_string())?;
+        let mut notices = vec![
+            (root.join("LICENSE"), "LICENSE".to_string()),
+            (piperine, "piperine/LICENSE".to_string()),
+            (root.join("catalog/NOTICE"), "piperine/NOTICE".to_string()),
+        ];
+        let readme = match delivery {
+            Delivery::Linux => "packaging/README.txt",
+            Delivery::Windows => {
+                for file in ["mingw-w64.txt", "LLVM.txt"] {
+                    let place = root.join("packaging/windows").join(file);
+                    notices.push((place, format!("windows/{file}")));
+                }
+                "packaging/windows/README.txt"
+            }
+        };
         let package = Package {
+            delivery,
             version: env!("CARGO_PKG_VERSION").to_string(),
             starter: self.starter.clone(),
             window: self.window.clone(),
             icon: root.join("assets/icon.svg"),
-            readme: root.join("packaging/README.txt"),
+            readme: root.join(readme),
             compiler: self.compiler()?,
-            notices: vec![
-                (root.join("LICENSE"), "LICENSE".to_string()),
-                (piperine, "piperine/LICENSE".to_string()),
-                (root.join("catalog/NOTICE"), "piperine/NOTICE".to_string()),
-            ],
+            notices,
             libraries: libraries.all()?,
         };
         package.write(&self.out)

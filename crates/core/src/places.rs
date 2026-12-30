@@ -132,12 +132,16 @@ impl Places {
         (answer.status.success() && folder.has_root()).then_some(folder)
     }
 
-    /// The folder of the package the program `program` belongs to: the one `VOLTERINE_HOME` names, else the one above
-    /// its `bin`. None for a program built from source, which has no carried `toolchain` there.
+    /// The folder of the package the program `program` belongs to: the one `VOLTERINE_HOME` names, else its own or the
+    /// one above its `bin`. None for a program built from source, which has no carried `toolchain` there.
     pub fn package(variable: impl Fn(&str) -> Option<OsString>, program: &Path) -> Option<PathBuf> {
         let named = variable("VOLTERINE_HOME").map(PathBuf::from);
-        let folder = named.or_else(|| Some(program.parent()?.parent()?.to_path_buf()))?;
-        folder.join("toolchain").is_dir().then_some(folder)
+        let carries = |folder: &PathBuf| folder.join("toolchain").is_dir();
+        match named {
+            Some(folder) => Some(folder).filter(carries),
+            // The program stands in the package's `bin`, or in the package's folder itself.
+            None => program.ancestors().skip(1).take(2).map(Path::to_path_buf).find(carries),
+        }
     }
 
     /// The path `text`, a leading `~` read as the home folder.

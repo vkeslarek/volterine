@@ -2,11 +2,11 @@
 //! once, and they are made while the stores are free for others.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::host::positioned_read::PositionedRead;
 use crate::refusal::Refusal;
 use crate::results::store::Counts;
 
@@ -89,7 +89,7 @@ impl Run {
     fn read(&self, counts: &Counts) -> Result<Chunk, Refusal> {
         let mut bytes = vec![0; (self.end - self.first) * 8];
         self.file
-            .read_exact_at(&mut bytes, self.first as u64 * 8)
+            .read_exact_from(&mut bytes, self.first as u64 * 8)
             .map_err(|error| Refusal::file(&self.path, &error))?;
         let (chunks, _) = bytes.as_chunks::<8>();
         counts.numbers.fetch_add(chunks.len() as u64, Ordering::Relaxed);

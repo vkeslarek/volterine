@@ -3,15 +3,15 @@
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
-use std::fs::File;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::host::disk_space::DiskSpace;
+use crate::host::folder_lock::FolderLock;
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunControl, RunOrder, RunOutput, SimulationFault};
-use crate::project_holds::ProjectHolds;
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
@@ -113,7 +113,7 @@ pub struct ResultRecorder {
     /// Where it goes: the base, or a folder in it once rows were dropped.
     folder: PathBuf,
     /// The folder of the results of the project while a live run writes there: it is held until the process ends.
-    held: Option<File>,
+    held: Option<FolderLock>,
     /// How often rows were dropped.
     moves: usize,
     /// What it records.
@@ -231,8 +231,8 @@ impl ResultRecorder {
     fn hold(&mut self) -> Result<(), SimulationFault> {
         let root = ResultFolder::root(&self.project);
         std::fs::create_dir_all(&root).map_err(|error| self.disk_fault(error))?;
-        let folder = File::open(&root).map_err(|error| self.disk_fault(error))?;
-        if !ProjectHolds::is_alone(&folder) {
+        let folder = FolderLock::of(&root).map_err(|error| self.disk_fault(error))?;
+        if !folder.is_alone() {
             let message = "This project runs live in another window of Volterine. Stop it there, then start it here.";
             return Err(SimulationFault::new("host", message));
         }
@@ -252,10 +252,7 @@ impl ResultRecorder {
 
     /// Whether the disk keeps the room it must.
     fn has_room(&self) -> bool {
-        let Ok(free) = rustix::fs::statvfs(&self.folder) else {
-            return true;
-        };
-        free.f_bavail.saturating_mul(free.f_frsize) >= self.recording.disk_floor
+        DiskSpace::free(&self.folder).map_or(true, |free| free >= self.recording.disk_floor)
     }
 
     /// Writes the rows of the changes up to `values`, then `values`; answers whether the run may go on.

@@ -18,6 +18,7 @@ mod edges;
 pub mod expression;
 mod fast_detail;
 pub mod generator;
+pub mod host;
 mod identities;
 pub mod installation;
 pub mod issue;

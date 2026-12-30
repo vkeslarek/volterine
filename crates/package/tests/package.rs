@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use sha2::{Digest, Sha256};
+use volterine_package::delivery::Delivery;
 use volterine_package::libraries::{Libraries, Library};
 use volterine_package::licence::Licence;
 use volterine_package::package::{Archive, Package};
@@ -64,6 +65,7 @@ fn the_package_holds_what_it_names_and_is_refused_by_name() {
     let sha256: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
 
     let mut package = Package {
+        delivery: Delivery::Linux,
         version: "9.9.9".to_string(),
         starter: tree.file("starter"),
         window: tree.file("window"),

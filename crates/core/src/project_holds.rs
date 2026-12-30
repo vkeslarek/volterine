@@ -2,17 +2,16 @@
 //! it when the window ends, whatever ends it, so what no window holds is nobody's.
 
 use std::collections::HashMap;
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use rustix::fs::{FlockOperation, flock};
+use crate::host::folder_lock::FolderLock;
 
 /// The projects a window holds.
 #[derive(Debug, Default)]
 pub struct ProjectHolds {
     /// The open folder of each, which carries its lock.
-    folders: Mutex<HashMap<PathBuf, File>>,
+    folders: Mutex<HashMap<PathBuf, FolderLock>>,
 }
 
 impl ProjectHolds {
@@ -20,10 +19,10 @@ impl ProjectHolds {
     /// none begins to before it ends. A folder that takes no lock is told as held by another.
     pub fn take<Answer>(&self, directory: &Path, alone: impl FnOnce() -> Answer) -> Option<Answer> {
         let mut folders = self.folders();
-        let folder = folders.remove(directory).or_else(|| File::open(directory).ok())?;
-        let answer = ProjectHolds::is_alone(&folder).then(alone);
+        let folder = folders.remove(directory).or_else(|| FolderLock::of(directory).ok())?;
+        let answer = folder.is_alone().then(alone);
         // One that is refused leaves the project without a hold, as a folder that takes no lock is.
-        let _held = flock(&folder, FlockOperation::LockShared);
+        let _held = folder.share();
         folders.insert(directory.to_path_buf(), folder);
         answer
     }
@@ -33,17 +32,12 @@ impl ProjectHolds {
         let folder = self
             .folders()
             .remove(directory)
-            .or_else(|| File::open(directory).ok())?;
-        ProjectHolds::is_alone(&folder).then(alone)
-    }
-
-    /// Whether `folder` is held by nobody else; it is then held alone.
-    pub fn is_alone(folder: &File) -> bool {
-        flock(folder, FlockOperation::NonBlockingLockExclusive).is_ok()
+            .or_else(|| FolderLock::of(directory).ok())?;
+        folder.is_alone().then(alone)
     }
 
     /// The folders held.
-    fn folders(&self) -> MutexGuard<'_, HashMap<PathBuf, File>> {
+    fn folders(&self) -> MutexGuard<'_, HashMap<PathBuf, FolderLock>> {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

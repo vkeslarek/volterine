@@ -42,7 +42,7 @@ impl Toolchain {
     /// The program `program` on `search_path`.
     pub fn find(search_path: &OsString, program: &str) -> Option<PathBuf> {
         std::env::split_paths(search_path)
-            .map(|folder| folder.join(program))
+            .map(|folder| folder.join(format!("{program}{}", std::env::consts::EXE_SUFFIX)))
             .find(|path| path.is_file())
     }
 

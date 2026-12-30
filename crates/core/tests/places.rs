@@ -198,7 +198,8 @@ fn the_menu_entry_is_offered_written_repaired_and_removed() {
 #[test]
 fn a_package_builds_with_its_own_compiler_and_linker_and_never_asks_for_one() {
     let package = tempfile::tempdir().expect("a folder");
-    let carried = package.path().join("toolchain/bin/rustc");
+    let program = format!("toolchain/bin/rustc{}", std::env::consts::EXE_SUFFIX);
+    let carried = package.path().join(program);
     let packaged = |machine: Option<PathBuf>| Compilers::of(Some(package.path().into()), "/nowhere".into(), machine);
     let environment = |compilers: &Compilers, choice| {
         let set = compilers.environment(choice).into_iter();
@@ -233,15 +234,18 @@ fn a_package_builds_with_its_own_compiler_and_linker_and_never_asks_for_one() {
         "{told}"
     );
 
-    // A machine's compiler with a linker of its own can be chosen.
-    let machine = package.path().join("machine");
-    std::fs::create_dir_all(machine.join("lib/rustlib/x86_64-unknown-linux-gnu/bin")).expect("made");
-    std::fs::write(machine.join("lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"), "").expect("written");
-    let rustc = machine.join("rustc");
-    std::fs::write(&rustc, format!("#!/bin/sh\necho {}\n", machine.display())).expect("written");
-    std::fs::set_permissions(&rustc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("set");
-    let compilers = packaged(Some(rustc.clone()));
-    assert_eq!(compilers.choosable().refusal, None);
-    assert_eq!(compilers.rustc(CompilerChoice::Machine), Some(rustc));
+    // A machine's compiler with a linker of its own can be chosen; the one stood in for it here is a shell script.
+    #[cfg(unix)]
+    {
+        let machine = package.path().join("machine");
+        std::fs::create_dir_all(machine.join("lib/rustlib/x86_64-unknown-linux-gnu/bin")).expect("made");
+        std::fs::write(machine.join("lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"), "").expect("written");
+        let rustc = machine.join("rustc");
+        std::fs::write(&rustc, format!("#!/bin/sh\necho {}\n", machine.display())).expect("written");
+        std::fs::set_permissions(&rustc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("set");
+        let compilers = packaged(Some(rustc.clone()));
+        assert_eq!(compilers.choosable().refusal, None);
+        assert_eq!(compilers.rustc(CompilerChoice::Machine), Some(rustc));
+    }
     assert!(Toolchain::carried(carried).advice[0].contains("unpack the package again"));
 }

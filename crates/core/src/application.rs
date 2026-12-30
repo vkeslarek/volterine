@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,6 +20,7 @@ use crate::diagnosis::Diagnosis;
 use crate::expression::function::FUNCTIONS;
 use crate::fast_detail::FastDetail;
 use crate::generator::{GeneratedSource, Generator};
+use crate::host::open_files::OpenFiles;
 use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
@@ -220,7 +220,7 @@ pub struct Application {
 impl Application {
     /// An application whose jobs are done by `worker` called with `arguments`; the catalog starts to be read.
     pub fn new(worker: PathBuf, arguments: Vec<String>) -> Application {
-        Application::allow_files();
+        OpenFiles::allow(MOST_FILES);
         let catalog: Arc<OnceLock<Result<Catalog, Refusal>>> = Arc::default();
         let background = Arc::clone(&catalog);
         std::thread::spawn(move || {
@@ -248,23 +248,6 @@ impl Application {
             results: ResultReader::default(),
             disk_floor: crate::results::recording::DISK_FLOOR,
             sample: None,
-        }
-    }
-
-    /// Asks the system for as many open files as it lets this process have: a result being looked at holds six for each of
-    /// its signals, and a desktop starts its programs with 1024.
-    fn allow_files() {
-        let limit = getrlimit(Resource::Nofile);
-        let wanted = limit.maximum.map_or(MOST_FILES, |most| most.min(MOST_FILES));
-        if limit.current.is_some_and(|current| current < wanted) {
-            // Where it is refused, the limit there is stands.
-            let _refused = setrlimit(
-                Resource::Nofile,
-                Rlimit {
-                    current: Some(wanted),
-                    ..limit
-                },
-            );
         }
     }
 
@@ -495,9 +478,7 @@ impl Application {
 
     /// The design of the folder at `directory`.
     fn open_project(&self, directory: &Path) -> Result<Value, Refusal> {
-        let directory = directory
-            .canonicalize()
-            .map_err(|error| Refusal::file(directory, &error))?;
+        let directory = dunce::canonicalize(directory).map_err(|error| Refusal::file(directory, &error))?;
         let folder = ProjectFolder::at(directory);
         if !folder.holds_design() {
             return Err(Refusal::new(format!(
@@ -653,10 +634,7 @@ impl Application {
         let kept = KeptResults::of(&directory);
         match command {
             // What was closed before goes now; what is closed now may be brought back, and is held until then.
-            "close_results" => {
-                self.results.forget(&directory, false);
-                kept.close(&arguments.runs)?;
-            }
+            "close_results" => self.results.released(&directory, || kept.close(&arguments.runs))?,
             "restore_results" => kept.restore()?,
             "drop_closed" => {
                 kept.let_go()?;
@@ -1197,9 +1175,7 @@ impl Application {
         if !directory.exists() && Some(&directory) == self.offered_folder().as_ref() {
             return Ok(json!({ "directory": directory, "parent": directory.parent(), "folders": [] }));
         }
-        let directory = directory
-            .canonicalize()
-            .map_err(|error| Refusal::file(&directory, &error))?;
+        let directory = dunce::canonicalize(&directory).map_err(|error| Refusal::file(&directory, &error))?;
         let entries = std::fs::read_dir(&directory).map_err(|error| Refusal::file(&directory, &error))?;
         let mut folders: Vec<(String, bool)> = entries
             .filter_map(Result::ok)

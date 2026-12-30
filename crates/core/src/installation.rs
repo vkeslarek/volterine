@@ -58,6 +58,10 @@ impl Folder {
         let cache = places.cache.as_ref();
         let cache = cache.ok_or_else(|| Refusal::new("no home folder: there is no cache"))?;
         match std::fs::remove_dir_all(cache) {
+            // Windows removes no library that is loaded, and one this window has loaded stays so until it ends.
+            Err(error) if cfg!(windows) && error.kind() == std::io::ErrorKind::PermissionDenied => Err(Refusal::new(
+                "Some compiled circuits are in use. Close Volterine, open it again and empty the cache then.",
+            )),
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Refusal::file(cache, &error)),
             _ => Ok(()),
         }

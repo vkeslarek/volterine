@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::crash_report::CrashReports;
+use crate::host::process_tree::ProcessTree;
 use crate::piperine::SimulationFault;
 use crate::places::Places;
 use crate::refusal::Refusal;
@@ -64,8 +64,8 @@ pub struct JobStatus {
 
 /// One job and its process.
 struct Running {
-    /// The process group, the process id of the child.
-    group: u32,
+    /// The process and what it started.
+    tree: ProcessTree,
     /// Whether it was asked to stop, so that its end is told as cancelled.
     stopping: AtomicBool,
     /// Kept open while the job runs: the child ends when it closes.
@@ -212,22 +212,21 @@ impl Simulation {
     pub fn start(&self, number: u64, job: &Job) -> Result<(), Refusal> {
         let failed = |error: &dyn std::error::Error| Refusal::new(format!("the simulator did not start: {error}"));
         let line = serde_json::to_string(job).map_err(|error| failed(&error))?;
-        let mut child = Command::new(&self.program)
+        let mut command = Command::new(&self.program);
+        command
             .args(&self.arguments)
             .env("PATH", Toolchain::search_path())
             .envs(self.environment().iter())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .map_err(|error| failed(&error))?;
+            .stderr(Stdio::piped());
+        let (mut child, tree) = ProcessTree::spawn(&mut command).map_err(|error| failed(&error))?;
         let mut input = child.stdin.take();
         if let Some(input) = &mut input {
             writeln!(input, "{line}").map_err(|error| failed(&error))?;
         }
         let running = Arc::new(Running {
-            group: child.id(),
+            tree,
             input: Mutex::new(input),
             status: Mutex::new(JobStatus {
                 state: JobState::Running,
@@ -259,7 +258,7 @@ impl Simulation {
 
     /// The process group of the job `number`.
     pub fn group(&self, number: u64) -> Option<u32> {
-        self.jobs().get(&number).map(|running| running.group)
+        self.jobs().get(&number).map(|running| running.tree.id())
     }
 
     /// Tells the job `number` to hold or to go on.
@@ -300,12 +299,7 @@ impl Simulation {
             status.state = JobState::Cancelled;
             status.elapsed = running.started.elapsed().as_secs_f64();
         }
-        let group = i32::try_from(running.group)
-            .ok()
-            .and_then(rustix::process::Pid::from_raw);
-        if let Some(group) = group {
-            let _killed = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-        }
+        running.tree.kill();
         running.input.lock().unwrap_or_else(PoisonError::into_inner).take();
         running.wait_gone(Duration::from_secs(5));
     }
