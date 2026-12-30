@@ -62,7 +62,7 @@ class Desk {
 
   public static async add(kind: string): Promise<void> {
     await bench.results.getByRole("button", { name: "Add plot" }).click();
-    await bench.results.getByRole("button", { name: kind, exact: true }).click();
+    await bench.results.getByRole("menuitem", { name: kind, exact: true }).click();
   }
 
   /** Puts cursor `key` at `across` of the first plot. */

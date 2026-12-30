@@ -1,6 +1,7 @@
 import { Info } from "lucide-react";
 import { useState } from "react";
 
+import { useDismiss } from "../../hooks/useDismiss";
 import { useOpening } from "../../hooks/useOpening";
 import { useStudio } from "../../hooks/useStudio";
 import { FastWords, type FastMark } from "../../model/FastWords";
@@ -11,6 +12,9 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
   const studio = useStudio();
   const [open, setOpen] = useState(false);
   const { panel, style } = useOpening(open);
+  const held = useDismiss<HTMLSpanElement>(open, () => {
+    setOpen(false);
+  });
   const { summary, mark } = props;
   const pulse = mark.report?.firstPulse;
   const precisely = () => {
@@ -18,7 +22,7 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
     void studio.runner.precisely();
   };
   return (
-    <span className="fast-badge">
+    <span className="fast-badge" ref={held}>
       <button
         type="button"
         className="badge"

@@ -1,3 +1,4 @@
+import { useDismiss } from "../hooks/useDismiss";
 import { useStudio, useView } from "../hooks/useStudio";
 import { Menu } from "../model/Menu";
 
@@ -6,15 +7,18 @@ export function ContextMenu() {
   const studio = useStudio();
   const state = useView((each) => each);
   const { menu } = state;
+  const held = useDismiss<HTMLUListElement>(menu !== undefined, () => {
+    studio.store.set({ menu: undefined });
+  });
   if (menu === undefined) {
     return null;
   }
   const entries = Menu.entries(studio, state);
-  const [left, top] = Menu.place(menu, state.area, entries.length);
+  const [left, top] = Menu.place(menu, state.area, entries);
   return (
-    <ul className="menu" role="menu" style={{ left, top }}>
+    <ul className="menu" role="menu" style={{ left, top }} ref={held}>
       {entries.map((entry) => (
-        <li key={entry.label} role="none">
+        <li key={entry.label} role="none" className={entry.ruled === true ? "ruled" : undefined}>
           <button
             type="button"
             role="menuitem"

@@ -145,7 +145,11 @@ button.close {
 }
 
 /* One look for what is pressed, ticked or chosen among several; a tab has its own, and a star is filled instead. */
-button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):not(.star, [role="tab"]),
+button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):not(
+    .star,
+    [role="tab"],
+    [role="menuitemcheckbox"]
+  ),
 .result-tab.front {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -1581,7 +1585,7 @@ progress:indeterminate::-webkit-progress-bar {
 
 .menu {
   position: absolute;
-  z-index: 5;
+  z-index: 20;
   list-style: none;
   margin: 0;
   padding: var(--s1);
@@ -1598,6 +1602,18 @@ progress:indeterminate::-webkit-progress-bar {
   gap: var(--s4);
   background: transparent;
   border-color: transparent;
+}
+
+.menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu li.ruled {
+  margin-top: var(--s1);
+  padding-top: var(--s1);
+  border-top: 1px solid var(--line);
 }
 
 .menu button:hover:not(:disabled) {
@@ -2335,10 +2351,9 @@ progress:indeterminate::-webkit-progress-bar {
 }
 
 .axis-editor {
-  position: absolute;
-  z-index: 4;
-  top: var(--s2);
-  left: 62px;
+  /* Placed by the page, where the window holds it whole. */
+  position: fixed;
+  z-index: 20;
   width: 220px;
   padding: var(--s2) var(--s3);
   background: var(--surface);
@@ -2912,14 +2927,12 @@ rect.mark.terminal {
 }
 
 .export {
-  position: relative;
   margin-left: auto;
 }
 
 .popover {
-  position: absolute;
-  right: 0;
-  top: 100%;
+  /* Placed by the page, where the window holds it whole. */
+  position: fixed;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -3384,10 +3397,6 @@ rect.mark.terminal {
   color: var(--muted);
   font-size: var(--text-small);
   white-space: nowrap;
-}
-
-.result-menu {
-  position: fixed;
 }
 
 .closed-line {

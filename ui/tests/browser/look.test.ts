@@ -79,4 +79,31 @@ describe("the look of the interface", () => {
     );
     expect(new Set(looks).size).toBe(1);
   });
+
+  it("closes what it opened on Escape and on a press of the sheet, and places it inside the window", async () => {
+    const { page, results } = bench;
+    const sheet = () => page.mouse.click(300, 120);
+    const opens: readonly [string, () => Promise<void>][] = [
+      ["Add plot", () => results.getByRole("button", { name: "Add plot" }).click()],
+      ["Export", () => results.getByRole("button", { name: "Export" }).click()],
+      ["Expression", () => results.getByRole("button", { name: "Expression" }).click()],
+      ["axis", () => results.getByRole("application", { name: "Plot" }).dblclick({ position: { x: 12, y: 60 } })],
+      ["tab", () => results.getByRole("tab").first().click({ button: "right" })],
+      ["part", () => page.mouse.click(300, 120, { button: "right" })],
+    ];
+    const shown = page.locator(".menu, .popover, .axis-editor");
+    for (const [name, open] of opens) {
+      for (const close of [() => page.keyboard.press("Escape"), sheet]) {
+        await open();
+        await expect.poll(() => shown.count(), { message: name }).toBe(1);
+        const inside = await shown.evaluate((each) => {
+          const { left, top, right, bottom } = each.getBoundingClientRect();
+          return left >= 0 && top >= 0 && right <= window.innerWidth && bottom <= window.innerHeight;
+        });
+        expect(inside, name).toBe(true);
+        await close();
+        await expect.poll(() => shown.count(), { message: name }).toBe(0);
+      }
+    }
+  });
 });

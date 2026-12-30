@@ -144,9 +144,15 @@ describe("the fast mode", () => {
 });
 
 describe("the panel of a mark", () => {
-  it("opens below where the window holds it, else above, else as low as it stays inside", () => {
-    const mark = { top: 500, bottom: 520 };
-    expect([900, 700, 400].map((height) => Opening.top(mark, 200, height))).toEqual([520, 300, 300]);
-    expect(Opening.top({ top: 100, bottom: 120 }, 200, 250)).toBe(50);
+  it("is placed whole inside the window, wherever its mark is", () => {
+    const corner = (left: number, top: number) =>
+      Opening.corner({ left, right: left + 20, top, bottom: top + 20 }, 300, 200, { width: 1000, height: 600 });
+    // Below and ending where the mark ends; above near the foot; starting at the mark near the left edge.
+    expect(corner(500, 100)).toEqual({ top: 120, left: 220 });
+    expect(corner(970, 560)).toEqual({ top: 360, left: 690 });
+    expect(corner(5, 100)).toEqual({ top: 120, left: 5 });
+    expect(
+      Opening.corner({ left: 5, right: 25, top: 100, bottom: 120 }, 300, 200, { width: 310, height: 250 }),
+    ).toEqual({ top: 50, left: 5 });
   });
 });

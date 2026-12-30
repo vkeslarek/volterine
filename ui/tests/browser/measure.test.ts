@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { Json } from "../../src/model/Json";
+import type { Locator } from "playwright-core";
+
 import { Bench } from "./Bench";
 
 const bench = new Bench();
@@ -39,10 +41,19 @@ class Area {
     await bench.page.mouse.move((box?.x ?? 0) + across * (box?.width ?? 0), down, { steps });
   }
 
-  /** Presses the button of the export menu and gives the file that comes. */
+  /** The export menu, opened where it is shut. */
+  public static async exports(): Promise<Locator> {
+    const menu = bench.results.getByRole("menu", { name: "Export" });
+    if (!(await menu.isVisible())) {
+      await bench.results.getByRole("button", { name: "Export" }).click();
+    }
+    return menu;
+  }
+
+  /** Presses an entry of the export menu and gives the file that comes. */
   public static async take(button: string): Promise<Buffer> {
     const coming = bench.page.waitForEvent("download");
-    await bench.results.getByRole("button", { name: button }).click();
+    await (await Area.exports()).getByRole("menuitem", { name: button }).click();
     return readFileSync(await (await coming).path());
   }
 }
@@ -177,7 +188,6 @@ describe("measuring and taking out", () => {
     await field.fill("probe1 * 2");
     await field.press("Enter");
     await expect.poll(() => Area.legend()).toHaveLength(2);
-    await bench.results.getByRole("button", { name: "Export" }).click();
     const [head = "", ...rows] = (await Area.take("All numbers (CSV)")).toString().trimEnd().split("\n");
     expect(head).toBe("time [s],probe1 [V],probe1 * 2 [V]");
     expect(await bench.results.locator(".results-about").innerText()).toContain(String(rows.length));
@@ -185,15 +195,15 @@ describe("measuring and taking out", () => {
     expect(cells.every(([, one = NaN, two = NaN]) => two === 2 * one)).toBe(true);
     expect(rows.join("\n")).not.toContain("e0");
     const viewed = bench.page.waitForEvent("download");
-    await bench.results.getByRole("button", { name: "Numbers in view (CSV)" }).click();
+    await (await Area.exports()).getByRole("menuitem", { name: "Numbers in view (CSV)" }).click();
     expect((await viewed).suggestedFilename()).toBe("transient-view.csv");
     const light = (await Area.take("Drawing (SVG)")).toString();
     expect(light).toContain('fill="rgb(251, 251, 247)"');
     expect(light).toContain(">probe1 * 2</text>");
     // The words of the menu stay inside it, and it inside the window.
-    const menu = bench.results.getByRole("group", { name: "Export" });
+    const menu = await Area.exports();
     expect(await menu.evaluate((each) => each.scrollWidth - each.clientWidth)).toBe(0);
-    await bench.results.getByRole("checkbox", { name: "Light colours" }).uncheck();
+    await (await Area.exports()).getByRole("menuitemcheckbox", { name: "Light colours" }).click();
     expect((await Area.take("Drawing (SVG)")).toString()).toContain('fill="rgb(43, 42, 38)"');
     const picture = await Area.take("Picture (PNG)");
     expect(picture.subarray(1, 4).toString()).toBe("PNG");
