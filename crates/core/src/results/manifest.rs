@@ -114,6 +114,25 @@ pub struct FastMark {
     pub short_levels: Vec<(String, f64)>,
 }
 
+/// What a live run kept as the peaks of its rows, for a long screen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeaksKept {
+    /// The longest time whose rows were kept as what they reached.
+    pub grain: f64,
+    /// Where that began.
+    pub from: f64,
+    /// Where every row was kept again; none while it goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+}
+
+impl PeaksKept {
+    /// Whether rows from `since` on may be such peaks.
+    pub(crate) fn reach(&self, since: f64) -> bool {
+        self.to.is_none_or(|to| to > since)
+    }
+}
+
 /// What `result.json` holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -143,6 +162,9 @@ pub struct Manifest {
     /// The time of the first row kept, once a run that goes until it is stopped has dropped the ones before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_from: Option<f64>,
+    /// What of a live run was kept as peaks; none where every row was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peaks: Option<PeaksKept>,
     /// The rows of each column; 0 while they are still coming.
     pub rows: usize,
     /// The scale; none for an operating point.
@@ -189,6 +211,7 @@ impl Manifest {
             order,
             circuit,
             kept_from: None,
+            peaks: None,
             rows: 0,
             scale: None,
             signals: Vec::new(),

@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
-use crate::results::peaks::AskedSpan;
 use crate::results::reader::ResultReader;
 
 /// The rows read at a time.
@@ -74,9 +73,6 @@ pub struct AutoQuery {
     pub columns: Vec<usize>,
     /// The earliest place of the scale that is measured.
     pub since: f64,
-    /// The simulated time a live run is asked to keep now.
-    #[serde(default)]
-    pub kept: f64,
 }
 
 /// What the last rows hold.
@@ -218,8 +214,8 @@ impl ResultReader {
     /// What the last rows of the columns of `query` hold.
     pub fn auto(&self, query: &AutoQuery) -> Result<Auto, Refusal> {
         let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
-        let keeps = manifest.order.endless;
-        let grain = keeps.map_or(0.0, |keeps| AskedSpan::grain(query.kept, keeps));
+        let peaks = manifest.peaks.filter(|peaks| peaks.reach(query.since));
+        let grain = peaks.map_or(0.0, |peaks| peaks.grain);
         let files = Columns::open(&folder, &query.columns)?;
         let first = files.past(query.since)?.max(files.rows.saturating_sub(AUTO_ROWS));
         let mut spans = Vec::new();

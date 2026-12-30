@@ -79,7 +79,7 @@ export function useAutoSet(
       const columns = ordered.map((each) => each.signal.column);
       // A slow screen measures as much of what came as it shows twice.
       const since = Scope.since(summary.reach, Math.max(stretch, 2 * per));
-      const measured = await studio.results.auto(directory, summary, columns, since, Scope.kept(per));
+      const measured = await studio.results.auto(directory, summary, columns, since);
       const keys = ordered.map((each) => each.key);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };

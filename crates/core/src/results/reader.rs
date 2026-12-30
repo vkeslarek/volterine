@@ -14,7 +14,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::gathering::Run;
 use crate::results::kept::KeptResults;
-use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
+use crate::results::manifest::{FastMark, Manifest, PeaksKept, Reading, ResultState, ScaleEntry, SignalEntry};
 use crate::results::store::{Counts, ResultStore, Span};
 use crate::results::table::ResultTable;
 use crate::run_plan::RunPlan;
@@ -58,6 +58,8 @@ pub struct ResultSummary {
     pub stretch: Option<f64>,
     /// The time of the first row such a run keeps, once it dropped the ones before.
     pub kept_from: Option<f64>,
+    /// What of a live run was kept as peaks; none where every row was.
+    pub peaks: Option<PeaksKept>,
     /// The ends of the scale of the whole run asked for, while it goes.
     pub span: Option<[f64; 2]>,
     /// The scale.
@@ -306,6 +308,7 @@ impl ResultReader {
             endless: order.endless.is_some(),
             stretch: order.endless.and(order.stop),
             kept_from: manifest.kept_from,
+            peaks: manifest.peaks.clone(),
             scale: manifest.scale.clone(),
             signals: manifest.signals.clone(),
             readings,

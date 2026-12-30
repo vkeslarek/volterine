@@ -96,7 +96,7 @@ export function ScopeControls(props: {
           ))}
         </select>
         <span className="scope-said mono" role="status">
-          {screen === undefined ? "" : Scope.said(screen, summary?.keptFrom, longer)}
+          {screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer)}
         </span>
       </ScopeLine>
       <PaceChoice />

@@ -7,6 +7,7 @@
 import type { Range } from "../plot/AxisScale";
 import type { CurveName } from "./Curve";
 import { Quantity } from "./Quantity";
+import type { ResultSummary } from "./ResultAnswers";
 
 /**
  * By how much of itself a measured period may be off: what a run starts with may still fade under the first periods, which
@@ -181,23 +182,26 @@ export class Scope {
   }
 
   /**
-   * What a screen says of its trigger and of rows the run no longer has. `longer` is said of a screen slower than what a
-   * run keeps by itself: the first instant there is, and whether rows still come to a screen that follows them.
+   * What a screen says of its trigger and of rows the run no longer has, or has as the peaks of what came. `longer` is
+   * said of a screen slower than what a run keeps by itself: the first instant there is, and whether rows still come to a
+   * screen that follows them.
    */
   public static said(
     screen: Screen,
-    keptFrom: number | undefined,
+    kept: Pick<ResultSummary, "keptFrom" | "peaks">,
     longer?: { first: number; filling: boolean },
   ): string {
     if (longer?.filling === true && screen.from < longer.first) {
       const [has, of] = [screen.to - longer.first, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
       return `Filling this screen: ${has ?? ""} of ${of ?? ""} so far.`;
     }
+    const { keptFrom, peaks } = kept;
     if (keptFrom !== undefined && screen.from < keptFrom) {
       return `These rows are no longer kept: the run keeps from ${Quantity.written(keptFrom, "s")}.`;
     }
     const trigger = screen.fired === undefined ? "no trigger" : "triggered";
-    return longer === undefined ? trigger : `${trigger}, peaks kept`;
+    const among = peaks !== undefined && screen.to > peaks.from && (peaks.to === undefined || screen.from < peaks.to);
+    return among ? `${trigger}, peaks kept` : trigger;
   }
 
   /** The labels of an axis, `values` a `step` apart, each written with as many digits as tell it from its neighbours. */
