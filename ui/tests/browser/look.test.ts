@@ -145,4 +145,19 @@ describe("the look of the interface", () => {
     );
     expect(broken).toEqual([]);
   });
+
+  it("keeps the run dialog's places over its ten analyses, each saying what it gives", async () => {
+    await bench.page.keyboard.press("F5");
+    const dialog = bench.page.getByRole("dialog");
+    const places = new Set<string>();
+    for (const analysis of await dialog.locator(".analyses [role=radio]").all()) {
+      await analysis.click();
+      expect(await dialog.locator(".run-values > .hint").first().innerText()).toMatch(/\.$/);
+      const run = await dialog.getByRole("button", { name: "Run", exact: true }).boundingBox();
+      const list = await dialog.locator(".analyses").boundingBox();
+      places.add(`${String(run?.x)} ${String(run?.y)} ${String(list?.width)}`);
+    }
+    expect([...places]).toEqual([expect.stringMatching(/ 184$/)]);
+    await bench.page.keyboard.press("Escape");
+  });
 });

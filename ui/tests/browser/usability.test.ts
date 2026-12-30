@@ -251,6 +251,7 @@ describe("the hand on the sheet", () => {
   it("Esc in a field of the run dialog gives the value back, and then closes", async () => {
     await bench.newProject("escape");
     await bench.page.keyboard.press("F5");
+    await bench.more();
     const temperature = bench.page.getByRole("dialog").getByLabel("Temperature (°C)");
     await temperature.fill("99");
     await temperature.press("Escape");

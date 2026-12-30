@@ -20,6 +20,14 @@ export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
   pss: "Periodic steady state",
 };
 
+/** What the analyses the page fills itself give; those of the catalog bring their own. */
+export const ANALYSIS_ABOUT: Readonly<Partial<Record<ResultAnalysis, string>>> = {
+  op: "The DC voltages and currents, every source at its value at t = 0.",
+  dc: "The DC values while one source is stepped.",
+  ac: "The small-signal response over frequency.",
+  transient: "The circuit over time.",
+};
+
 /** Sentences about runs and results. */
 export class RunWords {
   /** How a run goes, in one line. */

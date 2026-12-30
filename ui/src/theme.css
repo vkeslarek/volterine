@@ -1142,7 +1142,7 @@ h2.section {
   margin: var(--s2) 0;
 }
 
-.field > span {
+.field > span:first-child {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -1158,6 +1158,10 @@ h2.section {
 
 .field small {
   overflow-wrap: anywhere;
+}
+
+.field > .values-switch {
+  justify-self: start;
 }
 
 .field em,
@@ -1471,8 +1475,7 @@ button.link {
   align-items: start;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--s4);
-  margin: var(--s3) 0;
+  gap: var(--s3) var(--s4);
 }
 
 /* What is said under fields, and a set of boxes, take the whole row. */
@@ -2472,9 +2475,15 @@ button.link {
 /* The run dialog: the analyses with their ticks beside the values of the one in view. */
 .run-settings {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   gap: var(--s4);
   align-items: start;
+}
+
+.analyses-hint {
+  margin: 0 0 var(--s2);
+  color: var(--muted);
+  font-size: var(--text);
 }
 
 .analyses {
@@ -2496,14 +2505,30 @@ button.link {
   border-color: transparent;
 }
 
+/* One height for every analysis, so that the dialog and the row of Run stay where they are. */
 .run-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
   min-width: 0;
-  max-height: 60vh;
+  height: 320px;
   overflow: auto;
 }
 
-.run-values > .hint {
-  margin-top: 0;
+.run-values > * {
+  flex: none;
+}
+
+.run-values :is(p, .run-fields, .sources-line) {
+  margin: 0;
+}
+
+.run-values .field {
+  margin: 0;
+}
+
+.run-values .more > .run-fields {
+  margin-top: var(--s3);
 }
 
 .ticks {
