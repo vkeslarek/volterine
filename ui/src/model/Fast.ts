@@ -65,9 +65,15 @@ export class Fast {
     }));
   }
 
+  /** Whether a plot of `span` seconds over `pixels` is magnified past the detail `step`: a pixel is well under it. */
+  public static magnified(step: number, span: number, pixels: number): boolean {
+    // The detail of a whole run is one pixel written with two digits: that is not yet past it.
+    return pixels > 0 && span / pixels < step / 2;
+  }
+
   /** What a fast run of detail `step` loses. */
   public static loses(step: number): string {
     const period = Quantity.written(STEPS_A_PERIOD * step, "s");
-    return `Ringing faster than ${period} a period is damped; edges are one step wide.`;
+    return `ringing faster than ${period} a period is damped; edges are one step wide.`;
   }
 }

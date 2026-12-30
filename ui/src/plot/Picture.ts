@@ -24,6 +24,8 @@ export interface CurvePicture {
   readonly side: Side;
   /** A CSS colour as the browser computes it, such as `rgb(1, 2, 3)`. */
   readonly colour: string;
+  /** Whether its points are drawn as marks, so that a straight piece between two is seen for what it is. */
+  readonly marked?: boolean | undefined;
 }
 
 /** One vertical axis of a pane. */
@@ -67,6 +69,8 @@ export interface Picture {
   readonly ratio: number;
   readonly panes: readonly PanePicture[];
   readonly ink: Ink;
+  /** What is written in the corner of each pane, such as that the run was fast. */
+  readonly mark?: string | undefined;
 }
 
 /** Puts pictures on the screen. */

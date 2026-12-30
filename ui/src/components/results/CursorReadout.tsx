@@ -6,7 +6,8 @@ import { InstantChanges } from "./InstantChanges";
 import { MarkerRow } from "./MarkerRow";
 import type { PlotState } from "../../model/Plot";
 import type { Frame } from "../../model/PlotLayout";
-import { CursorFacts } from "../../model/Readings";
+import { CursorFacts, type CurveReading } from "../../model/Readings";
+import { FastWords } from "../../model/FastWords";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { Readouts } from "../../model/Readouts";
 import { ReadingsPanel, type Folding } from "../../model/ReadingsPanel";
@@ -62,6 +63,14 @@ export function CursorReadout(props: {
   const read = plot.a !== undefined || plot.b !== undefined || plot.markers.length > 0;
   const unit = summary.scale?.unit ?? "";
   const readings = Readouts.curves(plot, props.frames, props.atA, props.atB);
+  // A logic level is read at an instant a fast run lands on: it is no number that was not checked.
+  const about = (written: string, { level }: CurveReading) =>
+    level === undefined ? FastWords.about(written, summary.fast) : written;
+  const read_of = (value: number, reading: CurveReading) => {
+    const written = CursorFacts.read(value, reading);
+    const fast = reading.level === undefined ? summary.fast : undefined;
+    return fast === undefined ? written : `${written}, ${FastWords.from(fast)}`;
+  };
   return (
     <aside className="readout" aria-label="Readings">
       <header>
@@ -89,13 +98,13 @@ export function CursorReadout(props: {
                     </span>
                   </th>
                   {plot.a === undefined ? null : (
-                    <td className={reading.holdsA ? "held" : ""} title={CursorFacts.read(reading.a, reading)}>
-                      {CursorFacts.short(CursorFacts.read(reading.a, reading), reading)}
+                    <td className={reading.holdsA ? "held" : ""} title={read_of(reading.a, reading)}>
+                      {about(CursorFacts.short(CursorFacts.read(reading.a, reading), reading), reading)}
                     </td>
                   )}
                   {plot.b === undefined ? null : (
-                    <td className={reading.holdsB ? "held" : ""} title={CursorFacts.read(reading.b, reading)}>
-                      {CursorFacts.short(CursorFacts.read(reading.b, reading), reading)}
+                    <td className={reading.holdsB ? "held" : ""} title={read_of(reading.b, reading)}>
+                      {about(CursorFacts.short(CursorFacts.read(reading.b, reading), reading), reading)}
                     </td>
                   )}
                 </tr>

@@ -1,5 +1,6 @@
 /** The picture of a plot that is taken out: what is drawn with the names, marks and measurements it shows. */
 
+import { FastWords, type FastMark } from "./FastWords";
 import type { Picture, Side } from "../plot/Picture";
 import type { Scene } from "../plot/VectorPainter";
 import type { Answered } from "./Computed";
@@ -38,11 +39,18 @@ export class Scenes {
   }
 
   /** A line for each measurement of the plot with its value, or why it has none. */
-  public static notes(plot: PlotState, answers: ReadonlyMap<number, Answered>, subjects: Subjects): string[] {
+  public static notes(
+    plot: PlotState,
+    answers: ReadonlyMap<number, Answered>,
+    subjects: Subjects,
+    fast?: FastMark,
+  ): string[] {
     return plot.measures.map((measure) => {
       const answer = answers.get(measure.id);
       const said =
-        answer?.kind === "number" ? CursorFacts.written(answer.value, answer.unit) : CursorFacts.lack(answer);
+        answer?.kind === "number"
+          ? FastWords.about(CursorFacts.written(answer.value, answer.unit), fast)
+          : CursorFacts.lack(answer);
       const note = answer?.kind === "number" && answer.note !== undefined ? ` (${answer.note})` : "";
       return `${Measures.text(measure, subjects)} = ${said}${note}`;
     });

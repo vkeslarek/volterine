@@ -11,7 +11,13 @@ export function MeasurePanel(props: { summary: ResultSummary; plot: PlotState })
     <section className="measures" aria-label="Measurements">
       <ul>
         {plot.measures.map((measure) => (
-          <MeasureRow key={measure.id} plot={plot} measure={measure} answer={answers.get(measure.id)} />
+          <MeasureRow
+            key={measure.id}
+            plot={plot}
+            measure={measure}
+            answer={answers.get(measure.id)}
+            fast={summary.fast}
+          />
         ))}
       </ul>
     </section>

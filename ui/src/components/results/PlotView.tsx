@@ -18,6 +18,7 @@ import { PeaksNote } from "./PeaksNote";
 import { PlotCanvas } from "./PlotCanvas";
 import { useMeasured } from "../../hooks/useComputed";
 import { Legend } from "../../model/Legend";
+import { FastWords } from "../../model/FastWords";
 import { OverlayMarks } from "../../model/Overlay";
 import { Scenes } from "../../model/Scenes";
 import { Theme } from "../../plot/Inks";
@@ -61,8 +62,8 @@ export function PlotView(props: {
     return PlotLayout.panes(ranges, summary, frames, traces, inks?.colours ?? [], inks?.level);
   }, [range, logarithmicX, y, logarithmicY, summary, frames, traces, inks]);
   const picture = useMemo(
-    () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink)),
-    [panes, width, height, ratio, inks],
+    () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink, summary.fast)),
+    [panes, width, height, ratio, inks, summary.fast],
   );
   const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
   const small = useTraces(summary, frames, whole, ratio);
@@ -87,13 +88,13 @@ export function PlotView(props: {
     const { ink, colours, surface, level } = Theme.inks(element, light);
     const drawing = PlotLayout.panes(drawn, summary, frames, traces, colours, level);
     return Scenes.of({
-      picture: PlotLayout.picture(drawing, [width, height], ratio, ink),
+      picture: PlotLayout.picture(drawing, [width, height], ratio, ink, summary.fast),
       surface,
       colours,
       legend: Legend.entries(plot.curves, summary.signals, subjects, props.lacking),
       sides,
       marks: OverlayMarks.of(plot, frames, drawing, atA, atB),
-      notes: Scenes.notes(plot, measured, subjects),
+      notes: Scenes.notes(plot, measured, subjects, summary.fast),
     });
   };
   useEffect(() => {
@@ -113,6 +114,9 @@ export function PlotView(props: {
         <LetGoNote plot={plot} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
         <ExportOfView summary={summary} plot={plot} directory={props.directory} scene={scene} />
+        {summary.fast !== undefined && picture?.panes.some((pane) => pane.curves.some((curve) => curve.marked)) ? (
+          <span className="hint fast-past">{FastWords.past(summary.fast)}</span>
+        ) : null}
       </div>
       <div className="plot-row">
         <div className="plot-stack">

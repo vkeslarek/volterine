@@ -1,5 +1,6 @@
 /** The results of a project as the core tells them, typed and read. */
 
+import { FastWords, type FastMark } from "./FastWords";
 import { ANALYSES } from "./Design";
 import type { Json } from "./Json";
 
@@ -79,6 +80,8 @@ export interface ResultSummary {
   readonly signals: readonly Signal[];
   readonly readings: readonly Reading[];
   readonly notes: readonly string[];
+  /** What a result of a fast run says of itself; absent for a precise one. */
+  readonly fast?: FastMark | undefined;
   readonly elapsed: number;
   readonly stale: boolean;
   /** Why the result cannot be read. */
@@ -220,6 +223,7 @@ export class ResultAnswers {
       notes: json.field("notes").list((note) => note.text()),
       table: json.field("table").optional((table) => ResultAnswers.table(table)),
       references: json.field("references").list((each) => each.number()),
+      fast: json.field("fast").optional((fast) => FastWords.mark(fast)),
       elapsed: json.field("elapsed").number(),
       stale: json.field("stale").boolean(),
       gone: json.field("gone").optional((gone) => gone.text()),

@@ -1,3 +1,4 @@
+import { FastWords } from "../../model/FastWords";
 import { X } from "lucide-react";
 
 import { useValues } from "../../hooks/usePlot";
@@ -31,7 +32,7 @@ export function MarkerRow(props: { summary: ResultSummary; frames: readonly Fram
         }}
       />
       <span className="mono">{CursorFacts.written(marker.at, summary.scale?.unit ?? "")}</span>
-      <span className="mono">{Readouts.marked(marker, frames, values)}</span>
+      <span className="mono">{FastWords.about(Readouts.marked(marker, frames, values), summary.fast)}</span>
       <button
         type="button"
         className="tool"

@@ -5,6 +5,7 @@ import { ANALYSIS_TITLES, RunWords } from "../../model/RunWords";
 import { Results } from "../../model/Results";
 import type { Tab } from "../../model/State";
 import { BarButton } from "../BarButton";
+import { FastBadge } from "./FastBadge";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
 import { RunState } from "./RunState";
@@ -34,6 +35,7 @@ export function ResultsHead(props: { tab: Tab }) {
         ))}
       </div>
       <span className="results-about mono">{summary === undefined ? "" : RunWords.about(summary, !quiet)}</span>
+      {summary?.fast === undefined ? null : <FastBadge key={summary.run} mark={summary.fast} />}
       <RunState />
       <ResultNotes summary={summary} />
       <RunSlot summary={summary} />

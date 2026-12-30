@@ -75,6 +75,12 @@ export class VectorPainter {
     const { width, height } = VectorPainter.size(scene);
     const { text, font } = picture.ink;
     const panes = picture.panes.map((pane, place) => VectorPainter.pane(picture, pane, place));
+    const mark = picture.mark;
+    const corners = picture.panes.flatMap(({ box, track }) =>
+      mark === undefined || track !== undefined
+        ? []
+        : [VectorPainter.text(mark, box.left + box.width - 4, box.top + 13, "end", text)],
+    );
     const head = LINE * VectorPainter.rows(scene);
     const notes = scene.notes.map((note, place) =>
       VectorPainter.text(note, 8, head + picture.height + LINE * (place + 1), "start", text),
@@ -86,6 +92,7 @@ export class VectorPainter {
       `<rect width="100%" height="100%" fill="${background}"/>`,
       `<g transform="translate(0 ${String(head)})">`,
       ...panes,
+      ...corners,
       ...VectorPainter.marks(scene),
       `</g>`,
       ...VectorPainter.legend(scene),
@@ -199,7 +206,7 @@ export class VectorPainter {
   }
 
   /** One curve as a path. */
-  private static curve(pane: PanePicture, { trace, side, colour }: CurvePicture): string {
+  private static curve(pane: PanePicture, { trace, side, colour, marked }: CurvePicture): string {
     const scale = (side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
     const dots =
       trace.kind === "samples"
@@ -211,8 +218,8 @@ export class VectorPainter {
       .join("");
     // A lone row is a dot: a path of one point draws nothing.
     const lone = runs
-      .filter((run) => run.length === 1)
-      .map((run) => `<circle cx="${String(run[0]?.[0])}" cy="${String(run[0]?.[1])}" r="2.5" fill="${colour}"/>`);
+      .flatMap((run) => (marked === true ? run : run.length === 1 ? run : []))
+      .map(([x, y]) => `<circle cx="${String(x)}" cy="${String(y)}" r="2.5" fill="${colour}"/>`);
     return `<path d="${path}" stroke="${colour}"/>${lone.join("")}`;
   }
 

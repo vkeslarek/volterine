@@ -27,7 +27,7 @@ export function FastFields(props: { settings: RunSettings }) {
           {fast === undefined ? null : (
             <p className="hint">
               {settings.transient.fast_step ? `${fast.shown}. ` : ""}
-              {Fast.loses(fast.step)}
+              {`At this detail ${Fast.loses(fast.step)}`}
             </p>
           )}
           {fast?.warnings.map((each) => (

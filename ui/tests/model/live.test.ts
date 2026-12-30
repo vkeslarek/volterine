@@ -4,8 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import { DesignReader, type RunSettings } from "../../src/model/Design";
 import { Fast } from "../../src/model/Fast";
+import { FastWords, type FastMark } from "../../src/model/FastWords";
 import { Json } from "../../src/model/Json";
+import { PlotLayout } from "../../src/model/PlotLayout";
 import type { PlotSight } from "../../src/model/PlotHover";
+import { AxisScale } from "../../src/plot/AxisScale";
+import type { PanePicture } from "../../src/plot/Picture";
 
 /** Boards of plots. */
 class Boards {
@@ -13,6 +17,17 @@ class Boards {
     const units = { left: undefined, right: undefined };
     const frame = { kind, box: { left: 0, top: 0, width, height: 100 }, drawn: [], units };
     return { analysis, frames: [frame], panes: [] };
+  }
+}
+
+/** A pane of one curve over `span` seconds across a thousand pixels. */
+class Panes {
+  public static of(span: number): PanePicture {
+    const x = new AxisScale({ from: 0, to: span });
+    const trace = { kind: "samples", x: Float64Array.of(0, span), y: Float64Array.of(0, 1) } as const;
+    const left = { scale: x, ticks: [], unit: "V", title: "" };
+    const box = { left: 0, top: 0, width: 1000, height: 100 };
+    return { box, x, ticks: [], labelled: true, left, right: undefined, curves: [{ trace, side: "left", colour: "" }] };
   }
 }
 
@@ -38,6 +53,50 @@ describe("the fast mode", () => {
     expect(Fast.set(fast, false)).toEqual(transient.transient);
     const read = DesignReader.read(new Json({ ...DesignReader.empty(), run: fast }));
     expect(read.run.transient).toEqual(fast.transient);
-    expect(Fast.loses(2e-6)).toBe("Ringing faster than 40 µs a period is damped; edges are one step wide.");
+    expect(Fast.loses(2e-6)).toBe("ringing faster than 40 µs a period is damped; edges are one step wide.");
+  });
+
+  it("says of a fast result what Piperine counted, and that a run cut short gave no report", () => {
+    const mark = FastWords.mark(
+      new Json({
+        step: 2e-6,
+        short_levels: [["Top.ck", 1e-6]],
+        report: {
+          untested_steps: 40,
+          steps: 100,
+          untested_time: 0.25,
+          close_points: 2,
+          closest: 5e-7,
+          pulses: 3,
+          first_pulse: { time: 1e-3, path: "ck" },
+        },
+      }),
+    );
+    expect(FastWords.badge(mark)).toBe("Fast · 2 µs");
+    expect(FastWords.sentences(mark)).toEqual([
+      "40 of its 100 steps, 25 % of its time, were taken without checking their error.",
+      "3 pulses shorter than the fast step, first at 1 ms on ck.",
+      "2 instants came closer together than 2 µs, the closest 500 ns apart: each such pair is drawn as one step.",
+      "Top.ck stayed at one level for as little as 1 µs: a pulse shorter than the detail delivers the wrong energy.",
+      "What holds: every switching instant, duty and delay; averages; slow envelopes.",
+      `What does not: ${Fast.loses(2e-6)}`,
+    ]);
+    const cut: FastMark = { step: 2e-6, report: undefined, shortLevels: [] };
+    expect(FastWords.sentences(cut)[0]).toBe("Piperine gave no report of this run: it did not get to its end.");
+    expect([FastWords.about("5 V", mark), FastWords.about("—", mark), FastWords.about("5 V", undefined)]).toEqual([
+      "~5 V",
+      "—",
+      "5 V",
+    ]);
+  });
+
+  it("marks the picture of a plot, and its points once a pixel is shorter than the detail", () => {
+    const mark: FastMark = { step: 2e-6, report: undefined, shortLevels: [] };
+    const ink = { text: "", line: "", font: "" };
+    const picture = (span: number, fast?: FastMark) => PlotLayout.picture([Panes.of(span)], [1000, 100], 1, ink, fast);
+    expect(picture(1e-4).mark).toBeUndefined();
+    expect(picture(2e-3, mark).mark).toBe("Fast · 2 µs");
+    expect(picture(2e-3, mark).panes[0]?.curves[0]?.marked).toBeUndefined();
+    expect(picture(1e-4, mark).panes[0]?.curves[0]?.marked).toBe(true);
   });
 });

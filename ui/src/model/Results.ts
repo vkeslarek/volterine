@@ -197,6 +197,22 @@ export class Results {
     return true;
   }
 
+  /** Brings every plot of the transient to forty details of `step` seconds around the instant `at`, and marks it. */
+  public around(at: number, step: number): void {
+    const x = { from: at - 20 * step, to: at + 20 * step };
+    this.arrange((board) =>
+      Board.throughout(board, (card) => {
+        const [curve] = card.curves;
+        if (card.analysis !== "transient" || curve === undefined) {
+          return card;
+        }
+        const shown = { ...card, x };
+        const marked = card.markers.some((marker) => marker.at === at);
+        return marked ? shown : { ...shown, ...Plot.marked(shown, { at, curve }) };
+      }),
+    );
+  }
+
   /** Changes what the plot `id` shows, as the person asked; without `id`, the plot in view. */
   public change(change: (plot: PlotState) => PlotState, id = Results.plot(this.store.tab())?.id): void {
     if (id !== undefined) {

@@ -44,8 +44,21 @@ export class CanvasRenderer implements Renderer {
     for (const pane of picture.panes) {
       this.stroked(over, pane);
       this.track(over, picture, pane);
+      this.corner(over, picture, pane);
     }
     this.tell(picture);
+  }
+
+  /** What is written in the corner of a pane. */
+  private corner(context: CanvasRenderingContext2D, { mark, ink }: Picture, { box, track }: PanePicture): void {
+    if (mark === undefined || track !== undefined) {
+      return;
+    }
+    context.font = ink.font;
+    context.fillStyle = ink.text;
+    context.textAlign = "right";
+    context.textBaseline = "top";
+    context.fillText(mark, box.left + box.width - 4, box.top + 3);
   }
 
   /** The name of a track and what is drawn of it beside the line of a bit. */
@@ -218,14 +231,20 @@ export class CanvasRenderer implements Renderer {
     for (const curve of pane.curves) {
       if (curve.trace.kind === "samples") {
         context.strokeStyle = curve.colour;
-        this.line(context, pane, curve.trace, this.axisOf(pane, curve.side));
+        this.line(context, pane, curve.trace, this.axisOf(pane, curve.side), curve.marked === true);
       }
     }
     context.restore();
   }
 
   /** One sparse curve; a value that is no number breaks the line, and a lone row is a dot. */
-  private line(context: CanvasRenderingContext2D, pane: PanePicture, trace: Samples, y: AxisScale): void {
+  private line(
+    context: CanvasRenderingContext2D,
+    pane: PanePicture,
+    trace: Samples,
+    y: AxisScale,
+    marked: boolean,
+  ): void {
     const { box, x } = pane;
     const points = Array.from(trace.y, (value, place): Dot => {
       const across = box.left + x.share(trace.x[place] ?? Number.NaN) * box.width;
@@ -244,7 +263,8 @@ export class CanvasRenderer implements Renderer {
       }
     }
     context.stroke();
-    this.dots(context, runs);
+    // Marked curves show every row as a dot; others only the rows that stand alone.
+    this.dots(context, marked ? runs.flatMap((run) => run.map((point) => [point])) : runs);
   }
 
   /** The rows that stand alone: a line needs two, so each is a dot. */
