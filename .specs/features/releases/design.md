@@ -1,7 +1,7 @@
 # Releases: design
 
-For `spec.md` (RL-01 to RL-22). It assumes the recommended answers (the compiler carried, the archive alone, A1 in
-Piperine); where another answer changes the design, the section says how. Tasks are written after the answers.
+For `spec.md` (RL-01 to RL-22), with the user's answers of 2026-12-29: the compiler carried, the archive alone, the
+link without `cc` from Piperine 0.5.1, no search for new versions, checks that tell. Tasks: `tasks.md`.
 
 ## 1. The package, file by file
 
@@ -39,15 +39,15 @@ volterine-0.1.0/
 - **Kept**: `bin/rustc`, `lib/*.so`, `lib/rustlib/<target>/`, and `share/doc/rust/COPYRIGHT.html` with `licenses/`
   (moved to `licenses/rust/`). Left out: `rustdoc`, the documentation, the manual pages, `libexec`. 531 MB, 122 MB
   compressed.
-- **Used**: the run's process is started with `PIPERINE_RUSTC` naming the carried `rustc`, and with A1's setting
-  naming the carried `rust-lld`. Settings has one choice, "Compiler: the one that came with Volterine | the one on
+- **Used**: the run's process is started with `PIPERINE_RUSTC` naming the carried `rustc` and `PIPERINE_LINKER=own`
+  (Piperine's `link-without-cc`), so a `cc` on the machine is not used either and every person links the same way. Settings has one choice, "Compiler: the one that came with Volterine | the one on
   this machine", the second greyed with the reason when `Toolchain::look` finds none.
 - **The cache** is Volterine's own folder (section 5), so a circuit built by a `piperine` on the command line with
   another compiler is never mixed with these. Piperine keys every entry by the compiler's version text already.
 - **The first run** (RL-05): Piperine builds the ABI library and the runtime once for a compiler. The run's process
   already tells the page what it is doing; one more state, "preparing", is told when the cache has no entry for
   this compiler, with the words of RL-05. No time is promised beyond "about 20 s".
-- **If Q1 is answered "fetched"**: `toolchain/` is absent, the first run opens a dialog ("Volterine needs the Rust
+- **Had Q1 been answered "fetched"** (it was not): `toolchain/` is absent, the first run opens a dialog ("Volterine needs the Rust
   compiler: 183 MB to download, 540 MB on disk. Download | I have the files | Cancel"), and Piperine's own
   provisioning does the rest with its sums; "I have the files" sets `PIPERINE_TOOLCHAIN_MIRROR` to a folder. Nothing
   else of this design changes.
@@ -94,7 +94,7 @@ One type, `Places`, in `crates/core`; the shells and the worker ask it and nothi
 
 `settings.json` is versioned as `design.json` is, written whole to a neighbour and renamed. It holds the last ten
 projects and those open at the end (the polish's R7 keeps them in the page's own store today; they move here), the
-colours, the compiler's choice, the two answers of the card. A file that does not read is set aside with a name
+colours, the compiler's choice, the answer of the card. A file that does not read is set aside with a name
 that says so, and the program starts with none.
 
 ## 6. Crashes and the recovery copy (RL-11)
@@ -110,13 +110,10 @@ that says so, and the program starts with none.
   removes it. This is the one behaviour here that touches the editor; it is a task of its own and can be cut from
   0.1.0 without touching the rest.
 
-## 7. Looking for a new version (RL-12)
+## 7. About (RL-12)
 
-`https://github.com/<owner>/volterine/releases/latest/download/latest.json`, a file the release build writes
-(`{"version":"0.1.1","page":"…"}`), read once at a start, with a time limit of five seconds, by the core (the
-window's page has no way to the network: its content policy stays as it is). Nothing is sent but the request
-itself; no identifier, no version in the request. A failure says nothing. Off until the card's yes; the starter and
-the worker never ask the network at all.
+No request is made by the program in 0.1.0. About shows the three texts of section 8 and the address of the
+releases page as a link the system's browser opens. The window's content policy stays as it is.
 
 ## 8. One version (RL-13)
 
@@ -130,7 +127,7 @@ build step), the compiler's release.
 
 Both use only GitHub's own runners and its own token; every action is pinned to a commit; no secret exists.
 
-**`ci.yml`** (RL-18 to RL-20), on pull requests and pushes to `main`, older runs of a branch cancelled:
+**`ci.yml`** (RL-18 to RL-20), on every push to any branch, older runs of a branch cancelled:
 
 | Job | Runs | On |
 | --- | --- | --- |
@@ -144,8 +141,7 @@ repository. Expected: fifteen to twenty minutes cold, about ten warm; **the firs
 over ten, splits `check` in two rather than dropping a check. The proofs (`proofs quick`) are not run here; they are
 part of the release.
 
-"`main` takes nothing unchecked" is a ruleset of the repository (require `check` and `browser`, require a pull
-request): the owner turns it on in Settings; a line of `walk.md` says where.
+Nothing is made compulsory (Q6): no ruleset, no pull request. The README carries the mark of `check` on `main`.
 
 **`release.yml`** (RL-14 to RL-17), on a tag `v*`:
 
@@ -161,7 +157,7 @@ request): the owner turns it on in Settings; a line of `walk.md` says where.
    started with no network; `volterine --self-test` (the program, no window: it makes the RC of the welcome in a
    temporary folder, runs its operating point and a transient through the worker, compares three numbers, and
    prints the time of the first and of the second run).
-5. `draft`: `SHA256SUMS`, `latest.json` and the archive on a draft release, with no text.
+5. `draft`: `SHA256SUMS` and the archive on a draft release, with no text.
 
 ## 10. Licences (RL-22)
 
@@ -188,6 +184,5 @@ No test fetches the real compiler; only the release build does.
 
 Checks (`ci.yml`) first and alone: it needs nothing else and guards the rest. Then `Places` and the settings, the
 version, the crash report. Then the packager and `--self-test`, which need A1 in the pinned Piperine to pass RL-16;
-until then `prove` runs with a `cc` installed in the container and says so. The menu entry, the card and the new
-version line can be written beside them. The recovery copy last. Then a rehearsal: a branch whose version is `0.1.0-rc.1` and its tag, which build a draft that is thrown away with
+until then `prove` runs with a `cc` installed in the container and says so. The menu entry and the card can be written beside them. The recovery copy last. Then a rehearsal: a branch whose version is `0.1.0-rc.1` and its tag, which build a draft that is thrown away with
 the tag, to see the whole once before the real one.

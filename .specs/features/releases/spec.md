@@ -1,7 +1,7 @@
 # Releases: a program to download
 
-**Status**: DRAFT, for the user to read. Nothing is built. Piece 11 of `ROADMAP.md`. The six questions at the end
-are the user's; every other choice here is made and can be struck.
+**Status**: APPROVED by the user, 2026-12-29 ("Aceito tudo"), with the answers written at the end. Nothing is built.
+Piece 11 of `ROADMAP.md`. Tasks: `tasks.md`; the user's walk: `walk.md`.
 
 **Asked** (the user, 2026-12-28 and 2026-12-29): an archive one unpacks and opens, the icon, an entry in the menu,
 checks on every change, no release notes. **0.1.0 is Linux**, right after Piperine 0.5.0. **0.1.1 is the same for
@@ -13,9 +13,9 @@ showcase) is written last, with the final pictures, and is not part of this.
 
 On the releases page there is one file for Linux. They download it, unpack it anywhere, and open `volterine` in the
 folder. Nothing else is installed: no Rust, no Node, no compiler. The window opens; a card asks once whether to put
-Volterine in the applications menu and whether to look for new versions. They draw a circuit and run it: the first
+Volterine in the applications menu. They draw a circuit and run it: the first
 run on that machine takes about twenty seconds longer than the ones after, and the window says why. To remove the
-program they delete the folder, and the card's two answers can be undone in Settings.
+program they delete the folder, and the card's answer can be undone in Settings.
 
 ## What was measured, and what it decides
 
@@ -51,8 +51,8 @@ person without a C compiler would have to install one. Tried here, with the comp
   same number as the one linked by `cc`. Link time is the same (0.4 s either way).
 
 So nothing of a C toolchain has to be carried or installed: no file of the C library is distributed, the links are
-made on the person's machine to its own libraries. This needs a small change **in Piperine** (A1 below); without it
-0.1.0 would have to say "install a C compiler first".
+made on the person's machine to its own libraries. This needs a small change **in Piperine** (A1 below, planned
+there as `link-without-cc` for 0.5.1, where the buck's longest run gave the same bytes linked either way).
 
 **Licences of what is carried.** Rust is MIT or Apache-2.0; LLVM inside it is Apache-2.0 with the LLVM exception;
 the compiler's own third parties are listed in its `COPYRIGHT.html` with the twelve licence texts beside it (the
@@ -77,7 +77,7 @@ libraries built into the program need their notices listed too (RL-22).
 **Recommended: carried.** "Unpack and open" is then true with no condition, the program never asks the network for
 anything it needs, and every person runs the compiler the release was tried with. 136 MB is the size of an ordinary
 program. The machine's own compiler stays a choice in Settings for the person who has one. Fetching stays in
-Piperine as it is and is what a build from source does. (Q1.)
+Piperine as it is and is what a build from source does. **Accepted (Q1).**
 
 ## Behaviours
 
@@ -90,7 +90,7 @@ Piperine as it is and is what a build from source does. (Q1.)
 | RL-03 | Where WebKitGTK 4.1 is missing, or the C library is older, the program does not die with a loader's line: `volterine` says what is missing and the one command of the distribution that brings it, in a window where it can and on the terminal always. |
 | RL-04 | A circuit is built with the carried compiler and linked with its carried linker (A1). A `rustc` or a `cc` on the machine is neither needed nor used, unless Settings says "use the machine's compiler". |
 | RL-05 | The first run on a machine says "Preparing the simulator, once (about 20 s)" while the two libraries every circuit shares are built, and never again for that version. |
-| RL-06 | The program asks the network for nothing, ever, unless the person said yes to RL-12. |
+| RL-06 | The program asks the network for nothing, ever. |
 
 ### The menu, the icon
 
@@ -103,7 +103,7 @@ Piperine as it is and is what a build from source does. (Q1.)
 
 | # | Behaviour |
 | --- | --- |
-| RL-09 | Projects are where the person makes them; a new one is offered in `Documents/Volterine`. Settings (the last projects, the colours, the answers of the card) are one file in the configuration folder; the compile cache is in the cache folder, under Volterine's own name, bounded as Piperine bounds it; crash reports are in the state folder. On Linux these are the XDG folders; on Windows and macOS the system's own (design section 5). One type names them all; nothing else reads `HOME`. |
+| RL-09 | Projects are where the person makes them; a new one is offered in `Documents/Volterine`. Settings (the last projects, the colours, the answer of the card) are one file in the configuration folder; the compile cache is in the cache folder, under Volterine's own name, bounded as Piperine bounds it; crash reports are in the state folder. On Linux these are the XDG folders; on Windows and macOS the system's own (design section 5). One type names them all; nothing else reads `HOME`. |
 | RL-10 | Settings shows each folder with its size and "Empty the cache". |
 
 ### When it breaks
@@ -116,7 +116,7 @@ Piperine as it is and is what a build from source does. (Q1.)
 
 | # | Behaviour |
 | --- | --- |
-| RL-12 | The same first card asks "Look for a new version when Volterine starts? It reads one small file from github.com and sends nothing about you." The answer is no until given. With yes, a newer version is told as one line with "Open the download page"; the program never fetches nor replaces itself. About shows the version, Piperine's commit and the compiler's release, and the link to the page, with or without it. |
+| RL-12 | 0.1.0 does not look for new versions (Q4). About shows the version, Piperine's commit and the compiler's release, and the link to the releases page, which the person's browser opens. |
 
 ### Versions, tags, files
 
@@ -132,9 +132,9 @@ Piperine as it is and is what a build from source does. (Q1.)
 
 | # | Behaviour |
 | --- | --- |
-| RL-18 | Every pull request and every push to `main` runs the gate that is run by hand today: format, lint, the tests of the workspace, the front end's lint, tests and build, the browser tests. |
+| RL-18 | Every push to any branch runs the gate that is run by hand today: format, lint, the tests of the workspace, the front end's lint, tests and build, the browser tests. |
 | RL-19 | It answers in about ten minutes with a warm cache (to be measured by its first task, and said in the spec if it is not so), uses only what is free for a public repository, and a newer push to the same branch stops the older run. |
-| RL-20 | `main` takes nothing that did not pass: this is a setting of the repository that only its owner can turn on, once (design section 9). |
+| RL-20 | The checks tell and forbid nothing (Q6): the work goes on as today, a branch, the gate, a merge into `main`, with no pull request made compulsory. The state of the last push to `main` is shown as a mark at the top of the README. |
 
 ### The gate of 0.1.0
 
@@ -164,17 +164,23 @@ Piperine as it is and is what a build from source does. (Q1.)
 | A1 | On Linux, link with the compiler's own `rust-lld` and a folder of links to the machine's run-time libraries when no `cc` is there (or when a setting asks), instead of refusing. The folder is made in the cache from the libraries the process itself has loaded; a name with no library of its own gets an empty archive. The flags join the cache's key. | RL-02, RL-04 | 0.1.0 says "install a C compiler" in its first sentence, and RL-03 gets a second case |
 | A2 | A setting that names the linker's stand-in folder and the choice, so a host can pass both as it passes `PIPERINE_RUSTC` | RL-04 | Volterine sets the environment of the run's process only |
 
-A1 is small (the check, three flags, the folder) and was tried by hand here; it has to be in the commit of Piperine
-that 0.1.0 pins. (Q2.)
+A1 is Piperine's feature `link-without-cc` (its `spec.md`: `PIPERINE_LINKER`, `cc` or `own`), for **0.5.1**, right
+after a 0.5.0 that stays closed (Q2). Volterine 0.1.0 pins the commit that holds it; what here does not need it starts
+now (`tasks.md`).
 
 ## Out
 
 An installer; a `.deb`, an AppImage, a Flatpak (Q3 says why); ARM Linux; updating itself; signing; telemetry of any
 kind; release notes; the README's showcase.
 
-## Questions for the user
+## Questions, answered by the user (2026-12-29)
 
-| # | Question | Options | Recommended |
+**Q1 (a)** carried. **Q2 (b)** in a Piperine 0.5.1; 0.5.0 stays closed. **Q3 (a)** the archive alone; a `.deb` may come
+later. **Q4 (b)** no search for a new version in 0.1.0. **Q5 (a)** the user walks a clean Ubuntu 24.04. **Q6 (c)** the
+checks run on every push and tell; nothing is compulsory, by the user's own rule of work (no pull requests). The
+recovery copy and `--self-test` stay.
+
+| # | Question | Options | Recommended then |
 | --- | --- | --- | --- |
 | Q1 | Where does the compiler come from? | **(a)** carried: 136 MB to download, 590 MB on disk, works offline, first run 21 s. **(b)** fetched once with the person's consent: 14 MB, then 183 MB and a first run of a minute or more, needs the network. **(c)** both files on the page. | **(a)**. One file, no condition. |
 | Q2 | A1 changes Piperine (link without `cc`). In 0.5.0, or in a 0.5.1 that 0.1.0 waits for? | **(a)** in 0.5.0. **(b)** 0.5.1 right after. **(c)** not at all: 0.1.0 asks for a C compiler. | **(b)** if 0.5.0 is closing; never (c). |
