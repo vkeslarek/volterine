@@ -355,6 +355,7 @@ impl Application {
     /// What was kept between windows, the folder offered to new projects, and what is to be told of the file.
     fn kept_settings(&self) -> Result<Value, Refusal> {
         let (settings, notice) = self.settings.lock().unwrap_or_else(PoisonError::into_inner).read();
+        let notice = notice.or_else(|| self.repair_menu().err().map(|refusal| refusal.message));
         let report = CrashReports::of(&self.places).untold();
         Ok(json!({ "settings": settings, "projects": self.offered_folder(), "notice": notice, "report": report }))
     }
@@ -663,10 +664,21 @@ impl Application {
 
     /// The menu entry of this person for this installation.
     fn menu(&self) -> Result<MenuEntry, Refusal> {
+        let entry = self.menu_entry()?;
+        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
+    }
+
+    /// The same, none where the person has no home folder.
+    fn menu_entry(&self) -> Result<Option<MenuEntry>, Refusal> {
         let program = std::env::current_exe().map_err(|error| Refusal::new(error.to_string()))?;
         let package = Places::package(|name| std::env::var_os(name), &program);
-        let entry = MenuEntry::of(&self.places, package.as_deref());
-        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
+        Ok(MenuEntry::of(&self.places, package.as_deref()))
+    }
+
+    /// Has an entry of the menu name this installation, whose folder may have moved since: done at every start, as
+    /// the page asks for the menu only where it shows it.
+    fn repair_menu(&self) -> Result<(), Refusal> {
+        self.menu_entry()?.map_or(Ok(()), |entry| entry.state().map(|_| ()))
     }
 
     /// Removes the compiled circuits, which a run in course needs.
