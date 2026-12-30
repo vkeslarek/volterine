@@ -307,11 +307,7 @@ impl ResultReader {
 
     /// The manifest of the run the query names.
     fn manifest(query: &ExpressionQuery) -> Result<Manifest, Refusal> {
-        let folder = ResultFolder::of(&query.directory, &query.analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != query.run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
+        let (_, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
         Ok(manifest)
     }
 
@@ -359,7 +355,8 @@ impl ResultReader {
         let node = Parser::read(&query.text).map_err(Stop::Wrong)?;
         let netlist = Netlist::of(&query.design, catalog);
         let files = Files {
-            folder: ResultFolder::of(&query.directory, &query.analysis),
+            folder: ResultReader::named(&query.directory, &query.analysis, &query.run)
+                .map_or_else(|_| ResultFolder::of(&query.directory, &query.analysis), |found| found.0),
             rows: manifest.rows,
             going: manifest.state == ResultState::Running,
             counted: Arc::clone(counted),

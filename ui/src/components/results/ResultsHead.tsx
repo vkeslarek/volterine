@@ -6,7 +6,6 @@ import { Results } from "../../model/Results";
 import type { Drawn } from "../../model/State";
 import { BarButton } from "../BarButton";
 import { FastBadge } from "./FastBadge";
-import { PaceChoice } from "./PaceChoice";
 import { RunClock } from "./RunClock";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
@@ -18,7 +17,8 @@ export function ResultsHead(props: { tab: Drawn }) {
   const full = useView((state) => state.results.full);
   const quiet = useView((state) => state.run?.directory === state.active && RunWords.quiet(state.run));
   const { tab } = props;
-  const summary = Results.shown(tab);
+  const { instrument, live } = tab.results;
+  const summary = instrument ? live : Results.shown(tab);
   return (
     <header className="results-head">
       <div className="segmented" role="tablist" aria-label="Results by analysis">
@@ -27,7 +27,7 @@ export function ResultsHead(props: { tab: Drawn }) {
             key={each.analysis}
             type="button"
             role="tab"
-            aria-selected={each.analysis === tab.results.shown}
+            aria-selected={!instrument && each.analysis === tab.results.shown}
             onClick={() => {
               studio.results.show(each.analysis);
             }}
@@ -35,14 +35,33 @@ export function ResultsHead(props: { tab: Drawn }) {
             {ANALYSIS_TITLES[each.analysis]}
           </button>
         ))}
+        {live === undefined && !instrument ? null : (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={instrument}
+            onClick={() => {
+              studio.results.watch();
+            }}
+          >
+            Live
+          </button>
+        )}
       </div>
-      <span className="results-about mono">{summary === undefined ? "" : RunWords.about(summary, !quiet)}</span>
+      <span className="results-about mono">
+        {summary === undefined || instrument ? "" : RunWords.about(summary, !quiet)}
+      </span>
       {summary?.fast === undefined ? null : <FastBadge key={summary.run} summary={summary} mark={summary.fast} />}
       <RunClock />
-      <PaceChoice />
       <RunState />
-      <ResultNotes summary={summary} />
-      <RunSlot summary={summary} />
+      {instrument ? (
+        <span className="spring" />
+      ) : (
+        <>
+          <ResultNotes summary={summary} />
+          <RunSlot summary={summary} />
+        </>
+      )}
       <BarButton
         icon={full ? Minimize2 : Maximize2}
         hint={full ? "Back under the sheet (F4)" : "Whole window (F4)"}

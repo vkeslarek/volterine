@@ -5,9 +5,11 @@ import {
   Monitor,
   Moon,
   Play,
+  Radio,
   Redo2,
   Save,
   Slash,
+  Square,
   Sun,
   Tag,
   Undo2,
@@ -16,7 +18,7 @@ import {
 import logo from "../../../assets/icon-small.svg";
 import { useStudio, useView } from "../hooks/useStudio";
 import { useTab } from "../hooks/useTab";
-import { THEMES } from "../model/State";
+import { States, THEMES } from "../model/State";
 import { TOOLS } from "../model/Tool";
 import { BarButton } from "./BarButton";
 import { ValuesSwitch } from "./ValuesSwitch";
@@ -31,6 +33,7 @@ export function TopBar() {
   const tool = useView((state) => state.tool.kind);
   const theme = useView((state) => state.theme);
   const closed = tab === undefined;
+  const live = useView((state) => state.run?.live === true && States.busy(state.run));
   const ThemeIcon = THEME_ICONS[theme];
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? "system";
   return (
@@ -101,6 +104,14 @@ export function TopBar() {
       />
       <span className="divider" />
       <BarButton icon={Play} label="Run" primary off={closed} act={() => void studio.runner.open()} />
+      <BarButton
+        icon={live ? Square : Radio}
+        label={live ? "Stop" : "Live"}
+        hint={live ? "Stop the live run" : "Run the transient until Stop, on a scope"}
+        on={live}
+        off={closed}
+        act={() => void studio.runner.live()}
+      />
       <span className="divider" />
       <ValuesSwitch off={closed} />
       <span className="spring" />

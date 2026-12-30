@@ -4,6 +4,7 @@ import { PlotTools, type PlotTool } from "./PlotTool";
 import type { Toward } from "./Stepping";
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
+import { Instrument } from "./Instrument";
 import type { Measured } from "./Scope";
 import type { Range } from "../plot/AxisScale";
 import { Board, type BoardState, type Card, type PlotKind } from "./Board";
@@ -63,11 +64,15 @@ export class Results {
   /** The statistics, counted one at a time. */
   private readonly counting = new Turns();
 
+  /** The scope of the live run. */
+  public readonly instrument: Instrument;
+
   /** The results over the state in `store`. */
   public constructor(store: Store, backend: Backend, projects: Projects) {
     this.store = store;
     this.backend = backend;
     this.projects = projects;
+    this.instrument = new Instrument(store);
   }
 
   /** Whether the area shows: opened, and with something of the project in view to say, or asked for whole. */
@@ -75,7 +80,12 @@ export class Results {
     const tab = States.active(state);
     const { open, full } = state.results;
     const running = state.run?.directory === state.active;
-    return open && tab !== undefined && (full || running || tab.results.list.length > 0);
+    return open && tab !== undefined && (full || running || Results.some(tab));
+  }
+
+  /** Whether the project of `tab` has anything to show. */
+  private static some(tab: Drawn): boolean {
+    return tab.results.list.length > 0 || tab.results.live !== undefined;
   }
 
   /** The result in view of a tab. */
@@ -176,7 +186,12 @@ export class Results {
    * gives, once.
    */
   public show(analysis: ResultAnalysis, directory = this.store.get().active): void {
-    this.view({ shown: analysis }, directory);
+    this.view({ shown: analysis, instrument: false }, directory);
+  }
+
+  /** Shows the scope of the live run of the project of `directory`, following the run. */
+  public watch(directory = this.store.get().active): void {
+    this.view({ instrument: true, held: undefined }, directory);
   }
 
   /** Takes `tool` in hand over the plots of the result in view. */
@@ -329,6 +344,12 @@ export class Results {
       return false;
     }
     const terminal = sheet.terminalNear(world, Reach.connector(viewport));
+    if (this.store.tab()?.results.instrument === true) {
+      const hit = sheet.elementAt(world, Reach.wire(viewport));
+      return terminal === undefined
+        ? hit !== undefined && this.instrument.pick(hit)
+        : this.instrument.terminals([terminal.id]);
+    }
     if (terminal !== undefined) {
       this.plotTerminals([terminal.id], `the terminal ${terminal.id}`);
       return true;
@@ -485,8 +506,13 @@ export class Results {
   }
 
   /** What the last rows of `columns` hold, the first being the trigger's. */
-  public async auto(directory: string, summary: ResultSummary, columns: readonly number[]): Promise<Measured> {
-    const request = { directory, analysis: summary.analysis, run: summary.run, columns };
+  public async auto(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    since: number,
+  ): Promise<Measured> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, since };
     const answer = await this.backend.call("scope_auto", request);
     const span = (each: Json): [number, number] => {
       const [least = 0, greatest = 0] = each.list((end) => end.number());
@@ -496,18 +522,6 @@ export class Results {
       spans: answer.field("spans").list((each) => (each.isEmpty() ? undefined : span(each))),
       period: answer.field("period").optional((period) => period.number()),
     };
-  }
-
-  /** Opens a scope on the curve of the selected element, over the transient. */
-  public scopeSelected(): void {
-    const key = Results.plottable(this.store.get());
-    const sheet = this.store.sheet();
-    const summary = Results.shown(this.store.tab());
-    if (key === undefined || sheet === undefined || summary === undefined) {
-      return;
-    }
-    this.arrange((board) => Board.added(board, summary.analysis, "scope", Plot.of([])));
-    this.plotElement(sheet, key);
   }
 
   /** The values of `columns` at `at`. */
@@ -688,6 +702,7 @@ export class Results {
       const answer = await this.backend.call("results", { directory, design: tab.design });
       const list = ResultAnswers.list(answer);
       this.take(directory, list, await this.operating(directory, list, tab.results.operating));
+      this.view({ live: ResultAnswers.live(answer) }, directory);
     });
   }
 

@@ -6,7 +6,6 @@ import type { ResultSummary } from "../../model/ResultAnswers";
 import { ANALYSIS_TITLES } from "../../model/RunWords";
 import { PlotView } from "./PlotView";
 import { ReflectionChart } from "./ReflectionChart";
-import { ScopeView } from "./ScopeView";
 import { StatisticsView } from "./StatisticsView";
 import { TableView } from "./TableView";
 
@@ -39,9 +38,6 @@ export function CardBody(props: { card: Card; summary: ResultSummary | undefined
         }}
       />
     );
-  }
-  if (card.kind === "scope") {
-    return <ScopeView summary={read} card={card} directory={directory} />;
   }
   if (card.kind !== "curves") {
     return <StatisticsView summary={read} card={card} lacking={derived.lacking} />;

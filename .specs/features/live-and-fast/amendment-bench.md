@@ -13,6 +13,30 @@ B7 and B9 with the clock (VL-34), then B5 and B6 on a run that goes, then the pa
 and the wire colours (B1 to B3). Working the scope never stops, slows or restarts the run; a held scope stays on what it
 shows while its rows are kept, and says so when they are dropped. Touching (step 4) stays out.
 
+## Amended by the user, 2026-12-30: Live
+
+The user tried the run until Stop behind a checkbox of the run dialog, with the scope as a kind of plot, and refused
+both: the button belongs beside Run, and what is seen is an instrument that keeps no growing curve. These rules replace
+VL-41, VL-42, VL-44 to VL-48 wherever they differ.
+
+1. A **Live** button stands beside Run: one click, nothing to set; while it runs the button is **Stop**. Live takes the
+   mode (precise or fast) and the options of the transient's setup, and runs the transient alone. Run stays the finite
+   analysis. The setup offers no choice of running until Stop and no time to keep.
+2. Live opens on the **scope**, which fills the results area under the drawing (F4 gives it the window). The probes of
+   the drawing are its channels by themselves, at most eight analog ones, digital ones as lanes under the screen. With
+   none, it says to click a wire, and the click adds the channel while it runs.
+3. The screen is fixed: ten divisions at the time a division chosen, redrawn at each sweep. With a trigger the wave
+   stands and a sweep replaces the one before; with none it rolls. Vertical scale and time change only by the person or
+   by Auto-set; Auto-set is done by itself once, for a channel that has no scale, after the run went a stretch and two
+   seconds, measuring the later half of what came and at most four stretches.
+4. Only the scope's memory is kept: the last ten stretches of the stop time of the setup, at most 2 000 000 rows. The
+   slowest time a division offered is half a stretch. Rows out of the memory are discarded in the core, on the disk and
+   in the page. After Stop or Hold the screen stays and one goes back through the memory. A live run is none of the
+   project's results and is removed when the project is closed; what the scope is set to is kept with the board.
+5. Beside the screen: time a division, Auto-set, Hold, Single, the slope, the pace, and for each channel its units a
+   division and position in its colour, its name giving it the trigger. The level is dragged on the screen; the wheel
+   over the screen or an axis changes its scale. The clock of the simulated time stays in sight.
+
 ## What a person does, in one paragraph
 
 While a transient runs the drawing is the bench: a clock of the simulated time stays in sight, each probe and meter

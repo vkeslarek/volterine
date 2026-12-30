@@ -1,4 +1,4 @@
-import { Activity, ChartColumn, ChartLine, ChartScatter, Plus, Radar, Redo2, Undo2 } from "lucide-react";
+import { ChartColumn, ChartLine, ChartScatter, Plus, Radar, Redo2, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
@@ -12,7 +12,6 @@ const KINDS = [
   { kind: "histogram", label: "Histogram", icon: ChartColumn },
   { kind: "scatter", label: "Scatter", icon: ChartScatter },
   { kind: "reflection", label: "Smith chart", icon: Radar },
-  { kind: "scope", label: "Scope", icon: Activity },
 ] as const;
 
 /** Adding a plot to the board, and the undo of what is done to the plots. */

@@ -13,8 +13,9 @@ import { RESULT_ANALYSES } from "./ResultAnswers";
 /** The plots of `plots.json`. */
 export class BoardDocument {
   /** The plots of `cards` to write: their numbers are this session's and are left out. */
-  public static whole(board: BoardState): { readonly plots: object[]; readonly scroll: number } {
-    return { plots: BoardDocument.written(board.cards), scroll: board.scroll };
+  public static whole(board: BoardState): { readonly plots: object[]; readonly scroll: number; scope?: object } {
+    const { cards, scroll, scope } = board;
+    return { plots: BoardDocument.written(cards), scroll, ...(scope === undefined ? {} : { scope }) };
   }
 
   /** As [`BoardDocument.whole`], the plots alone. */
@@ -37,7 +38,8 @@ export class BoardDocument {
       const scroll = held.field("scroll").optional((down) => down.number()) ?? 0;
       const repaired = JSON.stringify(set) !== JSON.stringify(read);
       const fault = repaired ? "`plots.json` had values no plot can have: they are set right." : undefined;
-      return { board: Board.of(set, "read", scroll), fault };
+      const scope = held.field("scope").optional((each) => BoardDocument.scope(each));
+      return { board: { ...Board.of(set, "read", scroll), scope }, fault };
     } catch (error) {
       if (!(error instanceof ShapeError)) {
         throw error;
@@ -66,7 +68,6 @@ export class BoardDocument {
       linked: json.field("linked").boolean(),
       bins: json.field("bins").number(),
       chart: json.field("chart").choice(CHARTS),
-      scope: json.field("scope").optional((scope) => BoardDocument.scope(scope)),
       curves: json.field("curves").list((curve) => BoardDocument.curve(curve)),
       x: json.field("x").optional((range) => BoardDocument.range(range)),
       y: json.field("y").record((range) => BoardDocument.range(range)),
@@ -98,12 +99,12 @@ export class BoardDocument {
       source: json.field("source").optional((value) => value.text()),
       slope: json.field("slope").choice(SLOPES),
       level: json.field("level").number(),
-      held: json.field("held").optional((held) => ({
-        from: held.field("from").number(),
-        to: held.field("to").number(),
-        fired: held.field("fired").optional(number),
-      })),
       single: json.field("single").boolean(),
+      added: json.field("added").list((name) => ({
+        subject: BoardDocument.subject(name.field("subject")),
+        called: name.field("called").text(),
+      })),
+      removed: json.field("removed").list((key) => key.text()),
     };
   }
 

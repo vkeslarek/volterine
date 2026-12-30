@@ -7,6 +7,7 @@ import type { Held, Told } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
+import type { Screen } from "./Scope";
 import type { AnalysisForm, Stimulus, LargestStep } from "./Forms";
 import type { Design } from "./Design";
 import type { Point } from "./Geometry";
@@ -29,6 +30,10 @@ export interface Found {
 export interface ResultsView {
   readonly list: readonly ResultSummary[];
   readonly shown: ResultAnalysis | undefined;
+  /** The live run, which is none of the results; and whether the area shows its scope, held on a stretch or not. */
+  readonly live: ResultSummary | undefined;
+  readonly instrument: boolean;
+  readonly held: Screen | undefined;
   /** The plots of the project, of every analysis. */
   readonly board: BoardState;
   /** The tool held over the plots of each result. */
@@ -90,6 +95,8 @@ export interface Run {
   readonly since?: { readonly elapsed: number; readonly share: number } | undefined;
   /** The pace asked of a transient, in simulated seconds a second; none goes as fast as it can. */
   readonly pace?: number | undefined;
+  /** Whether it is a transient that goes until it is stopped. */
+  readonly live?: boolean;
   /** The analyses asked for with a cancelled one and not run. */
   readonly left?: readonly ResultAnalysis[];
 }
@@ -200,7 +207,16 @@ export class States {
       told: {},
       judged: false,
       found: undefined,
-      results: { list: [], shown: undefined, board, tools: {}, operating: undefined },
+      results: {
+        list: [],
+        shown: undefined,
+        live: undefined,
+        instrument: false,
+        held: undefined,
+        board,
+        tools: {},
+        operating: undefined,
+      },
     };
   }
 

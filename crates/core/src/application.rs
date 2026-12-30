@@ -51,6 +51,8 @@ struct JobContext {
     design: Option<Design>,
     /// The source that was run.
     source: GeneratedSource,
+    /// Whether that run is a live one.
+    live: bool,
     /// The project and the analysis of a run.
     run: Option<(PathBuf, String)>,
     /// What was refused before the job started.
@@ -68,6 +70,8 @@ struct Asked {
     columns: Option<usize>,
     /// Whether the run is precise whatever the settings say.
     precise: bool,
+    /// Whether the run is a transient that goes until it is stopped.
+    live: bool,
 }
 
 /// The arguments of the commands.
@@ -91,6 +95,9 @@ struct Arguments {
     /// Whether this run is precise whatever the settings say.
     #[serde(default)]
     precise: bool,
+    /// Whether this run is a transient that goes until it is stopped.
+    #[serde(default)]
+    live: bool,
     /// The simulated time a second of a pace, as typed; absent or empty is as fast as it can.
     rate: Option<String>,
     /// The run of a result the page knows.
@@ -261,6 +268,7 @@ impl Application {
                     analysis: arguments.analysis,
                     columns: arguments.columns,
                     precise: arguments.precise,
+                    live: arguments.live,
                 },
             ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
@@ -506,7 +514,13 @@ impl Application {
         let found = self
             .results
             .list(&directory, &design, self.catalog()?, &self.running(&directory));
-        Ok(json!({ "results": Application::answer(&found)? }))
+        let ran_live = self
+            .contexts()
+            .values()
+            .any(|context| context.live && context.run.as_ref().is_some_and(|(project, _)| *project == directory));
+        let alive = self.running(&directory).iter().any(|each| each == ResultFolder::LIVE);
+        let live = ran_live.then(|| self.results.live(&directory, alive)).flatten();
+        Ok(json!({ "results": Application::answer(&found)?, "live": Application::answer(&live)? }))
     }
 
     /// What the operating point of a project gives of its parts: the current of each and the terminals on ground.
@@ -630,7 +644,12 @@ impl Application {
         let directory = Arguments::folder(arguments.directory, "directory")?;
         self.stop_runs(&directory)?;
         self.end_readings(&mut self.readings(), &directory);
-        Ok(json!({}))
+        // A live run is not kept as a result of the project.
+        let folder = ResultFolder::base(&directory, ResultFolder::LIVE);
+        match std::fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Refusal::file(&folder, &error)),
+            _ => Ok(json!({})),
+        }
     }
 
     /// Whether a run is going on in any project.
@@ -673,7 +692,8 @@ impl Application {
             let status = self.simulation.status(*number);
             let alive = status.is_some_and(|status| status.state.is_live());
             if alive && project == directory {
-                running.push(analysis.clone());
+                let name = if context.live { ResultFolder::LIVE } else { analysis };
+                running.push(name.to_string());
             }
         }
         running
@@ -702,8 +722,10 @@ impl Application {
             self.simulation.cancel(number);
         }
         // A run that was killed left its result as running.
-        if let Some((directory, analysis)) = context.and_then(|context| context.run).filter(|_| live) {
-            let folder = ResultFolder::of(&directory, &analysis);
+        let ran = context.and_then(|context| context.run.map(|run| (run, context.live)));
+        if let Some(((directory, analysis), continuous)) = ran.filter(|_| live) {
+            let name = if continuous { ResultFolder::LIVE } else { &analysis };
+            let folder = ResultFolder::of(&directory, name);
             if let Some(manifest) = Manifest::read(&folder)?
                 && manifest.state == ResultState::Running
             {
@@ -788,7 +810,12 @@ impl Application {
             ..JobContext::default()
         };
         let mut plan = None;
-        let analysis = run.map(|asked| asked.analysis.unwrap_or(design.run.analysis));
+        let live = run.is_some_and(|asked| asked.live);
+        let analysis = run.map(|asked| match asked.live {
+            true => Analysis::Transient,
+            false => asked.analysis.unwrap_or(design.run.analysis),
+        });
+        design.run.transient.live = live;
         let columns = run.and_then(|asked| asked.columns);
         // A run asked to be precise is planned so, and the settings of the project stay as they are.
         if run.is_some_and(|asked| asked.precise) {
@@ -819,6 +846,7 @@ impl Application {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
+                    context.live = live;
                     plan = Some((made.order, made.recording));
                 }
                 Err(issues) => context.refused = issues,

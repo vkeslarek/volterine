@@ -72,10 +72,6 @@ export interface RunSettings {
     readonly fast?: boolean;
     /** The smallest detail typed; absent or empty takes it from the plot. */
     readonly fast_step?: string;
-    /** Whether the run goes until it is stopped, `stop` being the stretch it goes at a time. */
-    readonly endless?: boolean;
-    /** The simulated time such a run keeps; absent or empty keeps ten stretches. */
-    readonly keep?: string;
   };
   readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
   readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
@@ -210,8 +206,6 @@ export class DesignReader {
     const max_step = transient.field("max_step").optional((value) => value.text());
     const fast = transient.field("fast").optional((value) => value.boolean());
     const fast_step = transient.field("fast_step").optional((value) => value.text());
-    const endless = transient.field("endless").optional((value) => value.boolean());
-    const keep = transient.field("keep").optional((value) => value.text());
     return {
       ...(record === undefined ? {} : { record }),
       ...(ticked === undefined ? {} : { ticked }),
@@ -223,8 +217,6 @@ export class DesignReader {
         ...(max_step === undefined ? {} : { max_step }),
         ...(fast === undefined ? {} : { fast }),
         ...(fast_step === undefined ? {} : { fast_step }),
-        ...(endless === undefined ? {} : { endless }),
-        ...(keep === undefined ? {} : { keep }),
       },
       ac: { from: texts(ac, "from"), to: texts(ac, "to"), per_decade: texts(ac, "per_decade") },
       dc: { sweep: texts(dc, "sweep"), from: texts(dc, "from"), to: texts(dc, "to"), step: texts(dc, "step") },

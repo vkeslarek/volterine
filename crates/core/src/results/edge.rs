@@ -8,7 +8,6 @@ use serde::Deserialize;
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
-use crate::results::manifest::Manifest;
 use crate::results::reader::ResultReader;
 use crate::results::rows::Rows;
 
@@ -48,11 +47,7 @@ pub struct EdgeQuery {
 impl ResultReader {
     /// The place of the scale of the change that `query` asks for; none when there is none.
     pub fn edge(&self, query: &EdgeQuery) -> Result<Option<f64>, Refusal> {
-        let folder = ResultFolder::of(&query.directory, &query.analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != query.run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
+        let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
         let files = [
             ResultFolder::scale(&folder),
             ResultFolder::column(&folder, query.column),
@@ -105,11 +100,7 @@ impl ResultReader {
     /// For each column of `query` the values it held at its instant, the one before and the one after among them, in
     /// order; empty where no row stands at it.
     pub fn instant(&self, query: &InstantQuery) -> Result<Vec<Vec<f64>>, Refusal> {
-        let folder = ResultFolder::of(&query.directory, &query.analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != query.run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
+        let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
         let mut files = vec![ResultFolder::scale(&folder)];
         files.extend(
             query

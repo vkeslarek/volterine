@@ -11,7 +11,7 @@ import type { ResultAnalysis } from "./ResultAnswers";
 import { ANALYSIS_TITLES } from "./RunWords";
 
 /** The kinds of plot; logic tracks will be one more. */
-export const PLOT_KINDS = ["curves", "histogram", "scatter", "reflection", "scope"] as const;
+export const PLOT_KINDS = ["curves", "histogram", "scatter", "reflection"] as const;
 
 /** One kind of plot. */
 export type PlotKind = (typeof PLOT_KINDS)[number];
@@ -39,8 +39,6 @@ export interface Card extends PlotState {
   readonly linked: boolean;
   /** How many bins a histogram has. */
   readonly bins: number;
-  /** What a scope is set to; absent for one just opened and for the other kinds. */
-  readonly scope?: ScopeSettings | undefined;
   /** The chart of a reflection. */
   readonly chart: (typeof CHARTS)[number];
 }
@@ -62,6 +60,8 @@ export interface BoardState {
   readonly looked: boolean;
   /** How far down the plots are scrolled, in pixels. */
   readonly scroll: number;
+  /** What the scope of a live run is set to; absent until it is set. */
+  readonly scope?: ScopeSettings | undefined;
   /** Where a plot being dragged would land, shown and not yet made. */
   readonly preview: { readonly id: number; readonly place: Place } | undefined;
   /** The analyses whose run was started and have no plot made for them yet. */
@@ -83,7 +83,6 @@ const CAPACITY: Readonly<Record<PlotKind, number>> = {
   histogram: 1,
   scatter: 2,
   reflection: 0,
-  scope: 8,
 };
 
 /** The fields of a plot that linked plots share. */
@@ -500,8 +499,7 @@ export class Board {
     plot: PlotState,
     width: number,
   ): Card {
-    // A scope takes the whole width: its controls stand in a line over and under its screen.
-    const place = Board.free(board.cards, kind === "scope" ? COLUMNS : width, ADDED.height);
+    const place = Board.free(board.cards, width, ADDED.height);
     const card: Card = { ...plot, id, analysis, kind, title: "", place, linked: true, bins: 40, chart: "smith" };
     const other = board.cards.find((each) => each.linked && each.analysis === analysis);
     return other === undefined ? card : Board.following(card, other);

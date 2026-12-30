@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
-use crate::results::manifest::Manifest;
 use crate::results::reader::ResultReader;
 
 /// The rows read at a time.
@@ -68,6 +67,8 @@ pub struct AutoQuery {
     pub run: String,
     /// The columns.
     pub columns: Vec<usize>,
+    /// The earliest place of the scale that is measured.
+    pub since: f64,
 }
 
 /// What the last rows hold.
@@ -174,19 +175,9 @@ impl Slope {
 }
 
 impl ResultReader {
-    /// The folder of the result of `analysis` of the project at `directory`, when it is still the run `run`.
-    fn folder_of(directory: &Path, analysis: &str, run: &str) -> Result<PathBuf, Refusal> {
-        let folder = ResultFolder::of(directory, analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
-        Ok(folder)
-    }
-
     /// The place of the scale of the last crossing `query` asks for; none where there is none.
     pub fn trigger(&self, query: &TriggerQuery) -> Result<Option<f64>, Refusal> {
-        let folder = ResultReader::folder_of(&query.directory, &query.analysis, &query.run)?;
+        let folder = ResultReader::named(&query.directory, &query.analysis, &query.run)?.0;
         let files = Columns::open(&folder, &[query.column])?;
         let mut end = files.past(query.before)?;
         while end > 1 {
@@ -218,9 +209,9 @@ impl ResultReader {
 
     /// What the last rows of the columns of `query` hold.
     pub fn auto(&self, query: &AutoQuery) -> Result<Auto, Refusal> {
-        let folder = ResultReader::folder_of(&query.directory, &query.analysis, &query.run)?;
+        let folder = ResultReader::named(&query.directory, &query.analysis, &query.run)?.0;
         let files = Columns::open(&folder, &query.columns)?;
-        let first = files.rows.saturating_sub(AUTO_ROWS);
+        let first = files.past(query.since)?.max(files.rows.saturating_sub(AUTO_ROWS));
         let mut spans = Vec::new();
         let mut period = None;
         for (number, column) in files.values.iter().enumerate() {

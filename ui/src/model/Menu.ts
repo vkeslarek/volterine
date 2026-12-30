@@ -104,15 +104,7 @@ export class Menu {
       },
     };
     const known = actions.some((action) => action.id === "duplicate") ? [...actions, copy] : actions;
-    const scope: MenuEntry = {
-      label: "Scope",
-      key: "",
-      act: () => {
-        studio.results.scopeSelected();
-      },
-    };
-    const run = Results.shown(States.active(state))?.analysis === "transient" ? [scope] : [];
-    return Results.plottable(state) === undefined ? known : [plot, ...run, ...known];
+    return Results.plottable(state) === undefined ? known : [plot, ...known];
   }
 
   /** The entries over the empty sheet. */

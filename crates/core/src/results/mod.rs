@@ -28,10 +28,34 @@ pub mod table;
 
 use std::path::{Path, PathBuf};
 
+use crate::piperine::RunOrder;
+
 /// The folder of the results of a project.
 pub struct ResultFolder;
 
 impl ResultFolder {
+    /// The folder of a live run, which stands beside the results and is none of them.
+    pub const LIVE: &'static str = "live";
+
+    /// The name of the folder that the run `order` writes its result in.
+    pub fn name_of(order: &RunOrder) -> &str {
+        match order.endless {
+            Some(_) => ResultFolder::LIVE,
+            None => &order.analysis,
+        }
+    }
+
+    /// Removes the files of rows that are in `folder` itself.
+    pub fn drop_columns(folder: &Path) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(folder)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|extension| extension == "f64") {
+                std::fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The folder of all results of the project at `project`.
     pub fn root(project: &Path) -> PathBuf {
         project.join("target").join("results")

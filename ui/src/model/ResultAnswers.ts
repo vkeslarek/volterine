@@ -155,6 +155,11 @@ export class ResultAnswers {
     return json.field("results").list((each) => ResultAnswers.summary(each));
   }
 
+  /** The live run of a project, when there is one. */
+  public static live(json: Json): ResultSummary | undefined {
+    return json.field("live").optional((each) => ResultAnswers.summary(each));
+  }
+
   /** The parts of an operating point. */
   public static operating(json: Json): OperatingParts {
     const currents = json.field("parts").list((part) => {

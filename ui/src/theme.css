@@ -2974,12 +2974,6 @@ rect.mark.terminal {
   font-size: 1.35em;
 }
 
-.run-endless {
-  display: flex;
-  gap: var(--s2);
-  align-items: center;
-}
-
 .run-clock {
   white-space: nowrap;
 }
@@ -2987,40 +2981,113 @@ rect.mark.terminal {
 .scope {
   display: flex;
   flex: 1;
-  flex-direction: column;
   gap: var(--s2);
   min-height: 0;
-  min-width: 0;
+  padding: var(--s2);
 }
 
-.scope-tools,
-.scope-channels {
+.scope-display {
+  display: flex;
+  flex: 1;
+  flex-flow: row wrap;
+  min-width: 0;
+  min-height: 0;
+  align-content: stretch;
+}
+
+.scope-values {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 64px;
+  padding-right: var(--s2);
+  text-align: right;
+  font-size: 11px;
+}
+
+.scope-holder {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 80px;
+}
+
+.scope-screen {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 1px solid currentcolor;
+  touch-action: none;
+}
+
+.scope-empty {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  pointer-events: none;
+}
+
+.scope-times {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding-left: 64px;
+  font-size: 11px;
+}
+
+.scope-lane {
+  display: flex;
+  width: 100%;
+  height: 24px;
+}
+
+.scope-lane span {
+  width: 64px;
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.scope-lane svg {
+  flex: 1;
+  height: 100%;
+}
+
+.scope-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  width: 250px;
+  overflow-y: auto;
+}
+
+.scope-row,
+.scope-steps {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.scope-row select {
+  width: auto;
+}
+
+.scope-channel {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
   align-items: center;
+  border-left: 3px solid;
+  padding-left: var(--s2);
 }
 
-.scope-steps,
-.scope-channel {
-  display: inline-flex;
-  gap: var(--s1, 4px);
-  align-items: center;
-}
-
-.scope-tools select {
-  width: auto;
-}
-
-.scope-screen {
+.scope-name {
   flex: 1;
-  min-height: 0;
-  width: 100%;
-  border: 1px solid currentcolor;
+  text-align: left;
 }
 
 .scope-screen line,
-.scope-screen path {
+.scope-screen path,
+.scope-lane path {
   fill: none;
   vector-effect: non-scaling-stroke;
 }
@@ -3030,7 +3097,8 @@ rect.mark.terminal {
   opacity: 0.2;
 }
 
-.scope-screen .trace {
+.scope-screen .trace,
+.scope-lane .trace {
   stroke-width: 1.5px;
 }
 
@@ -3043,12 +3111,12 @@ rect.mark.terminal {
 }
 
 .pace {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
   align-items: center;
-  white-space: nowrap;
 }
 
-.results-head .pace select {
+.pace select {
   width: auto;
 }

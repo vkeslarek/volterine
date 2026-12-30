@@ -170,6 +170,15 @@ impl ResultReader {
         found
     }
 
+    /// The live run of the project at `directory`, which is none of its results; `alive` while a job makes it.
+    pub fn live(&self, directory: &Path, alive: bool) -> Option<ResultSummary> {
+        let folder = ResultFolder::of(directory, ResultFolder::LIVE);
+        if !ResultFolder::manifest(&folder).exists() {
+            return None;
+        }
+        self.summary(&folder, Analysis::Transient.simulator_name(), alive).ok()
+    }
+
     /// `message` with the paths under the project at `directory` told from it.
     pub(crate) fn within(directory: &Path, message: &str) -> String {
         let root = format!("{}{}", directory.display(), std::path::MAIN_SEPARATOR);
@@ -279,6 +288,25 @@ impl ResultReader {
         Ok(stores.entry(held.to_path_buf()).or_insert(store))
     }
 
+    /// The folder and manifest of the run `run`: the result of `analysis` of the project at `directory`, or its live
+    /// run; refused when neither is that run any more.
+    pub(crate) fn named(directory: &Path, analysis: &str, run: &str) -> Result<(PathBuf, Manifest), Refusal> {
+        if analysis == Analysis::Transient.simulator_name() {
+            let folder = ResultFolder::of(directory, ResultFolder::LIVE);
+            if let Ok(Some(manifest)) = Manifest::read(&folder)
+                && manifest.run == run
+            {
+                return Ok((folder, manifest));
+            }
+        }
+        let folder = ResultFolder::of(directory, analysis);
+        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
+        if manifest.run != run {
+            return Err(Refusal::new("the result was replaced by another run"));
+        }
+        Ok((folder, manifest))
+    }
+
     /// Does `work` on the store a query names.
     pub(crate) fn with<T>(
         &self,
@@ -289,11 +317,7 @@ impl ResultReader {
         if !known {
             return Err(Refusal::new(format!("no analysis `{}`", query.analysis)));
         }
-        let folder = ResultFolder::of(&query.directory, &query.analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != query.run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
+        let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
         let mut stores = self.stores();
         work(ResultReader::current(&mut stores, &folder, manifest, &self.counted)?)
     }

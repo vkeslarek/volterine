@@ -54,17 +54,7 @@ impl Settings<'_> {
     fn endless(&mut self, order: &mut RunOrder) {
         let Some(stop) = order.stop else { return };
         order.max_step = order.max_step.or(Some(stop / RUN_PARTS));
-        let typed = self.design.run.transient.keep.trim();
-        let keep = if typed.is_empty() {
-            Some(stop * STRETCHES_KEPT)
-        } else {
-            self.number(typed, "keep the last", "s")
-        };
-        if keep.is_some_and(|keep| keep <= 0.0) {
-            let message = format!("Run setting `keep the last`: `{typed}` must be longer than no time");
-            self.issues.push(Issue::sheet(message));
-        }
-        order.endless = keep;
+        order.endless = Some(stop * STRETCHES_KEPT);
     }
 
     /// The fast step of a fast transient of `stop` seconds.
@@ -107,7 +97,7 @@ impl Settings<'_> {
                     order.max_step = automatic.step;
                     self.issues.extend(automatic.problem.map(Issue::sheet));
                 }
-                if settings.transient.endless {
+                if settings.transient.live {
                     self.endless(&mut order);
                 }
                 if settings.transient.fast {

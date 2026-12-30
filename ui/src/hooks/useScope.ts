@@ -1,135 +1,154 @@
-/** What a scope does with its result: the look at the screen as the rows come, and auto-set. */
+/** What the scope does with its run: the look at the screen as the rows come, and auto-set. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Board, type Card } from "../model/Board";
-import { Curves } from "../model/Curve";
-import { Legend, type LegendEntry } from "../model/Legend";
-import type { ResultSummary, Signal } from "../model/ResultAnswers";
+import { Instrument, type Channel } from "../model/Instrument";
+import { Quantity } from "../model/Quantity";
+import type { ResultSummary } from "../model/ResultAnswers";
 import { Scope, type ScopeSettings, type Screen } from "../model/Scope";
+import type { Drawn } from "../model/State";
 import type { Trace } from "../plot/Trace";
 import { useStudio } from "./useStudio";
 import { useSubjects } from "./useSubjects";
 
-/** One channel of a scope. */
-export interface Channel {
-  readonly key: string;
-  readonly name: string;
-  readonly signal: Signal;
-  readonly colour: number;
-}
-
-/** A screen as fetched: its stretch and a trace for each channel. */
+/** A screen as fetched: its stretch and a trace for each channel, by key. */
 export interface Picture {
   readonly screen: Screen;
-  readonly traces: readonly Trace[];
+  readonly traces: ReadonlyMap<string, Trace>;
 }
 
-/** The channels of `card` that the result has. */
-export function useChannels(summary: ResultSummary, card: Card): readonly Channel[] {
+/** What the scope of a tab is made of. */
+export interface ScopeView {
+  readonly summary: ResultSummary | undefined;
+  readonly settings: ScopeSettings;
+  readonly channels: readonly Channel[];
+  /** Seconds a division, and the most offered. */
+  readonly per: number;
+  readonly most: number;
+  /** The stretch the run goes at a time: enough rows for auto-set. */
+  readonly stretch: number;
+  readonly held: Screen | undefined;
+}
+
+/** The scope of `tab`. */
+export function useScope(tab: Drawn): ScopeView {
   const subjects = useSubjects();
-  return Legend.each(card.curves, summary.signals, subjects).flatMap((entry: LegendEntry) => {
-    const { curve, name, signal } = entry;
-    return signal === undefined ? [] : [{ key: Curves.key(curve), name, signal, colour: curve.colour }];
-  });
+  const { live: summary, held, board } = tab.results;
+  const settings = board.scope ?? Scope.NEW;
+  const stretch = Quantity.read(tab.design.run.transient.stop) ?? 1e-3;
+  const channels = Instrument.channels(summary, settings, subjects);
+  return {
+    summary,
+    settings,
+    channels,
+    per: Scope.per(settings, stretch),
+    most: Scope.slowest(stretch),
+    stretch,
+    held,
+  };
 }
 
-/** Changes what the scope `card` is set to. */
-export function useScopeSet(card: Card): (change: (old: ScopeSettings) => ScopeSettings) => void {
-  const studio = useStudio();
-  const { id } = card;
-  return useCallback(
-    (change) => {
-      studio.results.arrange((board) =>
-        Board.changed(board, id, (old) => ({ ...old, scope: change(old.scope ?? Scope.NEW) })),
-      );
-    },
-    [studio, id],
-  );
-}
-
-/** Auto-set of the channels, the trigger's first; also done by itself while a channel has no scale. */
+/**
+ * Auto-set, of every channel and of the time when asked whole. It is also done by itself for the channels that have no
+ * scale yet, once enough rows came: the run stopped, or it went a stretch and for a while, so that what it starts with is
+ * behind. What has a scale changes only by the person.
+ */
 export function useAutoSet(
-  summary: ResultSummary,
-  card: Card,
+  view: ScopeView,
   directory: string,
-  channels: readonly Channel[],
+  running: boolean,
+  settled: boolean,
 ): () => Promise<void> {
   const studio = useStudio();
-  const set = useScopeSet(card);
-  const settings = card.scope ?? Scope.NEW;
-  const latest = useRef({ summary, channels, settings });
+  const latest = useRef(view);
   useEffect(() => {
-    latest.current = { summary, channels, settings };
-  }, [summary, channels, settings]);
-  const auto = useCallback(async () => {
-    const now = latest.current;
-    const source = now.channels.find((each) => each.key === now.settings.source) ?? now.channels[0];
-    const { reach } = now.summary;
-    if (reach === undefined || source === undefined) {
-      return;
-    }
-    const ordered = [source, ...now.channels.filter((each) => each !== source)];
-    const columns = ordered.map((each) => each.signal.column);
-    const measured = await studio.results.auto(directory, now.summary, columns);
-    const keys = ordered.map((each) => each.key);
-    set((old) => Scope.auto({ ...old, source: source.key }, keys, measured, reach));
-  }, [studio, directory, set]);
-  const unset = summary.reach !== undefined && channels.some((each) => settings.channels[each.key] === undefined);
-  const columns = channels.map((each) => each.signal.column).join(" ");
+    latest.current = view;
+  }, [view]);
+  const auto = useCallback(
+    async (whole: boolean) => {
+      const { summary, settings, channels, most, stretch } = latest.current;
+      const analog = channels.filter((each) => !each.digital);
+      const source = analog.find((each) => each.key === settings.source) ?? analog[0];
+      if (summary === undefined || source === undefined) {
+        return;
+      }
+      const ordered = [source, ...analog.filter((each) => each !== source)];
+      const columns = ordered.map((each) => each.signal.column);
+      const measured = await studio.results.auto(directory, summary, columns, Scope.since(summary.reach, stretch));
+      const keys = ordered.map((each) => each.key);
+      studio.results.instrument.set((old) => Scope.auto({ ...old, source: source.key }, keys, measured, most, whole));
+    },
+    [studio, directory],
+  );
+  const { summary, settings, channels, stretch } = view;
+  const unset = channels.filter((each) => !each.digital && settings.channels[each.key] === undefined);
+  // The first scale of the scope sets the time too.
+  const fresh = Object.keys(settings.channels).length === 0;
+  const [first = 0, last = 0] = summary?.reach ?? [];
+  const enough = summary?.reach !== undefined && last > first && (!running || (settled && last >= stretch));
+  const asked = enough ? unset.map((each) => each.key).join(" ") : "";
   useEffect(() => {
-    if (unset) {
-      void auto();
+    // The channels without a scale alone ask it: the rows that come do not.
+    if (asked !== "") {
+      void auto(fresh);
     }
-    // The channels alone ask it anew: the rows that come do not.
-  }, [unset, columns, auto]);
-  return auto;
+  }, [asked, fresh, auto]);
+  return useCallback(() => auto(true), [auto]);
 }
 
-/** The screen of the scope `card`, `width` pixels wide, looked at anew as rows come and as it is set. */
-export function useScreen(
-  summary: ResultSummary,
-  card: Card,
-  directory: string,
-  channels: readonly Channel[],
-  width: number,
-): Picture | undefined {
+/** The screen, `width` pixels wide, looked at anew as rows come and as it is set; a held one stays as it was. */
+export function useScreen(view: ScopeView, directory: string, width: number): Picture | undefined {
   const studio = useStudio();
-  const set = useScopeSet(card);
-  const { held, level, slope, single, source, per: chosen } = card.scope ?? Scope.NEW;
-  const { reach } = summary;
-  const per = reach === undefined ? 1e-6 : Scope.per(card.scope ?? Scope.NEW, reach);
+  const { summary, settings, channels, per, held } = view;
+  const { level, slope, single } = settings;
   const columns = channels.map((each) => each.signal.column).join(" ");
-  const column = (channels.find((each) => each.key === source) ?? channels[0])?.signal.column;
+  const analog = channels.filter((each) => !each.digital);
+  const column = (analog.find((each) => each.key === settings.source) ?? analog[0])?.signal.column;
+  const run = summary?.run;
+  // A screen that is held is not looked at again for the rows that come.
+  const reached = held === undefined ? summary?.reach?.[1] : undefined;
+  const latest = useRef(view);
   const [picture, setPicture] = useState<Picture | undefined>(undefined);
   const asked = useRef(0);
   const shown = useRef(0);
   useEffect(() => {
-    if (reach === undefined || column === undefined || width === 0) {
+    latest.current = view;
+  }, [view]);
+  useEffect(() => {
+    const now = latest.current;
+    const read = now.summary;
+    if (read?.reach === undefined || width === 0 || columns === "") {
       return;
     }
     const turn = (asked.current += 1);
+    const last = read.reach[1];
     const look = async () => {
       let screen = held;
       if (screen === undefined) {
-        const search = Scope.search(per, reach[1]);
-        const fired = await studio.results.trigger(directory, summary, { column, level, slope, ...search });
-        screen = Scope.screen(per, reach[1], fired);
+        const search = { column: column ?? 0, level, slope, ...Scope.search(per, last) };
+        const fired = column === undefined ? undefined : await studio.results.trigger(directory, read, search);
+        screen = Scope.screen(per, last, fired);
       }
-      const wanted = columns.split(" ").map(Number);
-      const traces = await studio.results.traces(directory, summary, wanted, screen, Math.round(width));
+      const wanted = now.channels.map((each) => each.signal.column);
+      const traces = await studio.results.traces(directory, read, wanted, screen, Math.round(width));
       // A later look may have come back first.
       if (turn > shown.current) {
         shown.current = turn;
-        setPicture({ screen, traces });
+        const found = new Map(
+          now.channels.flatMap((each, place) => {
+            const trace = traces[place];
+            return trace === undefined ? [] : [[each.key, trace] as const];
+          }),
+        );
+        setPicture({ screen, traces: found });
         if (single && held === undefined && screen.fired !== undefined) {
-          const fired = screen;
-          set((old) => ({ ...old, held: fired, single: false }));
+          studio.results.instrument.set((old) => ({ ...old, single: false }));
+          studio.results.instrument.hold(screen);
         }
       }
     };
     // A run replaced or a folder left behind between two looks: the next one finds the new.
     look().catch(() => undefined);
-  }, [studio, directory, summary, reach, columns, column, per, chosen, held, level, slope, single, width, set]);
+  }, [studio, directory, run, reached, columns, column, per, held, level, slope, single, width]);
   return picture;
 }

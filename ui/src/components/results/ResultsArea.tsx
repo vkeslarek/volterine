@@ -6,6 +6,7 @@ import { useTab } from "../../hooks/useTab";
 import { Plot } from "../../model/Plot";
 import { PlotLayout } from "../../model/PlotLayout";
 import { Results } from "../../model/Results";
+import { LiveScope } from "../scope/LiveScope";
 import { BoardGrid } from "./BoardGrid";
 import { Divider } from "./Divider";
 import { NoResult } from "./NoResult";
@@ -27,11 +28,13 @@ export function ResultsArea() {
   if (!visible || tab === undefined) {
     return null;
   }
-  const summary = Results.shown(tab);
+  const { instrument } = tab.results;
+  const summary = instrument ? undefined : Results.shown(tab);
   const readable = summary !== undefined && summary.gone === undefined;
   const op = summary?.analysis === "op";
   // The board stands for every analysis that has curves, and over the whole window for all the plots it holds.
   const boarded =
+    !instrument &&
     !op &&
     (tab.results.board.cards.some((card) => area.full || card.analysis === summary?.analysis) ||
       (summary?.signals.length ?? 0) > 0);
@@ -48,7 +51,8 @@ export function ResultsArea() {
       <ResultsHead tab={tab} />
       {readable && !op && summary.signals.length > 0 ? <ToolRow tab={tab} holds={setExports} /> : null}
       <RunFaults />
-      {summary === undefined ? <NoResult /> : null}
+      {instrument ? <LiveScope key={tab.directory} tab={tab} /> : null}
+      {summary === undefined && !instrument ? <NoResult /> : null}
       {readable && summary.analysis === "op" ? <OperatingPoint summary={summary} /> : null}
       {boarded || (readable && !op) ? (
         <div className="results-body">

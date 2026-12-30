@@ -18,8 +18,7 @@ export function RunDialog() {
     return null;
   }
   const timed = Forms.ticked(tab.design.run).includes("transient");
-  const until = tab.design.run.transient.endless === true ? "until Stop" : span;
-  const simulates = timed && until !== undefined && until !== "" ? `Simulates ${until}` : undefined;
+  const simulates = timed && span !== undefined && span !== "" ? `Simulates ${span}` : undefined;
   return (
     <Modal
       title={`Run ${States.title(tab.directory)}`}

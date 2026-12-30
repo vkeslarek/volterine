@@ -13,11 +13,22 @@ describe("a scope", () => {
     ]);
   });
 
-  it("is set by itself to a few periods, or to the last hundredth of the run with none", () => {
+  it("is set by itself to a few periods, and gives a later channel a scale of its own alone", () => {
     const measured = { spans: [[-1, 3], undefined], period: 1e-3 } as const;
-    const set = Scope.auto(Scope.NEW, ["a", "b"], measured, [0, 1]);
+    const set = Scope.auto(Scope.NEW, ["a", "b"], measured, 1, true);
     expect([set.per, set.level, set.channels["a"]]).toEqual([2e-4, 1, { per: 1, at: 1 }]);
-    expect(Scope.auto(Scope.NEW, ["a"], { spans: [[2, 2]], period: undefined }, [0, 1]).per).toBe(1e-3);
+    const later = {
+      spans: [
+        [0, 1],
+        [0, 60],
+      ],
+      period: 7,
+    } as const;
+    const added = Scope.auto(set, ["a", "c"], later, 1, false);
+    expect([added.per, added.channels["a"], added.channels["c"]?.per]).toEqual([2e-4, { per: 1, at: 1 }, 10]);
+    // The slowest time a division leaves a screen and one to look back of the ten stretches a live run keeps.
+    expect([Scope.slowest(1e-3), Scope.per(Scope.NEW, 1e-3), Scope.per(set, 1e-4)]).toEqual([5e-4, 1e-4, 5e-5]);
+    expect(Scope.auto(Scope.NEW, ["a"], later, 0.5, true).per).toBe(0.5);
   });
 
   it("shows ten divisions about its trigger, the last ten with none, and says what is gone", () => {
@@ -26,5 +37,6 @@ describe("a scope", () => {
     expect(Scope.screen(1, 100, undefined)).toEqual({ from: 90, to: 100 });
     expect(Scope.said({ from: 90, to: 100 }, undefined)).toBe("no trigger");
     expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, 1.2)).toContain("no longer kept");
+    expect(Scope.moved({ from: 4, to: 6 }, -10, { from: 1, to: 9 })).toEqual({ from: 1, to: 3 });
   });
 });

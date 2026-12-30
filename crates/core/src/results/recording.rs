@@ -30,7 +30,7 @@ const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
 pub const DISK_FLOOR: u64 = 2 << 30;
 
 /// The most rows a run that goes until it is stopped keeps, however long a time it was asked to keep.
-const MOST_KEPT: usize = 4_000_000;
+const MOST_KEPT: usize = 1_000_000;
 
 /// One signal to record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,8 +149,8 @@ impl ResultRecorder {
         });
         let short = ShortLevels::of(order.fast_step, &recording.signals);
         ResultRecorder {
-            base: ResultFolder::base(project, &order.analysis),
-            folder: ResultFolder::base(project, &order.analysis),
+            base: ResultFolder::base(project, ResultFolder::name_of(order)),
+            folder: ResultFolder::base(project, ResultFolder::name_of(order)),
             moves: 0,
             recording,
             start: HeldStart {
@@ -282,10 +282,12 @@ impl ResultRecorder {
         std::fs::write(&named, (self.moves + 1).to_string())
             .and_then(|()| std::fs::rename(&named, ResultFolder::current(&self.base)))
             .map_err(|error| self.disk_fault(error))?;
-        // The folder before the one just left goes; what is in the base itself goes file by file with the next run.
+        // The folder before the one just left goes; of the base, its columns do.
         if self.moves > 1 {
             std::fs::remove_dir_all(self.base.join((self.moves - 1).to_string()))
                 .map_err(|error| self.disk_fault(error))?;
+        } else if self.moves == 1 {
+            ResultFolder::drop_columns(&self.base).map_err(|error| self.disk_fault(error))?;
         }
         self.moves += 1;
         self.folder = next;

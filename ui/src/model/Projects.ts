@@ -239,7 +239,8 @@ export class Projects {
     // A board that could not be read is left on disk until the person makes one of their own.
     const changed = Board.dirty(board);
     const unread = board.file === "broken" || board.file === "newer";
-    const written = changed || (!unread && (board.file !== "none" || board.cards.length > 0));
+    const written =
+      changed || (!unread && (board.file !== "none" || board.cards.length > 0 || board.scope !== undefined));
     const replaceBoard = this.replacing.delete(directory);
     const plots = written ? { board: BoardDocument.whole(board), boardChanged: changed, replaceBoard } : {};
     const answer = await this.backend.call("save_project", { directory, design, ...plots });
@@ -256,7 +257,8 @@ export class Projects {
       return;
     }
     const now = results.board;
-    const looked = now.looked && (now.cards !== board.cards || now.scroll !== board.scroll);
+    const looked =
+      now.looked && (now.cards !== board.cards || now.scroll !== board.scroll || now.scope !== board.scope);
     const saved = { ...now, saved: board.revision, looked, file: "read" as const };
     this.store.update({ results: { ...results, board: saved } }, directory);
   }

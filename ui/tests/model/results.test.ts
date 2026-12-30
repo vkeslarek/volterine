@@ -9,6 +9,8 @@ import { Curves, type CurveName } from "../../src/model/Curve";
 import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
 import { Subjects } from "../../src/model/Subjects";
+import { Instrument } from "../../src/model/Instrument";
+import { Scope } from "../../src/model/Scope";
 import { Plot } from "../../src/model/Plot";
 import { Measures } from "../../src/model/Measures";
 import { OverlayMarks } from "../../src/model/Overlay";
@@ -255,6 +257,17 @@ describe("a curve", () => {
     expect([now.name(vout), now.name(out)]).toEqual(["output", "filtered"]);
     const relabelled = { ...Drawn.design, labels: [] };
     expect(Drawn.subjects(relabelled).name(out)).toBe(`${Drawn.design.components[0]?.name ?? ""}.n`);
+  });
+
+  it("of each probe is a channel of the scope by itself, until it is taken off", () => {
+    const summary = Results.of(signals);
+    const channels = (removed: string[]) => Instrument.channels(summary, { ...Scope.NEW, removed }, subjects);
+    const all = channels([]);
+    expect(all.map((each) => [each.name, each.digital])).toEqual([
+      ["vout", false],
+      ["iout", false],
+    ]);
+    expect(channels([all[0]?.key ?? ""]).map((each) => each.name)).toEqual(["iout"]);
   });
 
   it("of a current probe goes on when its part is renamed", () => {

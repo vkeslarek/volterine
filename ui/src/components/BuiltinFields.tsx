@@ -16,11 +16,10 @@ export function BuiltinFields(props: { settings: RunSettings }) {
   };
   const { dc, ac, transient } = settings;
   if (settings.analysis === "transient") {
-    const endless = transient.endless === true;
     return (
       <div className="run-fields">
         <TextField
-          label={endless ? "goes on by: stop time (s)" : "simulate for: stop time (s)"}
+          label="simulate for: stop time (s)"
           value={transient.stop}
           prominent
           taking={opened}
@@ -28,26 +27,6 @@ export function BuiltinFields(props: { settings: RunSettings }) {
             change({ transient: { ...transient, stop } });
           }}
         />
-        <label className="run-endless">
-          <input
-            type="checkbox"
-            checked={endless}
-            onChange={() => {
-              change({ transient: { ...transient, endless: !endless } });
-            }}
-          />
-          until I press Stop
-        </label>
-        {endless ? (
-          <TextField
-            label="keep the last (s)"
-            value={transient.keep ?? ""}
-            placeholder="ten times the stop time"
-            commit={(keep) => {
-              change({ transient: { ...transient, keep } });
-            }}
-          />
-        ) : null}
         <FastFields settings={settings} />
       </div>
     );

@@ -10,7 +10,10 @@ export function RunClock() {
       ? state.run.status.pausedAt
       : undefined,
   );
-  const summary = tab?.results.list.find((each) => each.analysis === "transient");
+  const summary =
+    tab?.results.instrument === true
+      ? tab.results.live
+      : tab?.results.list.find((each) => each.analysis === "transient");
   const said = summary === undefined ? undefined : RunWords.clock(summary, held);
   return said === undefined ? null : (
     <span className="run-clock mono" aria-label="Simulated time">

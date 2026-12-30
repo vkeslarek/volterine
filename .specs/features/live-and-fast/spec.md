@@ -57,11 +57,12 @@ check, and offers **Run precisely**, for the whole run or for the stretch one is
 
 - The application follows one run at a time: a run started in another project stops the run of the first, which keeps
   its rows (VL-19 asks that only a run of the same project would).
-- A run until Stop never ends by itself: analyses ticked after the transient wait for it, and Stop leaves them not run.
-- What a run until Stop keeps is dropped in blocks: it holds between once and twice the time asked, at least some
-  16 000 rows and at most 8 000 000.
-- A scope is opened from a selected net or part, or from Add plot; a selected probe offers none yet (VL-41). Its
-  channels are scaled by buttons, not by the wheel (VL-42). It says nothing of a fast run yet (VL-46).
+- A live run keeps the last ten stretches of the stop time of the setup, and between once and twice that on disk; a
+  stretch whose ten would hold more than 2 000 000 rows keeps fewer.
+- A live run records what a run records: a net it does not record cannot be added while it runs.
+- A click on the dot where wires meet starts a wire, in Live as elsewhere: a channel is added by a click on the wire
+  away from it.
+- The scope says nothing of the smallest detail of a fast run beyond the mark Fast of the area (VL-46).
 
 ## Assumptions
 

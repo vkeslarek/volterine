@@ -153,6 +153,16 @@ export class Runner {
     }
   }
 
+  /** Starts a live run: the transient, going until it is stopped, on its scope; or stops the one that goes. */
+  public async live(): Promise<void> {
+    const { run } = this.store.get();
+    if (run?.live === true && States.busy(run)) {
+      await this.stop();
+      return;
+    }
+    await this.start("start_run", ["transient"], false, true);
+  }
+
   /**
    * Saves and starts a run, or a check, and follows it to its end in the results area; the dialog closes. A run under
    * way is ended first. A run does `again` when it is given, else the ticked analyses one after the other: the fault of
@@ -162,6 +172,7 @@ export class Runner {
     command: "start_run" | "start_check",
     again?: readonly ResultAnalysis[],
     precise = false,
+    live = false,
   ): Promise<void> {
     const directory = this.store.get().active;
     const tab = this.store.tab();
@@ -178,7 +189,8 @@ export class Runner {
     let elapsed = 0;
     this.store.update({ found: undefined, judged: true }, directory);
     for (const [place, analysis] of queue.entries()) {
-      const status = await this.one(directory, command, analysis, place === 0, precise);
+      const way = { precise, live };
+      const status = await this.one(directory, command, analysis, place === 0, way);
       // Replaced by another run, or refused as a whole: the rest is not done.
       if (status === undefined) {
         return;
@@ -244,10 +256,11 @@ export class Runner {
     command: "start_run" | "start_check",
     again: ResultAnalysis | undefined,
     first: boolean,
-    precise: boolean,
+    way: { readonly precise: boolean; readonly live: boolean },
   ): Promise<JobStatus | undefined> {
     const checking = command === "start_check";
-    const asked = { directory, checking, analysis: undefined, job: undefined, status: undefined };
+    const { precise, live } = way;
+    const asked = { directory, checking, live, analysis: undefined, job: undefined, status: undefined };
     this.store.set({ run: asked, notice: undefined, dialog: { kind: "none" } });
     this.editing.releaseWire();
     this.results.area({ open: true });
@@ -258,20 +271,24 @@ export class Runner {
         return;
       }
       const named = again === undefined ? { directory } : { directory, analysis: again };
-      const asking = { ...named, ...this.wide(), ...(precise ? { precise } : {}) };
+      const asking = { ...named, ...this.wide(), ...(precise ? { precise } : {}), ...(live ? { live } : {}) };
       const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.store.get().run !== asked) {
         await this.backend.call("cancel_job", { job });
         return;
       }
-      this.store.set({ run: { directory, checking, analysis, job, status: undefined } });
-      if (analysis !== undefined) {
+      this.store.set({ run: { directory, checking, live, analysis, job, status: undefined } });
+      if (analysis !== undefined && !live) {
         this.results.expect(analysis, directory);
       }
       // The one time the run changes what is in view: in its own project, at its start.
       if (analysis !== undefined && first) {
-        this.results.show(analysis, directory);
+        if (live) {
+          this.results.watch(directory);
+        } else {
+          this.results.show(analysis, directory);
+        }
       }
       ended = await this.follow(directory, job);
     });

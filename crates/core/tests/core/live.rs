@@ -412,10 +412,12 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     let application = Bench::application();
     let mut design = Held::design(false);
     design.run.transient.stop = "100u".to_string();
-    design.run.transient.endless = true;
-    design.run.transient.keep = "300u".to_string();
-    let directory = Bench::project(application, folder.path(), "endless", &design);
-    let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+    let directory = Bench::project(application, folder.path(), "live", &design);
+    let start = Bench::call(
+        application,
+        "start_run",
+        json!({ "directory": directory, "live": true }),
+    );
     let job = json!({ "job": start["job"] });
     // It drops its oldest rows twice over, and is still going.
     let since = Instant::now();
@@ -427,8 +429,10 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
             "results",
             json!({ "directory": directory, "design": design }),
         );
-        let found = listed["results"].get(0).cloned().unwrap_or_default();
-        if found["kept_from"].as_f64() > Some(1e-3) {
+        // A live run is none of the results of the project.
+        assert_eq!(listed["results"], json!([]), "{listed}");
+        let found = listed["live"].clone();
+        if found["kept_from"].as_f64() > Some(2e-3) {
             break found;
         }
         assert!(since.elapsed() < Duration::from_secs(120), "{listed} {answer}");
@@ -446,19 +450,22 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     });
     Bench::call(application, "stop_job", job.clone());
     Held::until(&job, |answer| answer["state"] == "cancelled");
-    let summary = Sheet::summary(&directory);
+    let ask = json!({ "directory": directory, "design": design });
+    let summary = Bench::call(application, "results", ask)["live"].clone();
     let from = summary["kept_from"].as_f64().expect("a start");
     let [first, last] = [0, 1].map(|end| summary["reach"][end].as_f64().expect("a reach"));
     assert_eq!(summary["state"], json!("stopped"), "{summary}");
     assert_eq!(first.to_bits(), from.to_bits(), "{summary}");
-    assert!(last - first >= 3e-4 && last - first < 2e-3, "{summary}");
-    let result = Bench::read(application, &directory, "transient");
-    let times = result["scale"]["values"].as_array().expect("a scale");
-    assert_eq!(times.len() as u64, summary["rows"].as_u64().expect("rows"));
+    assert!(last - first >= 1e-3 && last - first < 3e-3, "{summary}");
+    // What it dropped is gone from the disk, in every folder it wrote.
+    let kept = std::path::Path::new(&directory).join("target/results/live");
+    let bytes: u64 = Folder::bytes(&kept);
+    let rows = summary["rows"].as_u64().expect("rows");
+    assert!(bytes < 6 * 8 * 16 * rows, "{bytes} bytes of {rows} rows");
     // The scope finds the period of the sine and its last rise through the middle, on what is kept.
     let ask = json!({
         "directory": directory, "analysis": "transient", "run": summary["run"],
-        "columns": [summary["signals"][0]["column"]],
+        "columns": [summary["signals"][0]["column"]], "since": from,
     });
     let auto = Bench::call(application, "scope_auto", ask.clone());
     let period = auto["period"].as_f64().expect("a period");
@@ -482,4 +489,21 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
         "{at} {before}"
     );
     assert_eq!(crossing(from - 1e-6, 0.0), None, "what was dropped is not searched");
+}
+
+/// A folder on disk.
+struct Folder;
+
+impl Folder {
+    /// The bytes of the files under `folder`.
+    fn bytes(folder: &Path) -> u64 {
+        std::fs::read_dir(folder)
+            .expect("a folder")
+            .map(|entry| entry.expect("an entry"))
+            .map(|entry| match entry.file_type().expect("a type").is_dir() {
+                true => Folder::bytes(&entry.path()),
+                false => entry.metadata().expect("its size").len(),
+            })
+            .sum()
+    }
 }
