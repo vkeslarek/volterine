@@ -14,6 +14,8 @@ export interface FolderLine {
 export interface AboutText {
   readonly lines: readonly (readonly [string, string])[];
   readonly releases: string;
+  /** The simulator built in, in words. */
+  readonly simulator: string;
 }
 
 /** Whether the card of the first start is shown, and whether there is an entry to remove. */
@@ -52,13 +54,18 @@ export class Installation {
     return `${value.toFixed(unit === 0 ? 0 : 1)} ${UNITS[unit] ?? ""}`;
   }
 
+  /** What is said of the simulator, which is part of the program. */
+  public static simulator(answer: Json): string {
+    return `Piperine ${answer.field("simulator").text()}, built in`;
+  }
+
   /** The lines of About from the core's answer. */
   public static aboutLines(answer: Json): AboutText["lines"] {
     const compiler = answer.field("compiler").optional((each) => each.text());
     return [
       ["Volterine", answer.field("version").text()],
-      ["Piperine", answer.field("piperine").text().slice(0, 12)],
-      ["Compiler", compiler ?? "none found"],
+      ["Simulator", `${Installation.simulator(answer)} (${answer.field("piperine").text().slice(0, 12)})`],
+      ["Rust compiler", compiler ?? "none found"],
     ];
   }
 
@@ -93,7 +100,9 @@ export class Installation {
   /** What About says. */
   public async about(): Promise<AboutText> {
     const answer = await this.backend.call("about", {});
-    return { lines: Installation.aboutLines(answer), releases: answer.field("releases").text() };
+    const lines = Installation.aboutLines(answer);
+    const simulator = Installation.simulator(answer);
+    return { lines, releases: answer.field("releases").text(), simulator };
   }
 
   /** The folders and their sizes. */

@@ -69,7 +69,9 @@ impl Folder {
 pub struct About {
     /// Volterine's.
     pub version: &'static str,
-    /// The commit of Piperine built in.
+    /// The version of Piperine built in.
+    pub simulator: &'static str,
+    /// Its commit.
     pub piperine: &'static str,
     /// The compiler that builds circuits, as it names itself; none when none is found.
     pub compiler: Option<String>,
@@ -90,6 +92,7 @@ impl About {
         });
         About {
             version: env!("CARGO_PKG_VERSION"),
+            simulator: env!("VOLTERINE_PIPERINE_VERSION"),
             piperine: env!("VOLTERINE_PIPERINE_COMMIT"),
             compiler,
             releases: About::RELEASES,
