@@ -1,19 +1,111 @@
-name: CI
+name: checks
 
-# Started by hand, as Piperine's is.
+# Every push to any branch. The checks tell and forbid nothing: no rule of the repository asks for them.
 on:
+  push:
+    branches: ["**"]
   workflow_dispatch:
 
+# A newer push to a branch stops the older run.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # One compiler for every run, so that a new lint of a new release does not arrive by itself.
+  RUST_VERSION: "1.100.1"
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+# Every action is pinned to a commit; the version of the pin is written beside it.
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 26 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev
+      # The compiled dependencies, and the circuits Piperine has compiled.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/piperine
+            target
+          key: ${{ runner.os }}-check-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-check-${{ env.RUST_VERSION }}-
       # The programs embed the built front end, so it is built before any cargo step.
-      - run: cd ui && npm ci && npm run build && npm run lint && npm test
+      - run: cd ui && npm ci
+      - run: cd ui && npm run build
+      - run: cd ui && npm run lint
+      - run: cd ui && npm test
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/piperine
+            target
+          key: ${{ runner.os }}-browser-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-browser-${{ env.RUST_VERSION }}-
+      - run: cd ui && npm ci && npm run build
+      # Built here, so that no test's wait has a cold build inside it.
+      - run: cargo build -p volterine-browser
+      # With the runner's own Chrome, `rustc` and `cc`.
+      - run: cd ui && npx vitest run --config vitest.browser.config.ts --reporter=verbose
+
+  # Only that the window builds there. Allowed to fail until 0.1.1, where it becomes `check` on each system.
+  other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.system }}
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-other-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-other-${{ env.RUST_VERSION }}-
+      - run: cd ui && npm ci && npm run build
+      - run: cargo build -p volterine
