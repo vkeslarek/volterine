@@ -392,7 +392,7 @@ fn a_loop_without_ground_is_said_in_plain_words_and_marks_its_parts_and_wires() 
         .wire([23, 0, 23, 8]);
     let issue = Faults::of(drawing);
     let message = issue["message"].as_str().expect("a message");
-    assert!(message.starts_with("E0503: no path to gnd: "), "{issue}");
+    assert!(message.starts_with("These cannot be found: "), "{issue}");
     assert!(message.contains("R2.p") || message.contains("V3"), "{issue}");
     let parts: Vec<&str> = issue["parts"]
         .as_array()
@@ -404,10 +404,10 @@ fn a_loop_without_ground_is_said_in_plain_words_and_marks_its_parts_and_wires() 
         !parts.is_empty() && parts.iter().all(|part| ["V3", "R2"].contains(part)),
         "{issue}"
     );
-    assert!(
-        !message.contains("Top."),
-        "a path of the generated source is shown: {issue}"
-    );
+    assert!(issue["detail"].as_str().expect("detail").contains("E0503"), "{issue}");
+    for text in [message, issue["detail"].as_str().expect("detail")] {
+        assert!(!text.contains("Top.n"), "a made net name is shown: {issue}");
+    }
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn a_loop_of_voltage_sources_marks_both() {
         issue["message"]
             .as_str()
             .expect("a message")
-            .contains("close a loop of voltage sources"),
+            .contains("the current of V"),
         "{issue}"
     );
 }

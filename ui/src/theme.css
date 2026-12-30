@@ -1330,10 +1330,12 @@ progress {
   white-space: nowrap;
 }
 
-.status .zoom button {
+.status .zoom button,
+.scope-panel .scope-steps button {
   flex: none;
   justify-content: center;
   width: 22px;
+  height: 22px;
   padding: 0;
 }
 
