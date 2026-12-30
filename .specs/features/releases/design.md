@@ -24,7 +24,7 @@ volterine-0.1.0/
   sentence and the command for the distribution it reads in `/etc/os-release` (`apt`, `dnf`, `zypper`, `pacman`;
   otherwise the library's name), shows the same with `zenity`, `kdialog` or `xmessage` when one exists, and ends with a
   failure. Otherwise it becomes `bin/volterine-window` with `VOLTERINE_HOME` set to the folder it stands in. The
-  release links it statically and not position independent (`-C target-feature=+crt-static -C
+  release links it statically and not position independent (musl, whose licence is MIT, and `-C
   relocation-model=static`), so that it runs on any C library and is read as a program by every file manager. Its test
   tells three and more made-up systems what they lack.
 - **The program finds its folder** from `VOLTERINE_HOME`, else from its own path; with a `toolchain/` there it is
@@ -109,8 +109,8 @@ that says so, and the program starts with none.
 - **The worker**: its death is already told as a failed run; the report's place is added to that sentence.
 - **The recovery copy**: the page hands the drawing to the core when it has changed and 30 s have passed, and on
   the window's closing; the core writes `design.json.recovery` beside `design.json`; a save removes it. Opening a
-  project that has one newer than its `design.json` asks "Take what was not saved (from 14:32)?" once; either answer
-  removes it. This is the one behaviour here that touches the editor; it is a task of its own and can be cut from
+  project that has one newer than its `design.json` asks "Take what was not saved (from 14:32)?" once; "Leave it"
+  removes it, and "Take it" keeps it until the drawing is saved or the change undone. This is the one behaviour here that touches the editor; it is a task of its own and can be cut from
   0.1.0 without touching the rest.
 
 ## 7. About (RL-12)

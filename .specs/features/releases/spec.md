@@ -126,7 +126,7 @@ Piperine as it is and is what a build from source does. **Accepted (Q1).**
 | RL-14 | A tag `v<version>` pushed to the repository builds the packages. A tag that is not the version of the tree stops the build before anything else. |
 | RL-15 | The build puts the package files and one `SHA256SUMS` on a **draft** of the release. A person publishes it after the walk (RL-21). The release has no notes. |
 | RL-16 | Before the draft is made the build proves the package by itself: unpacked in a system with no Rust, no compiler and no network, the program runs one small circuit from a drawing to its numbers, in two distributions (the oldest of RL-02 and a current one). A package that fails this is not put anywhere. |
-| RL-17 | The three systems are rows of one table in the build. In 0.1.0 the row of Linux is delivered; the rows of Windows and macOS build as far as they get and stop nothing. |
+| RL-17 | In 0.1.0 the build delivers Linux, a row of the table of delivered systems; Windows and macOS build as far as they get in a job of their own that no other waits for, and become rows when they are delivered. |
 
 ### Checks on every change
 
