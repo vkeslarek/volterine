@@ -45,9 +45,10 @@ export function SheetView() {
   const layered = useView((state) => state.layered);
   // A gesture that edits, or something in the hand, works on a sharp drawing: only looking moves a painted layer.
   const editing = (gesture !== undefined && gesture.kind !== "pan") || tool !== "select";
-  const { painted, transform } = usePainted(viewport, area, !layered || editing);
-  // Every line's width follows the scale, so a change of it restyles the whole drawing: without a layer, only the
-  // drawing's transform changes while the zoom turns.
+  const sharp = !layered || editing;
+  const { painted, transform } = usePainted(viewport, area, sharp);
+  // Every line's width follows the scale, so a change of it restyles the whole drawing: where no layer is moved, only
+  // the drawing's transform changes while the zoom turns.
   const settled = useSettled(viewport?.scale() ?? STEP, STILL);
   const design = tab?.design;
   const chosen = tab?.selection;
@@ -107,7 +108,7 @@ export function SheetView() {
         <Grid viewport={painted} margin={layered ? MARGIN : 0} />
         <g
           transform={`translate(${String(painted.x)} ${String(painted.y)}) scale(${String(painted.scale())})`}
-          style={{ "--scale": layered ? painted.scale() : settled }}
+          style={{ "--scale": sharp ? settled : painted.scale() }}
         >
           <Wiring sheet={sheet} selection={selection} />
           <PlacedParts sheet={sheet} selection={selection} layer="lines" />
