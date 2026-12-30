@@ -8,8 +8,11 @@ import type { Range } from "../plot/AxisScale";
 import type { CurveName } from "./Curve";
 import { Quantity } from "./Quantity";
 
-/** By how much of itself a measured period may be off. */
-const MEASURED = 1e-3;
+/**
+ * By how much of itself a measured period may be off: what a run starts with may still fade under the first periods, which
+ * moves where each of them rises.
+ */
+const MEASURED = 1e-2;
 
 /** The divisions across and up. */
 export const DIVISIONS = { across: 10, up: 8 } as const;
