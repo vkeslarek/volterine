@@ -7,6 +7,7 @@ import { Fragment } from "../../src/model/Clipboard";
 import { DesignReader } from "../../src/model/Design";
 import { Geometry, type Point } from "../../src/model/Geometry";
 import { History } from "../../src/model/History";
+import { Installation } from "../../src/model/Installation";
 import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms } from "../../src/model/Moving";
@@ -234,6 +235,22 @@ describe("the model", () => {
       bits: 4,
     } as const;
     expect(ReadingsOrder.written({ signal: bus, value: undefined, coded: 61 })).toBe("61");
+  });
+});
+
+describe("what is installed", () => {
+  it("is said in the lines of About and of the folders", () => {
+    const about = { version: "0.1.0", piperine: "8b5e8bcb1b020942", compiler: null, releases: "https://example.org" };
+    expect(Installation.aboutLines(new Json(about))).toEqual([
+      ["Volterine", "0.1.0"],
+      ["Piperine", "8b5e8bcb1b02"],
+      ["Compiler", "none found: Piperine fetches its own at the first run"],
+    ]);
+    const folders = [
+      { name: "Cache", path: "/c", bytes: 21_500_000 },
+      { name: "Settings", path: "/s", bytes: 312 },
+    ];
+    expect(Installation.folderLines(new Json(folders)).map((each) => each.size)).toEqual(["21.5 MB", "312 B"]);
   });
 });
 

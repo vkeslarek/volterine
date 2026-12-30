@@ -17,6 +17,7 @@ mod edges;
 pub mod expression;
 pub mod generator;
 mod identities;
+pub mod installation;
 pub mod issue;
 pub mod kept_names;
 pub mod library;

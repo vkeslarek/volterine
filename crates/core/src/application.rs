@@ -17,6 +17,7 @@ use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::expression::function::FUNCTIONS;
 use crate::generator::{GeneratedSource, Generator};
+use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
 use crate::model_readings::{ModelReadings, ValuesState};
@@ -262,6 +263,10 @@ impl Application {
             "toolchain" => Application::answer(&Toolchain::look()),
             "list_folders" => self.list_folders(arguments.directory),
             "settings" => self.kept_settings(),
+            "about" => Application::answer(&About::here()),
+            "folders" => Application::answer(&Folder::all(&self.places, self.offered_folder())),
+            "empty_cache" => self.empty_cache(),
+            "open_releases" => About::open_releases().map(|()| json!({})),
             "keep_settings" => self.keep_settings(&Arguments::need(arguments.settings, "settings")?),
             _ => Err(Refusal::new(format!("no command `{name}`"))),
         }
@@ -620,6 +625,17 @@ impl Application {
     fn close_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let directory = Arguments::folder(arguments.directory, "directory")?;
         self.end_readings(&mut self.readings(), &directory);
+        Ok(json!({}))
+    }
+
+    /// Removes the compiled circuits, which a run in course needs.
+    fn empty_cache(&self) -> Result<Value, Refusal> {
+        if self.any_run() {
+            return Err(Refusal::new(
+                "a run is going on: stop it or wait for its end, then empty the cache",
+            ));
+        }
+        Folder::empty_cache(&self.places)?;
         Ok(json!({}))
     }
 

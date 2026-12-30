@@ -7,6 +7,7 @@ import type { Backend } from "./Backend";
 import { Computing } from "./Computing";
 import { Editing } from "./Editing";
 import { Exporting } from "./Exporting";
+import { Installation } from "./Installation";
 import { Keeping } from "./Keeping";
 import { Keyboard } from "./Keyboard";
 import { Pointing } from "./Pointing";
@@ -34,6 +35,8 @@ export class Studio {
   public readonly projects: Projects;
   /** What is kept between windows. */
   public readonly keeping: Keeping;
+  /** What is installed and kept on the machine. */
+  public readonly installation: Installation;
   /** The runs. */
   public readonly runner: Runner;
   /** The results. */
@@ -57,6 +60,7 @@ export class Studio {
     this.editing = new Editing(this.store, edits);
     this.projects = new Projects(this.store, backend, this.editing, edits);
     this.keeping = new Keeping(this.store, backend, this.projects);
+    this.installation = new Installation(backend);
     this.results = new Results(this.store, backend, this.projects);
     this.computing = new Computing(backend);
     this.exporting = new Exporting(backend, this.projects);
