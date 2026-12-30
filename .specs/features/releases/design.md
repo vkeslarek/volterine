@@ -189,5 +189,5 @@ No test fetches the real compiler; only the release build does.
 Checks (`ci.yml`) first and alone: it needs nothing else and guards the rest. Then `Places` and the settings, the
 version, the crash report. Then the packager and `--self-test`, which need A1 in the pinned Piperine to pass RL-16;
 until then `prove` runs with a `cc` installed in the container and says so. The menu entry, the card and the new
-version line can be written beside them. The recovery copy last. Then one tag on a fork or a tag that is deleted
-after (`v0.1.0-rc.1` builds a draft that is thrown away) to see the whole once before the real one.
+version line can be written beside them. The recovery copy last. Then a rehearsal: a branch whose version is `0.1.0-rc.1` and its tag, which build a draft that is thrown away with
+the tag, to see the whole once before the real one.
