@@ -4,11 +4,56 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Locator } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { Quantity } from "../../src/model/Quantity";
 import { Bench } from "./Bench";
 
 const bench = new Bench();
+
+/** What these tests read of the scope of a live run and do on it. */
+class Live {
+  /** The screen. */
+  public static screen(): Locator {
+    return bench.results.getByRole("img", { name: "Scope screen" });
+  }
+
+  /** Where the screen starts. */
+  public static async from(): Promise<number> {
+    return Number(await Live.screen().getAttribute("data-from"));
+  }
+
+  /** How wide the screen is, and where across it the trigger is, read at one instant: it moves between two readings. */
+  public static async shape(): Promise<[number, number]> {
+    const [from = 0, to = 0, fired = 0] = await Live.screen().evaluate((each) =>
+      ["from", "to", "fired"].map((name) => Number(each.getAttribute(`data-${name}`))),
+    );
+    return [Number((to - from).toPrecision(6)), Number(((fired - from) / (to - from)).toPrecision(6))];
+  }
+
+  /** The button `name` of the main bar. */
+  public static top(name: string): Locator {
+    return bench.page.getByRole("banner").getByRole("button", { name, exact: true });
+  }
+
+  /** Presses the button `name` of the scope. */
+  public static press(name: string): Promise<void> {
+    return bench.results.getByRole("button", { name, exact: true }).click();
+  }
+
+  /** A sine of 1 kHz run live in a new project, until auto-set chose two periods of it across the screen. */
+  public static async begun(name: string): Promise<void> {
+    await bench.newProject(name);
+    await bench.lowPass("Sine voltage");
+    await Live.top("Live").click();
+    // With no probe, a click on a wire gives the channel.
+    await bench.results.getByText("Click a wire of the drawing to see it here.").waitFor();
+    await bench.settled();
+    await bench.click(13, 0);
+    await expect.poll(() => Live.shape(), { timeout: 60_000 }).toEqual([2e-3, 0.5]);
+  }
+}
 
 describe("a fast run", () => {
   beforeAll(async () => {
@@ -89,63 +134,56 @@ describe("a fast run", () => {
     await bench.results.getByText(/Stopped at .*: what came is kept/).waitFor();
   });
 
-  it("runs live on a scope worked while it goes, until Stop", async () => {
-    await bench.newProject("continuous");
-    await bench.lowPass("Sine voltage");
-    const top = (name: string) => bench.page.getByRole("banner").getByRole("button", { name, exact: true });
-    const press = (name: string) => bench.results.getByRole("button", { name, exact: true }).click();
-    await top("Live").click();
-    // With no probe, a click on a wire gives the channel.
-    await bench.results.getByText("Click a wire of the drawing to see it here.").waitFor();
-    await bench.click(13, 0);
-    const screen = bench.results.getByRole("img", { name: "Scope screen" });
-    const said = bench.results.locator(".scope-said");
-    const read = async (name: string) => Number(await screen.getAttribute(`data-${name}`));
-    await expect.poll(() => said.innerText(), { timeout: 60_000 }).toBe("triggered");
-    // Auto-set chose the time: two periods of 1 kHz.
-    await expect.poll(async () => (await read("to")) - (await read("from"))).toBeCloseTo(2e-3, 9);
+  it("runs live on a scope worked while it goes", async () => {
+    await Live.begun("continuous");
     // A sweep replaces the one before and the wave stands: the trigger stays in the middle of a screen that does not grow.
-    const shape = async () => {
-      // Read at one instant: the screen moves between one reading and the next.
-      const [from = 0, to = 0, fired = 0] = await screen.evaluate((each) =>
-        ["from", "to", "fired"].map((name) => Number(each.getAttribute(`data-${name}`))),
-      );
-      return [Number((to - from).toPrecision(6)), Number(((fired - from) / (to - from)).toPrecision(6))];
-    };
-    const [wide, middle] = await shape();
-    expect(middle).toBe(0.5);
-    const before = await read("from");
-    await expect.poll(() => read("from")).toBeGreaterThan(before);
-    expect(await shape()).toEqual([wide, middle]);
+    expect(await Live.shape()).toEqual([2e-3, 0.5]);
+    const before = await Live.from();
+    await expect.poll(() => Live.from()).toBeGreaterThan(before);
+    expect(await Live.shape()).toEqual([2e-3, 0.5]);
     expect(await bench.results.getByRole("tab").allInnerTexts()).toEqual(["Live"]);
     const pace = bench.results.getByRole("combobox", { name: "Pace" });
     await pace.selectOption("0.001");
     await expect.poll(() => bench.results.locator(".pace").innerText()).toMatch(/[\d.]+ (ms|µs)\/s$/);
     await pace.selectOption("");
-    await press("more time per division");
-    const chosen = 5e-3;
-    await expect.poll(async () => (await shape())[0]).toBe(chosen);
-    await press("Hold");
-    const held = await read("from");
+    await Live.press("Hold");
+    const held = await Live.from();
     const clock = bench.results.getByLabel("Simulated time");
     const at = await clock.innerText();
     await expect.poll(() => clock.innerText()).not.toBe(at);
-    expect(await read("from")).toBe(held);
-    await press("Follow");
-    await expect.poll(() => read("from")).toBeGreaterThan(held);
-    await top("Stop").click();
-    await top("Live").waitFor();
-    // Stopped, the screen stays and one goes back through what was kept.
-    const stopped = await read("from");
-    await press("Earlier");
-    await expect.poll(() => read("from")).toBeLessThan(stopped);
+    expect(await Live.from()).toBe(held);
+    await Live.press("Follow");
+    await expect.poll(() => Live.from()).toBeGreaterThan(held);
+    await Live.top("Stop").click();
+    await Live.top("Live").waitFor();
+  });
+
+  it("goes back through what a stopped live run kept, and sets the next as it was", async () => {
+    await Live.begun("stopped");
+    await Live.press("more time per division");
+    await expect.poll(async () => (await Live.shape())[0]).toBe(5e-3);
+    // The last look comes late: the screen still moves after Stop, and one goes back only from where it stands.
+    await bench.page.route("**/*", async (route) => {
+      if ((route.request().postData() ?? "").includes("scope_trigger")) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      await route.continue();
+    });
+    await Live.top("Stop").click();
+    await bench.results.getByRole("button", { name: "Earlier", exact: true }).waitFor();
+    const stopped = await Live.from();
+    const [, end = ""] = /t = ([^,]+)/.exec(await bench.results.getByLabel("Simulated time").innerText()) ?? [];
+    expect((Quantity.read(end) ?? 0) - stopped).toBeLessThan(1e-2);
+    await Live.press("Earlier");
+    await expect.poll(() => Live.from()).toBeCloseTo(stopped - 2.5e-3, 9);
+    await bench.page.unrouteAll({ behavior: "wait" });
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-scope.png") });
-    // The next live run is set as this one was.
-    await top("Live").click();
-    await expect.poll(() => said.innerText(), { timeout: 60_000 }).toBe("triggered");
-    expect((await shape())[0]).toBe(chosen);
-    await top("Stop").click();
-    await top("Live").waitFor();
+    const run = await Live.screen().getAttribute("data-run");
+    await Live.top("Live").click();
+    await expect.poll(() => Live.screen().getAttribute("data-run")).not.toBe(run);
+    await expect.poll(() => Live.shape(), { timeout: 60_000 }).toEqual([5e-3, 0.5]);
+    await Live.top("Stop").click();
+    await Live.top("Live").waitFor();
     // Stopped, it is none of the results: the closed area leaves no clock of it behind.
     await bench.page.keyboard.press("Shift+F4");
     await expect.poll(() => bench.page.getByLabel("Simulated time").count()).toBe(0);
@@ -166,6 +204,7 @@ describe("a fast run", () => {
     await bench.page.keyboard.press("Escape");
     await top("Live").click();
     await bench.results.getByText("Click a wire of the drawing to see it here.").waitFor();
+    await bench.settled();
     await bench.click(13, 0);
     const said = bench.results.locator(".scope-said");
     await expect.poll(() => said.innerText(), { timeout: 60_000 }).toBe("triggered");

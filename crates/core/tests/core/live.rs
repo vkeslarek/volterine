@@ -575,7 +575,7 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     });
     let auto = Bench::call(application, "scope_auto", ask.clone());
     let period = auto["period"].as_f64().expect("a period");
-    assert!((period - 1e-4).abs() < 1e-6, "{auto}");
+    assert!((period - 1e-4).abs() < 1e-9, "{auto}");
     let [low, high] = [0, 1].map(|end| auto["spans"][0][end].as_f64().expect("a span"));
     let crossing = |before: f64, since: f64| {
         let mut query = ask.clone();

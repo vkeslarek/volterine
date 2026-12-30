@@ -27,6 +27,8 @@ export function LiveScope(props: { tab: Drawn }) {
   const [width] = useSize(holder);
   const inks = useInks(holder);
   const picture = useScreen(view, tab.directory, width);
+  // The last rows come after Stop: until they are drawn the screen still moves, and one goes back from where it stands.
+  const still = !running && summary?.state !== "running" && picture?.last === summary?.reach?.[1];
   const auto = useAutoSet(view, tab.directory, running, settled);
   // Armed to add a channel while there are as many as when it was asked: the one added disarms it.
   const [armed, setArmed] = useState<number>();
@@ -94,7 +96,7 @@ export function LiveScope(props: { tab: Drawn }) {
         <ScopeLanes picture={picture} channels={channels} colour={colour} />
       </div>
       <div className="scope-panel">
-        <ScopeControls view={view} screen={picture?.screen} running={running} auto={auto} retime={retime} pan={pan} />
+        <ScopeControls view={view} screen={picture?.screen} still={still} auto={auto} retime={retime} pan={pan} />
         {channels.map((channel) => (
           <ScopeChannelRow
             key={channel.key}

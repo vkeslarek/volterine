@@ -18,7 +18,7 @@ describe("a scope", () => {
     const set = Scope.auto(Scope.NEW, ["a", "b"], measured, 1, true);
     expect([set.per, set.level, set.channels["a"]]).toEqual([2e-4, 1, { per: 1, at: 1 }]);
     // A period measured a hair over gives the same.
-    expect(Scope.auto(Scope.NEW, ["a"], { ...measured, period: 1.00003e-3 }, 1, true).per).toBe(2e-4);
+    expect(Scope.auto(Scope.NEW, ["a"], { ...measured, period: 1.008e-3 }, 1, true).per).toBe(2e-4);
     // A time a division chosen before the first auto-set stays.
     expect(Scope.first({ ...Scope.NEW, per: 5e-4 }, ["a"], measured, 1)).toEqual({
       ...Scope.auto(Scope.NEW, ["a"], measured, 1, true),

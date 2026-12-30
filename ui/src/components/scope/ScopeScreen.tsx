@@ -37,6 +37,7 @@ export function ScopeScreen(props: {
       className="scope-screen"
       role="img"
       aria-label="Scope screen"
+      data-run={picture?.run}
       data-from={picture?.screen.from}
       data-to={picture?.screen.to}
       data-fired={picture?.screen.fired}

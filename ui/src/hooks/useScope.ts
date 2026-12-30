@@ -12,6 +12,9 @@ import { useSubjects } from "./useSubjects";
 
 /** A screen as fetched: its stretch and a trace for each channel, by key. */
 export interface Picture {
+  /** The run it is of, and the last instant that run had reached when it was looked at. */
+  readonly run: string;
+  readonly last: number;
   readonly screen: Screen;
   readonly traces: ReadonlyMap<string, Trace>;
 }
@@ -136,8 +139,8 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
       }
       const wanted = now.channels.map((each) => each.signal.column);
       const traces = await studio.results.traces(directory, read, wanted, screen, Math.round(width));
-      // A later look may have come back first.
-      if (turn > shown.current) {
+      // A later look may have come back first, and the screen may have been held, or let go, since this one was asked.
+      if (turn > shown.current && latest.current.held === held) {
         shown.current = turn;
         const found = new Map(
           now.channels.flatMap((each, place) => {
@@ -145,15 +148,19 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
             return trace === undefined ? [] : [[each.key, trace] as const];
           }),
         );
-        setPicture({ screen, traces: found });
+        setPicture({ run: read.run, last, screen, traces: found });
         if (single && held === undefined && screen.fired !== undefined) {
           studio.results.instrument.set((old) => ({ ...old, single: false }));
           studio.results.instrument.hold(screen);
         }
       }
     };
-    // A run replaced or a folder left behind between two looks: the next one finds the new.
-    look().catch(() => undefined);
+    // A run replaced or a folder left behind between two looks: the next one finds the new, and with none to come the
+    // picture there is stands for the last.
+    look().catch(() => {
+      setPicture((old) => (old === undefined ? old : { ...old, last }));
+    });
   }, [studio, directory, run, reached, columns, column, per, held, level, slope, single, width]);
-  return picture;
+  // The picture of the live run before is none of this one.
+  return picture?.run === run ? picture : undefined;
 }

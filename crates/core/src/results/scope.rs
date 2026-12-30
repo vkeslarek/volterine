@@ -239,12 +239,20 @@ impl ResultReader {
         let under = middle - (greatest - least) * HYSTERESIS;
         let mut armed = false;
         let mut rises = Vec::new();
-        for (place, value) in places.iter().zip(values) {
-            if *value < under {
-                armed = true;
-            } else if armed && *value >= middle {
+        for (ends, steps) in places.windows(2).zip(values.windows(2)) {
+            let (&[from, to], &[left, right]) = (ends, steps) else {
+                continue;
+            };
+            armed |= left < under;
+            if armed && right >= middle {
                 armed = false;
-                rises.push(*place);
+                // Between the two rows, as the trigger is: a row away is much of a period that few rows are of.
+                let share = (middle - left) / (right - left);
+                rises.push(if share.is_finite() {
+                    from + (to - from) * share
+                } else {
+                    to
+                });
             }
         }
         let (first, last) = (rises.first()?, rises.last()?);
