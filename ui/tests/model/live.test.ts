@@ -7,6 +7,8 @@ import { Fast } from "../../src/model/Fast";
 import { FastWords, type FastMark } from "../../src/model/FastWords";
 import { Json } from "../../src/model/Json";
 import { PlotLayout } from "../../src/model/PlotLayout";
+import { RunWords } from "../../src/model/RunWords";
+import type { Run } from "../../src/model/State";
 import type { PlotSight } from "../../src/model/PlotHover";
 import { AxisScale } from "../../src/plot/AxisScale";
 import type { PanePicture } from "../../src/plot/Picture";
@@ -98,5 +100,26 @@ describe("the fast mode", () => {
     expect(picture(2e-3, mark).mark).toBe("Fast · 2 µs");
     expect(picture(2e-3, mark).panes[0]?.curves[0]?.marked).toBeUndefined();
     expect(picture(1e-4, mark).panes[0]?.curves[0]?.marked).toBe(true);
+  });
+
+  it("is spoken to by what its stage takes", () => {
+    const run = (state: "running" | "paused", stage: string, analysis: "transient" | "dc"): Run => {
+      const status = { state, stage, elapsed: 0, share: undefined, issues: [] };
+      return { directory: "", checking: false, analysis, job: 1, status };
+    };
+    expect(RunWords.offers(run("running", "compiling", "transient"))).toEqual(["cancel"]);
+    expect(RunWords.offers(run("running", "running", "transient"))).toEqual(["pause", "stop"]);
+    expect(RunWords.offers(run("paused", "running", "transient"))).toEqual(["continue", "stop"]);
+    expect(RunWords.offers(run("running", "running", "dc"))).toEqual(["stop"]);
+  });
+
+  it("follows a run while the plot keeps the range it followed from, and no longer", () => {
+    const x = { from: 1, to: 3 };
+    const summary = { reach: [0, 10] } as const;
+    const followed = (plot: { x?: typeof x; follow?: typeof x }) =>
+      PlotLayout.followed({ x: plot.x, follow: plot.follow }, summary);
+    expect(followed({ x, follow: x })).toEqual({ from: 8, to: 10 });
+    expect(followed({ x: { ...x }, follow: x })).toBeUndefined();
+    expect(followed({ x })).toBeUndefined();
   });
 });

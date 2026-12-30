@@ -2965,3 +2965,7 @@ rect.mark.terminal {
   margin: 0 0 var(--s2);
   padding-left: var(--s3);
 }
+
+.run-row .follow {
+  margin-left: var(--s2);
+}

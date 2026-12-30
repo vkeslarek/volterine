@@ -3,7 +3,7 @@
 import { Fast } from "./Fast";
 import { FastWords, type FastMark } from "./FastWords";
 import { Family } from "./Family";
-import { AxisScale } from "../plot/AxisScale";
+import { AxisScale, type Range } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
 import { Curves, type Curve } from "./Curve";
@@ -204,6 +204,18 @@ export class PlotLayout {
       return new AxisScale({ from, to }, logarithmic);
     }
     return AxisScale.around(from, to);
+  }
+
+  /** The window of a plot that follows its run: the width it had, its right end at the last row; none for another. */
+  public static followed(
+    plot: Pick<PlotState, "x" | "follow">,
+    summary: Pick<ResultSummary, "reach">,
+  ): Range | undefined {
+    const { x, follow } = plot;
+    const [, last] = summary.reach ?? [];
+    return x === undefined || x !== follow || last === undefined
+      ? undefined
+      : { from: last - (x.to - x.from), to: last };
   }
 
   /** The columns the panes read, once each. */
