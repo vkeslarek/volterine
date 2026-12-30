@@ -23,15 +23,17 @@ export function RecordField(props: {
   return (
     <details className="more" open={wanted || stood}>
       <summary>More</summary>
-      {props.children}
-      <SelectField
-        label="Records"
-        value={props.settings.record ?? "auto"}
-        choices={Recording.CHOICES}
-        commit={(choice) => {
-          studio.runner.record(Recording.read(choice));
-        }}
-      />
+      <div className="run-fields">
+        {props.children}
+        <SelectField
+          label="Records"
+          value={props.settings.record ?? "auto"}
+          choices={Recording.CHOICES}
+          commit={(choice) => {
+            studio.runner.record(Recording.read(choice));
+          }}
+        />
+      </div>
     </details>
   );
 }

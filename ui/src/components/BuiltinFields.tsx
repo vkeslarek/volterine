@@ -21,7 +21,6 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         <TextField
           label="simulate for: stop time (s)"
           value={transient.stop}
-          prominent
           taking={opened}
           commit={(stop) => {
             change({ transient: { ...transient, stop } });

@@ -33,7 +33,7 @@ export function ChoiceField(props: { field: FormField; commit: (field: FormField
       <fieldset className="ticks">
         <legend>{label}</legend>
         {field.choices.map((choice) => (
-          <label key={choice.value}>
+          <label key={choice.value} className="check">
             <input
               type="checkbox"
               checked={chosen.includes(choice.value)}

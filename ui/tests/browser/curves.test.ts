@@ -220,7 +220,7 @@ describe("the curves of the results", () => {
     await expect
       .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
       .toMatch(/^[\d.]+ s, [1-9]/);
-    await bench.results.getByRole("button", { name: "Cancel" }).click();
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
     expect(await Area.legend()).toEqual(["probe1"]);
     await expect.poll(() => Area.readout()).toMatch(/probe1 -?[\d.]+ \S?V/);

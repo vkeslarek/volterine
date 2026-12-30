@@ -43,6 +43,7 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
       {part.help === undefined ? null : <p className="hint">{part.help}</p>}
       <TextField
         label="Name"
+        words
         value={component.name}
         taking={naming}
         commit={(name) => studio.editing.fields((current) => Fields.renamedComponent(current, component, name))}

@@ -24,6 +24,7 @@ export function NewDialog() {
           <span>name</span>
           <input
             autoFocus
+            className="words"
             spellCheck={false}
             placeholder="low_pass"
             value={name}

@@ -20,6 +20,7 @@ export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
         <>
           <TextField
             label="Net name"
+            words
             value={facts.labelled ? facts.name : ""}
             placeholder="unnamed"
             commit={(name) => studio.editing.fields((sheet) => Fields.namedNet(sheet, props.wire, name.trim()))}

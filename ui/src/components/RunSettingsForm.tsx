@@ -22,15 +22,13 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
     transient &&
     ((settings.transient.max_step ?? "") !== "" || settings.temperature !== TEMPERATURE || problem !== undefined);
   const temperature = (
-    <div className="run-fields">
-      <TextField
-        label="temperature (°C)"
-        value={settings.temperature}
-        commit={(value) => {
-          studio.runner.settings({ temperature: value });
-        }}
-      />
-    </div>
+    <TextField
+      label="temperature (°C)"
+      value={settings.temperature}
+      commit={(value) => {
+        studio.runner.settings({ temperature: value });
+      }}
+    />
   );
   return (
     <div className="run-settings">
@@ -62,7 +60,7 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
         <BuiltinFields settings={settings} />
         <CatalogFields settings={settings} />
         <BeforeRun settings={settings} />
-        {transient ? null : temperature}
+        {transient ? null : <div className="run-fields">{temperature}</div>}
         {settings.analysis === "op" ? <SourcesLine /> : null}
         {recorded || settings.analysis === "pss" ? (
           <RecordField settings={settings} holds={holds}>

@@ -34,6 +34,9 @@
   --s3: 12px;
   --s4: 16px;
   --radius: 8px;
+  /* The height of a field, and of one in a head, a row of tools or a cell. */
+  --field: 27px;
+  --field-compact: 20px;
 }
 
 :root[data-theme="light"] {
@@ -123,16 +126,62 @@ button.tool[aria-pressed="true"],
   color: var(--accent);
 }
 
+/* The fields. A value, a number or SI text, is in the mono face; words, a name or a search, and choices in the other. */
 input,
 select {
   width: 100%;
   min-width: 0;
-  padding: var(--s1) var(--s2);
+  height: var(--field);
+  padding: 0 var(--s2);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+select,
+input[type="search"],
+input.words {
+  font-family: var(--font-ui);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+/* In a head, a row of tools or a cell a field takes a line and no more. */
+:is(
+    .grid-field td,
+    .card-head,
+    .legend,
+    .plot-head.drawn,
+    .readout header,
+    .scope-panel,
+    .pace,
+    .measure-new,
+    .expression
+  )
+  :is(input:not([type="checkbox"]), select) {
+  height: var(--field-compact);
+  padding: 0 var(--s1);
+}
+
+/* A label, a box with its words, a hint under a field and an error under it. */
+label,
+legend,
+summary {
+  font-size: 12px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
 }
 
 input.bad {
@@ -168,7 +217,8 @@ b {
   font-size: 12px;
 }
 
-.hint {
+.hint,
+.field small {
   color: var(--muted);
   font-size: 12px;
   margin: var(--s2) 0;
@@ -916,7 +966,6 @@ button.part[aria-pressed="true"] {
   justify-content: space-between;
   align-items: baseline;
   column-gap: var(--s2);
-  font-size: 12px;
 }
 
 .field > span code {
@@ -926,14 +975,14 @@ button.part[aria-pressed="true"] {
 }
 
 .field small {
-  color: var(--muted);
-  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
-.field em {
+.field em,
+.expression-fault,
+.axis-editor p {
   color: var(--error);
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
 }
 
@@ -982,9 +1031,7 @@ button.part[aria-pressed="true"] {
 }
 
 .grid-field td input {
-  width: 100%;
   min-width: 2.6em;
-  padding: 1px var(--s1);
 }
 
 .grid-field .drop-row {
@@ -1019,6 +1066,7 @@ button.part[aria-pressed="true"] {
 .file-button input {
   position: absolute;
   inset: 0;
+  height: 100%;
   opacity: 0;
   cursor: pointer;
 }
@@ -1203,14 +1251,16 @@ button.item {
 }
 
 .run-fields {
+  align-items: start;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 var(--s4);
   margin: var(--s3) 0;
 }
 
-.run-fields .field {
-  grid-template-columns: minmax(0, 1fr);
+/* What is said under fields, and a set of boxes, take the whole row. */
+.run-fields > :is(p, fieldset) {
+  grid-column: 1 / -1;
 }
 
 .run-state {
@@ -1652,13 +1702,6 @@ progress {
   font-size: 12px;
 }
 
-.legend label {
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-}
-
 .legend .tool {
   min-height: 0;
   height: 18px;
@@ -1753,8 +1796,7 @@ progress {
   transform: translate(calc(-100% - 14px), -50%);
 }
 
-.plot-head.drawn button,
-.plot-head.drawn select {
+.plot-head.drawn button {
   min-height: 0;
   height: 20px;
   padding-block: 0;
@@ -1971,13 +2013,8 @@ progress {
 
 .readout header select {
   /* As wide as its own words: the list it opens is as wide as its longest line. */
-  width: 12ch;
+  width: calc(12ch + 2 * var(--s1) + 2px);
   flex: none;
-  box-sizing: content-box;
-  min-height: 0;
-  height: 20px;
-  padding-block: 0;
-  font-size: 12px;
 }
 
 .readout h3 {
@@ -2093,21 +2130,8 @@ progress {
   box-shadow: 0 6px 20px var(--shade);
 }
 
-.axis-editor label {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: var(--s1) 0;
-}
-
-.axis-editor input:not([type="checkbox"]) {
-  flex: 1;
-  min-width: 0;
-}
-
+.axis-editor > .check,
 .axis-editor p {
-  color: var(--error);
-  font-size: 12px;
   margin: var(--s1) 0;
 }
 
@@ -2261,23 +2285,12 @@ button.link {
   margin-top: 0;
 }
 
-.run-values select {
-  width: 100%;
-}
-
 .ticks {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1) var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-}
-
-.ticks label {
-  display: inline-flex;
-  gap: var(--s1);
-  align-items: center;
 }
 
 /* Beside curves, the table of an analysis takes what it needs and no more. */
@@ -2421,12 +2434,6 @@ button.link {
 
 tr.fault-item td {
   color: var(--error);
-}
-
-/* A tick is as wide as its box, not as a field. */
-.analyses input,
-.ticks input {
-  width: auto;
 }
 
 /* The part a fault offers, under its sentence. */
@@ -2626,7 +2633,6 @@ rect.mark.terminal {
 
 .expression input {
   width: 180px;
-  font-family: var(--font-mono);
 }
 
 .expression select {
@@ -2635,8 +2641,6 @@ rect.mark.terminal {
 
 .expression-fault {
   flex-basis: 100%;
-  font-size: 12px;
-  color: var(--error);
   white-space: pre-wrap;
 }
 
@@ -2753,8 +2757,7 @@ rect.mark.terminal {
 }
 
 /* The head of a plot takes a line and no more: the plot has the room. */
-.card-head button.tool,
-.card-head input {
+.card-head button.tool {
   min-height: 0;
   padding-block: 0;
   height: 20px;
@@ -2956,11 +2959,6 @@ rect.mark.terminal {
   background: linear-gradient(90deg, var(--ana), var(--accent));
 }
 
-/* A box beside its words is as wide as the box. */
-.popover input[type="checkbox"] {
-  width: auto;
-}
-
 .fast-badge {
   position: relative;
   display: inline-flex;
@@ -2994,10 +2992,6 @@ rect.mark.terminal {
 
 .run-row .follow {
   margin-left: var(--s2);
-}
-
-.field.prominent input {
-  font-size: 1.35em;
 }
 
 .run-clock {
@@ -3086,8 +3080,7 @@ rect.mark.terminal {
   font-size: 12px;
 }
 
-.scope-panel button,
-.scope-panel select {
+.scope-panel button {
   min-height: 0;
   padding: 1px 6px;
 }
