@@ -36,6 +36,7 @@ mod rest_search;
 pub mod results;
 pub mod run_plan;
 pub mod sample_result;
+pub mod self_test;
 pub mod settings_file;
 pub mod simulation;
 pub mod simulation_worker;

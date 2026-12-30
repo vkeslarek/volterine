@@ -1,7 +1,8 @@
 //! Volterine as a desktop program: the front end in a window of the system, and two commands to the core: `call`, whose
 //! answer is JSON, and `bytes`, whose answer is numbers.
 //!
-//! The same program started with the argument `simulation-worker` is the process that runs the simulator.
+//! The same program started with the argument `simulation-worker` is the process that runs the simulator; with
+//! `--self-test` it opens no window and proves that it can run a circuit.
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -10,6 +11,7 @@ use serde_json::Value;
 use tauri::ipc::{Invoke, InvokeBody, Response};
 use volterine_core::application::Application;
 use volterine_core::crash_report::CrashReports;
+use volterine_core::self_test::SelfTest;
 use volterine_core::simulation_worker::SimulationWorker;
 
 /// The answer to the window's calls.
@@ -56,6 +58,15 @@ impl Shell {
         true
     }
 
+    /// The program's own proof, with no window: one small circuit from a drawing to its numbers.
+    fn self_test() -> Result<(), String> {
+        let program = std::env::current_exe().map_err(|error| error.to_string())?;
+        let application = Application::new(program, vec![SimulationWorker::ARGUMENT.to_string()]);
+        let proven = SelfTest::run(&application).map_err(|refusal| refusal.message)?;
+        println!("{}", proven.lines());
+        Ok(())
+    }
+
     /// Opens the window and waits for it to close. With `measure`, rows and whether gestures are measured, the window
     /// measures itself on a result of that many rows, prints the figures and ends.
     fn run(measure: Option<(usize, bool)>) -> Result<(), String> {
@@ -95,7 +106,11 @@ fn main() -> ExitCode {
         }
         _ => None,
     };
-    match Shell::run(measure) {
+    let ran = match arguments.first().map(String::as_str) {
+        Some("--self-test") => Shell::self_test(),
+        _ => Shell::run(measure),
+    };
+    match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("volterine: {message}");
