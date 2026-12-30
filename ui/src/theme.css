@@ -15,7 +15,7 @@
   --ana: light-dark(#1f62a8, #7cb4ee);
   --dig: light-dark(#3d7a3f, #86c487);
   --warn: light-dark(#8a5a00, #e8b46f);
-  --error: light-dark(#b3261e, #ff8a80);
+  --error: light-dark(#a8123e, #ff7a9c);
   --trace-5: light-dark(#7a3fb8, #c49bf0);
   --trace-6: light-dark(#0d6b6e, #62c9c2);
   --grid: light-dark(#c4c3b6, #55534d);
@@ -334,7 +334,8 @@ details[open] > summary.disclosure svg {
   .closed-line,
   .peaks-note,
   .status,
-  .parts .star
+  .parts .star,
+  .fault-row
 ) {
   --height: var(--control-compact);
   --pad: var(--s1);
@@ -816,7 +817,7 @@ h2.section {
 .flagged rect {
   fill: none;
   stroke: var(--error);
-  stroke-width: max(0.22px, calc(2px / var(--scale, 16)));
+  stroke-width: max(0.17px, calc(1.5px / var(--scale, 16)));
   pointer-events: none;
 }
 
@@ -1289,7 +1290,38 @@ button.item {
   padding: var(--s1) var(--s2);
 }
 
-.run-fault p {
+/* A fault: its sign in the colour of errors, its sentence in that of words, and what goes with it under it. */
+.fault-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+}
+
+.fault-row > svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--error);
+}
+
+.fault-row > div {
+  min-width: 0;
+}
+
+.fault-row .fault-item {
+  margin: 0;
+  color: var(--fg);
+}
+
+.fault-row button.item {
+  padding: 0;
+}
+
+.fault-row .offer {
+  margin-top: var(--s1);
+}
+
+.run-fault details p {
   margin: var(--s1) 0;
 }
 
@@ -1297,8 +1329,11 @@ button.item {
   white-space: pre-wrap;
 }
 
-.part-link {
-  margin-right: var(--s2);
+button.part-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  vertical-align: baseline;
   text-decoration: underline;
 }
 
@@ -1810,6 +1845,11 @@ progress:indeterminate::-webkit-progress-bar {
   .run-slot .word {
     display: none;
   }
+}
+
+.run-faults.whole {
+  flex: 1;
+  max-height: none;
 }
 
 .run-faults {

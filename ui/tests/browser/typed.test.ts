@@ -181,7 +181,7 @@ describe("typed wires", () => {
     await Sight.wire([15, -3], [12, -3]);
     await bench.click(18, 0);
     await bench.enter(bench.field("Inputs"), "2");
-    await expect.poll(() => bench.page.locator(".properties").innerText()).toContain("`U3.a[2]` is connected");
+    await expect.poll(() => bench.page.locator(".properties").innerText()).toContain("U3.a[2] is connected");
     await Sight.picture("wired-input");
     await bench.page.keyboard.press("Escape");
     await bench.page.keyboard.press("Control+z");

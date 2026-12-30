@@ -19,7 +19,14 @@ class Tokens {
 
 describe("the colours of the stylesheet", () => {
   it("are told apart on the grounds they stand on, in both themes", () => {
-    const pairs = [["fg", "accent-soft"]] as const;
+    const pairs = [
+      ["fg", "accent-soft"],
+      // The red of errors on every ground it stands on: the page, a panel, a note and code.
+      ["error", "bg"],
+      ["error", "surface"],
+      ["error", "accent-soft"],
+      ["error", "code-bg"],
+    ] as const;
     for (const theme of [0, 1] as const) {
       for (const [ink, ground] of pairs) {
         expect(Contrast.ratio(Tokens.colour(ink, theme), Tokens.colour(ground, theme)), ink).toBeGreaterThanOrEqual(

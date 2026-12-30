@@ -18,6 +18,12 @@ describe("the words of the page", () => {
     expect(Sentence.bare("a lone ` stays")).toBe("a lone ` stays");
   });
 
+  it("set apart the first mention of each part a fault names, and write after it those it does not mention", () => {
+    const named = Sentence.named("V1 and V10: `V1.p` is shorted", ["V1", "V4"]);
+    expect(named.filter((each) => each.name).map((each) => each.text)).toEqual(["V1", "V4"]);
+    expect(named.map((each) => each.text).join("")).toBe("V1 and V10: V1.p is shorted V4");
+  });
+
   it("count in the singular for one", () => {
     expect([1, 2, 0].map((count) => Count.of(count, "row"))).toEqual(["1 row", "2 rows", "0 rows"]);
   });

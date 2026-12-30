@@ -21,14 +21,14 @@ export function RunState() {
   );
 }
 
-/** What the run found, under the top line. */
-export function RunFaults() {
+/** What the run found, under the top line; `alone`, with no result to show, it takes the whole area. */
+export function RunFaults(props: { alone: boolean }) {
   const issues = useView((state) => States.told(state)?.status?.issues);
   if (issues === undefined || issues.length === 0) {
     return null;
   }
   return (
-    <div className="run-faults">
+    <div className={props.alone ? "run-faults whole" : "run-faults"}>
       {issues.map((issue, place) => (
         <RunFault key={place} issue={issue} />
       ))}
