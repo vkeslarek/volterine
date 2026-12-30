@@ -74,7 +74,7 @@ export function TableView(props: { summary: ResultSummary; plot: PlotState; dire
       <ExportOfView summary={summary} plot={plot} directory={props.directory} />
       {summary.fast === undefined ? null : <p className="hint">{FastWords.badge(summary.fast)}</p>}
       <div className="table-tall" style={{ height: Table.tall(summary.rows) + ROW }}>
-        <table className="readings">
+        <table className="readings" style={{ width: Table.width(title, unit, columns) }}>
           <thead>
             <tr>
               <th>

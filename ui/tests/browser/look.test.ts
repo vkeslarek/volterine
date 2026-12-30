@@ -200,4 +200,20 @@ describe("the look of the interface", () => {
     expect((await head.boundingBox())?.height).toBe(height);
     await bench.page.setViewportSize({ width: 1360, height: 860 });
   });
+
+  it("keeps a table of an analysis as wide as what it holds, a number and its unit in one cell", async () => {
+    await bench.newProject("tabled");
+    await bench.lowPass("Sine voltage");
+    await bench.page.keyboard.press("p");
+    await bench.click(15, 3);
+    await bench.page.keyboard.press("Escape");
+    await bench.run("Transfer function");
+    const table = bench.results.locator("table.analysis");
+    await table.waitFor();
+    const area = (await bench.results.boundingBox())?.width ?? 0;
+    expect((await table.boundingBox())?.width).toBeLessThan(area / 2);
+    expect(await table.locator("th").count()).toBe(2);
+    expect(await table.locator("td", { hasText: "Ω" }).first().innerText()).toMatch(/\d \S?Ω$/);
+    expect(await bench.results.getByRole("button", { name: "Export" }).count()).toBe(1);
+  });
 });

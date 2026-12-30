@@ -357,3 +357,15 @@ describe("the two axes of a pane", () => {
     expect([far.left.scale.to < 2, (far.right?.scale.to ?? 0) > 300]).toEqual([true, true]);
   });
 });
+
+describe("the ticks of the horizontal axis", () => {
+  it("are quantities with their unit, told apart however close", () => {
+    const words = (from: number, to: number, unit: string, logarithmic = false) =>
+      new AxisScale({ from, to }, logarithmic).ticks(logarithmic ? 8 : 5, unit).map((tick) => tick.label);
+    expect(words(0, 1e-3, "s")).toEqual(["0 s", "200 µs", "400 µs", "600 µs", "800 µs", "1 ms"]);
+    expect(words(10, 1e7, "Hz", true)).toEqual(["10 Hz", "100 Hz", "1 kHz", "10 kHz", "100 kHz", "1 MHz", "10 MHz"]);
+    expect(words(0, 5, "V")).toEqual(["0 V", "1 V", "2 V", "3 V", "4 V", "5 V"]);
+    const near = words(1, 1.000001, "s");
+    expect(new Set(near).size).toBe(near.length);
+  });
+});

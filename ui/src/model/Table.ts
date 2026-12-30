@@ -100,4 +100,10 @@ export class Table {
     });
     return [head.join("\t"), ...lines].join("\n");
   }
+
+  /** How wide the table is: every column as its longest head needs, and no wider than the area. */
+  public static width(title: string, unit: string, columns: readonly { title: string; unit: string }[]): string {
+    const heads = [{ title, unit }, ...columns].map((column) => column.title.length + column.unit.length + 3);
+    return `min(100%, ${String((columns.length + 1) * Math.max(14, ...heads))}ch)`;
+  }
 }

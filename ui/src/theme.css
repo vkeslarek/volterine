@@ -332,6 +332,7 @@ details[open] > summary.disclosure svg {
   .tool-row,
   .run-row,
   .closed-line,
+  .table-out,
   .peaks-note,
   .status,
   .parts .star,
@@ -1616,6 +1617,23 @@ progress:indeterminate::-webkit-progress-bar {
   text-align: right;
 }
 
+/* A table of an analysis is as wide as what it holds, at the left; what takes it out stands at the right above it. */
+.readings.analysis {
+  width: max-content;
+  max-width: 100%;
+}
+
+.readings.analysis th,
+.readings.analysis td {
+  padding-right: var(--s4);
+}
+
+.table-out {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--s0) var(--s2);
+}
+
 .canvas.cursor-slide {
   cursor: move;
 }
@@ -2798,6 +2816,7 @@ rect.mark.terminal {
 }
 
 /* A number and its unit are one word in a table of an analysis; the table scrolls sideways when it must. */
+.table-view .readings th,
 .table-view .readings td {
   white-space: nowrap;
 }

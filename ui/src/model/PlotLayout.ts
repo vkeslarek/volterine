@@ -251,7 +251,7 @@ export class PlotLayout {
       const shared = {
         box: frame.box,
         x,
-        ticks: x.ticks(Math.max(2, Math.floor(frame.box.width / ACROSS))),
+        ticks: x.ticks(Math.max(2, Math.floor(frame.box.width / ACROSS)), summary.scale?.unit),
         labelled: place === frames.length - 1,
       };
       const [digital] = frame.kind === "track" ? frame.drawn : [];
