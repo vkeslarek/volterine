@@ -443,6 +443,14 @@ button.part[aria-pressed="true"] {
   touch-action: none;
 }
 
+/* A layer of its own, painted a quarter past each edge (MARGIN of SheetLayer), that moves without being painted. */
+.canvas.layered {
+  overflow: visible;
+  clip-path: inset(-25%);
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
 .canvas.cursor-place,
 .canvas.cursor-paste,
 .canvas.cursor-ground,

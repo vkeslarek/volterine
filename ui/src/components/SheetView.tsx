@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, type PointerEvent } from "react";
 
+import { usePainted } from "../hooks/usePainted";
 import { useSettled } from "../hooks/useSettled";
 import { useStudio, useView } from "../hooks/useStudio";
 import { useTab } from "../hooks/useTab";
@@ -8,6 +9,7 @@ import { Gestures } from "../model/Gesture";
 import { Screen } from "../model/Screen";
 import { SheetPreview } from "../model/SheetPreview";
 import { LEAST_ZOOM } from "../model/SheetValues";
+import { MARGIN } from "../model/SheetLayer";
 import { States } from "../model/State";
 import { STEP } from "../model/Viewport";
 import { ContextMenu } from "./ContextMenu";
@@ -24,7 +26,7 @@ import { ValueTip } from "./ValueTip";
 import { Welcome } from "./Welcome";
 import { Wiring } from "./Wiring";
 
-/** How long the view stands still before lines take the width of the new zoom. */
+/** How long the view stands still before lines take the width of the new zoom, without a layer. */
 const STILL = 120;
 
 /** The drawing of the project in view. */
@@ -39,9 +41,14 @@ export function SheetView() {
   const drag = useView((state) => Gestures.drag(state.gesture));
   const onConnector = useView((state) => state.onConnector);
   const surface = useSheetSurface();
-  // Every line's width follows the scale, so a change of it restyles the whole drawing: while the zoom turns, only the
-  // drawing's transform changes.
-  const widthScale = useSettled(viewport?.scale() ?? STEP, STILL);
+  const area = useView((state) => state.area);
+  const layered = useView((state) => state.layered);
+  // A gesture that edits, or something in the hand, works on a sharp drawing: only looking moves a painted layer.
+  const editing = (gesture !== undefined && gesture.kind !== "pan") || tool !== "select";
+  const { painted, transform } = usePainted(viewport, area, !layered || editing);
+  // Every line's width follows the scale, so a change of it restyles the whole drawing: without a layer, only the
+  // drawing's transform changes while the zoom turns.
+  const settled = useSettled(viewport?.scale() ?? STEP, STILL);
   const design = tab?.design;
   const chosen = tab?.selection;
   const view = useMemo(
@@ -51,7 +58,7 @@ export function SheetView() {
         : SheetPreview.of(design, chosen, catalog, drag),
     [catalog, design, chosen, drag],
   );
-  if (view === undefined || viewport === undefined || catalog === undefined) {
+  if (view === undefined || viewport === undefined || painted === undefined || catalog === undefined) {
     return (
       <div className="sheet" ref={surface}>
         <Welcome />
@@ -60,10 +67,17 @@ export function SheetView() {
   }
   const { sheet, selection } = view;
   const cursor = Screen.cursor(tool, gesture, onConnector);
+  // The drawing may be shown moved: places of the pointer are taken from the sheet, which never is.
+  const placed = (event: PointerEvent<SVGSVGElement>) => ({
+    clientX: event.clientX,
+    clientY: event.clientY,
+    currentTarget: event.currentTarget.parentElement ?? event.currentTarget,
+  });
   return (
     <div className="sheet" ref={surface}>
       <svg
-        className={`canvas cursor-${cursor} ${tool === "probe" ? "probing" : ""}`}
+        className={`canvas cursor-${cursor} ${tool === "probe" ? "probing" : ""} ${layered ? "layered" : ""}`}
+        style={{ transform }}
         aria-label="Schematic"
         onPointerDown={(event) => {
           event.preventDefault();
@@ -71,13 +85,14 @@ export function SheetView() {
             document.activeElement.blur();
           }
           event.currentTarget.setPointerCapture(event.pointerId);
-          studio.pointing.down(Screen.press(event));
+          const { button, ctrlKey, metaKey, shiftKey } = event;
+          studio.pointing.down(Screen.press({ ...placed(event), button, ctrlKey, metaKey, shiftKey }));
         }}
         onPointerMove={(event) => {
-          studio.pointing.move(Screen.point(event));
+          studio.pointing.move(Screen.point(placed(event)));
         }}
         onPointerUp={(event) => {
-          studio.pointing.up(Screen.point(event));
+          studio.pointing.up(Screen.point(placed(event)));
         }}
         onPointerLeave={() => {
           studio.pointing.leave();
@@ -89,17 +104,17 @@ export function SheetView() {
           event.preventDefault();
         }}
       >
-        <Grid viewport={viewport} />
+        <Grid viewport={painted} margin={layered ? MARGIN : 0} />
         <g
-          transform={`translate(${String(viewport.x)} ${String(viewport.y)}) scale(${String(viewport.scale())})`}
-          style={{ "--scale": widthScale }}
+          transform={`translate(${String(painted.x)} ${String(painted.y)}) scale(${String(painted.scale())})`}
+          style={{ "--scale": layered ? painted.scale() : settled }}
         >
           <Wiring sheet={sheet} selection={selection} />
           <PlacedParts sheet={sheet} selection={selection} layer="lines" />
           <OpenPinMarks sheet={sheet} />
           <PlacedParts sheet={sheet} selection={selection} layer="letters" />
           <Marks sheet={sheet} selection={selection} />
-          <ValueMarks sheet={sheet} shown={viewport.zoom >= LEAST_ZOOM} />
+          <ValueMarks sheet={sheet} shown={painted.zoom >= LEAST_ZOOM} />
           <Overlay sheet={sheet} />
         </g>
       </svg>

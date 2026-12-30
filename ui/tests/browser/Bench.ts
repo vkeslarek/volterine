@@ -112,6 +112,8 @@ export class Bench {
 
   /** The page point of a grid point, in the view the sheet has now. */
   public async at(x: number, y: number): Promise<[number, number]> {
+    // A sheet shown moved is painted for another view: at rest the two are one.
+    await this.page.waitForFunction(() => !document.querySelector<SVGElement>("svg.canvas")?.style.transform);
     const box = await this.page.locator("svg.canvas").boundingBox();
     const view = (await this.page.locator("svg.canvas > g").first().getAttribute("transform")) ?? "";
     const [across = 0, down = 0, step = 1] = (view.match(/-?[\d.]+/g) ?? []).map(Number);
