@@ -22,8 +22,8 @@ export function ScopeControls(props: {
   const { settings, per, held, summary } = view;
   return (
     <>
-      <ScopeSteps name="time per division" said={`${Quantity.written(per, "s")}/div`} step={retime} />
       <div className="scope-row">
+        <ScopeSteps name="time per division" said={`${Quantity.written(per, "s")}/div`} step={retime} />
         <button type="button" onClick={() => void auto()}>
           Auto-set
         </button>
@@ -46,29 +46,29 @@ export function ScopeControls(props: {
         >
           Single
         </button>
+        {held === undefined && running ? null : (
+          <>
+            <button
+              type="button"
+              aria-label="Earlier"
+              onClick={() => {
+                pan(-5);
+              }}
+            >
+              <ChevronLeft size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label="Later"
+              onClick={() => {
+                pan(5);
+              }}
+            >
+              <ChevronRight size={13} />
+            </button>
+          </>
+        )}
       </div>
-      {held === undefined && running ? null : (
-        <div className="scope-row">
-          <button
-            type="button"
-            aria-label="Earlier"
-            onClick={() => {
-              pan(-5);
-            }}
-          >
-            <ChevronLeft size={13} />
-          </button>
-          <button
-            type="button"
-            aria-label="Later"
-            onClick={() => {
-              pan(5);
-            }}
-          >
-            <ChevronRight size={13} />
-          </button>
-        </div>
-      )}
       <div className="scope-row">
         <select
           aria-label="Trigger slope"
@@ -87,8 +87,8 @@ export function ScopeControls(props: {
         <span className="scope-said mono" role="status">
           {screen === undefined ? "" : Scope.said(screen, summary?.keptFrom)}
         </span>
+        <PaceChoice />
       </div>
-      <PaceChoice />
     </>
   );
 }

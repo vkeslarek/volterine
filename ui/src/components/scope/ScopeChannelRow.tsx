@@ -22,9 +22,6 @@ export function ScopeChannelRow(props: {
       <button type="button" className="scope-name" style={{ color: colour }} aria-pressed={triggers} onClick={pick}>
         {name}
       </button>
-      <button type="button" aria-label={`take ${name} off`} onClick={remove}>
-        <X size={12} />
-      </button>
       {digital ? null : (
         <>
           <ScopeSteps
@@ -36,13 +33,15 @@ export function ScopeChannelRow(props: {
           />
           <ScopeSteps
             name={`${name} position`}
-            said="pos"
             step={(direction) => {
               rescale({ at: scale.at - (direction * scale.per) / 2 });
             }}
           />
         </>
       )}
+      <button type="button" aria-label={`take ${name} off`} onClick={remove}>
+        <X size={12} />
+      </button>
     </div>
   );
 }
