@@ -242,8 +242,29 @@ describe("the last projects", () => {
     const recent = ["/a", "/b", "/c", "/a"].reduce(Sessions.latest.bind(Sessions), []);
     expect(recent).toEqual(["/a", "/c", "/b"]);
     const session = { recent, open: ["/c"], active: "/c" };
-    expect(Sessions.read(Sessions.written(session))).toEqual(session);
-    expect(Sessions.read("[]")).toEqual(Sessions.empty());
+    expect(Sessions.read(new Json(session))).toEqual(session);
+  });
+
+  it("are written only once what was kept has been taken", async () => {
+    const calls: unknown[] = [];
+    const kept = { recent: ["/a"], open: [], active: "", theme: "dark" };
+    const studio = new Studio({
+      call: (name, asked) => {
+        calls.push(name === "keep_settings" ? asked["settings"] : name);
+        const answer = name === "settings" ? { settings: kept, projects: "/d/Volterine", notice: "set aside" } : {};
+        return Promise.resolve(new Json(answer));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    studio.keeping.keep(Sessions.empty(), "system");
+    await studio.keeping.start();
+    const { recent, theme, parent, notice } = studio.store.get();
+    expect([recent, theme, parent, notice]).toEqual([["/a"], "dark", "/d/Volterine", "set aside"]);
+    studio.keeping.keep({ recent, open: ["/a"], active: "/a" }, theme);
+    await studio.keeping.settled();
+    expect(calls).toEqual(["settings", "catalog", { recent, open: ["/a"], active: "/a", theme: "dark" }]);
   });
 
   it("open again but for one that moved, which is said", async () => {

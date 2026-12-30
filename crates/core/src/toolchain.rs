@@ -1,11 +1,13 @@
 //! What Piperine needs on the machine: `rustc` to build a design and `cc` to link it.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::Serialize;
 
-/// What of the toolchain was found, and where the user's folders are.
+use crate::places::Places;
+
+/// What of the toolchain was found.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Toolchain {
     /// The `rustc` Piperine will use, if one is found.
@@ -14,15 +16,13 @@ pub struct Toolchain {
     pub linker: Option<PathBuf>,
     /// What to tell the user before a run; empty when both are there.
     pub advice: Vec<String>,
-    /// The home folder.
-    pub home: Option<PathBuf>,
 }
 
 impl Toolchain {
     /// The `PATH` with `~/.cargo/bin` added when it exists: a program started from the desktop often lacks it.
     pub fn search_path() -> OsString {
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let cargo = std::env::var_os("HOME").map(|home| Path::new(&home).join(".cargo/bin"));
+        let cargo = Places::here().home.map(|home| home.join(".cargo/bin"));
         let Some(cargo) = cargo.filter(|cargo| cargo.is_dir()) else {
             return path;
         };
@@ -62,12 +62,6 @@ impl Toolchain {
                     .to_string(),
             );
         }
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        Toolchain {
-            rustc,
-            linker,
-            advice,
-            home,
-        }
+        Toolchain { rustc, linker, advice }
     }
 }

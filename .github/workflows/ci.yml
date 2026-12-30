@@ -43,7 +43,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ~/.cache/piperine
+            ~/.cache/volterine
             target
           key: ${{ runner.os }}-check-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-check-${{ env.RUST_VERSION }}-
@@ -72,7 +72,7 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ~/.cache/piperine
+            ~/.cache/volterine
             target
           key: ${{ runner.os }}-browser-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-browser-${{ env.RUST_VERSION }}-

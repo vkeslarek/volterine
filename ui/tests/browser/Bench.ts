@@ -46,7 +46,9 @@ export class Bench {
     execFileSync("cargo", build, { cwd: ROOT, stdio: "inherit" });
     const target = resolve(ROOT, process.env["CARGO_TARGET_DIR"] ?? "target");
     const program = join(target, release ? "release" : "debug", "volterine-browser");
-    const server = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"] });
+    // The person's own settings are neither read nor written.
+    const own = { XDG_CONFIG_HOME: join(this.folder, "config"), XDG_STATE_HOME: join(this.folder, "state") };
+    const server = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...own } });
     this.server = server;
     this.address = await new Promise<string>((found, failed) => {
       server.stdout.on("data", (chunk: Buffer) => {
@@ -72,6 +74,8 @@ export class Bench {
   /** A fresh page with the catalog read. */
   public async open(colorScheme: "light" | "dark" = "light", width = 1360, height = 820): Promise<Page> {
     await this.opened?.context().close();
+    // A fresh page has nothing open from the one before it.
+    rmSync(join(this.folder, "config"), { recursive: true, force: true });
     const context = await this.browser?.newContext({ viewport: { width, height }, colorScheme });
     this.opened = await context?.newPage();
     await this.page.goto(this.address);

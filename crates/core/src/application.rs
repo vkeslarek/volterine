@@ -20,6 +20,7 @@ use crate::issue::Issue;
 use crate::loops::Loops;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
+use crate::places::Places;
 use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
 use crate::quantity::Quantity;
@@ -35,6 +36,7 @@ use crate::results::reader::{ColumnQuery, ResultReader};
 use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
+use crate::settings_file::{Settings, SettingsFile};
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Job;
 use crate::table_file::{Shape, TableFiles, Target};
@@ -100,6 +102,8 @@ struct Arguments {
     typed: Option<bool>,
     /// The reading chosen of a file that may be read in more than one way.
     reading: Option<String>,
+    /// What is to be kept between windows.
+    settings: Option<Settings>,
 }
 
 impl Arguments {
@@ -111,12 +115,7 @@ impl Arguments {
     /// A folder, with a leading `~` read as the home folder.
     fn folder(text: Option<String>, name: &str) -> Result<PathBuf, Refusal> {
         let text = Arguments::need(text, name)?;
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let under_home = text.strip_prefix("~").zip(home);
-        Ok(match under_home {
-            Some((rest, home)) => home.join(rest.trim_start_matches('/')),
-            None => PathBuf::from(text),
-        })
+        Ok(Places::here().expanded(&text))
     }
 }
 
@@ -152,6 +151,10 @@ pub struct Application {
     disk_floor: u64,
     /// The sample whose speed the window is to measure, when the program was started for that.
     sample: Option<SpeedSample>,
+    /// The person's folders.
+    places: Places,
+    /// What is kept between windows; one write at a time.
+    settings: Mutex<SettingsFile>,
 }
 
 impl Application {
@@ -162,9 +165,17 @@ impl Application {
         std::thread::spawn(move || {
             background.get_or_init(Catalog::load);
         });
+        let places = Places::here();
+        let mut simulation = Simulation::new(worker, arguments);
+        // The circuits of Volterine are apart from those a `piperine` of the command line compiles.
+        if let Some(cache) = places.cache.as_deref().and_then(Path::to_str) {
+            simulation.set_variable("PIPERINE_CACHE_DIR", cache);
+        }
         Application {
             catalog,
-            simulation: Simulation::new(worker, arguments),
+            settings: Mutex::new(SettingsFile::in_folder(places.settings.clone())),
+            places,
+            simulation,
             contexts: Mutex::default(),
             next_job: AtomicU64::new(1),
             fetching: Mutex::default(),
@@ -248,7 +259,9 @@ impl Application {
             "close_project" => self.close_project(arguments),
             "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
             "toolchain" => Application::answer(&Toolchain::look()),
-            "list_folders" => Application::list_folders(arguments.directory),
+            "list_folders" => self.list_folders(arguments.directory),
+            "settings" => self.kept_settings(),
+            "keep_settings" => self.keep_settings(&Arguments::need(arguments.settings, "settings")?),
             _ => Err(Refusal::new(format!("no command `{name}`"))),
         }
     }
@@ -312,8 +325,32 @@ impl Application {
     fn create_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let parent = Arguments::folder(arguments.parent, "parent")?;
         let name = Arguments::need(arguments.name, "name")?;
+        // The folder new projects are offered in is made with the first of them.
+        if !parent.exists() && Some(&parent) == self.offered_folder().as_ref() {
+            std::fs::create_dir_all(&parent).map_err(|error| Refusal::file(&parent, &error))?;
+        }
         let folder = ProjectFolder::create(&parent, &name)?;
         Application::open_project(&folder.directory)
+    }
+
+    /// The folder new projects are offered in.
+    fn offered_folder(&self) -> Option<PathBuf> {
+        self.places.projects(Places::documents_asked())
+    }
+
+    /// What was kept between windows, the folder offered to new projects, and what is to be told of the file.
+    fn kept_settings(&self) -> Result<Value, Refusal> {
+        let (settings, notice) = self.settings.lock().unwrap_or_else(PoisonError::into_inner).read();
+        Ok(json!({ "settings": settings, "projects": self.offered_folder(), "notice": notice }))
+    }
+
+    /// Keeps `settings` for the next window.
+    fn keep_settings(&self, settings: &Settings) -> Result<Value, Refusal> {
+        self.settings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .write(settings)?;
+        Ok(json!({}))
     }
 
     /// The design of the folder at `directory`.
@@ -772,9 +809,13 @@ impl Application {
     }
 
     /// The folders in `directory`, the home folder when none is given, for choosing one in a browser.
-    fn list_folders(directory: Option<String>) -> Result<Value, Refusal> {
+    fn list_folders(&self, directory: Option<String>) -> Result<Value, Refusal> {
         let given = directory.filter(|text| !text.is_empty());
         let directory = Arguments::folder(Some(given.unwrap_or_else(|| "~".to_string())), "directory")?;
+        // The offered folder shows as an empty one before its first project.
+        if !directory.exists() && Some(&directory) == self.offered_folder().as_ref() {
+            return Ok(json!({ "directory": directory, "parent": directory.parent(), "folders": [] }));
+        }
         let directory = directory
             .canonicalize()
             .map_err(|error| Refusal::file(&directory, &error))?;

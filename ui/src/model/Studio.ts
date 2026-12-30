@@ -7,6 +7,7 @@ import type { Backend } from "./Backend";
 import { Computing } from "./Computing";
 import { Editing } from "./Editing";
 import { Exporting } from "./Exporting";
+import { Keeping } from "./Keeping";
 import { Keyboard } from "./Keyboard";
 import { Pointing } from "./Pointing";
 import { Projects } from "./Projects";
@@ -31,6 +32,8 @@ export class Studio {
   public readonly keyboard: Keyboard;
   /** The tabs. */
   public readonly projects: Projects;
+  /** What is kept between windows. */
+  public readonly keeping: Keeping;
   /** The runs. */
   public readonly runner: Runner;
   /** The results. */
@@ -53,6 +56,7 @@ export class Studio {
     const edits = new Edits();
     this.editing = new Editing(this.store, edits);
     this.projects = new Projects(this.store, backend, this.editing, edits);
+    this.keeping = new Keeping(this.store, backend, this.projects);
     this.results = new Results(this.store, backend, this.projects);
     this.computing = new Computing(backend);
     this.exporting = new Exporting(backend, this.projects);
