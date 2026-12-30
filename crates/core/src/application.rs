@@ -21,6 +21,7 @@ use crate::generator::{GeneratedSource, Generator};
 use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
+use crate::menu_entry::MenuEntry;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
 use crate::places::Places;
@@ -266,6 +267,10 @@ impl Application {
             "toolchain" => Application::answer(&Toolchain::look()),
             "list_folders" => self.list_folders(arguments.directory),
             "settings" => self.kept_settings(),
+            "menu" => Application::answer(&self.menu()?.state()?),
+            "add_to_menu" => self.menu()?.add().map(|()| json!({})),
+            "remove_from_menu" => self.menu()?.remove().map(|()| json!({})),
+            "decline_menu" => self.menu()?.answer().map(|()| json!({})),
             "about" => Application::answer(&About::here()),
             "folders" => Application::answer(&Folder::all(&self.places, self.offered_folder())),
             "empty_cache" => self.empty_cache(),
@@ -654,6 +659,14 @@ impl Application {
         let directory = Arguments::folder(arguments.directory, "directory")?;
         self.end_readings(&mut self.readings(), &directory);
         Ok(json!({}))
+    }
+
+    /// The menu entry of this person for this installation.
+    fn menu(&self) -> Result<MenuEntry, Refusal> {
+        let program = std::env::current_exe().map_err(|error| Refusal::new(error.to_string()))?;
+        let package = Places::package(|name| std::env::var_os(name), &program);
+        let entry = MenuEntry::of(&self.places, package.as_deref());
+        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
     }
 
     /// Removes the compiled circuits, which a run in course needs.

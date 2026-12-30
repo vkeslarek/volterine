@@ -6,6 +6,7 @@ import { Modal } from "./Modal";
 export function SettingsDialog() {
   const studio = useStudio();
   const [folders, setFolders] = useAsked(() => studio.installation.folders());
+  const [menu, setMenu] = useAsked(() => studio.installation.menu());
   return (
     <Modal
       title="Settings"
@@ -24,6 +25,18 @@ export function SettingsDialog() {
         ))}
       </dl>
       <footer>
+        {menu?.present === true ? (
+          <button
+            type="button"
+            onClick={() =>
+              void studio.projects.attempt(async () => {
+                setMenu(await studio.installation.setMenu("remove_from_menu"));
+              })
+            }
+          >
+            Remove from the menu
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() =>

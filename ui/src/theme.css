@@ -1156,6 +1156,13 @@ button.item {
   margin: var(--s4) 0 0;
 }
 
+.menu-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s3);
+  text-align: center;
+}
+
 .facts > div {
   margin-bottom: var(--s2);
 }

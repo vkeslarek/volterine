@@ -42,6 +42,8 @@ pub struct Places {
     pub cache: Option<PathBuf>,
     /// Where crash reports are kept.
     pub reports: Option<PathBuf>,
+    /// The person's data folder, where the menu entry of Linux goes.
+    pub data: Option<PathBuf>,
 }
 
 impl Places {
@@ -64,6 +66,12 @@ impl Places {
             "HOME"
         });
         let under_home = |rest: &str| home.as_ref().map(|home| home.join(rest));
+        let data = (system == System::Linux)
+            .then(|| {
+                let named = folder("XDG_DATA_HOME").filter(|path| path.has_root());
+                named.or_else(|| under_home(".local/share"))
+            })
+            .flatten();
         let (settings, cache, reports) = match system {
             System::Linux => {
                 let xdg = |name: &str, fallback: &str| {
@@ -98,6 +106,7 @@ impl Places {
             settings,
             cache,
             reports,
+            data,
         }
     }
 

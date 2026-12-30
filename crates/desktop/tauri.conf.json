@@ -6,6 +6,7 @@
     "frontendDist": "../../ui/dist"
   },
   "app": {
+    "enableGTKAppId": true,
     "windows": [
       { "title": "Volterine", "width": 1360, "height": 820, "minWidth": 960, "minHeight": 600, "dragDropEnabled": false }
     ],

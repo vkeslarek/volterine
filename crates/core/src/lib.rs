@@ -23,6 +23,7 @@ pub mod kept_names;
 pub mod library;
 mod loop_start;
 mod loops;
+pub mod menu_entry;
 pub mod model_readings;
 pub mod netlist;
 pub mod number_block;

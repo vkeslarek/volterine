@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use volterine_core::crash_report::{Crash, CrashReports};
+use volterine_core::menu_entry::{MenuEntry, MenuState};
 use volterine_core::places::{Places, System};
 use volterine_core::settings_file::{Settings, SettingsFile};
 
@@ -153,4 +154,37 @@ fn a_crash_leaves_a_report_without_the_home_folder_and_ten_are_kept() {
         std::fs::read_dir(folder.path().join("reports")).expect("read").count(),
         11
     );
+}
+
+#[test]
+fn the_menu_entry_is_offered_written_repaired_and_removed() {
+    let home = tempfile::tempdir().expect("a folder");
+    let places = Places::of(System::Linux, |name| (name == "HOME").then(|| home.path().into()));
+    let entry = home
+        .path()
+        .join(".local/share/applications/dev.volterine.editor.desktop");
+    let at = |package: Option<&str>| MenuEntry::of(&places, package.map(std::path::Path::new)).expect("folders");
+    let state = |menu: &MenuEntry| menu.state().expect("told");
+    let shown = |offer, present| MenuState { offer, present };
+    assert_eq!(state(&at(None)), shown(false, false));
+    let first = at(Some("/a b/volterine-1"));
+    assert_eq!(state(&first), shown(true, false));
+    first.add().expect("written");
+    let written = std::fs::read_to_string(&entry).expect("the entry");
+    assert!(written.contains("Exec=\"/a b/volterine-1/volterine\"\n"), "{written}");
+    assert!(
+        home.path()
+            .join(".local/share/icons/hicolor/scalable/apps/dev.volterine.editor.svg")
+            .is_file()
+    );
+    // The folder moved: the next start from the new place repairs the entry.
+    assert_eq!(state(&at(Some("/moved"))), shown(false, true));
+    assert!(
+        std::fs::read_to_string(&entry)
+            .expect("the entry")
+            .contains("\"/moved/volterine\"")
+    );
+    first.remove().expect("removed");
+    assert!(!entry.exists());
+    assert_eq!(state(&first), shown(false, false));
 }

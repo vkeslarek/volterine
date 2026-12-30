@@ -16,6 +16,12 @@ export interface AboutText {
   readonly releases: string;
 }
 
+/** Whether the card of the first start is shown, and whether there is an entry to remove. */
+export interface MenuState {
+  readonly offer: boolean;
+  readonly present: boolean;
+}
+
 /** The units of a size, each a thousand of the one before. */
 const UNITS = ["B", "kB", "MB", "GB"];
 
@@ -57,6 +63,18 @@ export class Installation {
       path: folder.field("path").text(),
       size: Installation.size(folder.field("bytes").number()),
     }));
+  }
+
+  /** What there is of the applications menu. */
+  public async menu(): Promise<MenuState> {
+    const answer = await this.backend.call("menu", {});
+    return { offer: answer.field("offer").boolean(), present: answer.field("present").boolean() };
+  }
+
+  /** Answers the card of the first start, or takes the entry away; the menu as it is then. */
+  public async setMenu(command: "add_to_menu" | "decline_menu" | "remove_from_menu"): Promise<MenuState> {
+    await this.backend.call(command, {});
+    return this.menu();
   }
 
   /** What About says. */
