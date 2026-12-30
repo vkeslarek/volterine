@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design};
 use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
+use volterine_core::results::recording::ResultRecorder;
 
 use crate::support::{Bench, Drawing};
 
@@ -356,6 +357,22 @@ fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() 
     assert_eq!(summary["state"], "stopped", "{summary}");
     assert!(summary["rows"].as_u64() > Some(0), "{summary}");
     assert!(summary["readings"][0]["value"].is_number(), "{summary}");
+    // One stopped before its first row, as at its operating point, leaves the result there is.
+    let order = RunOrder {
+        analysis: "transient".to_string(),
+        stop: Some(4e-3),
+        ..RunOrder::default()
+    };
+    let nothing = json!({ "signals": [], "scale": null, "circuit": "", "notes": [], "disk_floor": 0 });
+    let recording = serde_json::from_value(nothing).expect("a recording");
+    let mut recorder = ResultRecorder::new(Path::new(&directory), &order, recording);
+    let control = RunControl::default();
+    control.end();
+    let ran = Piperine::run(Path::new(&directory), &order, &mut |_| {}, &mut recorder, &control);
+    let output = ran.expect("a stopped run is no fault");
+    assert!(output.stopped, "{output:?}");
+    recorder.finish(Some(&output), 0.0).expect("nothing to write");
+    assert_eq!(Sheet::summary(&directory)["run"], summary["run"]);
 }
 
 /// A sink that asks the run to end at its third row.
