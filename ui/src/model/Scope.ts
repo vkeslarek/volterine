@@ -8,6 +8,9 @@ import type { Range } from "../plot/AxisScale";
 import type { CurveName } from "./Curve";
 import { Quantity } from "./Quantity";
 
+/** By how much of itself a measured period may be off. */
+const MEASURED = 1e-3;
+
 /** The divisions across and up. */
 export const DIVISIONS = { across: 10, up: 8 } as const;
 
@@ -152,7 +155,9 @@ export class Scope {
       return { ...settings, channels };
     }
     const span = measured.spans[Math.max(0, keys.indexOf(settings.source ?? ""))];
-    const fitted = measured.period === undefined ? settings.per : Scope.step((2 * measured.period) / DIVISIONS.across);
+    // A period is measured from rows, a little off either way: one a hair over a step's is not given the next step.
+    const two = measured.period === undefined ? undefined : 2 * measured.period * (1 - MEASURED);
+    const fitted = two === undefined ? settings.per : Scope.step(two / DIVISIONS.across);
     const per = fitted === undefined ? undefined : Math.min(fitted, most);
     const level = span === undefined ? settings.level : (span[0] + span[1]) / 2;
     return { ...settings, per, channels, level };
