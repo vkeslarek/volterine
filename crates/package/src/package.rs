@@ -6,6 +6,7 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
+use crate::delivery::Delivery;
 use crate::libraries::Library;
 use crate::licence::Licence;
 
@@ -23,9 +24,11 @@ pub struct Archive {
 pub struct Package {
     /// The version, which names the folder and the archive.
     pub version: String,
-    /// The starter, which becomes `volterine`.
+    /// The system it is made for.
+    pub delivery: Delivery,
+    /// The starter, which becomes `volterine` on Linux; Windows has none.
     pub starter: PathBuf,
-    /// The program, which becomes `bin/volterine-window`.
+    /// The window's program.
     pub window: PathBuf,
     /// The icon.
     pub icon: PathBuf,
@@ -51,8 +54,6 @@ pub struct Written {
 }
 
 impl Package {
-    /// The files of the compiler's components that a run uses, told from the component's folder.
-    const KEPT: [&'static str; 2] = ["bin/rustc", "lib"];
     /// The notices at the top of an archive.
     const ARCHIVE_NOTICES: [&'static str; 3] = ["COPYRIGHT", "LICENSE-APACHE", "LICENSE-MIT"];
 
@@ -67,8 +68,10 @@ impl Package {
         let folder = out.join(&name);
         Package::make(out)?;
         std::fs::create_dir(&folder).map_err(|error| Package::said(&folder, &error))?;
-        Package::copy(&self.starter, &folder.join("volterine"))?;
-        Package::copy(&self.window, &folder.join("bin/volterine-window"))?;
+        if self.delivery == Delivery::Linux {
+            Package::copy(&self.starter, &folder.join("volterine"))?;
+        }
+        Package::copy(&self.window, &folder.join(self.delivery.window()))?;
         Package::copy(&self.icon, &folder.join("share/volterine.svg"))?;
         Package::copy(&self.readme, &folder.join("README.txt"))?;
         for (notice, place) in &self.notices {
@@ -76,9 +79,14 @@ impl Package {
         }
         self.write_libraries(&folder.join("licenses/libraries.html"))?;
         self.write_compiler(&folder, &out.join(format!("{name}.unpacked")))?;
-        let archive = out.join(format!("{name}-linux-x86_64.tar.xz"));
-        let mut tar = Command::new("tar");
-        tar.arg("-C").arg(out).arg("-cJf").arg(&archive).arg(&name);
+        let archive = out.join(self.delivery.archive(&name));
+        let mut tar = Package::tar();
+        let how = match self.delivery {
+            Delivery::Linux => "-cJf",
+            // By the archive's name: a `.zip`.
+            Delivery::Windows => "-acf",
+        };
+        tar.arg("-C").arg(out).arg(how).arg(&archive).arg(&name);
         Package::run(tar.env("XZ_OPT", "-T0"))?;
         let found = std::fs::metadata(&archive).map_err(|error| Package::said(&archive, &error))?;
         Ok(Written {
@@ -124,7 +132,7 @@ impl Package {
         for archive in &self.compiler {
             let _removed = std::fs::remove_dir_all(aside);
             Package::make(aside)?;
-            let mut tar = Command::new("tar");
+            let mut tar = Package::tar();
             tar.arg("-C").arg(aside).arg("-xzf").arg(&archive.path);
             Package::run(tar.arg("--strip-components=1"))?;
             let notices = folder.join("licenses/rust");
@@ -134,14 +142,29 @@ impl Package {
             let entries = std::fs::read_dir(aside).map_err(|error| Package::said(aside, &error))?;
             for component in entries.filter_map(Result::ok).map(|entry| entry.path()) {
                 if component.is_dir() {
-                    for kept in Package::KEPT {
+                    for kept in self.delivery.kept() {
                         Package::copy_there(&component.join(kept), &folder.join("toolchain").join(kept))?;
                     }
                     Package::copy_there(&component.join("share/doc/rust"), &notices)?;
                 }
             }
         }
+        for dropped in self.delivery.dropped() {
+            let path = folder.join("toolchain").join(dropped);
+            if path.is_file() {
+                std::fs::remove_file(&path).map_err(|error| Package::said(&path, &error))?;
+            }
+        }
         std::fs::remove_dir_all(aside).map_err(|error| Package::said(aside, &error))
+    }
+
+    /// The system's `tar`. Windows has one of its own that writes a `.zip`; a shell there may hold another, which does
+    /// not.
+    fn tar() -> Command {
+        match std::env::var_os("SystemRoot").filter(|_| cfg!(windows)) {
+            Some(root) => Command::new(PathBuf::from(root).join("System32").join("tar.exe")),
+            None => Command::new("tar"),
+        }
     }
 
     /// Writes the page that lists the libraries, each with its texts.

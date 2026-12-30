@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,6 +20,7 @@ use crate::diagnosis::Diagnosis;
 use crate::expression::function::FUNCTIONS;
 use crate::fast_detail::FastDetail;
 use crate::generator::{GeneratedSource, Generator};
+use crate::host::open_files::OpenFiles;
 use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
@@ -220,7 +220,7 @@ pub struct Application {
 impl Application {
     /// An application whose jobs are done by `worker` called with `arguments`; the catalog starts to be read.
     pub fn new(worker: PathBuf, arguments: Vec<String>) -> Application {
-        Application::allow_files();
+        OpenFiles::allow(MOST_FILES);
         let catalog: Arc<OnceLock<Result<Catalog, Refusal>>> = Arc::default();
         let background = Arc::clone(&catalog);
         std::thread::spawn(move || {
@@ -248,23 +248,6 @@ impl Application {
             results: ResultReader::default(),
             disk_floor: crate::results::recording::DISK_FLOOR,
             sample: None,
-        }
-    }
-
-    /// Asks the system for as many open files as it lets this process have: a result being looked at holds six for each of
-    /// its signals, and a desktop starts its programs with 1024.
-    fn allow_files() {
-        let limit = getrlimit(Resource::Nofile);
-        let wanted = limit.maximum.map_or(MOST_FILES, |most| most.min(MOST_FILES));
-        if limit.current.is_some_and(|current| current < wanted) {
-            // Where it is refused, the limit there is stands.
-            let _refused = setrlimit(
-                Resource::Nofile,
-                Rlimit {
-                    current: Some(wanted),
-                    ..limit
-                },
-            );
         }
     }
 

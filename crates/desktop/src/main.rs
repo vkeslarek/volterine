@@ -3,6 +3,11 @@
 //!
 //! The same program started with the argument `simulation-worker` is the process that runs the simulator; with
 //! `--self-test` it opens no window and proves that it can run a circuit.
+//!
+//! On Windows it is a program of no console: what it prints is seen where its output is taken, and what stops it from
+//! starting is said in a box.
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -67,6 +72,42 @@ impl Shell {
         Ok(())
     }
 
+    /// Whether the system has what the window is drawn with: Windows may lack Microsoft's `WebView2`, and the window
+    /// would then not open with nothing said.
+    #[cfg(windows)]
+    fn has_web_view() -> Result<(), String> {
+        tauri::webview_version().map(|_| ()).map_err(|_| {
+            "Volterine needs the Microsoft Edge WebView2 Runtime, which this computer does not have. Install it from \
+             https://developer.microsoft.com/microsoft-edge/webview2/ and open Volterine again."
+                .to_string()
+        })
+    }
+
+    /// Elsewhere the starter of the package says what is lacking.
+    #[cfg(not(windows))]
+    fn has_web_view() -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Says why the program ends: on the terminal, and on Windows, where there is none, in a box when one is asked.
+    #[cfg(windows)]
+    fn say(message: &str, boxed: bool) {
+        eprintln!("volterine: {message}");
+        if boxed {
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("Volterine")
+                .set_description(message)
+                .show();
+        }
+    }
+
+    /// Says why the program ends, on the terminal.
+    #[cfg(not(windows))]
+    fn say(message: &str, _boxed: bool) {
+        eprintln!("volterine: {message}");
+    }
+
     /// Opens the window and waits for it to close. With `measure`, rows and whether gestures are measured, the window
     /// measures itself on a result of that many rows, prints the figures and ends.
     fn run(measure: Option<(usize, bool)>) -> Result<(), String> {
@@ -76,6 +117,7 @@ impl Shell {
             println!("Writing a result of {rows} rows…");
             application.measure(rows, gestures).map_err(|refusal| refusal.message)?;
         }
+        Shell::has_web_view()?;
         let shell = Arc::new(Shell { application });
         tauri::Builder::default()
             .plugin(tauri_plugin_dialog::init())
@@ -106,14 +148,17 @@ fn main() -> ExitCode {
         }
         _ => None,
     };
-    let ran = match arguments.first().map(String::as_str) {
-        Some("--self-test") => Shell::self_test(),
-        _ => Shell::run(measure),
+    let tested = arguments.first().is_some_and(|argument| argument == "--self-test");
+    let ran = if tested {
+        Shell::self_test()
+    } else {
+        Shell::run(measure)
     };
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("volterine: {message}");
+            // A proof is run with nobody there to close a box.
+            Shell::say(&message, !tested);
             ExitCode::FAILURE
         }
     }

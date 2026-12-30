@@ -1,9 +1,12 @@
 name: release
 
-# A version tag and nothing else starts it. It ends in a draft with no text: a person publishes it.
+# A version tag ends in a draft with no text: a person publishes it. A push to a `package/**` branch, or a start by
+# hand, makes and proves the packages and keeps them with the run: the draft job runs for a tag alone.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+    branches: ["feature/windows", "package/**"]
+  workflow_dispatch:
 
 # A tag moved to another commit stops the build of the one before it.
 concurrency:
@@ -28,7 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: |
+      - if: github.ref_type == 'tag'
+        run: |
           written=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
           if [ "$GITHUB_REF_NAME" != "v$written" ]; then
             echo "::error::the tag $GITHUB_REF_NAME is not the version of the tree, $written"
@@ -94,6 +98,42 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # Windows: built with Visual Studio's tools and a static C library; the circuits are built by the carried compiler.
+  package-windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      # The tree as it is written, with no line ends turned.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - run: cd ui && npm ci && npm run build
+      - run: cargo build --release -p volterine
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: "true"
+          RUSTFLAGS: "-C target-feature=+crt-static"
+      - name: the program needs no C library that Windows may lack
+        run: |
+          if grep -a -i -q vcruntime140 target/release/volterine.exe; then exit 1; fi
+      - run: cargo run --release -p volterine-package -- --window target/release/volterine.exe --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x86_64
+          path: out/volterine-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      # Runs, stops and two windows on one project, with the compiler and the linker of the folder just made.
+      - name: the core's runs on Windows, with the package's compiler
+        run: |
+          folder=$(echo out/volterine-*/)
+          PIPERINE_RUSTC=$(cygpath -w "$PWD/$folder/toolchain/bin/rustc.exe") PIPERINE_LINKER=own \
+            cargo test --release -p volterine-core --test core -- simulation:: live:: results:: self_test::
+
   # The systems not delivered yet build as far as they get. No job waits for them: GitHub may leave one with no runner
   # for hours. A system that is delivered becomes a row of `package`.
   other-systems:
@@ -102,7 +142,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { system: windows-x86_64, runner: windows-latest }
           - { system: macos-arm64, runner: macos-latest }
     runs-on: ${{ matrix.runner }}
     continue-on-error: true
@@ -147,8 +186,52 @@ jobs:
             grep -q "^linker: the compiler.s own" /tmp/said
           '
 
+  # The zip by itself on a clean machine. GitHub's images carry Rust, Visual Studio and other compilers, so they are
+  # moved away first: what builds the circuit can then only be what the folder holds.
+  prove-windows:
+    needs: package-windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: out
+      - name: no compiler on the machine
+        run: |
+          $carried = @(
+            "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup",
+            "$env:ProgramFiles\Microsoft Visual Studio", "${env:ProgramFiles(x86)}\Microsoft Visual Studio",
+            "${env:ProgramFiles(x86)}\Windows Kits", "$env:ProgramFiles\LLVM", "C:\mingw64", "C:\msys64"
+          )
+          foreach ($folder in $carried) {
+            if (Test-Path $folder) { Rename-Item $folder "$(Split-Path $folder -Leaf).away" }
+          }
+      - name: unpacked and run with no network
+        run: |
+          New-Item -ItemType Directory unpacked | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -C unpacked -xf (Get-Item out\volterine-*.zip).FullName
+          $folder = (Get-Item unpacked\volterine-*).FullName
+          foreach ($program in Get-ChildItem $folder -Recurse -Filter *.exe) {
+            New-NetFirewallRule -DisplayName $program.Name -Direction Outbound -Program $program.FullName -Action Block | Out-Null
+          }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($tool in "rustc", "cargo", "cl", "link", "gcc", "clang") {
+            if (Get-Command $tool -ErrorAction SilentlyContinue) { throw "the proof has a $tool of its own" }
+          }
+          $run = Start-Process "$folder\volterine.exe" -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput said.txt -RedirectStandardError errors.txt
+          Get-Content said.txt, errors.txt
+          if ($run.ExitCode -ne 0) { throw "the self-test ended with $($run.ExitCode)" }
+          if (-not (Select-String -Path said.txt -Pattern "^self-test passed" -Quiet)) { throw "it did not pass" }
+          if (-not (Select-String -Path said.txt -Pattern "^linker: the compiler.s own" -Quiet)) { throw "another linker" }
+
   draft:
-    needs: prove
+    needs: [prove, prove-windows]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -157,7 +240,11 @@ jobs:
         with:
           name: linux-x86_64
           path: out
-      - run: cd out && sha256sum volterine-*.tar.xz > SHA256SUMS
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: out
+      - run: cd out && sha256sum volterine-* > SHA256SUMS
       # GitHub keeps several drafts of one tag: a person could publish the older one.
       - run: |
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
@@ -167,7 +254,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: >
-          gh release create "$GITHUB_REF_NAME" out/volterine-*.tar.xz out/SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" out/volterine-* out/SHA256SUMS
           --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
         env:
           GH_TOKEN: ${{ github.token }}

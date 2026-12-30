@@ -2,12 +2,12 @@
 //! level, and what auto-set needs of the last rows. Both read the columns from their end and hold nothing.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 
+use crate::host::positioned_read::PositionedRead;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::reader::ResultReader;
@@ -112,7 +112,7 @@ impl Numbers {
     fn read(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
         let mut bytes = vec![0; (end - first) * 8];
         self.file
-            .read_exact_at(&mut bytes, first as u64 * 8)
+            .read_exact_from(&mut bytes, first as u64 * 8)
             .map_err(|error| Refusal::file(&self.path, &error))?;
         let (numbers, _) = bytes.as_chunks::<8>();
         Ok(numbers.iter().map(|each| f64::from_le_bytes(*each)).collect())

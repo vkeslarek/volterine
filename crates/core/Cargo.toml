@@ -8,18 +8,24 @@ publish = false
 [dependencies]
 include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
-piperine-api = { git = "https://github.com/vkeslarek/piperine.git", rev = "bd8cfd77f9212d2148ab4e45e8ce86f380af256b" }
-piperine-transpile = { git = "https://github.com/vkeslarek/piperine.git", rev = "bd8cfd77f9212d2148ab4e45e8ce86f380af256b" }
-piperine-analog-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "bd8cfd77f9212d2148ab4e45e8ce86f380af256b" }
-piperine-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "bd8cfd77f9212d2148ab4e45e8ce86f380af256b" }
-piperine-language = { git = "https://github.com/vkeslarek/piperine.git", rev = "bd8cfd77f9212d2148ab4e45e8ce86f380af256b" }
-rustix = { version = "1", features = ["fs", "process"] }
+piperine-api = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
+piperine-transpile = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
+piperine-analog-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
+piperine-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
+piperine-language = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
+fs4 = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 toml = "1"
 
 [dev-dependencies]
 tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
 
 [lints]
 workspace = true

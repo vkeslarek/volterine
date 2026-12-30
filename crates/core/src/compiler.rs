@@ -81,7 +81,8 @@ impl Compilers {
     /// The `rustc` that `choice` builds with; none for a program built from source, where Piperine chooses. A machine's
     /// compiler that cannot be used gives way to the carried one: a package never has Piperine look for another.
     pub fn rustc(&self, choice: CompilerChoice) -> Option<PathBuf> {
-        let carried = self.package.as_ref()?.join("toolchain").join("bin").join("rustc");
+        let program = format!("rustc{}", std::env::consts::EXE_SUFFIX);
+        let carried = self.package.as_ref()?.join("toolchain").join("bin").join(program);
         match choice {
             CompilerChoice::Carried => Some(carried),
             CompilerChoice::Machine => Some(self.machine().unwrap_or(carried)),
@@ -133,9 +134,15 @@ impl Compilers {
         let sysroot = answer.ok().filter(|answer| answer.status.success());
         sysroot.is_some_and(|answer| {
             let text = String::from_utf8_lossy(&answer.stdout);
-            let target = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
+            let system = if cfg!(windows) {
+                "pc-windows-gnullvm"
+            } else {
+                "unknown-linux-gnu"
+            };
+            let target = format!("{}-{system}", std::env::consts::ARCH);
             let folder = Path::new(text.trim()).join("lib/rustlib").join(target);
-            folder.join("bin/rust-lld").is_file()
+            let linker = format!("rust-lld{}", std::env::consts::EXE_SUFFIX);
+            folder.join("bin").join(linker).is_file()
         })
     }
 }

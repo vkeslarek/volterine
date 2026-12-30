@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::diagnosis::Diagnosis;
+use crate::host::process_tree::ProcessTree;
 use crate::loop_start::LoopStart;
 use crate::loops::Loops;
 use crate::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunEvent, RunOrder, SimulationFault};
@@ -163,10 +164,7 @@ impl SimulationWorker {
                 Err(_) => {}
             }
         }
-        let group = rustix::process::getpgrp();
-        if group == rustix::process::getpid() {
-            let _killed = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-        }
+        ProcessTree::end_own();
         std::process::exit(1);
     }
 

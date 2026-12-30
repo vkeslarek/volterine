@@ -1,5 +1,6 @@
 //! The libraries built into the program, read from the two lockfiles' own tools, and the page that lists them.
 
+use crate::delivery::Delivery;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,16 +22,19 @@ pub struct Library {
 pub struct Libraries {
     /// The root of the repository.
     root: PathBuf,
+    /// The system the programs are built for.
+    delivery: Delivery,
 }
 
 impl Libraries {
-    /// The programs of the package, whose dependencies are built into it.
+    /// The programs of the package, whose dependencies are built into it; the starter is Linux's alone.
     const PROGRAMS: [&'static str; 2] = ["volterine", "volterine-starter"];
 
-    /// The libraries of the repository at `root`.
-    pub fn of(root: &Path) -> Libraries {
+    /// The libraries of the repository at `root`, of the programs built for `delivery`.
+    pub fn of(root: &Path, delivery: Delivery) -> Libraries {
         Libraries {
             root: root.to_path_buf(),
+            delivery,
         }
     }
 
@@ -60,11 +64,11 @@ impl Libraries {
         std::fs::read_to_string(&found).map_err(|error| format!("`{}`: {error}", found.display()))
     }
 
-    /// What Cargo knows of the build for Linux.
+    /// What Cargo knows of the build for the system.
     fn metadata(&self) -> Result<Value, String> {
         let answer = Command::new("cargo")
             .args(["metadata", "--locked", "--format-version", "1"])
-            .args(["--filter-platform", "x86_64-unknown-linux-gnu"])
+            .args(["--filter-platform", self.delivery.target()])
             .current_dir(&self.root)
             .output()
             .map_err(|error| format!("`cargo metadata` did not start: {error}"))?;
@@ -95,7 +99,13 @@ impl Libraries {
             .collect();
         let mut waiting: Vec<String> = packages
             .iter()
-            .filter(|(_, package)| Libraries::PROGRAMS.iter().any(|program| package["name"] == *program))
+            .filter(|(_, package)| {
+                let programs = match self.delivery {
+                    Delivery::Linux => &Libraries::PROGRAMS[..],
+                    Delivery::Windows => &Libraries::PROGRAMS[..1],
+                };
+                programs.iter().any(|program| package["name"] == *program)
+            })
             .map(|(id, _)| id.clone())
             .collect();
         let mut seen = BTreeSet::new();

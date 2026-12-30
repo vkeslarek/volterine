@@ -4,11 +4,11 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::host::positioned_read::PositionedRead;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
@@ -243,7 +243,7 @@ impl Numbers {
         let mut bytes = vec![0; end.saturating_sub(first) * 8];
         let offset = u64::try_from(first).unwrap_or(u64::MAX).saturating_mul(8);
         self.file
-            .read_exact_at(&mut bytes, offset)
+            .read_exact_from(&mut bytes, offset)
             .map_err(|error| Refusal::file(&self.path, &error))?;
         let (chunks, _) = bytes.as_chunks::<8>();
         self.counted.numbers.fetch_add(chunks.len() as u64, Ordering::Relaxed);

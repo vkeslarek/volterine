@@ -452,9 +452,11 @@ fn the_results_of_one_analysis_are_listed_by_their_numbers_and_an_old_folder_is_
         .collect();
     assert_eq!(numbers, [Some(1), Some(2), Some(3)], "{listed}");
     // A list alone keeps no file open: a project may hold hundreds of results.
-    let open = std::fs::read_dir("/proc/self/fd").expect("the open files").flatten();
-    let held = open.filter_map(|each| std::fs::read_link(each.path()).ok());
-    assert_eq!(held.filter(|path| path.starts_with(directory)).count(), 0);
+    if cfg!(target_os = "linux") {
+        let open = std::fs::read_dir("/proc/self/fd").expect("the open files").flatten();
+        let held = open.filter_map(|each| std::fs::read_link(each.path()).ok());
+        assert_eq!(held.filter(|path| path.starts_with(directory)).count(), 0);
+    }
     // One that cannot be read hides no other, and is closed as any.
     std::fs::write(ResultFolder::root(directory).join("transient-3/result.json"), "{").expect("damaged");
     let listed = Bench::call(Bench::application(), "results", arguments.clone());

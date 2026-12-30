@@ -240,7 +240,7 @@ fn cancel_ends_the_compiler_too() {
     let job = start["job"].as_u64().expect("a job");
     let group = project.application.simulation().group(job).expect("a process");
     let since = Instant::now();
-    while !Group::members(group).iter().any(|name| name == "rustc") {
+    while !Group::members(group).iter().any(|name| name.starts_with("rustc")) {
         assert!(since.elapsed() < Duration::from_secs(120), "rustc never started");
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -264,11 +264,7 @@ fn a_killed_worker_is_a_failure_and_no_more() {
         .simulation()
         .group(start["job"].as_u64().expect("a job"))
         .expect("a process");
-    let killed = std::process::Command::new("kill")
-        .args(["-KILL", "--", &format!("-{group}")])
-        .status()
-        .expect("kill runs");
-    assert!(killed.success());
+    Group::end_from_outside(group);
     let answer = Bench::finish(project.application, &start);
     assert_eq!(answer["state"], "failed", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a message");
@@ -346,11 +342,43 @@ fn the_ideal_amplifier_follows_and_a_depletion_transistor_conducts_at_zero() {
     assert!(drain("pmos-depletion", "-5") > -4.95);
 }
 
-/// The processes of a group, read from `/proc`.
+/// The processes a worker leads: on Linux its group, read from `/proc`; on Windows those it started, asked of the system.
 struct Group;
 
 impl Group {
+    /// The names of the processes `group` started that still run, and its own.
+    #[cfg(windows)]
+    fn members(group: u32) -> Vec<String> {
+        let asked = format!(
+            "Get-CimInstance Win32_Process -Filter 'ParentProcessId={group} OR ProcessId={group}' | ForEach-Object Name"
+        );
+        let listed = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &asked])
+            .output()
+            .expect("the processes");
+        assert!(listed.status.success(), "{listed:?}");
+        String::from_utf8_lossy(&listed.stdout)
+            .lines()
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Ends the worker `group` as something outside this program would.
+    fn end_from_outside(group: u32) {
+        let (program, arguments) = if cfg!(windows) {
+            ("taskkill", ["/F".to_string(), "/PID".to_string(), group.to_string()])
+        } else {
+            ("kill", ["-KILL".to_string(), "--".to_string(), format!("-{group}")])
+        };
+        let killed = std::process::Command::new(program)
+            .args(arguments)
+            .status()
+            .expect("it runs");
+        assert!(killed.success());
+    }
+
     /// The names of the processes of `group` that still run.
+    #[cfg(unix)]
     fn members(group: u32) -> Vec<String> {
         let entries = std::fs::read_dir("/proc").expect("the processes");
         entries

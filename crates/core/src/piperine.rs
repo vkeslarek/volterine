@@ -938,7 +938,7 @@ impl Piperine {
     /// The archives of the compiler Piperine pins for Linux x86-64, each a file of the Rust distribution and its
     /// SHA-256.
     pub fn compiler_archives() -> Option<Vec<(String, String)>> {
-        let toolchain = piperine_transpile::Toolchain::pinned("x86_64-unknown-linux-gnu")?;
+        let toolchain = piperine_transpile::Toolchain::host()?;
         let components = toolchain.components().iter();
         Some(
             components
