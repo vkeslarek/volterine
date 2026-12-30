@@ -132,7 +132,11 @@ fn a_crash_leaves_a_report_without_the_home_folder_and_ten_are_kept() {
     places.reports = Some(folder.path().join("reports"));
     let reports = CrashReports::of(&places);
     assert!(reports.untold().is_none());
-    let message = format!("no file `{}/secret/design.json`", home.display());
+    // The message std gives of a text cut in the middle of a letter, and a path said without quotes.
+    let message = format!(
+        "byte index 1 is not a char boundary of `ção` and \"a \\\"tensão\\\" b\" in {}/x",
+        home.display()
+    );
     let crash = Crash {
         thread: "main",
         message: &message,
@@ -142,7 +146,7 @@ fn a_crash_leaves_a_report_without_the_home_folder_and_ten_are_kept() {
     let first = reports.write(&crash).expect("written");
     assert_eq!(reports.written_since(before), Some(first.clone()));
     let told = reports.untold().expect("told once");
-    assert!(told.text.contains("no file `~/secret/design.json`"), "{}", told.text);
+    assert!(told.text.contains("boundary of `…` and \"…\" in ~/x"), "{}", told.text);
     assert!(!told.text.contains(&home.display().to_string()), "{}", told.text);
     assert!(reports.untold().is_none());
     for _ in 0..10 {

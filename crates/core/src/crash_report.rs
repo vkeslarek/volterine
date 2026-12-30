@@ -1,5 +1,6 @@
-//! A crash leaves a report: the version, the system, the message and the stack, with the home folder written `~`.
-//! Nothing of a drawing is in it and nothing is sent.
+//! A crash leaves a report: the version, the system, the message and the stack, with the home folder written `~` and
+//! what the message quotes left out: a message quotes the text it failed on, which may be a name or a value of the
+//! drawing. Nothing is sent.
 
 use std::backtrace::Backtrace;
 use std::path::{Path, PathBuf};
@@ -79,7 +80,7 @@ impl CrashReports {
             env!("VOLTERINE_PIPERINE_COMMIT"),
             CrashReports::system(),
             crash.thread,
-            crash.message,
+            CrashReports::without_quoted(crash.message),
             crash.stack,
         );
         let path = folder.join(format!("report-{:015}-{}.txt", CrashReports::now(), std::process::id()));
@@ -131,6 +132,32 @@ impl CrashReports {
     fn is_report(path: &Path) -> bool {
         let name = path.file_name().and_then(|name| name.to_str());
         name.is_some_and(|name| name.starts_with("report-") && name.ends_with(".txt"))
+    }
+
+    /// `message` with `…` for all that is between backquotes or double quotes, or after one that is not closed.
+    fn without_quoted(message: &str) -> String {
+        let mut kept = String::new();
+        let mut characters = message.chars();
+        while let Some(character) = characters.next() {
+            kept.push(character);
+            if !matches!(character, '`' | '"') {
+                continue;
+            }
+            kept.push('…');
+            while let Some(inside) = characters.next() {
+                match inside {
+                    '\\' => {
+                        characters.next();
+                    }
+                    _ if inside == character => {
+                        kept.push(character);
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        kept
     }
 
     /// `text` with the home folder written `~`.
