@@ -12,13 +12,13 @@ use crate::support::{Bench, Drawing};
 struct Entries;
 
 impl Entries {
-    /// Whether a current flows into every terminal of a part.
-    fn all_carry_current(part: &str, model: &str) -> bool {
+    /// Whether a part has a terminal of logic.
+    fn has_logic(part: &str, model: &str) -> bool {
         let catalog = Bench::catalog();
         let design = Drawing::new().part_of("X", part, model, [0, 0]).design;
-        let netlist = Netlist::of(&design, catalog);
-        let mut terminals = netlist.terminal_nets.keys();
-        terminals.all(|terminal| netlist.carries_current(terminal, catalog))
+        let placed = design.component("X").expect("placed");
+        let mut terminals = Netlist::terminals(placed, catalog).into_iter();
+        terminals.any(|terminal| terminal.wire_type == "digital")
     }
 }
 
@@ -29,11 +29,13 @@ fn quick_every_name_the_entries_read_is_one_the_model_reports() {
     let mut models = BTreeSet::new();
     let mut ground = Vec::new();
     let mut first = Vec::new();
+    let mut own = Vec::new();
+    let mut number = vec!["H1.y".to_string()];
     let readings = ModelReadings::written().expect("the entries");
     for part in &catalog.palette.parts {
         // A model with no entry reads no name, and a part with a logic terminal has no operating-point entry.
         for model in part.models.iter().filter(|model| readings.entry(model).is_some()) {
-            if !Entries::all_carry_current(&part.id, model) || !models.insert(model.clone()) {
+            if Entries::has_logic(&part.id, model) || !models.insert(model.clone()) {
                 continue;
             }
             let name = format!("X{}", models.len());
@@ -43,19 +45,35 @@ fn quick_every_name_the_entries_read_is_one_the_model_reports() {
                 model,
                 [20 * i32::try_from(models.len()).expect("few"), 0],
             );
-            for (place, port) in part.ports.iter().enumerate() {
-                let terminal = format!("{name}.{port}");
-                if place == 0 {
-                    first.push(terminal)
+            let placed = drawing.design.component(&name).expect("placed");
+            let netlist = Netlist::of(&drawing.design, catalog);
+            for (place, terminal) in Netlist::terminals(placed, catalog).into_iter().enumerate() {
+                // A terminal that takes no current keeps a net of its own, such as a shaft; an input of a number is
+                // driven by the one constant.
+                if terminal.wire_type == "signal" && !terminal.drives {
+                    number.push(terminal.id)
+                } else if !netlist.carries_current(&terminal.id, catalog) {
+                    own.push((format!("{name}_{}", terminal.port), terminal.id));
+                } else if place == 0 {
+                    first.push(terminal.id)
                 } else {
-                    ground.push(terminal)
+                    ground.push(terminal.id)
                 }
             }
         }
     }
     let first: Vec<&str> = first.iter().map(String::as_str).collect();
     let ground: Vec<&str> = ground.iter().map(String::as_str).collect();
-    let design = drawing.net("n", &first).net("gnd", &ground).design;
+    let number: Vec<&str> = number.iter().map(String::as_str).collect();
+    let drawing = drawing
+        .part("H1", "signal-constant", [0, -40])
+        .net("number", &number)
+        .net("n", &first)
+        .net("gnd", &ground);
+    let drawing = own
+        .iter()
+        .fold(drawing, |drawing, (net, terminal)| drawing.net(net, &[terminal]));
+    let design = drawing.design;
     let source = Generator::new(catalog).generate(&design, "p");
     assert!(source.issues.is_empty(), "{:?}", source.issues);
     let folder = tempfile::tempdir().expect("a folder");
