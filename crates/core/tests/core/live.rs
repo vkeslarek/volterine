@@ -1,6 +1,7 @@
 //! Runs that are watched: the fast mode and its smallest detail.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design};
@@ -240,4 +241,107 @@ fn a_pulse_or_a_gap_shorter_than_the_detail_is_told_before_the_run() {
             "{told:?}"
         );
     }
+}
+
+/// A run spoken to while it goes: a sine of 1 MHz on an RC, long enough to be caught on its way.
+struct Held;
+
+impl Held {
+    /// The drawing, its transient fast or precise.
+    fn design(fast: bool) -> Design {
+        let mut design = Drawing::new()
+            .part("V1", "voltage-sine", [0, 0])
+            .part("R1", "resistor", [10, 0])
+            .part("C1", "capacitor", [20, 0])
+            .set("R1", "r", "1k")
+            .set("C1", "c", "1n")
+            .net("src", &["V1.p", "R1.p"])
+            .net("o", &["R1.n", "C1.p"])
+            .net("gnd", &["V1.n", "C1.n"])
+            .design;
+        let waveform = design.components[0].waveform.as_mut().expect("a waveform");
+        waveform.params.insert("freq".to_string(), "1meg".to_string());
+        design.run.analysis = Analysis::Transient;
+        design.run.transient.stop = "4m".to_string();
+        design.run.transient.fast = fast;
+        design
+    }
+
+    /// Starts the run of the project at `directory` and holds it once it has gone some way; answers the job and what is
+    /// said of it held.
+    fn paused(directory: &str) -> (Value, Value) {
+        let application = Bench::application();
+        let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+        let job = json!({ "job": start["job"] });
+        Held::until(&job, |answer| answer["share"].as_f64() > Some(0.2));
+        Bench::call(application, "pause_job", job.clone());
+        let held = Held::until(&job, |answer| answer["state"] == "paused");
+        (job, held)
+    }
+
+    /// What is said of `job` once `told` holds of it.
+    fn until(job: &Value, told: impl Fn(&Value) -> bool) -> Value {
+        let since = Instant::now();
+        loop {
+            let answer = Bench::call(Bench::application(), "poll_job", job.clone());
+            if told(&answer) {
+                return answer;
+            }
+            let live = answer["state"] == "running" || answer["state"] == "paused";
+            assert!(live && since.elapsed() < Duration::from_secs(300), "{answer}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Every column of the result, as the files have them.
+    fn columns(directory: &str) -> Vec<(String, Vec<u8>)> {
+        let folder = Path::new(directory).join("target/results/transient");
+        let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(folder)
+            .expect("a result")
+            .map(|entry| entry.expect("an entry").path())
+            .filter(|path| path.extension().is_some_and(|kind| kind != "json"))
+            .map(|path| {
+                let bytes = std::fs::read(&path).expect("a column");
+                (path.display().to_string(), bytes)
+            })
+            .collect();
+        files.sort();
+        files
+    }
+}
+
+#[test]
+fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    for fast in [false, true] {
+        let design = Held::design(fast);
+        let name = format!("held-{fast}");
+        let directory = Bench::project(application, folder.path(), &name, &design);
+        let start = Bench::call(application, "start_run", json!({ "directory": directory }));
+        let first = Bench::finish(application, &start);
+        assert_eq!(first["state"], "done", "{first}");
+        let whole = Held::columns(&directory);
+        let (job, held) = Held::paused(&directory);
+        let at = held["paused_at"].as_f64().expect("a time");
+        assert!(at > 0.0 && at < 4e-3, "{held}");
+        // Held, what came is all there, and nothing more comes.
+        let some = Held::columns(&directory);
+        assert!(some.iter().any(|(_, bytes)| !bytes.is_empty()), "{at}");
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(Held::columns(&directory), some);
+        Bench::call(application, "continue_job", job.clone());
+        Held::until(&job, |answer| answer["state"] == "done");
+        assert_eq!(Held::columns(&directory), whole, "fast: {fast}");
+    }
+    // Stopped, the result is whole on the disk and says so.
+    let directory = Bench::project(application, folder.path(), "stopped", &Held::design(false));
+    let (job, _) = Held::paused(&directory);
+    Bench::call(application, "stop_job", job.clone());
+    let ended = Bench::call(application, "poll_job", job);
+    assert_eq!(ended["state"], "cancelled", "{ended}");
+    let summary = Sheet::summary(&directory);
+    assert_eq!(summary["state"], "stopped", "{summary}");
+    assert!(summary["rows"].as_u64() > Some(0), "{summary}");
+    assert!(summary["readings"][0]["value"].is_number(), "{summary}");
 }

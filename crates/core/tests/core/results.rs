@@ -10,7 +10,7 @@ use volterine_core::sample_result::SampleResult;
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design, RecordChoice};
 use volterine_core::design_file::DesignFile;
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
@@ -699,7 +699,13 @@ fn a_transient_stops_at_the_steps_the_application_allows_and_not_before() {
             ..RunOrder::default()
         };
         let mut rows = Counted::default();
-        let ran = Piperine::run(Path::new(&project.directory), &order, &mut |_| {}, &mut rows);
+        let ran = Piperine::run(
+            Path::new(&project.directory),
+            &order,
+            &mut |_| {},
+            &mut rows,
+            &RunControl::default(),
+        );
         (ran.map(|_| ()).map_err(|faults| faults[0].message.clone()), rows.0)
     };
     // 200 periods of the pulse: thousands of steps.

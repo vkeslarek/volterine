@@ -7,7 +7,7 @@ use std::ops::ControlFlow;
 use serde_json::{Value, json};
 use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design, Measures, Probe};
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 
 use crate::support::{Bench, Drawing};
 
@@ -925,7 +925,14 @@ fn a_periodic_rectifier_agrees_with_a_long_transient() {
         ..RunOrder::default()
     };
     let mut long = Rows(vec![Vec::new(), Vec::new()]);
-    Piperine::run(std::path::Path::new(&trial.directory), &order, &mut |_| {}, &mut long).expect("a transient");
+    Piperine::run(
+        std::path::Path::new(&trial.directory),
+        &order,
+        &mut |_| {},
+        &mut long,
+        &RunControl::default(),
+    )
+    .expect("a transient");
     let settled = Trial::reach(&long.0, 99e-3);
     let found = Trial::reach(&periodic, 0.0);
     Near::relative(found.0, settled.0, 2e-3, "the least");

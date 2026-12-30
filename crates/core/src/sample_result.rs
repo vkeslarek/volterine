@@ -61,6 +61,7 @@ impl SampleResult {
             }
         }
         let output = RunOutput {
+            stopped: false,
             fast: None,
             notes: Vec::new(),
             columns: SampleResult::columns(),

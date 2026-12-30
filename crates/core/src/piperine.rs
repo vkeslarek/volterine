@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
     Advanced, CancelToken, Failure, FastReport, HostValue, Progress, Project, Record, RecordField, RequestOverrides,
-    RunSink, Session, Settings, Shown, Table, TableCell,
+    RunSink, Session, SessionState, Settings, Shown, StopReason, Table, TableCell,
 };
 use piperine_language::pom::{
     Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedExpression,
@@ -356,6 +357,10 @@ pub enum RunEvent {
     Running,
     /// A transient reached `share` of its stop time.
     Share(f64),
+    /// A transient holds at this time, in seconds, until it is told to go on.
+    Paused(f64),
+    /// A transient that held goes on.
+    Going,
 }
 
 /// What a column of a result shows.
@@ -409,6 +414,9 @@ pub trait RowSink {
     /// A value that changed at `time`, which may fall between two rows, told before the rows after it. `stream` is
     /// the name the source gave the change; `Break` ends the run.
     fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()>;
+
+    /// Makes everything given so far readable: the run holds.
+    fn held(&mut self) {}
 }
 
 /// What a run gave besides the rows handed to its sink.
@@ -428,6 +436,9 @@ pub struct RunOutput {
     /// What the run has to tell: the words of a part that ended it.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Whether a transient was ended before its stop because it was asked to.
+    #[serde(default)]
+    pub stopped: bool,
     /// What a fast run did not check, as Piperine counted it; none for a precise run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fast: Option<FastCounts>,
@@ -529,8 +540,92 @@ impl RunOutput {
             emitted,
             table: None,
             notes: Vec::new(),
+            stopped: false,
             fast: None,
         }
+    }
+}
+
+/// What is wanted of the run under way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Wanted {
+    /// That it go to its end.
+    #[default]
+    Go,
+    /// That it hold where it is.
+    Hold,
+    /// That it end where it is.
+    End,
+}
+
+/// How a run under way is spoken to from another thread: it holds, goes on or ends at its next accepted step.
+#[derive(Debug, Default)]
+pub struct RunControl {
+    /// What is wanted, and the token of the attempt under way.
+    asked: Mutex<(Wanted, CancelToken)>,
+    /// Told when what is wanted changes.
+    told: Condvar,
+}
+
+impl RunControl {
+    /// Asks a transient to hold.
+    pub fn hold(&self) {
+        self.ask(Wanted::Hold);
+    }
+
+    /// Asks a held transient to go on.
+    pub fn go(&self) {
+        self.ask(Wanted::Go);
+    }
+
+    /// Asks the run to end with what it has made; nothing takes this back.
+    pub fn end(&self) {
+        self.ask(Wanted::End);
+    }
+
+    /// What is asked, also after a panic of another thread.
+    fn asked(&self) -> MutexGuard<'_, (Wanted, CancelToken)> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes what is wanted now.
+    fn ask(&self, wanted: Wanted) {
+        let mut asked = self.asked();
+        if asked.0 != Wanted::End {
+            asked.0 = wanted;
+        }
+        if asked.0 != Wanted::Go {
+            asked.1.cancel();
+        }
+        self.told.notify_all();
+    }
+
+    /// What is wanted now.
+    fn wanted(&self) -> Wanted {
+        self.asked().0
+    }
+
+    /// The token of a new attempt, already cancelled when the run is not wanted to go.
+    fn attempt(&self) -> CancelToken {
+        let mut asked = self.asked();
+        asked.1 = CancelToken::new();
+        if asked.0 != Wanted::Go {
+            asked.1.cancel();
+        }
+        asked.1.clone()
+    }
+
+    /// Waits while the run is to hold; a run that goes on has its token reset.
+    fn wait(&self) -> Wanted {
+        let held = |asked: &mut (Wanted, CancelToken)| asked.0 == Wanted::Hold;
+        let asked = self
+            .told
+            .wait_while(self.asked(), held)
+            .unwrap_or_else(PoisonError::into_inner);
+        if asked.0 == Wanted::Go {
+            asked.1.reset();
+        }
+        asked.0
     }
 }
 
@@ -546,6 +641,8 @@ struct Watch<'events, 'rows> {
     transient: bool,
     /// Asks the run to stop.
     cancel: CancelToken,
+    /// Whether the sink took no more, so that the run cannot go on.
+    broken: bool,
     /// The records kept.
     emitted: Vec<Vec<(String, f64)>>,
     /// Whether records are kept.
@@ -588,6 +685,7 @@ impl RunSink for Watch<'_, '_> {
         self.row.clear();
         self.row.extend(cells.iter().map(Piperine::number));
         if self.rows.row(&self.row).is_break() {
+            self.broken = true;
             self.cancel.cancel();
         }
     }
@@ -679,6 +777,7 @@ impl Watch<'_, '_> {
             }
         };
         if name == "value" && self.rows.change(time, &record.stream, level).is_break() {
+            self.broken = true;
             self.cancel.cancel();
         }
     }
@@ -1039,11 +1138,12 @@ impl Piperine {
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
         rows: &mut dyn RowSink,
+        control: &RunControl,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         if order.analysis == "pss" {
-            return Piperine::periodic(directory, order, events, rows);
+            return Piperine::periodic(directory, order, events, rows, control);
         }
-        Piperine::once(directory, order, events, rows)
+        Piperine::once(directory, order, events, rows, control)
     }
 
     /// The largest steps a periodic steady state is tried with, in order: the one asked for, or a part of the period,
@@ -1063,6 +1163,7 @@ impl Piperine {
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
         rows: &mut dyn RowSink,
+        control: &RunControl,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let period = order.period.unwrap_or_default();
         let steps = Piperine::periodic_steps(period, order.max_step);
@@ -1072,7 +1173,7 @@ impl Piperine {
                 max_step: Some(step),
                 ..order.clone()
             };
-            match Piperine::once(directory, &tried, events, rows) {
+            match Piperine::once(directory, &tried, events, rows, control) {
                 Ok(output) => return Ok(output),
                 Err(faults) => failed = faults,
             }
@@ -1089,13 +1190,14 @@ impl Piperine {
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
         rows: &mut dyn RowSink,
+        control: &RunControl,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let failed = |failure: Failure| Piperine::faults(&failure);
         let project = Project::at(directory).map_err(failed)?;
         let transient = order.analysis == "transient";
         let overrides = Piperine::overrides(order);
         let mut request = project.request(Some("main"), &overrides).map_err(failed)?;
-        let cancel = CancelToken::new();
+        let cancel = control.attempt();
         request.options.cancel = Some(cancel.clone());
         let settings =
             Settings::from_environment().map_err(|error| vec![SimulationFault::new("host", error.to_string())])?;
@@ -1115,13 +1217,21 @@ impl Piperine {
             row: Vec::new(),
             transient,
             cancel,
+            broken: false,
             emitted: Vec::new(),
             keep: order.keep_emitted,
             fatal: None,
             said: Vec::new(),
             logged: BTreeSet::new(),
         };
-        let ran = session.run(&mut watch);
+        // A transient gives its rows as it makes them; any other analysis gives a table at its end.
+        let ran = if transient {
+            Piperine::go_through(&mut session, &mut watch, control)
+                .map(|()| None)
+                .map_err(|failure| *failure)
+        } else {
+            session.run(&mut watch).map(Some)
+        };
         let fast = session.outcome().fast.as_ref().map(FastCounts::of);
         let Watch {
             rows,
@@ -1138,22 +1248,19 @@ impl Piperine {
                 ..SimulationFault::new("solver", format!("{name}: {said}"))
             }]);
         }
+        let stopped = control.wanted() == Wanted::End;
         let table = match ran {
             Ok(table) => table,
-            Err(_) if cancel.is_cancelled() => {
-                return Ok(RunOutput {
-                    fast,
-                    ..RunOutput::without_rows(emitted)
-                });
-            }
+            Err(_) if cancel.is_cancelled() => None,
             Err(failure) => return Err(failed(failure)),
         };
-        if transient {
+        let Some(table) = table else {
             let mut output = RunOutput::without_rows(emitted);
             output.notes = said;
             output.fast = fast;
+            output.stopped = stopped;
             return Ok(output);
-        }
+        };
         let mut output = Piperine::output(&table, emitted);
         output.notes = said;
         if order.analysis == "sp" {
@@ -1163,6 +1270,33 @@ impl Piperine {
             return Ok(Piperine::sent(output, rows));
         }
         Ok(output)
+    }
+
+    /// Runs a transient to its end, holding and going on as it is told; one told to end is ended where it is.
+    fn go_through(session: &mut Session, watch: &mut Watch<'_, '_>, control: &RunControl) -> Result<(), Box<Failure>> {
+        loop {
+            let stop = session.run_until(&[], None, watch)?;
+            if stop.reason != StopReason::Cancelled || watch.broken || control.wanted() == Wanted::End {
+                break;
+            }
+            if control.wanted() == Wanted::Hold {
+                // A run held before its first step is at 0.
+                let at = match session.state() {
+                    SessionState::Suspended(at) => at.time,
+                    SessionState::Ready | SessionState::Finished(_) | SessionState::Failed => 0.0,
+                };
+                watch.rows.held();
+                (watch.events)(RunEvent::Paused(at));
+            }
+            if control.wait() != Wanted::Go {
+                break;
+            }
+            (watch.events)(RunEvent::Going);
+        }
+        if control.wanted() == Wanted::End && matches!(session.state(), SessionState::Suspended(_)) {
+            session.end_here(watch)?;
+        }
+        Ok(())
     }
 
     /// Names each S parameter of `output` by the numbers of its ports; Piperine counts them from 1 in their order.
@@ -1293,6 +1427,7 @@ impl Piperine {
             emitted: Vec::new(),
             table: Some(table),
             notes: Vec::new(),
+            stopped: false,
             fast: None,
         }
     }
@@ -1426,6 +1561,7 @@ impl Piperine {
             emitted,
             table: None,
             notes: Vec::new(),
+            stopped: false,
             fast: None,
         }
     }
@@ -1498,7 +1634,7 @@ impl Piperine {
 mod tests {
     use std::ops::ControlFlow;
 
-    use super::{OutputColumn, Piperine, RowSink, RunOrder};
+    use super::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 
     /// What keeps the changes a run tells.
     #[derive(Default)]
@@ -1548,7 +1684,7 @@ mod tests {
             ..RunOrder::default()
         };
         let mut told = Told::default();
-        Piperine::run(folder.path(), &order, &mut |_| {}, &mut told).expect("it runs");
+        Piperine::run(folder.path(), &order, &mut |_| {}, &mut told, &RunControl::default()).expect("it runs");
         for stream in ["level_n", "level_w"] {
             assert!(told.0.contains(&(stream.to_string(), 1.0)), "{stream}: {:?}", told.0);
         }

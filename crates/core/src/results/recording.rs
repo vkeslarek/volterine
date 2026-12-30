@@ -245,6 +245,9 @@ impl ResultRecorder {
             self.write(&row)?;
         }
         let failed = output.is_none();
+        if output.is_some_and(|output| output.stopped) && self.manifest.state == ResultState::Running {
+            self.manifest.state = ResultState::Stopped;
+        }
         if self.writer.is_none() {
             if failed {
                 return Ok(());
@@ -518,6 +521,15 @@ impl RowSink for ResultRecorder {
             }
         }
         self.go_on(written)
+    }
+
+    fn held(&mut self) {
+        let Some(writer) = self.writer.as_mut() else {
+            return;
+        };
+        if let Err(error) = writer.flush() {
+            self.fault = Some(self.disk_fault(error));
+        }
     }
 }
 

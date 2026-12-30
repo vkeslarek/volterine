@@ -9,7 +9,7 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design};
 use volterine_core::design_file::DesignFile;
 use volterine_core::generator::Generator;
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::toolchain::Toolchain;
 
 use crate::support::{Bench, Drawing};
@@ -166,7 +166,14 @@ fn the_emitted_probes_equal_the_shown_ones() {
         ..RunOrder::default()
     };
     let mut kept = Kept::default();
-    let output = Piperine::run(directory.as_ref(), &order, &mut |_| {}, &mut kept).expect("the run");
+    let output = Piperine::run(
+        directory.as_ref(),
+        &order,
+        &mut |_| {},
+        &mut kept,
+        &RunControl::default(),
+    )
+    .expect("the run");
     assert!(kept.rows.len() > 20);
     assert_eq!(output.emitted.len(), kept.rows.len());
     for (row, fields) in kept.rows.iter().zip(&output.emitted) {

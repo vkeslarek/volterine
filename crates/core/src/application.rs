@@ -37,6 +37,7 @@ use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
 use crate::simulation::{JobState, Simulation};
+use crate::simulation_worker::Command as Ask;
 use crate::simulation_worker::Job;
 use crate::table_file::{Shape, TableFiles, Target};
 use crate::time_step::TimeStep;
@@ -261,6 +262,9 @@ impl Application {
             ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
             "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
+            "stop_job" => self.stop_job(Arguments::need(arguments.job, "job")?),
+            "pause_job" => self.pause_job(Arguments::need(arguments.job, "job")?),
+            "continue_job" => self.continue_job(Arguments::need(arguments.job, "job")?),
             "results" => self.list_results(arguments),
             "operating_point" => Application::operating_point(arguments),
             "device_values" => self.device_values(arguments),
@@ -548,7 +552,9 @@ impl Application {
             return Ok(ValuesState::Fetching("starting, 0 s".to_string()));
         };
         Ok(match status.state {
-            JobState::Running => ValuesState::Fetching(format!("{}, {:.0} s", status.stage, status.elapsed)),
+            JobState::Running | JobState::Paused => {
+                ValuesState::Fetching(format!("{}, {:.0} s", status.stage, status.elapsed))
+            }
             JobState::Failed => {
                 let said: Vec<String> = status.faults.iter().map(|fault| fault.message.clone()).collect();
                 ValuesState::Failed(said.join("; "))
@@ -606,6 +612,7 @@ impl Application {
     /// Ends what goes on for a project that is being closed.
     fn close_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let directory = Arguments::folder(arguments.directory, "directory")?;
+        self.stop_runs(&directory)?;
         self.end_readings(&mut self.readings(), &directory);
         Ok(json!({}))
     }
@@ -614,7 +621,7 @@ impl Application {
     fn any_run(&self) -> bool {
         self.contexts().iter().any(|(number, context)| {
             let status = self.simulation.status(*number);
-            context.run.is_some() && status.is_some_and(|status| status.state == JobState::Running)
+            context.run.is_some() && status.is_some_and(|status| status.state.is_live())
         })
     }
 
@@ -648,7 +655,7 @@ impl Application {
                 continue;
             };
             let status = self.simulation.status(*number);
-            let alive = status.is_some_and(|status| status.state == JobState::Running);
+            let alive = status.is_some_and(|status| status.state.is_live());
             if alive && project == directory {
                 running.push(analysis.clone());
             }
@@ -656,15 +663,30 @@ impl Application {
         running
     }
 
-    /// Ends a job; a run keeps the rows that came.
+    /// Ends a job at once; a run keeps the rows that came.
     fn cancel_job(&self, number: u64) -> Result<Value, Refusal> {
+        self.end_job(number, false)
+    }
+
+    /// Ends a job with what it has made: a run writes its result whole and says it was stopped.
+    fn stop_job(&self, number: u64) -> Result<Value, Refusal> {
+        self.end_job(number, true)
+    }
+
+    /// Ends the job `number`, asking it to end itself when `asked`.
+    fn end_job(&self, number: u64, asked: bool) -> Result<Value, Refusal> {
         let context = self.contexts().get(&number).cloned();
-        let running = self
+        let live = self
             .simulation
             .status(number)
-            .is_some_and(|status| status.state == JobState::Running);
-        self.simulation.cancel(number);
-        if let Some((directory, analysis)) = context.and_then(|context| context.run).filter(|_| running) {
+            .is_some_and(|status| status.state.is_live());
+        if asked {
+            self.simulation.stop(number);
+        } else {
+            self.simulation.cancel(number);
+        }
+        // A run that was killed left its result as running.
+        if let Some((directory, analysis)) = context.and_then(|context| context.run).filter(|_| live) {
             let folder = ResultFolder::of(&directory, &analysis);
             if let Some(manifest) = Manifest::read(&folder)?
                 && manifest.state == ResultState::Running
@@ -673,6 +695,39 @@ impl Application {
             }
         }
         Ok(json!({}))
+    }
+
+    /// Asks a transient to hold where it is.
+    fn pause_job(&self, number: u64) -> Result<Value, Refusal> {
+        let context = self.contexts().get(&number).cloned();
+        let transient = context
+            .and_then(|context| context.run)
+            .is_some_and(|(_, analysis)| analysis == Analysis::Transient.simulator_name());
+        if !transient {
+            return Err(Refusal::new("only a transient can be paused"));
+        }
+        self.simulation.say(number, Ask::Pause);
+        Ok(json!({}))
+    }
+
+    /// Lets a paused transient go on.
+    fn continue_job(&self, number: u64) -> Result<Value, Refusal> {
+        self.simulation.say(number, Ask::Continue);
+        Ok(json!({}))
+    }
+
+    /// Stops every run of the project at `directory` that has not ended.
+    fn stop_runs(&self, directory: &Path) -> Result<(), Refusal> {
+        let numbers: Vec<u64> = self
+            .contexts()
+            .iter()
+            .filter(|(_, context)| context.run.as_ref().is_some_and(|(project, _)| project == directory))
+            .map(|(number, _)| *number)
+            .collect();
+        for number in numbers {
+            self.stop_job(number)?;
+        }
+        Ok(())
     }
 
     /// Starts a check of the saved design.
@@ -687,6 +742,10 @@ impl Application {
 
     /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
     fn start(&self, directory: &Path, run: Option<Asked>) -> Result<Value, Refusal> {
+        // A run takes the place of the one of the project that goes or is paused.
+        if run.is_some() {
+            self.stop_runs(directory)?;
+        }
         // Held until the job of a run is there, so that no reading starts in between.
         let mut fetching = run.is_some().then(|| self.readings());
         let folder = ProjectFolder::at(directory);
@@ -798,6 +857,7 @@ impl Application {
         };
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
+            "paused_at": status.paused_at,
             "issues": issues,
         }))
     }
