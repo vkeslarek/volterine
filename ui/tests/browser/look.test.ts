@@ -63,4 +63,20 @@ describe("the look of the interface", () => {
     expect(await Look.offScale()).toEqual([]);
     await bench.page.keyboard.press("Escape");
   });
+
+  it("draws its own ticks, searches and marks, and gives what is chosen one look", async () => {
+    const drawn = await bench.page.evaluate(() =>
+      [...document.querySelectorAll("input[type=checkbox], input[type=search], progress, summary")].map((each) =>
+        each.tagName === "SUMMARY" ? getComputedStyle(each).listStyleType : getComputedStyle(each).appearance,
+      ),
+    );
+    expect(new Set(drawn)).toEqual(new Set(["none"]));
+    const looks = await bench.page.evaluate(() =>
+      [".tool-row [aria-pressed=true]", ".result-tab.front", ".values-switch [aria-checked=true]"].map((selector) => {
+        const style = getComputedStyle(document.querySelector(selector) ?? document.body);
+        return `${style.backgroundColor} ${style.borderTopColor}`;
+      }),
+    );
+    expect(new Set(looks).size).toBe(1);
+  });
 });

@@ -1,3 +1,4 @@
+import { Info } from "lucide-react";
 import { useState } from "react";
 
 import { useOpening } from "../../hooks/useOpening";
@@ -28,6 +29,7 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
         }}
       >
         {FastWords.badge(mark)}
+        <Info size={12} />
       </button>
       {summary.state === "failed" ? (
         <button type="button" title="A precise run may get past the point where this one failed." onClick={precisely}>

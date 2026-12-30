@@ -4,6 +4,7 @@ import { useStudio } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { Recording } from "../model/Recording";
 import { SelectField } from "./SelectField";
+import { DisclosureSummary } from "./Disclosure";
 
 /** What a run records, under "More". */
 export function RecordField(props: {
@@ -22,7 +23,7 @@ export function RecordField(props: {
   }
   return (
     <details className="more" open={wanted || stood}>
-      <summary>More</summary>
+      <DisclosureSummary>More</DisclosureSummary>
       <div className="run-fields">
         {props.children}
         <SelectField

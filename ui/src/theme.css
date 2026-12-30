@@ -37,6 +37,10 @@
   /* A control's corners, and those of what holds controls. */
   --radius: 6px;
   --radius-surface: 8px;
+  --radius-tick: 3px;
+  /* What lies over the page, and the dialog over all. */
+  --shadow: 0 6px 20px var(--shade);
+  --shadow-dialog: 0 12px 40px var(--shade);
   /* The height of a button, a field or a choice, and of one in a head, a row of tools or a cell. */
   --control: 28px;
   --control-compact: 22px;
@@ -140,10 +144,24 @@ button.close {
   border-color: transparent;
 }
 
-button.tool[aria-pressed="true"],
-.status button[aria-pressed="true"] {
+/* One look for what is pressed, ticked or chosen among several; a tab has its own, and a star is filled instead. */
+button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):not(.star, [role="tab"]),
+.result-tab.front {
   background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+button[aria-pressed="true"]:not(.star) > svg {
   color: var(--accent);
+}
+
+/* A state that is no choice. */
+button.badge {
+  background: transparent;
+  border-color: var(--warn);
+  color: var(--warn);
 }
 
 /* The fields. A value, a number or SI text, is in the mono face; words, a name or a search, and choices in the other. */
@@ -190,11 +208,107 @@ select {
   text-overflow: ellipsis;
 }
 
-input[type="checkbox"],
 input[type="radio"] {
   width: auto;
   height: auto;
   margin: 0;
+}
+
+/* The tick is drawn by the page, as is all that the engines would draw each their own way. */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-tick);
+}
+
+input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border: solid var(--on-accent);
+  border-width: 0 var(--s0) var(--s0) 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+  -webkit-appearance: none;
+}
+
+.search-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-field button {
+  --height: var(--control-compact);
+  position: absolute;
+  top: 50%;
+  right: var(--s0);
+  color: var(--muted);
+  transform: translateY(-50%);
+}
+
+.search-field input:not(:placeholder-shown) {
+  padding-right: calc(var(--control-compact) + var(--s1));
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: var(--radius);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* The one look of "open this". */
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--height);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+summary.disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure svg {
+  flex: none;
+}
+
+.disclosure[aria-expanded="true"] svg,
+details[open] > summary.disclosure svg {
+  transform: rotate(90deg);
 }
 
 /* In a head, a row of tools, a list or a cell a control takes a line and no more. */
@@ -374,6 +488,7 @@ b {
 }
 
 .palette-scroll {
+  scrollbar-gutter: stable;
   overflow: auto;
   padding: var(--s1) var(--s2) var(--s4);
 }
@@ -381,11 +496,7 @@ b {
 button.group {
   width: 100%;
   padding: 0 var(--s1);
-  font: 600 var(--text) var(--font-title);
-}
-
-button.group[aria-expanded="true"] svg {
-  transform: rotate(90deg);
+  font: 600 var(--text) var(--font-ui);
 }
 
 .parts {
@@ -495,11 +606,6 @@ h2.section {
   gap: var(--s2);
   margin: var(--s2) var(--s1) 0;
   font-weight: 600;
-}
-
-button.part[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .glyph {
@@ -904,11 +1010,6 @@ button.part[aria-pressed="true"] {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
-.values-switch button[aria-checked="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
 .device dl {
   margin: 0;
 }
@@ -989,6 +1090,7 @@ button.part[aria-pressed="true"] {
 }
 
 .properties-body {
+  scrollbar-gutter: stable;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -1278,7 +1380,7 @@ button.item {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
-  box-shadow: 0 12px 40px var(--shade);
+  box-shadow: var(--shadow-dialog);
 }
 
 .modal.wide {
@@ -1358,22 +1460,7 @@ button.link {
 
 .segmented {
   display: inline-flex;
-  padding: var(--s0);
   gap: var(--s0);
-  background: var(--code-bg);
-  border-radius: var(--radius);
-}
-
-.segmented button {
-  background: transparent;
-  border-color: transparent;
-}
-
-.segmented button[aria-checked="true"],
-.segmented button[aria-selected="true"] {
-  background: var(--surface);
-  border-color: var(--line);
-  font-weight: 600;
 }
 
 .run-fields {
@@ -1403,8 +1490,38 @@ button.link {
 }
 
 progress {
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%;
-  accent-color: var(--accent);
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--line);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+/* A run that knows no share yet: a band that moves. */
+progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, transparent 35%, var(--accent) 35% 65%, transparent 65%) var(--line);
+  background-size: 200% 100%;
+  animation: band 1.2s linear infinite;
+}
+
+@keyframes band {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }
 
 .note {
@@ -1472,7 +1589,7 @@ progress {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
-  box-shadow: 0 6px 20px var(--shade);
+  box-shadow: var(--shadow);
 }
 
 .menu button {
@@ -1726,10 +1843,6 @@ progress {
 
 .signal .unit {
   color: var(--muted);
-}
-
-.signal[aria-pressed="true"] {
-  font-weight: 600;
 }
 
 .swatch {
@@ -2231,7 +2344,7 @@ progress {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
-  box-shadow: 0 6px 20px var(--shade);
+  box-shadow: var(--shadow);
 }
 
 .axis-editor > .check,
@@ -2289,11 +2402,6 @@ tr[aria-selected="true"] td {
 .op-view table {
   max-width: 480px;
   margin: 0 var(--s3);
-}
-
-details.more summary {
-  cursor: pointer;
-  color: var(--muted);
 }
 
 /* The heading keeps one height, so that the lines under it stay where they are while the model is read and after. */
@@ -2371,12 +2479,6 @@ button.link {
   text-align: left;
   background: transparent;
   border-color: transparent;
-}
-
-.analyses button[aria-checked="true"] {
-  background: var(--code-bg);
-  border-color: var(--line);
-  font-weight: 600;
 }
 
 .run-values {
@@ -3063,12 +3165,6 @@ rect.mark.terminal {
   gap: var(--s1);
 }
 
-.fast-badge .badge {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  white-space: nowrap;
-}
-
 .fast-panel {
   /* Placed by the page, where the window holds it whole. */
   position: fixed;
@@ -3269,11 +3365,6 @@ rect.mark.terminal {
   align-items: center;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-}
-
-.result-tab.front {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .results-head .result-tab button {

@@ -44,9 +44,10 @@ impl StyleRules {
             return StyleRules::words(value).all(|word| !StyleRules::measures(word));
         }
         if property == "border-radius" {
+            let tokens = ["var(--radius)", "var(--radius-surface)", "var(--radius-tick)"];
             return value
                 .split_whitespace()
-                .all(|word| ["0", "50%", "var(--radius)", "var(--radius-surface)"].contains(&word));
+                .all(|word| word == "0" || word == "50%" || tokens.contains(&word));
         }
         // The welcome's title has a size of its own, and what is lettered on the sheet is in its units, under one.
         if property == "font-size" || property == "font" {

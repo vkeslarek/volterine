@@ -7,6 +7,7 @@ import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { SignalRows } from "../../model/SignalRows";
 import { States } from "../../model/State";
+import { SearchField } from "../SearchField";
 
 /** Every signal the run recorded: a press puts its curve in the plot or takes it out. */
 export function SignalList(props: { summary: ResultSummary; plot: PlotState }) {
@@ -18,15 +19,7 @@ export function SignalList(props: { summary: ResultSummary; plot: PlotState }) {
   const groups = SignalRows.groups(listed, props.plot, search);
   return (
     <nav className="signals" aria-label="Signals">
-      <input
-        className="words"
-        placeholder="Search signals"
-        aria-label="Search signals"
-        value={search}
-        onChange={(event) => {
-          setSearch(event.target.value);
-        }}
-      />
+      <SearchField placeholder="Search signals" aria-label="Search signals" value={search} change={setSearch} />
       {groups.map((group) => (
         <section key={group.title}>
           <h3>{group.title}</h3>

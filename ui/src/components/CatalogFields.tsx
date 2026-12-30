@@ -6,6 +6,7 @@ import type { RunSettings } from "../model/Design";
 import { Forms, type AnalysisForm, type FormField } from "../model/Forms";
 import { ChoiceField } from "./ChoiceField";
 import { PortList } from "./PortList";
+import { DisclosureSummary } from "./Disclosure";
 
 /** The fields of an analysis of the catalog, filled from the drawing, with what stops it. */
 export function CatalogFields(props: { settings: RunSettings }) {
@@ -43,7 +44,7 @@ export function CatalogFields(props: { settings: RunSettings }) {
           }}
         >
           {/* Not closed over a fault: nothing else on the dialog would show it. */}
-          <summary
+          <DisclosureSummary
             onClick={(event) => {
               if (Forms.hidden(form)) {
                 event.preventDefault();
@@ -51,7 +52,7 @@ export function CatalogFields(props: { settings: RunSettings }) {
             }}
           >
             More
-          </summary>
+          </DisclosureSummary>
           {drawn(form, more)}
         </details>
       )}

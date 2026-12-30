@@ -2,6 +2,7 @@ import { Fragment } from "react";
 
 import { useStudio } from "../hooks/useStudio";
 import { Answers, type Issue } from "../model/Answers";
+import { DisclosureSummary } from "./Disclosure";
 
 /** One fault of a run: in plain words, with a link to each part it names and the simulator's own words folded. */
 export function RunFault(props: { issue: Issue }) {
@@ -48,7 +49,7 @@ export function RunFault(props: { issue: Issue }) {
       </p>
       {issue.detail === undefined ? null : (
         <details>
-          <summary>What the simulator said</summary>
+          <DisclosureSummary>What the simulator said</DisclosureSummary>
           <p className="mono">{issue.detail}</p>
         </details>
       )}
