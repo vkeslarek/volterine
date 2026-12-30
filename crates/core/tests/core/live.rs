@@ -192,3 +192,41 @@ fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
         assert!(message.contains(said), "{refused}");
     }
 }
+
+#[test]
+fn a_pulse_or_a_gap_shorter_than_the_detail_is_told_before_the_run() {
+    let mut design = Sheet::fast();
+    let warnings = |design: &Design| {
+        let arguments = json!({ "design": design });
+        let answer = Bench::call(Bench::application(), "analysis_forms", arguments);
+        answer["fast"]["warnings"].as_array().expect("warnings").clone()
+    };
+    assert_eq!(warnings(&design), Vec::<Value>::new());
+    // A train with a narrow pulse, one with a narrow gap, and points with two edges close together.
+    for (model, params, said) in [
+        ("pulse", [("pw", "100n"), ("per", "250u")], "102 ns"),
+        ("pulse", [("pw", "249.5u"), ("per", "250u")], "500 ns"),
+        (
+            "piecewise_linear",
+            [("points", "0 0, 100u 0, 100.1u 5, 100.4u 5, 100.5u 0"), ("td", "0")],
+            "500 ns",
+        ),
+    ] {
+        let source = design
+            .components
+            .iter_mut()
+            .find(|part| part.name == "V1")
+            .expect("the source");
+        let waveform = source.waveform.as_mut().expect("a waveform");
+        waveform.model = model.to_string();
+        for (name, value) in params {
+            waveform.params.insert(name.to_string(), value.to_string());
+        }
+        let told = warnings(&design);
+        let first = told.first().and_then(Value::as_str).expect("a warning");
+        assert!(
+            first.starts_with("V1: its pulse or gap of ") && first.contains(said),
+            "{told:?}"
+        );
+    }
+}

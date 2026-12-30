@@ -4,7 +4,9 @@
 use serde::Serialize;
 
 use crate::catalog::Catalog;
-use crate::design::Design;
+use crate::design::{Component, Design};
+use crate::edges::Edge;
+use crate::netlist::NaturalOrder;
 use crate::quantity::Quantity;
 use crate::time_step::{Fastest, RUN_PARTS, TimeStep};
 
@@ -21,6 +23,8 @@ pub struct FastDetail {
     pub step: f64,
     /// What the field says of it: the value and where it comes from.
     pub shown: String,
+    /// The sources with a pulse, or a gap between two, that is shorter than the detail.
+    pub warnings: Vec<String>,
 }
 
 /// The largest step of a run, and what says so.
@@ -67,7 +71,8 @@ impl FastDetail {
         if wanted > largest.step {
             let step = largest.step;
             let shown = format!("held at {} by {}", Quantity::said(step, "s"), largest.from);
-            return FastDetail { step, shown };
+            let warnings = FastDetail::short(design, catalog, step);
+            return FastDetail { step, shown, warnings };
         }
         let origin = match (asked, columns) {
             (Some(_), _) => "as typed",
@@ -75,7 +80,58 @@ impl FastDetail {
             (None, None) => "a thousandth of the run",
         };
         let shown = format!("{}: {origin}", Quantity::said(wanted, "s"));
-        FastDetail { step: wanted, shown }
+        let warnings = FastDetail::short(design, catalog, wanted);
+        FastDetail {
+            step: wanted,
+            shown,
+            warnings,
+        }
+    }
+
+    /// What is told of each source of `design` two of whose edges lie, start of the one to end of the next, within less
+    /// than `step`: a pulse or a gap a fast run cannot keep.
+    fn short(design: &Design, catalog: &Catalog, step: f64) -> Vec<String> {
+        let mut sources: Vec<&Component> = design.components.iter().collect();
+        sources.sort_by_key(|source| NaturalOrder::key(&source.name));
+        sources
+            .into_iter()
+            .filter_map(|source| {
+                let waveform = source.waveform.as_ref()?;
+                let rule = catalog.palette.waveforms.edges.get(&waveform.model)?;
+                let shortest = FastDetail::shortest(Edge::of(rule, &waveform.params))?;
+                (shortest < step).then(|| {
+                    format!(
+                        "{}: its pulse or gap of {} is shorter than {}. A fast run gives it the wrong energy: type a \
+                         smallest detail under {}, or run precisely.",
+                        source.name,
+                        Quantity::said(shortest, "s"),
+                        Quantity::said(step, "s"),
+                        Quantity::said(shortest / 2.0, "s"),
+                    )
+                })
+            })
+            .collect()
+    }
+
+    /// The least time from the start of an edge to the end of the one after it, the first of a next period included.
+    fn shortest(mut edges: Vec<Edge>) -> Option<f64> {
+        edges.sort_by(|one, other| one.start.total_cmp(&other.start));
+        let again = edges
+            .first()
+            .filter(|first| first.period > 0.0 && first.count != 1)
+            .map(|first| Edge {
+                start: first.start + first.period,
+                ..*first
+            });
+        edges.extend(again);
+        edges
+            .windows(2)
+            .filter_map(|pair| match pair {
+                [one, next] => Some(next.start + next.length - one.start),
+                _ => None,
+            })
+            .filter(|span| *span > 0.0)
+            .min_by(f64::total_cmp)
     }
 
     /// `value` written with two digits.
