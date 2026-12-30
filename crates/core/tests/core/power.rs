@@ -132,7 +132,7 @@ impl Sheet {
             .part(
                 "Fa",
                 "signal-ramp",
-                &[("slope", "-973.3"), ("initial", "1")],
+                &[("slope", "-973.3"), ("initial", "1"), ("final_value", "")],
                 &[("y", "fall")],
             )
             .part(
@@ -144,7 +144,12 @@ impl Sheet {
             .read("under", "S9.y")
             .part("K1", "signal-constant", &[("value", "3")], &[("y", "three")])
             .part("K2", "signal-constant", &[("value", "7")], &[("y", "seven")])
-            .part("Rp", "signal-ramp", &[("slope", "200")], &[("y", "rise")])
+            .part(
+                "Rp",
+                "signal-ramp",
+                &[("slope", "200"), ("final_value", "")],
+                &[("y", "rise")],
+            )
             .part(
                 "S6",
                 "signal-switch",

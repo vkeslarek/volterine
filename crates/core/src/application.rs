@@ -854,7 +854,8 @@ impl Application {
                 switching.sort_by_key(|(name, _)| NaturalOrder::key(name));
                 let diagnosis = Diagnosis::new(design, &netlist, &context.source)
                     .with_loops(loops)
-                    .with_switching(switching);
+                    .with_switching(switching)
+                    .with_catalog(catalog);
                 status.faults.iter().map(|fault| diagnosis.issue(fault)).collect()
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),
