@@ -166,6 +166,9 @@ pub struct Part {
     /// The param that is the frequency of the edges a part gives by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_param: Option<String>,
+    /// For a part that repeats at a set period, the param that says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_period: Option<TimeRule>,
     /// Ports without a pin, each joined to another port or to `gnd`.
     #[serde(default)]
     pub ties: IndexMap<String, String>,

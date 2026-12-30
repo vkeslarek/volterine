@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, EdgeRule};
 use crate::design::{Component, Design};
 use crate::edges::Edge;
 use crate::netlist::NaturalOrder;
@@ -12,6 +12,9 @@ use crate::time_step::{Fastest, RUN_PARTS, TimeStep};
 
 /// The fewest and the most columns of a plot that a run is made for.
 const COLUMNS: (usize, usize) = (500, 4000);
+
+/// The fast steps to the shortest set period of a drawing: with fewer, a switching circuit ends at a wrong mean.
+const PERIOD_STEPS: f64 = 10.0;
 
 /// The columns where no plot of the transient is laid out.
 const UNPLOTTED: usize = 1000;
@@ -62,13 +65,17 @@ impl Largest {
 
 impl FastDetail {
     /// The detail of a run of `stop` seconds over `design`: `asked` when the person typed one, else one pixel of a plot
-    /// `columns` device pixels wide.
+    /// `columns` device pixels wide, or the pixel of the screen of a live run when that is finer, and never more than a
+    /// tenth of the shortest set period of the drawing.
     pub fn of(design: &Design, catalog: &Catalog, stop: f64, asked: Option<f64>, columns: Option<usize>) -> FastDetail {
         let asked = asked.filter(|step| *step > 0.0);
         let wide = columns.map_or(UNPLOTTED, |count| count.clamp(COLUMNS.0, COLUMNS.1));
         let wide = f64::from(u32::try_from(wide).unwrap_or(u32::MAX));
         let pixel = FastDetail::two_digits(stop / wide);
-        let wanted = asked.unwrap_or(pixel);
+        let (wanted, origin) = match asked {
+            Some(step) => (step, "as typed".to_string()),
+            None => FastDetail::automatic(design, catalog, pixel, columns.is_some()),
+        };
         let largest = Largest::of(design, catalog, stop);
         if wanted > largest.step {
             let step = largest.step;
@@ -81,11 +88,6 @@ impl FastDetail {
                 problem: None,
             };
         }
-        let origin = match (asked, columns) {
-            (Some(_), _) => "as typed",
-            (None, Some(_)) => "one pixel of the widest plot",
-            (None, None) => "a thousandth of the run",
-        };
         let shown = format!("{}: {origin}", Quantity::said(wanted, "s"));
         let warnings = FastDetail::short(design, catalog, wanted);
         FastDetail {
@@ -94,6 +96,54 @@ impl FastDetail {
             warnings,
             problem: None,
         }
+    }
+
+    /// The detail of a drawing where none is typed, and where it comes from: the finest of `pixel`, the one of a plot
+    /// when one is laid out, the screen of a live run, and a tenth of a set period.
+    fn automatic(design: &Design, catalog: &Catalog, pixel: f64, plotted: bool) -> (f64, String) {
+        let origin = if plotted {
+            "one pixel of the widest plot"
+        } else {
+            "a thousandth of the run"
+        };
+        let screen = design.run.transient.screen_pixel;
+        let screen = screen.map(|step| (FastDetail::two_digits(step), "one pixel of the scope".to_string()));
+        let period = FastDetail::repeating(design, catalog).map(|(period, name)| {
+            let step = FastDetail::two_digits(period / PERIOD_STEPS);
+            (step, format!("a tenth of the period of {name}"))
+        });
+        let finer = screen.into_iter().chain(period);
+        finer.fold(
+            (pixel, origin.to_string()),
+            |held, each| {
+                if each.0 < held.0 { each } else { held }
+            },
+        )
+    }
+
+    /// The shortest set period of the drawing and the source or part that has it: of a part that repeats, and of a
+    /// waveform that is a train of pulses. A period that a signal or a file gives is not guessed.
+    fn repeating(design: &Design, catalog: &Catalog) -> Option<(f64, String)> {
+        let mut components: Vec<&Component> = design.components.iter().collect();
+        components.sort_by_key(|component| NaturalOrder::key(&component.name));
+        let periods = components.into_iter().flat_map(|component| {
+            let part = catalog.part(&component.part);
+            let own = part.and_then(|part| part.set_period.as_ref()?.paced(&component.params, &part.starts));
+            let train = component.waveform.as_ref().and_then(|waveform| {
+                let rule = catalog.palette.waveforms.edges.get(&waveform.model)?;
+                matches!(rule, EdgeRule::Train(_)).then(|| Edge::of(rule, &waveform.params))
+            });
+            let train = train.into_iter().flatten().filter(|edge| edge.count != 1);
+            let found = own
+                .map(|paced| paced.time)
+                .into_iter()
+                .chain(train.map(|edge| edge.period));
+            let shortest = found
+                .filter(|period| *period > 0.0 && period.is_finite())
+                .min_by(f64::total_cmp);
+            shortest.map(|period| (period, component.name.clone()))
+        });
+        periods.min_by(|one, other| one.0.total_cmp(&other.0))
     }
 
     /// The same, told why `typed`, when something is, cannot be the detail.

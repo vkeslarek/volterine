@@ -128,6 +128,23 @@ fn the_smallest_detail_is_a_pixel_of_the_plot_unless_typed_or_held() {
 }
 
 #[test]
+fn a_tenth_of_the_shortest_set_period_holds_the_detail_that_nobody_typed() {
+    let modulated = Drawing::new().part("U1", "pwm", [0, 0]).design;
+    let mut design = modulated.clone();
+    design.run.transient.stop = "10m".to_string();
+    let said = |design: &Design| Sheet::detail(design, None);
+    // 20 kHz, the frequency the part starts with.
+    assert_eq!(said(&design), (5e-6, "5 µs: a tenth of the period of U1".to_string()));
+    let faster = Drawing::new().part("U2", "clock", [0, 20]).design;
+    design.components.extend(faster.components);
+    let clock = design.components.last_mut().expect("the clock");
+    clock.params.insert("frequency".to_string(), "50k".to_string());
+    assert_eq!(said(&design), (2e-6, "2 µs: a tenth of the period of U2".to_string()));
+    design.run.transient.fast_step = "8u".to_string();
+    assert_eq!(said(&design), (8e-6, "8 µs: as typed".to_string()));
+}
+
+#[test]
 fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
@@ -265,7 +282,7 @@ impl Held {
         let waveform = design.components[0].waveform.as_mut().expect("a waveform");
         waveform.params.insert("freq".to_string(), "1meg".to_string());
         design.run.analysis = Analysis::Transient;
-        design.run.transient.stop = "4m".to_string();
+        design.run.transient.stop = "400u".to_string();
         design.run.transient.fast = fast;
         design
     }
@@ -327,7 +344,7 @@ fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() 
         let whole = Held::columns(&directory);
         let (job, held) = Held::paused(&directory);
         let at = held["paused_at"].as_f64().expect("a time");
-        assert!(at > 0.0 && at < 4e-3, "{held}");
+        assert!(at > 0.0 && at < 4e-4, "{held}");
         // Held, what came is all there, and nothing more comes.
         let some = Held::columns(&directory);
         assert!(some.iter().any(|(_, bytes)| !bytes.is_empty()), "{at}");
@@ -335,7 +352,7 @@ fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() 
         assert_eq!(Held::columns(&directory), some);
         // Held, the meters read the last row and a measurement is taken over what came.
         let summary = Sheet::summary(&directory);
-        assert_eq!(summary["span"], json!([0.0, 4e-3]), "{summary}");
+        assert_eq!(summary["span"], json!([0.0, 400.0 * 1e-6]), "{summary}");
         assert!(summary["readings"][0]["value"].is_number(), "{summary}");
         let query = json!({
             "directory": directory, "analysis": "transient", "run": summary["run"], "text": "maximum(v(o))",
@@ -360,7 +377,7 @@ fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() 
     // One stopped before its first row, as at its operating point, leaves the result there is.
     let order = RunOrder {
         analysis: "transient".to_string(),
-        stop: Some(4e-3),
+        stop: Some(4e-4),
         ..RunOrder::default()
     };
     let nothing = json!({ "signals": [], "scale": null, "circuit": "", "notes": [], "disk_floor": 0 });

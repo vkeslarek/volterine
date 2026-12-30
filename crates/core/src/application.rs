@@ -72,6 +72,8 @@ struct Asked {
     precise: bool,
     /// Whether the run is a transient that goes until it is stopped.
     live: bool,
+    /// The seconds of one pixel of the screen such a run is watched on.
+    screen: Option<f64>,
 }
 
 /// The arguments of the commands.
@@ -98,6 +100,8 @@ struct Arguments {
     /// Whether this run is a transient that goes until it is stopped.
     #[serde(default)]
     live: bool,
+    /// The seconds of one pixel of the screen a live run is watched on.
+    screen: Option<f64>,
     /// The simulated time a second of a pace, as typed; absent or empty is as fast as it can.
     rate: Option<String>,
     /// The run of a result the page knows.
@@ -269,6 +273,7 @@ impl Application {
                     columns: arguments.columns,
                     precise: arguments.precise,
                     live: arguments.live,
+                    screen: arguments.screen,
                 },
             ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
@@ -816,6 +821,7 @@ impl Application {
             false => asked.analysis.unwrap_or(design.run.analysis),
         });
         design.run.transient.live = live;
+        design.run.transient.screen_pixel = run.and_then(|asked| asked.screen).filter(|step| *step > 0.0);
         let columns = run.and_then(|asked| asked.columns);
         // A run asked to be precise is planned so, and the settings of the project stay as they are.
         if run.is_some_and(|asked| asked.precise) {

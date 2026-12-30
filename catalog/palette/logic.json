@@ -42,7 +42,7 @@
   "settled": "Settled",
   "parts": [
     {
-      "id": "clock",
+      "id": "clock", "set_period": {"frequency": "frequency"},
       "rate_param": "frequency",
       "names": ["oscillator", "square wave", "clk"],
       "title": "Clock",

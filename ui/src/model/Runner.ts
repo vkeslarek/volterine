@@ -8,6 +8,7 @@ import { Fast } from "./Fast";
 import { Forms } from "./Forms";
 import { Offers } from "./Offered";
 import type { Projects } from "./Projects";
+import { DIVISIONS } from "./Scope";
 import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
 import { ANALYSIS_TITLES } from "./RunWords";
@@ -271,7 +272,12 @@ export class Runner {
         return;
       }
       const named = again === undefined ? { directory } : { directory, analysis: again };
-      const asking = { ...named, ...this.wide(), ...(precise ? { precise } : {}), ...(live ? { live } : {}) };
+      const asking = {
+        ...named,
+        ...this.wide(),
+        ...(precise ? { precise } : {}),
+        ...(live ? { live, ...this.screen(directory) } : {}),
+      };
       const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.store.get().run !== asked) {
@@ -296,6 +302,14 @@ export class Runner {
       this.store.set({ run: undefined });
     }
     return ended;
+  }
+
+  /** The seconds of one pixel of the scope of the project of `directory`, when its time a division is set. */
+  private screen(directory: string): { screen?: number } {
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    const per = tab?.results.board.scope?.per;
+    const columns = this.columns();
+    return per === undefined || columns === undefined ? {} : { screen: (per * DIVISIONS.across) / columns };
   }
 
   /** Stops the run, which keeps what came; so does one that another takes the place of. */

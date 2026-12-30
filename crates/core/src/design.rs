@@ -262,6 +262,7 @@ impl RunSettings {
                 max_step: String::new(),
                 fast: false,
                 live: false,
+                screen_pixel: None,
                 endless: serde::de::IgnoredAny,
                 keep: serde::de::IgnoredAny,
                 fast_step: String::new(),
@@ -303,6 +304,9 @@ pub struct TransientSettings {
     /// command that asks for a live run, never written.
     #[serde(skip)]
     pub live: bool,
+    /// The seconds of one pixel of the screen of a live run, as its command says them; never written.
+    #[serde(skip)]
+    pub screen_pixel: Option<f64>,
     /// What an earlier build wrote of such a run: read and forgotten.
     #[serde(default, skip_serializing)]
     pub endless: serde::de::IgnoredAny,

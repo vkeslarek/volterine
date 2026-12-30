@@ -294,3 +294,19 @@ Piperine's and the recorded levels.
 - **O3.** The pin moves from `8b5e8bcb` (its branch `sc-join-final`) across much of Piperine's history: the size of T1
   is not known until it is tried. It is first for that reason, and `proofs quick` is run after it, as `CLAUDE.md` asks.
 - **O4.** That the key `from` reaches a transient through `RequestOverrides` as it does in the run table: read at T1.
+
+## The automatic smallest detail and a set period (accepted by the user, 2026-12-30)
+
+A detail nobody typed is held to a tenth of the shortest set period of the drawing: of a part that repeats (`set_period`
+in the catalog: PWM, clock, pulse and triangle signals) and of a pulse train waveform. Sines keep their rule (the largest
+step); a period that a signal or a file gives is not guessed; a typed detail is obeyed. A live run also takes the pixel
+of the scope's screen when that is finer. The setup says what was chosen and from where.
+
+Measured on a buck at 20 kHz, light load, 10 ms, mean of the inductor's current from 4 ms (precise: 104.1 mA):
+
+| fast steps in a period | mean | rows |
+|---|---|---|
+| 5 | 128.5 mA | 1603 |
+| 8 | 110.8 mA | 2182 |
+| 10 | 106.9 mA | 2582 |
+| 20 | 105.1 mA | 3986 |
