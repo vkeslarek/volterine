@@ -8,6 +8,7 @@ import { PlotLayout } from "../../model/PlotLayout";
 import { Results } from "../../model/Results";
 import { LiveScope } from "../scope/LiveScope";
 import { BoardGrid } from "./BoardGrid";
+import { ClosedLine } from "./ClosedLine";
 import { Divider } from "./Divider";
 import { NoResult } from "./NoResult";
 import { OperatingPoint } from "./OperatingPoint";
@@ -49,6 +50,7 @@ export function ResultsArea() {
     >
       {area.full ? null : <Divider />}
       <ResultsHead tab={tab} />
+      <ClosedLine said={tab.results.closed} />
       {readable && !op && summary.signals.length > 0 ? <ToolRow tab={tab} holds={setExports} /> : null}
       <RunFaults />
       {instrument ? <LiveScope key={tab.directory} tab={tab} /> : null}

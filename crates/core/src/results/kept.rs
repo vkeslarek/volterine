@@ -1,6 +1,8 @@
 //! What a person does with the results a project keeps: closes them, brings them back, names them, and asks whether a
 //! run would make one that is already there.
 
+use crate::results::manifest::SignalEntry;
+use crate::results::recording::{PlannedSignal, Recording};
 use std::path::{Path, PathBuf};
 
 use crate::piperine::RunOrder;
@@ -93,19 +95,31 @@ impl<'project> KeptResults<'project> {
         manifest.write(&ResultFolder::within(base))
     }
 
-    /// The run of a result that already is what `order` on `circuit` would make: one that ended whole, of the same
-    /// circuit, settings and smallest detail; the newest such.
-    pub fn same(&self, order: &RunOrder, circuit: &str) -> Option<String> {
+    /// The run of a result that already is what `order` with `recording` would make: one that ended whole, of the same
+    /// circuit, settings and smallest detail, which holds every curve the run would record, so that a probe laid or
+    /// moved since makes a run; the newest such.
+    pub fn same(&self, order: &RunOrder, recording: &Recording) -> Option<String> {
         let analysis = order.analysis.as_str();
         let numbers = ResultFolder::numbers(self.project, analysis);
         numbers.into_iter().rev().find_map(|number| {
             let folder = ResultFolder::within(ResultFolder::numbered(self.project, analysis, number));
             let manifest = Manifest::read(&folder).ok()??;
             let whole = manifest.state == ResultState::Done && !manifest.superseded;
-            let same = manifest.circuit == circuit
+            let same = manifest.circuit == recording.circuit
                 && manifest.order.same_settings(order)
-                && manifest.order.fast_step == order.fast_step;
+                && manifest.order.fast_step == order.fast_step
+                && KeptResults::holds(&manifest, &recording.signals);
             (whole && same).then_some(manifest.run)
+        })
+    }
+
+    /// Whether the result of `manifest` has each of `signals`: of the same kind, on the same terminals, of the same probe.
+    fn holds(manifest: &Manifest, signals: &[PlannedSignal]) -> bool {
+        let read = manifest.readings.iter().map(|reading| &reading.signal);
+        let held: Vec<&SignalEntry> = manifest.signals.iter().chain(read).collect();
+        signals.iter().all(|asked| {
+            held.iter()
+                .any(|each| each.kind == asked.kind && each.terminals == asked.terminals && each.probe == asked.probe)
         })
     }
 

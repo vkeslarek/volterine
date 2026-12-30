@@ -18,6 +18,7 @@ import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
 import { PlotLimits } from "../../src/model/PlotLimits";
+import { ResultRow } from "../../src/model/ResultRow";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
 import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
@@ -63,6 +64,31 @@ class Results {
     };
   }
 }
+
+describe("the row of tabs of the results", () => {
+  const made = (run: string, number: number, analysis: ResultSummary["analysis"] = "transient"): ResultSummary => ({
+    ...Results.of([]),
+    analysis,
+    run,
+    number,
+    bytes: 1024 ** 3,
+  });
+
+  it("stands in run order, names each result, and brings the right neighbour of a closed front one, else the left", () => {
+    const list = [made("3", 2), made("2", 1, "ac"), made("10", 3)];
+    expect(ResultRow.ordered(list).map((each) => ResultRow.title(each))).toEqual([
+      "AC 1",
+      "Transient 2",
+      "Transient 3",
+    ]);
+    expect(ResultRow.title({ ...made("1", 1), name: "no load" })).toBe("no load");
+    expect(ResultRow.neighbour(list, ["3"], "3")?.run).toBe("10");
+    expect(ResultRow.neighbour(list, ["10"], "10")?.run).toBe("3");
+    expect(ResultRow.neighbour(list, ["2"], "3")).toBeUndefined();
+    expect(ResultRow.older(list)).toEqual(["3"]);
+    expect(ResultRow.total(list)).toEqual({ words: "3 results · 3 GB", much: true });
+  });
+});
 
 describe("an axis", () => {
   it("puts ticks a round step apart, in the prefix of its size", () => {

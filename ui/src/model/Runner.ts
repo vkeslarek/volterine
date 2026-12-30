@@ -208,9 +208,14 @@ export class Runner {
     const failed: Issue[] = [];
     let elapsed = 0;
     this.store.update({ found: undefined, judged: true }, directory);
+    this.results.same(undefined, directory);
+    // The tab of the analysis the setup stands on comes to the front.
+    const chosen = queue.find((each) => each === tab.design.run.analysis) ?? queue[0];
+    // A run of what the setup says makes no result that is there already; one asked for again does.
+    const unless = command === "start_run" && again === undefined && !precise && !live;
     for (const [place, analysis] of queue.entries()) {
-      const way = { precise, live, said };
-      const status = await this.one(directory, command, analysis, place === 0, way);
+      const way = { precise, live, said, unless };
+      const status = await this.one(directory, command, analysis, analysis === chosen, way);
       // Replaced by another run, or refused as a whole: the rest is not done.
       if (status === undefined) {
         return;
@@ -296,7 +301,12 @@ export class Runner {
     command: "start_run" | "start_check",
     again: ResultAnalysis | undefined,
     first: boolean,
-    way: { readonly precise: boolean; readonly live: boolean; readonly said: string | undefined },
+    way: {
+      readonly precise: boolean;
+      readonly live: boolean;
+      readonly said: string | undefined;
+      readonly unless: boolean;
+    },
   ): Promise<JobStatus | undefined> {
     const checking = command === "start_check";
     const { precise, live } = way;
@@ -316,12 +326,21 @@ export class Runner {
         ...named,
         ...this.wide(),
         ...(precise ? { precise } : {}),
+        ...(way.unless ? { unlessSame: true } : {}),
         ...(live ? { live, ...this.screen(directory) } : {}),
       };
-      const { job, analysis } = Answers.job(await this.backend.call(command, asking));
+      const { job, analysis, same } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.at(directory) !== asked) {
-        await this.backend.call("cancel_job", { job });
+        if (job !== undefined) {
+          await this.backend.call("cancel_job", { job });
+        }
+        return;
+      }
+      if (job === undefined) {
+        this.put(directory, undefined);
+        this.stands(directory, analysis, same, first);
+        ended = { state: "done", stage: "", elapsed: 0, share: undefined, issues: [] };
         return;
       }
       this.put(directory, { directory, checking, live, analysis, job, status: undefined });
@@ -341,6 +360,21 @@ export class Runner {
       this.put(directory, undefined);
     }
     return ended;
+  }
+
+  /** Brings the result of `run`, which stands for the one asked, to the front when `first`, and says so. */
+  private stands(
+    directory: string,
+    analysis: ResultAnalysis | undefined,
+    run: string | undefined,
+    first: boolean,
+  ): void {
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    const number = tab?.results.list.find((each) => each.run === run)?.number;
+    if (first && analysis !== undefined) {
+      this.results.show(analysis, directory, number);
+      this.results.same(run, directory);
+    }
   }
 
   /** The seconds of one pixel of the scope of the project of `directory`, when its time a division is set. */

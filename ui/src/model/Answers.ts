@@ -82,9 +82,15 @@ export class Answers {
   }
 
   /** A job just started: its number, and the analysis it runs when it is a run. */
-  public static job(json: Json): { readonly job: number; readonly analysis: ResultAnalysis | undefined } {
+  public static job(json: Json): {
+    readonly job: number | undefined;
+    readonly analysis: ResultAnalysis | undefined;
+    /** The result there is that the run would make, so that none was made. */
+    readonly same: string | undefined;
+  } {
     const analysis = json.field("analysis").optional((name) => name.choice(RESULT_ANALYSES));
-    return { job: json.field("job").number(), analysis };
+    const job = json.field("job").optional((number) => number.number());
+    return { job, analysis, same: json.field("same").optional((run) => run.text()) };
   }
 
   /** Where a job is. */

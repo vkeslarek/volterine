@@ -73,7 +73,7 @@ Phases 1 and 2 meet in `piperine.rs` and `Runner.ts`: two lanes at most, the cor
 After phase 2 and before phase 3, the tasks of `amendment-bench.md` in this order: B8, B7, B9 (with the clock of B2),
 B5, B6, B4, B1 to B3. B10 and B11 (touching) stay out.
 
-## Phase 3: the precise stretch
+## Phase 3: the precise stretch (moved, see below)
 
 | Task | Size | What | Behaviours | Proof |
 | --- | --- | --- | --- | --- |
@@ -97,6 +97,17 @@ B5, B6, B4, B1 to B3. B10 and B11 (touching) stay out.
 
 No task opens it. After T17: a long fast run watched, paused and gone on with; the mark on a PNG; the frame times of
 `cargo run --release -p volterine -- measure` beside those of `npm run speed`.
+
+## Moved to the release after 0.1.0 (2026-12-30)
+
+Not built, and nothing of the program or its pages offers them.
+
+| What | Tasks | Behaviours |
+| --- | --- | --- |
+| The values of the moment on the sheet, with the choice of what a number is and the values at cursor A | B1, B2 (the clock of VL-34 is built) | VL-35, VL-36, VL-40 |
+| Digital wires in the colour of their level | B3 | VL-37 |
+| The precise stretch of a fast run | T13, T14 | VL-24 (stretch), VL-28 to VL-30 |
+| A scope opened by a sign at a probe (Live opens the scope with the drawing's probes as its channels) | part of B6 | VL-41 (the sign) |
 
 ## Later, not here
 

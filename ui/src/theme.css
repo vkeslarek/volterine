@@ -3150,3 +3150,65 @@ rect.mark.terminal {
 .pace select {
   width: auto;
 }
+
+/* The row of the tabs of the results: it scrolls when they do not fit. */
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.result-tabs {
+  display: flex;
+  gap: var(--s1);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.result-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.result-tab.front {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.results-head .result-tab button {
+  background: transparent;
+  border: 0;
+}
+
+.results-head .result-tab .result-close {
+  padding: 0 var(--s1);
+  color: var(--muted);
+}
+
+.result-tab input {
+  width: 14ch;
+}
+
+.result-total {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.result-menu {
+  position: fixed;
+}
+
+.closed-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0 var(--s2);
+  font-size: 12px;
+}

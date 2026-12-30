@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Bench } from "./Bench";
 
 const bench = new Bench();
+const LONG = { timeout: 60_000 };
 
 /** What these tests do on the results. */
 class Area {
@@ -287,5 +288,28 @@ describe("the results area", () => {
       await expect.poll(() => bench.results.locator(".readout").innerText()).toContain("dB");
       await bench.page.screenshot({ path: join(tmpdir(), `volterine-small-${scheme}.png`) });
     }
+  });
+
+  it("keeps a tab for each run, closes and brings back one, and makes none that is there already", async () => {
+    await Area.ran("rowed");
+    const tabs = bench.results.getByRole("tablist", { name: "Results" }).getByRole("tab");
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1"]);
+    // The same circuit and settings: no second result, unless it is asked for.
+    await bench.run("Transient");
+    await bench.results.getByRole("status").filter({ hasText: "Same circuit and settings" }).waitFor();
+    await bench.results.getByRole("button", { name: "Run anyway" }).click();
+    await expect.poll(() => tabs.allInnerTexts(), LONG).toEqual(["Transient 1", "Transient 2"]);
+    await tabs.first().click();
+    await bench.results.getByRole("button", { name: "Close Transient 1" }).click();
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
+    await bench.results.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1", "Transient 2"]);
+    await tabs.first().dblclick();
+    await bench.results.getByLabel("Name of the result").fill("first try");
+    await bench.page.keyboard.press("Enter");
+    await expect.poll(() => tabs.first().innerText()).toBe("first try");
+    await tabs.last().click({ button: "right" });
+    await bench.results.getByRole("menuitem", { name: "Close the others" }).click();
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
   });
 });

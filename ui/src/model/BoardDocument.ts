@@ -12,15 +12,34 @@ import { RESULT_ANALYSES } from "./ResultAnswers";
 
 /** The plots of `plots.json`. */
 export class BoardDocument {
-  /** The plots of `cards` to write: their numbers are this session's and are left out. */
-  public static whole(board: BoardState): { readonly plots: object[]; readonly scroll: number; scope?: object } {
-    const { cards, scroll, scope } = board;
-    return { plots: BoardDocument.written(cards), scroll, ...(scope === undefined ? {} : { scope }) };
+  /** What is written of a board: every plot with the number of its result, and which result is in front. */
+  public static whole(board: BoardState): {
+    readonly plots: object[];
+    readonly scroll: number;
+    scope?: object;
+    front?: object;
+  } {
+    const { scroll, scope, front } = board;
+    const plots = BoardDocument.written(board.cards, (card) => front[card.analysis]);
+    for (const [key, cards] of Object.entries(board.aside)) {
+      const number = Number(key.slice(key.lastIndexOf("-") + 1));
+      plots.push(...BoardDocument.written(cards, () => number));
+    }
+    return {
+      plots,
+      scroll,
+      ...(scope === undefined ? {} : { scope }),
+      ...(Object.keys(front).length === 0 ? {} : { front }),
+    };
   }
 
-  /** As [`BoardDocument.whole`], the plots alone. */
-  public static written(cards: readonly Card[]): object[] {
-    return cards.map((card) => Object.fromEntries(Object.entries(card).filter(([key]) => key !== "id")));
+  /** The plots of `cards`, each with the number `of` gives: their own numbers are this session's and are left out. */
+  public static written(cards: readonly Card[], of: (card: Card) => number | undefined = () => undefined): object[] {
+    return cards.map((card) => {
+      const result = of(card);
+      const fields = Object.fromEntries(Object.entries(card).filter(([key]) => key !== "id"));
+      return result === undefined ? fields : { ...fields, result };
+    });
   }
 
   /** The board of a project just opened, from the answer of opening it, and what could not be read of it. */
@@ -39,7 +58,10 @@ export class BoardDocument {
       const repaired = JSON.stringify(set) !== JSON.stringify(read);
       const fault = repaired ? "`plots.json` had values no plot can have: they are set right." : undefined;
       const scope = held.field("scope").optional((each) => BoardDocument.scope(each));
-      return { board: { ...Board.of(set, "read", scroll), scope }, fault };
+      const front = held.field("front").optional((each) => BoardDocument.front(each)) ?? {};
+      const results = held.field("plots").list((each) => each.field("result").optional((one) => one.number()));
+      const { cards, aside } = BoardDocument.parted(set, results, front);
+      return { board: { ...Board.of(cards, "read", scroll), scope, front, aside }, fault };
     } catch (error) {
       if (!(error instanceof ShapeError)) {
         throw error;
@@ -47,6 +69,36 @@ export class BoardDocument {
       const fault = `\`plots.json\` is not valid: ${error.message.slice(error.message.indexOf(": ") + 2)}`;
       return { board: Board.of([], "broken"), fault };
     }
+  }
+
+  /** Which result of each analysis the file says was in front. */
+  private static front(json: Json): BoardState["front"] {
+    const numbers = json.record((number) => number.number());
+    return Object.fromEntries(
+      RESULT_ANALYSES.flatMap((each) => {
+        const number = numbers[each];
+        return number === undefined ? [] : [[each, number]];
+      }),
+    );
+  }
+
+  /** The plots of the results in front, and those of the others aside; `results` holds the number of each plot. */
+  private static parted(
+    cards: readonly Card[],
+    results: readonly (number | undefined)[],
+    front: BoardState["front"],
+  ): Pick<BoardState, "cards" | "aside"> {
+    const aside: Record<string, Card[]> = {};
+    const here = cards.filter((card, place) => {
+      const result = results[place];
+      if (result === undefined || result === front[card.analysis]) {
+        return true;
+      }
+      const key = Board.keyOf(card.analysis, result);
+      aside[key] = [...(aside[key] ?? []), card];
+      return false;
+    });
+    return { cards: here, aside };
   }
 
   /** The plots that the file held; one that is not as expected refuses the whole. */

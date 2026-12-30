@@ -78,10 +78,13 @@ class Area {
     await bench.click(25, -4);
   }
 
-  /** Runs again with the last settings and waits for the end. */
-  public static async again(): Promise<void> {
+  /** Runs again with the last settings and waits for the end; `anyway` where a result already is what it makes. */
+  public static async again(anyway = false): Promise<void> {
     const before = await bench.results.locator(".results-about").innerText();
     await bench.page.keyboard.press("Control+Enter");
+    if (anyway) {
+      await bench.results.getByRole("button", { name: "Run anyway" }).click();
+    }
     await expect.poll(() => bench.results.locator(".results-about").innerText()).not.toBe(before);
     await bench.ended();
   }
@@ -159,7 +162,7 @@ describe("the curves of the results", () => {
     const mark = bench.results.locator(".result-notes.stale");
     await bench.results.getByRole("button", { name: "Run again" }).click();
     await mark.waitFor({ state: "detached" });
-    expect(await bench.results.getByRole("tab", { name: "AC" }).getAttribute("aria-selected")).toBe("true");
+    expect(await bench.results.getByRole("tab", { name: "AC 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("leaves the view to the person while a run goes, in its project and in another", async () => {
@@ -188,6 +191,8 @@ describe("the curves of the results", () => {
     expect(await Area.legend()).toEqual(["probe1"]);
     expect(await bench.results.locator(".results-empty").count()).toBe(0);
     // A run started from here ends the other, which keeps what came.
+    await bench.click(8, 0);
+    await bench.enter(bench.field("Resistance (Ω)"), "2k");
     await bench.page.keyboard.press("Control+Enter");
     await bench.results.locator(".run-state.done").waitFor();
     await bench.page.getByRole("tab", { name: "busy" }).click();
@@ -273,7 +278,7 @@ describe("the curves of the results", () => {
       await route.continue();
     });
     for (let run = 0; run < 2; run += 1) {
-      await Area.again();
+      await Area.again(true);
     }
     await expect.poll(() => bench.results.locator(".measures strong").count()).toBe(1);
     expect(await bench.page.locator(".status").innerText()).not.toMatch(/replaced|gone/);
@@ -282,8 +287,9 @@ describe("the curves of the results", () => {
   it("says in the area that a damaged result is gone, at a reopen and under an open plot", async () => {
     await Area.ran("damaged");
     await bench.saved("damaged");
-    const results = join(bench.folder, "damaged", "target", "results", "transient");
-    unlinkSync(join(results, "s0.f64"));
+    const results = (number: number) =>
+      join(bench.folder, "damaged", "target", "results", `transient-${String(number)}`);
+    unlinkSync(join(results(1), "s0.f64"));
     await bench.page.mouse.move(...(await Area.point(0.5, 0.5)));
     await bench.page.mouse.wheel(0, -200);
     const note = bench.results.getByRole("alert");
@@ -293,7 +299,9 @@ describe("the curves of the results", () => {
     await bench.results.getByRole("button", { name: "Run again" }).click();
     await bench.results.locator(".legend li").first().waitFor();
     await bench.ended();
-    truncateSync(join(results, "x.index.f64"), 16);
+    // The new result is the one in front, which the project keeps.
+    await bench.saved("damaged");
+    truncateSync(join(results(2), "x.index.f64"), 16);
     await bench.open();
     await Area.open(`${bench.folder}/damaged`);
     const reopened = bench.results.getByRole("alert");

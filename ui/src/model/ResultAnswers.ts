@@ -72,6 +72,14 @@ export interface ResultSummary {
   readonly references: readonly number[];
   readonly analysis: ResultAnalysis;
   readonly run: string;
+  /** Which run of its analysis it is, never used twice in a project. */
+  readonly number?: number | undefined;
+  /** The name the person gave it. */
+  readonly name?: string | undefined;
+  /** When it was run, in seconds since 1970; 0 where that was not kept. */
+  readonly time?: number | undefined;
+  /** The bytes its files take on the disk. */
+  readonly bytes?: number | undefined;
   /** Absent when the result cannot be read. */
   readonly state: (typeof RESULT_STATES)[number] | undefined;
   readonly rows: number;
@@ -152,9 +160,7 @@ export interface DeviceReadout {
 export class ResultAnswers {
   /** The results of a project. */
   public static list(json: Json): ResultSummary[] {
-    // The results come the oldest first for each analysis: the newest of each is the one shown.
-    const all = json.field("results").list((each) => ResultAnswers.summary(each));
-    return all.filter((each, at) => all[at + 1]?.analysis !== each.analysis);
+    return json.field("results").list((each) => ResultAnswers.summary(each));
   }
 
   /** The live run of a project, when there is one. */
@@ -216,6 +222,10 @@ export class ResultAnswers {
     return {
       analysis: json.field("analysis").choice(RESULT_ANALYSES),
       run: json.field("run").text(),
+      number: json.field("number").optional((number) => number.number()),
+      name: json.field("name").optional((name) => name.text()),
+      time: json.field("time").optional((time) => time.number()),
+      bytes: json.field("bytes").optional((bytes) => bytes.number()),
       state: json.field("state").optional((state) => state.choice(RESULT_STATES)),
       rows: json.field("rows").number(),
       reach: json.field("reach").optional((reach) => {

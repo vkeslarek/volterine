@@ -906,7 +906,7 @@ impl Application {
             match RunPlan::of(&design, analysis, &source, &generator, columns) {
                 Ok(mut made) => {
                     let asked_anew = run.is_some_and(|asked| asked.unless_same);
-                    let same = KeptResults::of(directory).same(&made.order, &made.recording.circuit);
+                    let same = KeptResults::of(directory).same(&made.order, &made.recording);
                     if let Some(same) = same.filter(|_| asked_anew && !live) {
                         return Ok(json!({ "job": null, "analysis": made.order.analysis, "same": same }));
                     }

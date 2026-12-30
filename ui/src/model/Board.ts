@@ -66,6 +66,12 @@ export interface BoardState {
   readonly preview: { readonly id: number; readonly place: Place } | undefined;
   /** The analyses whose run was started and have no plot made for them yet. */
   readonly expected: readonly ResultAnalysis[];
+  /**
+   * Which result of each analysis the plots of `cards` are of, by its number. Every result has plots of its own: those
+   * of the others stand `aside`, by analysis and number.
+   */
+  readonly front: Readonly<Partial<Record<ResultAnalysis, number>>>;
+  readonly aside: Readonly<Record<string, readonly Card[]>>;
 }
 
 /** The columns of the grid. */
@@ -101,7 +107,16 @@ export const CARRIED = "application/x-volterine-curve";
 export class Board {
   /** A board of `cards` as read from the project, or an empty one. */
   public static of(cards: readonly Card[], file: BoardState["file"], scroll = 0): BoardState {
-    const unmade = { selected: undefined, past: [], future: [], revision: 0, saved: 0, expected: [] };
+    const unmade = {
+      selected: undefined,
+      past: [],
+      future: [],
+      revision: 0,
+      saved: 0,
+      expected: [],
+      front: {},
+      aside: {},
+    };
     return { ...unmade, cards, file, scroll: Board.count(scroll, 0, 1e6, 0), looked: false, preview: undefined };
   }
 
@@ -221,6 +236,45 @@ export class Board {
       const left = dead.reduce((plot, curve) => ({ ...plot, ...Plot.removed(plot, curve) }), card);
       return card.id === empty ? { ...left, curves: probes } : left;
     });
+  }
+
+  /** The name under which the plots of one result stand aside. */
+  public static keyOf(analysis: ResultAnalysis, number: number): string {
+    return `${analysis}-${String(number)}`;
+  }
+
+  /**
+   * `board` with the plots of the result `number` of `analysis` in place of those of the one in front, which stand
+   * aside. A result that had none takes a copy of them, so a plot is set up once; from then on each is its own. No undo
+   * brings back the plots of another result.
+   */
+  public static brought(board: BoardState, analysis: ResultAnalysis, number: number): BoardState {
+    const old = board.front[analysis];
+    const front = { ...board.front, [analysis]: number };
+    if (old === number) {
+      return board;
+    }
+    if (old === undefined) {
+      return { ...board, front };
+    }
+    const key = Board.keyOf(analysis, number);
+    const here = board.cards.filter((card) => card.analysis === analysis);
+    const held = board.aside[key];
+    const rest = Object.fromEntries(Object.entries(board.aside).filter(([each]) => each !== key));
+    const aside = { ...rest, [Board.keyOf(analysis, old)]: here };
+    let free = Board.freeId(board);
+    const loaded = held === undefined ? here : held.map((card) => ({ ...card, id: free++ }));
+    const over = (cards: readonly Card[]) => [...cards.filter((card) => card.analysis !== analysis), ...loaded];
+    return {
+      ...board,
+      front,
+      aside,
+      cards: Board.apart(over(board.cards)),
+      past: board.past.map(over),
+      future: board.future.map(over),
+      preview: undefined,
+      revision: board.revision + 1,
+    };
   }
 
   /** `board` with the plot `id` as `change` makes it, a change the data brought: nothing to save by itself. */
@@ -546,7 +600,8 @@ export class Board {
 
   /** The least number no plot has, nor had in what can be undone. */
   private static freeId(board: BoardState): number {
-    const known = [board.cards, ...board.past, ...board.future].flatMap((cards) => cards.map((card) => card.id));
+    const every = [board.cards, ...board.past, ...board.future, ...Object.values(board.aside)];
+    const known = every.flatMap((cards) => cards.map((card) => card.id));
     return Math.max(0, ...known) + 1;
   }
 

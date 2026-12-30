@@ -40,6 +40,10 @@ export interface ResultsView {
   readonly tools: Partial<Record<ResultAnalysis, PlotTool>>;
   /** The parts of the operating point, of the run they were read from. */
   readonly operating: OperatingData | undefined;
+  /** What is said of the results closed last, while the closing can be taken back. */
+  readonly closed?: string | undefined;
+  /** The result that a run asked for would have made again, so that none was made. */
+  readonly same?: string | undefined;
 }
 
 /** The results area of the window. */

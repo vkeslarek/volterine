@@ -1,11 +1,12 @@
 import { Maximize2, Minimize2, X } from "lucide-react";
 
 import { useStudio, useView } from "../../hooks/useStudio";
-import { ANALYSIS_TITLES, RunWords } from "../../model/RunWords";
+import { RunWords } from "../../model/RunWords";
 import { Results } from "../../model/Results";
 import type { Drawn } from "../../model/State";
 import { BarButton } from "../BarButton";
 import { FastBadge } from "./FastBadge";
+import { ResultTabs } from "./ResultTabs";
 import { RunClock } from "./RunClock";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
@@ -22,33 +23,7 @@ export function ResultsHead(props: { tab: Drawn }) {
   const summary = instrument ? live : Results.shown(tab);
   return (
     <header className="results-head">
-      <div className="segmented" role="tablist" aria-label="Results by analysis">
-        {tab.results.list.map((each) => (
-          <button
-            key={each.analysis}
-            type="button"
-            role="tab"
-            aria-selected={!instrument && each.analysis === tab.results.shown}
-            onClick={() => {
-              studio.results.show(each.analysis);
-            }}
-          >
-            {ANALYSIS_TITLES[each.analysis]}
-          </button>
-        ))}
-        {live === undefined && !instrument ? null : (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={instrument}
-            onClick={() => {
-              studio.results.watch();
-            }}
-          >
-            Live
-          </button>
-        )}
-      </div>
+      <ResultTabs tab={tab} />
       <span className="results-about mono">
         {summary === undefined || instrument ? "" : RunWords.about(summary, !quiet)}
       </span>

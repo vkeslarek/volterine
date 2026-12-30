@@ -1,5 +1,6 @@
 /** A plot held against its data: what is offered without peaks, the limits of the gestures and the view after a change. */
 
+import { Fronts } from "../model/Fronts";
 import { useEffect, useMemo } from "react";
 
 import type { PlotState } from "../model/Plot";
@@ -52,10 +53,8 @@ export function useLimits(
     PlotLayout.columns(frames).every((column) => spreads.has(column));
   useEffect(() => {
     // Only the plot of this run: another may have come into view since it was drawn.
-    if (
-      measured &&
-      studio.store.tab()?.results.list.find((each) => each.analysis === summary.analysis)?.run === summary.run
-    ) {
+    const tab = studio.store.tab();
+    if (measured && tab !== undefined && Fronts.of(tab.results, summary.analysis)?.run === summary.run) {
       const spans = PlotViews.spans(summary.run, frames);
       studio.results.settle((plot) => PlotViews.settled(plot, data, spans, offers), card);
     }

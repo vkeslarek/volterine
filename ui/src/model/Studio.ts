@@ -1,5 +1,6 @@
 /** The studio: the state and everything that changes it. */
 
+import { Closing } from "./Closing";
 import { Fast } from "./Fast";
 import { Edits } from "./Edits";
 import { TableEntry } from "./TableEntry";
@@ -36,6 +37,8 @@ export class Studio {
   public readonly runner: Runner;
   /** The results. */
   public readonly results: Results;
+  /** Closing and naming them. */
+  public readonly closing: Closing;
   /** Expressions and measurements over the results. */
   public readonly computing: Computing;
   /** Results taken out to files. */
@@ -64,6 +67,7 @@ export class Studio {
     this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing, () =>
       Fast.columns(this.hover.seen(), typeof window === "undefined" ? 1 : window.devicePixelRatio),
     );
+    this.closing = new Closing(this.store, backend, this.projects, this.results, this.runner);
     this.keyboard = new Keyboard(this.store, this.editing, this.pointing, {
       save: () => {
         void this.projects.save();

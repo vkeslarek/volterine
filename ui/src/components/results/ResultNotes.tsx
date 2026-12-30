@@ -1,6 +1,6 @@
 import { CircleStop, History, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
-import { useView } from "../../hooks/useStudio";
+import { useStudio, useView } from "../../hooks/useStudio";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { RunWords } from "../../model/RunWords";
 import { States } from "../../model/State";
@@ -21,11 +21,21 @@ function Note(props: { sign: LucideIcon; words: string; kind?: string; role?: "a
  * it is gone; and while its parts are compiled, why it may take long.
  */
 export function ResultNotes(props: { summary: ResultSummary | undefined }) {
+  const studio = useStudio();
   const compiling = useView((state) => RunWords.compilingNow(States.run(state)));
+  const same = useView((state) => States.active(state)?.results.same);
   const { summary } = props;
   const ending = summary === undefined || summary.gone !== undefined ? undefined : RunWords.ending(summary);
   return (
     <div className="result-sayings">
+      {summary !== undefined && same === summary.run ? (
+        <>
+          <Note sign={Info} words="Same circuit and settings as this result" role="status" />
+          <button type="button" onClick={() => void studio.runner.start("start_run", [summary.analysis])}>
+            Run anyway
+          </button>
+        </>
+      ) : null}
       {compiling ? (
         <Note sign={Info} words="The first run of a new set of parts compiles them; this can take a minute." />
       ) : null}
