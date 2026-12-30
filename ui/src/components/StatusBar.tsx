@@ -1,4 +1,5 @@
 import { HintLine } from "./HintLine";
+import { RunClock } from "./results/RunClock";
 import { ZoomControl } from "./ZoomControl";
 import { CircleAlert, CircleCheck } from "lucide-react";
 
@@ -56,6 +57,7 @@ export function StatusBar() {
       )}
       <HintLine />
       <span className="spring" />
+      {open ? null : <RunClock />}
       {running === undefined ? null : (
         <button
           type="button"

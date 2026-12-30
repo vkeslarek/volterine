@@ -77,6 +77,16 @@ export class RunWords {
     return analysis === "transient" ? ["pause", "stop"] : ["stop"];
   }
 
+  /** The clock of the simulated time of a run in time: where it is, and from where a run with no stop still keeps it. */
+  public static clock(summary: Pick<ResultSummary, "reach" | "keptFrom">, pausedAt?: number): string | undefined {
+    const at = pausedAt ?? summary.reach?.[1];
+    if (at === undefined) {
+      return undefined;
+    }
+    const kept = summary.keptFrom === undefined ? "" : `, kept from ${Quantity.written(summary.keptFrom, "s")}`;
+    return `t = ${Quantity.written(at, "s")}${kept}`;
+  }
+
   /** Whether the parts of a run are being compiled now. */
   public static compiling(run: Run): boolean {
     return run.status?.stage.startsWith("compiling") === true;

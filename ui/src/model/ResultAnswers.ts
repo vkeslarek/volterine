@@ -82,6 +82,10 @@ export interface ResultSummary {
   readonly notes: readonly string[];
   /** The ends of the scale of the whole run asked for, while it goes. */
   readonly span?: readonly [number, number] | undefined;
+  /** Whether the run goes, or went, until it was stopped. */
+  readonly endless?: boolean | undefined;
+  /** The time of the first row such a run keeps, once it dropped the ones before. */
+  readonly keptFrom?: number | undefined;
   /** What a result of a fast run says of itself; absent for a precise one. */
   readonly fast?: FastMark | undefined;
   readonly elapsed: number;
@@ -211,6 +215,8 @@ export class ResultAnswers {
         const [from = 0, to = 0] = reach.list((end) => end.number());
         return [from, to] as const;
       }),
+      endless: json.field("endless").boolean(),
+      keptFrom: json.field("kept_from").optional((from) => from.number()),
       span: json.field("span").optional((span) => {
         const [from = 0, to = 0] = span.list((end) => end.number());
         return [from, to] as const;
