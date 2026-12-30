@@ -199,18 +199,20 @@ describe("the model", () => {
     expect(Quantity.read("2.2u")).toBeCloseTo(2.2e-6, 12);
     expect(Quantity.read("1e-3")).toBe(0.001);
     // The rows of the core's own test of its reader.
-    const spelled = ["1k5", "1meg", "1K", "10 k", "4.7kΩ", "1kohm", "4k7 Ω", "100nF", "5 V", "2.2MHz"];
-    const plain = ["1.5k", "1M", "1k", "10k", "4.7k", "1k", "4.7k", "100n", "5", "2.2M"];
+    const spelled = ["1k5", "1meg", "1K", "10 k", "4.7kΩ", "1kohm", "4k7 Ω", "100nF", "5 V", "2.2MHz", "3k\u2126"];
+    const plain = ["1.5k", "1M", "1k", "10k", "4.7k", "1k", "4.7k", "100n", "5", "2.2M", "3k"];
     expect(spelled.map((text) => Object.values(Quantity.spelled(text) ?? {}).join(""))).toEqual(plain);
     for (const wrong of ["2,2k", "1.5k3", "1k5k", "10 5", "1e3V", "1kX", "k", "1.2.3", ""]) {
       expect(Quantity.read(wrong), wrong).toBeUndefined();
     }
     expect(Quantity.meant("2,2k")).toBe("2.2k");
     expect(Quantity.misfit("10 ohm", "F")).toBe("a capacitance is in F, not Ω");
-    const fitting = ["10u F", "10uF F", "1f F", "1F F", "5m Ω", "1kV V or A"].map((each) => {
-      const [text = "", ...field] = each.split(" ");
-      return Quantity.misfit(text, field.join(" "));
-    });
+    const fitting = ["10u F", "10uF F", "1f F", "1F F", "5m Ω", "1kV V or A", "230V V RMS", "2V V per unit"].map(
+      (each) => {
+        const [text = "", ...field] = each.split(" ");
+        return Quantity.misfit(text, field.join(" "));
+      },
+    );
     expect(fitting.filter((why) => why !== undefined)).toEqual([]);
     expect(Caption.value("4k7Ω", "Ω")).toBe("4.7 kΩ");
     expect(Quantity.written(0.0012, "A")).toBe("1.2 mA");

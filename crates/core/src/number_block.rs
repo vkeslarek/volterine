@@ -246,7 +246,7 @@ impl NumberBlock {
         }
         let point = fraction.map(|fraction| format!(".{fraction}")).unwrap_or_default();
         let written = format!("{sign}{}{point}{tail}", groups.concat());
-        Quantity::read(&written).map(|_| written)
+        Quantity::bare(&written).map(|_| written)
     }
 
     /// What each of `cells` of a header multiplies the numbers under it by; `columns` are the titles of the table's,
@@ -263,7 +263,7 @@ impl NumberBlock {
                 let size = if prefix.is_empty() {
                     1.0
                 } else {
-                    Quantity::read(&format!("1{prefix}"))?.value()
+                    Quantity::bare(&format!("1{prefix}"))?.value()
                 };
                 Some((*base, size))
             });
@@ -284,7 +284,7 @@ impl NumberBlock {
 
     /// The number of `cell` times `scale`, to twelve figures, which drops what the scaling left in the last ones.
     pub fn scaled(cell: &str, scale: f64) -> Option<String> {
-        let value = Quantity::read(cell)?.value() * scale;
+        let value = Quantity::bare(cell)?.value() * scale;
         let value: f64 = format!("{value:.11e}").parse().ok()?;
         Some(value.to_string())
     }

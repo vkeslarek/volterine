@@ -21,7 +21,10 @@ const SUFFIXES: Readonly<Record<string, number>> = {
 
 /** A number, then an exponent, or a suffix (with what follows the point after it) and a unit, each optional. */
 const SPELLED =
-  /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|(?:\s*([mM][eE][gG]|[TGMkKmuµμnpfa])(\d*))?(?:\s*([Oo]hms?|Ω|Ω|Hz|[FHVAWs]))?)$/;
+  /^(-?\d+(?:\.\d+)?)(?:([eE][+-]?\d+)|(?:\s*([mM][eE][gG]|[TGMkKmuµμnpfa])(\d*))?(?:\s*([Oo]hms?|Ω|\u2126|Hz|[FHVAWs]))?)$/;
+
+/** Words after the unit of a field that a value leaves out: `230 V` for one in `V RMS`. */
+const PLAIN = / (?:RMS|per unit)$/;
 
 /** What a value in each unit is. */
 const KINDS: Readonly<Partial<Record<string, string>>> = {
@@ -86,16 +89,16 @@ export class Quantity {
   /** The unit written after the number of `text`, `Ω` for every spelling of the ohm; empty when none is. */
   public static unit(text: string): string {
     const written = Quantity.spelled(text) === undefined ? "" : (SPELLED.exec(text.trim())?.[5] ?? "");
-    return /^([Oo]hms?|Ω)$/.test(written) ? "Ω" : written;
+    return /^([Oo]hms?|\u2126)$/.test(written) ? "Ω" : written;
   }
 
   /**
-   * Why `text` is no value of a field in `field` (`Ω`, `V or A`, or empty for none): the letters of another unit
+   * Why `text` is no value of a field in `field` (`Ω`, `V or A`, `V RMS`, or empty for none): the letters of another unit
    * would be dropped and the number taken as the field's. Nothing when they are the field's, or none.
    */
   public static misfit(text: string, field: string): string | undefined {
     const written = Quantity.unit(text);
-    if (written === "" || field.split(" or ").includes(written)) {
+    if (written === "" || field.replace(PLAIN, "").split(" or ").includes(written)) {
       return undefined;
     }
     if (field === "") {

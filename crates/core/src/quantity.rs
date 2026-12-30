@@ -20,6 +20,9 @@ const UNITS: [&str; 13] = [
     "ohms", "Ohms", "ohm", "Ohm", "Ω", "\u{2126}", "Hz", "F", "H", "V", "A", "W", "s",
 ];
 
+/// Words after the unit of a field that a value leaves out: `230 V` for one in `V RMS`.
+const PLAIN: [&str; 2] = [" RMS", " per unit"];
+
 /// A number that was read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Quantity {
@@ -62,11 +65,15 @@ impl Quantity {
         })
     }
 
-    /// Why `text` is no value of a field in `field` (`Ω`, `V or A`, or empty for none): the letters of another unit
+    /// Why `text` is no value of a field in `field` (`Ω`, `V or A`, `V RMS`, or empty for none): the letters of another unit
     /// would be dropped and the number taken as the field's.
     pub fn misfit(text: &str, field: &str) -> Option<String> {
         let written = Quantity::unit(text)?;
-        if field.split(" or ").any(|unit| unit == written) {
+        let units = PLAIN
+            .iter()
+            .find_map(|words| field.strip_suffix(words))
+            .unwrap_or(field);
+        if units.split(" or ").any(|unit| unit == written) {
             return None;
         }
         let what = match field {
@@ -227,6 +234,7 @@ mod tests {
             ("100nF", "100n"),
             ("5 V", "5"),
             ("2.2MHz", "2.2M"),
+            ("3k\u{2126}", "3k"),
             ("1e-3", "1e-3"),
         ];
         for (written, plain) in read {
@@ -250,6 +258,8 @@ mod tests {
             ("1F", "F"),
             ("5m", "Ω"),
             ("1kV", "V or A"),
+            ("230 V", "V RMS"),
+            ("2 V", "V per unit"),
         ] {
             assert_eq!(Quantity::misfit(text, field), None, "{text} in {field}");
         }

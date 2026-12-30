@@ -398,6 +398,7 @@ fn a_wrong_expression_says_where_and_why() {
         ("maximum(bandwidth(u))", "u", "`bandwidth` is of a run over frequency."),
         ("u^u", "u^u", "A power is one number without unit."),
         ("3.3.3", "3.3.3", "`3.3.3` is no number."),
+        ("maximum(u + 5A)", "5A", "`5A` is no number."),
         ("maximum(\"u)", "\"", "A `\"` is missing."),
     ];
     for (text, part, message) in faults {
