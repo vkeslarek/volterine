@@ -680,6 +680,11 @@ button.part[aria-pressed="true"] {
   text-rendering: geometricPrecision;
 }
 
+/* It has something to say when it is pointed at. */
+.sheet-value.told {
+  pointer-events: auto;
+}
+
 .sheet-value.voltage {
   fill: var(--ana);
 }

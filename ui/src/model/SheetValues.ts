@@ -31,6 +31,8 @@ export interface SheetValue {
   /** Of a meter, whether the drawing changed since its run; the other values are stale all together. */
   readonly stale?: boolean;
   readonly text: string;
+  /** What it says when it is pointed at. */
+  readonly told?: string | undefined;
   /** Absent when the sheet has no free place for it. */
   readonly at: Spot | undefined;
 }
@@ -60,6 +62,7 @@ export class SheetValues {
       ended?.run,
       ended?.stale,
       ended?.rows,
+      ended?.state,
     ]);
     let found = SheetValues.laid.get(sheet.design);
     if (found?.result !== key) {
@@ -139,7 +142,8 @@ export class SheetValues {
       const [, last] = ended.reach ?? [0, 0];
       const text = ended.state === "running" ? `${about} at ${Quantity.written(last, "s")}` : about;
       const at = placement.current(component, text);
-      return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, at }];
+      const told = ended.fast === undefined ? undefined : FastWords.from(ended.fast);
+      return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, told, at }];
     });
   }
 
