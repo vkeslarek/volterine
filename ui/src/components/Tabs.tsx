@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
 import { States } from "../model/State";
@@ -8,6 +8,7 @@ export function Tabs() {
   const studio = useStudio();
   const tabs = useView((state) => state.tabs);
   const active = useView((state) => state.active);
+  const run = useView((state) => (States.busy(state.run) ? state.run : undefined));
   return (
     <nav className="tabs" role="tablist" aria-label="Open projects">
       {tabs.map((tab) => {
@@ -24,6 +25,11 @@ export function Tabs() {
               }}
             >
               {title}
+              {run?.directory !== tab.directory ? null : run.status?.state === "paused" ? (
+                <Pause size={11} aria-label="paused" />
+              ) : (
+                <Play size={11} aria-label="running" />
+              )}
               {States.dirty(tab) ? <i className="dot" aria-label="not saved" /> : null}
             </button>
             <button

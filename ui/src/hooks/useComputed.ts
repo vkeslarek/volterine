@@ -1,6 +1,6 @@
 /** What the core computes over the result in view: the curves of expressions, the measurements and the functions. */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Answered, FunctionEntry } from "../model/Computed";
 import type { Target } from "../model/Computing";
@@ -13,17 +13,32 @@ import { useLatest } from "./useLatest";
 import { useStudio, useView } from "./useStudio";
 import { useSubjects } from "./useSubjects";
 
-/** What a text is asked over: the result in view of the drawing as it is; none while the run goes. */
-export function useTarget(summary: ResultSummary | undefined): Target | undefined {
+/**
+ * What a text is asked over: the result in view of the drawing as it is. None while the run goes, unless `going` says
+ * that what came will do.
+ */
+export function useTarget(summary: ResultSummary | undefined, going = false): Target | undefined {
   const directory = useView((state) => States.active(state)?.directory);
   const design = useView((state) => States.active(state)?.design);
   return useMemo(
     () =>
-      summary === undefined || directory === undefined || design === undefined || summary.state === "running"
+      summary === undefined ||
+      directory === undefined ||
+      design === undefined ||
+      (summary.state === "running" && !going)
         ? undefined
         : { directory, summary, design },
-    [summary, directory, design],
+    [summary, directory, design, going],
   );
+}
+
+/** Milliseconds from the answer of the measurements of a run that goes to the next time they are asked. */
+const SO_FAR = 2000;
+
+/** Whether the run of the result `summary` tells of goes now, and is not held. */
+export function useGoing(summary: ResultSummary): boolean {
+  const held = useView((state) => state.run?.directory === state.active && state.run.status?.state === "paused");
+  return summary.state === "running" && !held;
 }
 
 /** The functions of expressions. */
@@ -81,7 +96,12 @@ export function useDerived(summary: ResultSummary | undefined, plot: PlotState |
 /** The answer of each measurement of the plot, by its number: that of the range before while the new one is asked for, and never that of another text. */
 export function useMeasured(summary: ResultSummary, plot: PlotState) {
   const studio = useStudio();
-  const target = useTarget(summary);
+  const going = useGoing(summary);
+  // While the run goes the rows are taken as they were at the last ask, and anew a while after its answer.
+  const [taken, setTaken] = useState(summary);
+  const latest = useRef(summary);
+  const over = going && taken.run === summary.run ? taken : summary;
+  const target = useTarget(over, true);
   const subjects = useSubjects();
   const requests = JSON.stringify(
     plot.measures.map((measure) => [measure.id, Measures.text(measure, subjects), Measures.range(measure, plot)]),
@@ -107,6 +127,20 @@ export function useMeasured(summary: ResultSummary, plot: PlotState) {
     };
   }, [studio, target, requests]);
   const fetched = useLatest(ask);
+  useEffect(() => {
+    latest.current = summary;
+  }, [summary]);
+  useEffect(() => {
+    if (!going) {
+      return undefined;
+    }
+    const due = setTimeout(() => {
+      setTaken(latest.current);
+    }, SO_FAR);
+    return () => {
+      clearTimeout(due);
+    };
+  }, [going, fetched]);
   const answers = fetched?.run === summary.run ? fetched.answers : undefined;
   return new Map(
     Results.requests(requests).flatMap(([id, text]): [number, Answered][] => {

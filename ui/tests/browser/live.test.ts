@@ -71,7 +71,13 @@ describe("a fast run", () => {
     await press("Pause");
     await state.filter({ hasText: "paused at" }).waitFor();
     const held = await state.innerText();
+    // Held, a measurement is over what came; going, it says so.
+    const measured = bench.results.getByRole("region", { name: "Measurements" });
+    await bench.results.getByRole("combobox", { name: "Add a measurement" }).selectOption({ index: 1 });
+    await expect.poll(() => measured.innerText()).toMatch(/\d/);
+    expect(await measured.innerText()).not.toContain("so far");
     await press("Continue");
+    await expect.poll(() => measured.innerText()).toContain("so far");
     await press("Pause");
     await expect
       .poll(async () => [await state.innerText(), held])

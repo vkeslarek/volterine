@@ -168,7 +168,7 @@ export class Runner {
     if (tab === undefined) {
       return;
     }
-    await this.cancel();
+    await this.stop();
     const checking = command === "start_check";
     if (await this.unread(directory, checking)) {
       return;
@@ -281,14 +281,12 @@ export class Runner {
     return ended;
   }
 
-  /** Ends the run before another takes its place. */
-  public async cancel(): Promise<void> {
-    await this.end("cancel_job");
-  }
-
-  /** Stops the run, which keeps what came. */
+  /** Stops the run, which keeps what came; so does one that another takes the place of. */
   public async stop(): Promise<void> {
-    await this.end("stop_job");
+    const directory = this.store.get().run?.directory;
+    if (await this.tell("stop_job")) {
+      await this.results.refresh(directory);
+    }
   }
 
   /** Holds the transient that goes. */
@@ -302,7 +300,7 @@ export class Runner {
   }
 
   /** Says `command` of the job under way. */
-  private async tell(command: "cancel_job" | "stop_job" | "pause_job" | "continue_job"): Promise<boolean> {
+  private async tell(command: "stop_job" | "pause_job" | "continue_job"): Promise<boolean> {
     const { run } = this.store.get();
     if (run?.job === undefined || !States.busy(run)) {
       return false;
@@ -311,14 +309,6 @@ export class Runner {
       await this.backend.call(command, { job: run.job });
     });
     return true;
-  }
-
-  /** Ends the job under way and takes in what it left. */
-  private async end(command: "cancel_job" | "stop_job"): Promise<void> {
-    const directory = this.store.get().run?.directory;
-    if (await this.tell(command)) {
-      await this.results.refresh(directory);
-    }
   }
 
   /** Looks at the job until it ends or another takes its place. */

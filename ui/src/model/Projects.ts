@@ -282,7 +282,7 @@ export class Projects {
     if (run?.directory === directory && run.job !== undefined && States.busy(run)) {
       const { job } = run;
       void this.attempt(async () => {
-        await this.backend.call("cancel_job", { job });
+        await this.backend.call("stop_job", { job });
       });
     }
     if (!States.changed(tab)) {

@@ -15,6 +15,8 @@ export function MeasureRow(props: {
   measure: Measure;
   answer: Answered | undefined;
   fast?: FastMark | undefined;
+  /** Whether the value is over the rows of a run that still goes. */
+  soFar?: boolean;
 }) {
   const change = useChange();
   const subjects = useSubjects();
@@ -32,6 +34,7 @@ export function MeasureRow(props: {
         <strong title={props.fast === undefined ? undefined : FastWords.from(props.fast)}>
           {line.mark}
           {line.value}
+          {props.soFar === true ? " so far" : ""}
         </strong>
       ) : (
         <em>{line.value}</em>
