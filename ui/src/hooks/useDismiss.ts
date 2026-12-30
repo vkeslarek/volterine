@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 /**
- * Closes what is open on Escape and on a press outside `held`, which holds it and the button that opened it, so that a
+ * Closes what is open on Escape, which gives the keys back to the button that opened it, and on a press outside `held`, which holds it and the button that opened it, so that a
  * second press of that button is its own.
  */
 export function useDismiss<Held extends Element>(
@@ -31,6 +31,10 @@ export function useDismiss<Held extends Element>(
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        // What had the keys goes with what closes: the button that opened it has them again.
+        if (held.current?.contains(document.activeElement) === true) {
+          held.current.querySelector<HTMLElement>("[aria-expanded=true], [aria-pressed=true]")?.focus();
+        }
         latest.current();
       }
     };

@@ -109,6 +109,14 @@ describe("the look of the interface", () => {
         await expect.poll(() => shown.count(), { message: name }).toBe(0);
       }
     }
+    // What the keys were in is gone: the button that opened it has them again.
+    for (const name of ["Export", "Add plot"]) {
+      await results.getByRole("button", { name }).focus();
+      for (const key of ["Enter", "Tab", "Escape"]) {
+        await page.keyboard.press(key);
+      }
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(name);
+    }
   });
 
   it("writes its words as words: no tick or type in sight, and every label with a capital", async () => {
@@ -191,6 +199,10 @@ describe("the look of the interface", () => {
     await bench.page.keyboard.press("F4");
     await bench.run("Operating point");
     expect(await clock.count()).toBe(0);
+    // The smallest window holds every command of the bar.
+    await bench.page.setViewportSize({ width: 960, height: 600 });
+    const about = await bench.page.getByRole("button", { name: "About Volterine" }).boundingBox();
+    expect((about?.x ?? 960) + (about?.width ?? 0)).toBeLessThanOrEqual(960);
     await bench.page.setViewportSize({ width: 640, height: 700 });
     const front = bench.results.getByRole("tab", { selected: true });
     await expect
@@ -230,6 +242,9 @@ describe("the look of the interface", () => {
     await bench.settled();
     await bench.click(13, 0);
     await bench.results.locator(".scope-screen .level").waitFor({ state: "attached", timeout: 60_000 });
+    // The tab in front has the one look of what is chosen, as that of a result has.
+    const live = bench.results.getByRole("tab", { name: "Live" });
+    expect(await live.evaluate((each) => getComputedStyle(each).fontWeight)).toBe("600");
     const panel = bench.results.locator(".scope-panel");
     const labels = panel.locator(".scope-label");
     expect(await labels.allTextContents()).toEqual(["Time", "Screen", "Trigger", "Pace", "Channels"]);
