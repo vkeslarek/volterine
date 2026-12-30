@@ -18,6 +18,7 @@ owed, and without it a package opened by a stranger does not run a circuit (see 
 | 9 | Rehearsal 1: the quick proofs | Pass | `DcMotor` "is no model of the palette": motors were left out of the proof, on `main` too | Motors are proved |
 | 10 | Rehearsal 1: GitHub gives macOS no runner | RL-17: stops nothing | `prove` waited 15 min for it | A job of its own, which nothing waits for |
 | 11 | The `draft` job run again, or a tag moved | One draft | A second draft of the same tag beside the older one | Refused in words; a moved tag stops the older build |
+| 12 | A push when GitHub gives macOS no runner | The README's mark is of `check` and `browser` | That job is cancelled, which `continue-on-error` does not cover: the run, and the mark, are red with both green | `other-systems.yml`, a workflow of its own |
 
 ## The rehearsals
 
