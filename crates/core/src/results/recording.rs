@@ -3,12 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
+use std::fs::File;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
+use crate::project_holds::ProjectHolds;
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
@@ -106,6 +108,8 @@ pub struct ResultRecorder {
     base: PathBuf,
     /// Where it goes: the base, or a folder in it once rows were dropped.
     folder: PathBuf,
+    /// The folder of the results of the project while a live run writes there: it is held until the process ends.
+    held: Option<File>,
     /// How often rows were dropped.
     moves: usize,
     /// What it records.
@@ -154,6 +158,7 @@ impl ResultRecorder {
             project: project.to_path_buf(),
             base: ResultFolder::base(project, ResultFolder::name_of(order)),
             folder: ResultFolder::base(project, ResultFolder::name_of(order)),
+            held: None,
             moves: 0,
             recording,
             start: HeldStart {
@@ -187,6 +192,7 @@ impl ResultRecorder {
     /// keeps itself out of git, whatever the project ignores.
     fn clear(&mut self) -> Result<(), SimulationFault> {
         if self.manifest.order.endless.is_some() {
+            self.hold()?;
             if self.base.exists() {
                 std::fs::remove_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
             }
@@ -201,6 +207,19 @@ impl ResultRecorder {
         std::fs::create_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
         let ignore = self.base.with_file_name(".gitignore");
         std::fs::write(ignore, "*\n").map_err(|error| self.disk_fault(error))
+    }
+
+    /// Holds the one place of a live run of the project, which the live run of another window may have.
+    fn hold(&mut self) -> Result<(), SimulationFault> {
+        let root = ResultFolder::root(&self.project);
+        std::fs::create_dir_all(&root).map_err(|error| self.disk_fault(error))?;
+        let folder = File::open(&root).map_err(|error| self.disk_fault(error))?;
+        if !ProjectHolds::is_alone(&folder) {
+            let message = "This project runs live in another window of Volterine. Stop it there, then start it here.";
+            return Err(SimulationFault::new("host", message));
+        }
+        self.held = Some(folder);
+        Ok(())
     }
 
     /// Starts the result: its folder, its columns and a manifest that says it is running.

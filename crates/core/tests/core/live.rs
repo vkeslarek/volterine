@@ -532,6 +532,18 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     part.params.insert("r".to_string(), "4.7k".to_string());
     let ask = json!({ "directory": directory, "design": edited });
     assert_eq!(Bench::call(application, "results", ask)["live"]["stale"], json!(true));
+    // Another window that opens the project takes none of its files, and runs it live only once this one stopped.
+    let other = Bench::own_application();
+    let there = json!({ "directory": directory });
+    Bench::call(&other, "open_project", there.clone());
+    let second = Bench::call(&other, "start_run", json!({ "directory": directory, "live": true }));
+    let refused = Bench::finish(&other, &second);
+    assert_eq!(refused["state"], json!("failed"), "{refused}");
+    assert!(refused.to_string().contains("in another window"), "{refused}");
+    Bench::call(&other, "close_project", there);
+    let ask = json!({ "directory": directory, "design": design });
+    let still = Bench::call(application, "results", ask)["live"].clone();
+    assert_eq!(still["run"], summary["run"], "{still}");
     // Held to a pace, it reaches it and no more.
     let paced = json!({ "job": start["job"], "rate": "20m" });
     Bench::call(application, "pace_job", paced);

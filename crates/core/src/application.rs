@@ -30,6 +30,7 @@ use crate::netlist::{NaturalOrder, Netlist};
 use crate::places::Places;
 use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
+use crate::project_holds::ProjectHolds;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
@@ -210,6 +211,8 @@ pub struct Application {
     settings: Mutex<SettingsFile>,
     /// The compilers a run can be built with.
     compilers: Compilers,
+    /// The projects open here, told to the other windows.
+    holds: ProjectHolds,
 }
 
 impl Application {
@@ -233,6 +236,7 @@ impl Application {
         Application {
             catalog,
             compilers,
+            holds: ProjectHolds::default(),
             settings: Mutex::new(settings),
             places,
             simulation,
@@ -496,14 +500,18 @@ impl Application {
             )));
         }
         let design = folder.read()?;
-        // A window closed on a live run, or before the time to take a closing back was over, left their files here.
+        // A window closed on a live run, or before the time to take a closing back was over, left their files here:
+        // they go unless another window has the project open, whose they may be.
         let runs = |context: &JobContext| {
             let project = context.run.as_ref().map(|(project, _)| project);
             project == Some(&folder.directory)
         };
-        if !self.contexts().values().any(runs) {
-            Application::let_go(&folder.directory)?;
-        }
+        let ran = self.contexts().values().any(runs);
+        let left = self.holds.take(&folder.directory, || match ran {
+            true => Ok(()),
+            false => Application::let_go(&folder.directory),
+        });
+        left.unwrap_or(Ok(()))?;
         // A board that cannot be read is said, and the project opens without it.
         let (board, fault, newer) = match folder.board() {
             Ok(board) => (board, None, false),
@@ -841,7 +849,8 @@ impl Application {
         self.stop_runs(&directory)?;
         self.end_readings(&mut self.readings(), &directory);
         self.results.forget(&directory, true);
-        Application::let_go(&directory)?;
+        let left = self.holds.leave(&directory, || Application::let_go(&directory));
+        left.unwrap_or(Ok(()))?;
         Ok(json!({}))
     }
 
