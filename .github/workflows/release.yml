@@ -64,14 +64,16 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_STRIP: "true"
       - run: cargo test --release -p volterine-core --test proofs -- quick
-      # The starter is static and not position independent: any C library runs it, any file manager starts it.
-      - run: cargo build --release -p volterine-starter --target x86_64-unknown-linux-gnu
+      # The starter is static and not position independent: any C library runs it, any file manager starts it. With musl,
+      # whose licence is MIT: the GNU C library in a static program would bring the LGPL into the package.
+      - run: rustup target add x86_64-unknown-linux-musl
+      - run: cargo build --release -p volterine-starter --target x86_64-unknown-linux-musl
         env:
           CARGO_PROFILE_RELEASE_STRIP: "true"
           RUSTFLAGS: "-C target-feature=+crt-static -C relocation-model=static"
       - run: >
           cargo run --release -p volterine-package --
-          --starter target/x86_64-unknown-linux-gnu/release/volterine-starter
+          --starter target/x86_64-unknown-linux-musl/release/volterine-starter
           --window target/release/volterine
           --out out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

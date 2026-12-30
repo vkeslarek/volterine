@@ -2,8 +2,8 @@
 //!
 //! A program and not a shell text, because the file manager of GNOME opens an executable text in the editor on a double
 //! click and starts a program. The release links it statically and not position independent, so that it starts on any
-//! C library and is read as a program by the file manager of every desktop: `-C target-feature=+crt-static
-//! -C relocation-model=static`. It uses the standard library alone.
+//! C library and is read as a program by the file manager of every desktop: `x86_64-unknown-linux-musl` with
+//! `-C relocation-model=static`. It uses the standard library alone.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
