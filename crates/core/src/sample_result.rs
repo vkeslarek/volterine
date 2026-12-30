@@ -41,7 +41,7 @@ impl SampleResult {
         let folder = ProjectFolder::create(parent, "speed")?;
         let source = folder.save(&design, catalog)?;
         let generator = Generator::new(catalog).reading(&folder.directory);
-        let plan = RunPlan::of(&design, Analysis::Transient, &source, &generator)
+        let plan = RunPlan::of(&design, Analysis::Transient, &source, &generator, None)
             .map_err(|issues| Refusal::new(format!("the sample cannot be planned: {issues:?}")))?;
         let mut recording = plan.recording;
         recording.signals = (0..SIGNALS).map(SampleResult::signal).collect();

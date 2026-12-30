@@ -264,6 +264,9 @@ pub struct RunOrder {
     /// The largest step of a transient or of a periodic steady state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_step: Option<f64>,
+    /// The fast step of a fast transient: the smallest detail it keeps. None for a precise run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_step: Option<f64>,
     /// The param of a DC sweep, such as `V1.dc`.
     pub sweep: Option<String>,
     /// Start of a sweep.
@@ -318,11 +321,13 @@ pub struct RunOrder {
 }
 
 impl RunOrder {
-    /// Whether `other` asks the same analysis with the same settings, whatever signals each prints.
+    /// Whether `other` asks the same analysis with the same settings, whatever signals each prints and however fast
+    /// each runs: a fast result says so by itself.
     pub fn same_settings(&self, other: &RunOrder) -> bool {
         let bare = |order: &RunOrder| RunOrder {
             print: Vec::new(),
             keep_emitted: false,
+            fast_step: None,
             ..order.clone()
         };
         bare(self) == bare(other)
@@ -1250,6 +1255,7 @@ impl Piperine {
             temp: order.temperature,
             stop: order.stop,
             max_step: order.max_step,
+            fast_step: order.fast_step,
             sweep: order.sweep.clone().filter(|_| !at_rest),
             from: order.from.filter(|_| !at_rest),
             to: order.to.filter(|_| !at_rest),

@@ -14,6 +14,7 @@ pub mod design_file;
 mod diagnosis;
 mod edges;
 pub mod expression;
+mod fast_detail;
 pub mod generator;
 mod identities;
 pub mod issue;

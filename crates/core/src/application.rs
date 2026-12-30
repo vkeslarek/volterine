@@ -15,6 +15,7 @@ use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::expression::function::FUNCTIONS;
+use crate::fast_detail::FastDetail;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
 use crate::loops::Loops;
@@ -72,6 +73,8 @@ struct Arguments {
     job: Option<u64>,
     /// The analysis to run, when it is not the one the settings of the design are on.
     analysis: Option<Analysis>,
+    /// The device pixels across the widest plot of the transient on the board.
+    columns: Option<usize>,
     /// The run of a result the page knows.
     run: Option<String>,
     /// The identity of a part.
@@ -228,7 +231,7 @@ impl Application {
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
-            "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?),
+            "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?, arguments.columns),
             "analyze" => self.analyze(
                 &Arguments::need(arguments.design, "design")?,
                 arguments.directory.as_deref(),
@@ -237,6 +240,7 @@ impl Application {
             "start_run" => self.start_run(
                 &Arguments::folder(arguments.directory, "directory")?,
                 arguments.analysis,
+                arguments.columns,
             ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
             "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
@@ -413,14 +417,16 @@ impl Application {
     }
 
     /// The form of each analysis of the catalog, filled from the drawing.
-    fn analysis_forms(&self, design: &Design) -> Result<Value, Refusal> {
+    fn analysis_forms(&self, design: &Design, columns: Option<usize>) -> Result<Value, Refusal> {
         let analyses = AnalysisCatalog::written()?;
         let catalog = self.catalog()?;
         let forms = Forms::of(design, catalog).every(&analyses);
         let stop = Quantity::read(&design.run.transient.stop).map_or(0.0, |quantity| quantity.value());
         let step = TimeStep::of(design, catalog, stop);
         let stimulus = Stimulus::missing(design, catalog);
-        Ok(json!({ "forms": forms, "step": step, "stimulus": stimulus }))
+        let typed = Quantity::read(&design.run.transient.fast_step).map(|quantity| quantity.value());
+        let fast = (stop > 0.0).then(|| FastDetail::of(design, catalog, stop, typed, columns));
+        Ok(json!({ "forms": forms, "step": step, "stimulus": stimulus, "fast": fast }))
     }
 
     /// The faults and nets of a drawing that is not saved.
@@ -651,16 +657,21 @@ impl Application {
 
     /// Starts a check of the saved design.
     fn start_check(&self, directory: &Path) -> Result<Value, Refusal> {
-        self.start(directory, None)
+        self.start(directory, None, None)
     }
 
     /// Starts a run of `analysis` of the saved design, or of the one `design.run` is on.
-    fn start_run(&self, directory: &Path, analysis: Option<Analysis>) -> Result<Value, Refusal> {
-        self.start(directory, Some(analysis))
+    fn start_run(
+        &self,
+        directory: &Path,
+        analysis: Option<Analysis>,
+        columns: Option<usize>,
+    ) -> Result<Value, Refusal> {
+        self.start(directory, Some(analysis), columns)
     }
 
     /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
-    fn start(&self, directory: &Path, run: Option<Option<Analysis>>) -> Result<Value, Refusal> {
+    fn start(&self, directory: &Path, run: Option<Option<Analysis>>, columns: Option<usize>) -> Result<Value, Refusal> {
         // Held until the job of a run is there, so that no reading starts in between.
         let mut fetching = run.is_some().then(|| self.readings());
         let folder = ProjectFolder::at(directory);
@@ -694,7 +705,7 @@ impl Application {
                 circuit = Some(source.text.clone());
             }
             let generator = Generator::new(catalog).reading(&folder.directory);
-            match RunPlan::of(&design, analysis, &source, &generator) {
+            match RunPlan::of(&design, analysis, &source, &generator, columns) {
                 Ok(mut made) => {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));

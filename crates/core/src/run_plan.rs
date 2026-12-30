@@ -6,6 +6,7 @@ use crate::analysis::request::AnalysisRequest;
 use crate::catalog::Catalog;
 use crate::clock_pace::ClockPace;
 use crate::design::{Analysis, Component, Design};
+use crate::fast_detail::FastDetail;
 use crate::generator::{GeneratedSource, Generator, PrintSignal};
 use crate::issue::Issue;
 use crate::netlist::{GROUND, NaturalOrder, Netlist};
@@ -23,6 +24,8 @@ struct Settings<'design> {
     design: &'design Design,
     /// The faults.
     issues: Vec<Issue>,
+    /// The device pixels across the widest plot of the transient, when the page tells.
+    columns: Option<usize>,
 }
 
 impl Settings<'_> {
@@ -41,6 +44,19 @@ impl Settings<'_> {
             }
             None => value,
         }
+    }
+
+    /// The fast step of a fast transient of `stop` seconds.
+    fn detail(&mut self, catalog: &Catalog, stop: f64) -> f64 {
+        let typed = self.design.run.transient.fast_step.trim();
+        let asked = (!typed.is_empty())
+            .then(|| self.number(typed, "smallest detail", "s"))
+            .flatten();
+        if asked.is_some_and(|step| step <= 0.0) {
+            let message = format!("Run setting `smallest detail`: `{typed}` must be longer than no time");
+            self.issues.push(Issue::sheet(message));
+        }
+        FastDetail::of(self.design, catalog, stop, asked, self.columns).step
     }
 
     /// The order of `analysis`, its signals left out.
@@ -67,6 +83,9 @@ impl Settings<'_> {
                     let automatic = TimeStep::of(self.design, catalog, span);
                     order.max_step = automatic.step;
                     self.issues.extend(automatic.problem.map(Issue::sheet));
+                }
+                if settings.transient.fast {
+                    order.fast_step = order.stop.map(|stop| self.detail(catalog, stop));
                 }
             }
             Analysis::Ac => {
@@ -99,17 +118,20 @@ pub struct RunPlan {
 }
 
 impl RunPlan {
-    /// The run of `analysis` of `design`, whose source is `source`.
+    /// The run of `analysis` of `design`, whose source is `source`; the widest plot of a transient is `columns` device
+    /// pixels across.
     pub fn of(
         design: &Design,
         analysis: Analysis,
         source: &GeneratedSource,
         generator: &Generator<'_>,
+        columns: Option<usize>,
     ) -> Result<RunPlan, Vec<Issue>> {
         let catalog = generator.catalog();
         let mut settings = Settings {
             design,
             issues: Vec::new(),
+            columns,
         };
         let mut order = settings.order(analysis, catalog);
         let mut issues = settings.issues;
@@ -301,6 +323,7 @@ impl RunPlan {
         let mut settings = Settings {
             design,
             issues: Vec::new(),
+            columns: None,
         };
         let order = settings.order(analysis, catalog);
         if !settings.issues.is_empty() {

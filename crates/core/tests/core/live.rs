@@ -1,0 +1,145 @@
+//! Runs that are watched: the fast mode and its smallest detail.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use volterine_core::design::{Analysis, Design};
+
+use crate::support::{Bench, Drawing};
+
+/// The drawing every test of this file runs: a pulse on an RC with a diode, and a clock into a logic output.
+struct Sheet;
+
+impl Sheet {
+    /// The drawing, set to a fast transient of 1 ms.
+    fn fast() -> Design {
+        let mut design = Drawing::new()
+            .part("V1", "voltage-pulse", [0, 0])
+            .part("R1", "resistor", [10, 0])
+            .part("C1", "capacitor", [20, 0])
+            .part("D1", "diode", [30, 0])
+            .part("R2", "resistor", [40, 0])
+            .part("CK", "clock", [0, 10])
+            .part("Y", "logic-output", [10, 10])
+            .part("R3", "resistor", [20, 10])
+            .set("CK", "frequency", "4k")
+            .set("R1", "r", "1k")
+            .set("C1", "c", "100n")
+            .net("src", &["V1.p", "R1.p"])
+            .net("a", &["R1.n", "C1.p", "D1.a"])
+            .net("k", &["D1.k", "R2.p"])
+            .net("ck", &["CK.q", "Y.d"])
+            .net("y", &["Y.y", "R3.p"])
+            .net("gnd", &["V1.n", "C1.n", "R2.n", "R3.n"])
+            .design;
+        design.run.analysis = Analysis::Transient;
+        design.run.transient.stop = "1m".to_string();
+        design.run.transient.fast = true;
+        design
+    }
+
+    /// What the dialog says of the smallest detail of `design` on a board whose widest plot is `columns` wide.
+    fn detail(design: &Design, columns: Option<usize>) -> (f64, String) {
+        let arguments = json!({ "design": design, "columns": columns });
+        let answer = Bench::call(Bench::application(), "analysis_forms", arguments);
+        let fast = &answer["fast"];
+        let step = fast["step"].as_f64().expect("a step");
+        (step, fast["shown"].as_str().expect("words").to_string())
+    }
+
+    /// Saves `design` over the project of `directory`, runs it and gives the job's last answer.
+    fn run(directory: &str, design: &Design) -> Value {
+        let application = Bench::application();
+        let saved = json!({ "directory": directory, "design": design });
+        Bench::call(application, "save_project", saved);
+        let asked = json!({ "directory": directory, "columns": 500 });
+        let start = Bench::call(application, "start_run", asked);
+        Bench::finish(application, &start)
+    }
+
+    /// The rows of the result and the instants at which the logic of `ck` changed.
+    fn read(directory: &str) -> (u64, Vec<f64>) {
+        let result = Bench::read(Bench::application(), directory, "transient");
+        let time = result["scale"]["values"].as_array().expect("a scale");
+        let traces = result["traces"].as_array().expect("traces");
+        let trace = traces.iter().find(|trace| trace["name"] == "ck").expect("the clock");
+        let values = trace["values"].as_array().expect("values");
+        let changes = values
+            .windows(2)
+            .zip(time.iter().skip(1))
+            .filter(|(pair, _)| pair[0] != pair[1])
+            .filter_map(|(_, at)| at.as_f64())
+            .collect();
+        (result["summary"]["rows"].as_u64().expect("rows"), changes)
+    }
+}
+
+#[test]
+fn the_smallest_detail_is_a_pixel_of_the_plot_unless_typed_or_held() {
+    let mut design = Sheet::fast();
+    let cases = [
+        (None, 1e-6, "a thousandth of the run"),
+        (Some(100), 2e-6, "one pixel of the widest plot"),
+        (Some(1953), 5.1e-7, "one pixel of the widest plot"),
+        (Some(10_000), 2.5e-7, "one pixel of the widest plot"),
+    ];
+    for (columns, step, origin) in cases {
+        let (got, shown) = Sheet::detail(&design, columns);
+        assert!(
+            (got - step).abs() < 1e-12 && shown.ends_with(origin),
+            "{columns:?}: {got} {shown}"
+        );
+    }
+    design.run.transient.fast_step = "5u".to_string();
+    assert!((Sheet::detail(&design, Some(500)).0 - 5e-6).abs() < 1e-12);
+    design.run.transient.max_step = "1u".to_string();
+    let (step, shown) = Sheet::detail(&design, Some(500));
+    assert!(step == 1e-6 && shown.ends_with("by the largest step"), "{step} {shown}");
+    // A sine paces the run: the detail is never longer than the step it asks for.
+    design.run.transient.max_step.clear();
+    let mut sine = Drawing::new().part("V2", "voltage-sine", [0, 20]).design;
+    let waveform = sine.components[0].waveform.as_mut().expect("a waveform");
+    waveform.params.insert("freq".to_string(), "1meg".to_string());
+    design.components.extend(sine.components);
+    let (step, shown) = Sheet::detail(&design, Some(500));
+    assert!(
+        (step - 2e-8).abs() < 1e-14 && shown.ends_with("by V2"),
+        "{step} {shown}"
+    );
+}
+
+#[test]
+fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Sheet::fast();
+    let directory = Bench::project(application, folder.path(), "live", &design);
+    design.run.transient.fast = false;
+    let precise = Sheet::run(&directory, &design);
+    assert_eq!(precise["state"], "done", "{precise}");
+    // The file of a precise project says nothing of the fast mode.
+    let saved = std::fs::read_to_string(Path::new(&directory).join("design.json")).expect("saved");
+    assert!(!saved.contains("fast"), "{saved}");
+    let (many, edges) = Sheet::read(&directory);
+    design.run.transient.fast = true;
+    let fast = Sheet::run(&directory, &design);
+    assert_eq!(fast["state"], "done", "{fast}");
+    let (few, hurried) = Sheet::read(&directory);
+    assert!(few * 2 < many, "{few} rows against {many}");
+    assert_eq!(edges.len(), hurried.len(), "{edges:?} {hurried:?}");
+    assert!(
+        edges
+            .iter()
+            .zip(&hurried)
+            .all(|(one, other)| (one - other).abs() < 1e-12),
+        "{edges:?} {hurried:?}"
+    );
+    // What Piperine refuses, and what is no time, starts nothing.
+    for (typed, said) in [("1e-30", "fast_step"), ("-1u", "smallest detail")] {
+        design.run.transient.fast_step = typed.to_string();
+        let refused = Sheet::run(&directory, &design);
+        assert_eq!(refused["state"], "failed", "{refused}");
+        let message = refused["issues"][0]["message"].as_str().expect("a message");
+        assert!(message.contains(said), "{refused}");
+    }
+}

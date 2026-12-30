@@ -260,6 +260,8 @@ impl RunSettings {
             transient: TransientSettings {
                 stop: text("1m"),
                 max_step: String::new(),
+                fast: false,
+                fast_step: String::new(),
             },
             ac: AcSettings {
                 from: text("10"),
@@ -288,6 +290,12 @@ pub struct TransientSettings {
     /// The largest step in seconds; empty leaves it to the simulator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub max_step: String,
+    /// Whether the run keeps only what is longer than the smallest detail.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fast: bool,
+    /// The smallest detail typed, in seconds; empty takes it from the plot.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fast_step: String,
 }
 
 /// Settings of an AC sweep.
