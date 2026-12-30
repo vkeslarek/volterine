@@ -176,7 +176,8 @@ carries the compiler that turns each circuit into native code, so the machine ne
 That compiler is most of its size: about 137 MB to download and 583 MB unpacked for 0.1.0.
 
 The first run of a circuit takes some seconds, while it is compiled. Later runs of the same circuit come from a cache.
-To remove Volterine, delete the folder.
+To remove Volterine, choose "Remove from the menu" in Settings and delete the folder; what is left is the settings, the
+cache and the crash reports, in `~/.config/volterine`, `~/.cache/volterine` and `~/.local/state/volterine`.
 
 ## Build from source
 
