@@ -216,4 +216,31 @@ describe("the look of the interface", () => {
     expect(await table.locator("td", { hasText: "Ω" }).first().innerText()).toMatch(/\d \S?Ω$/);
     expect(await bench.results.getByRole("button", { name: "Export" }).count()).toBe(1);
   });
+
+  it("draws the scope as a plot is drawn, its controls in labelled rows", async () => {
+    await bench.newProject("scoped");
+    await bench.lowPass("Sine voltage");
+    await bench.page.getByRole("button", { name: "Live", exact: true }).click();
+    await bench.results.getByText("Click a wire of the drawing to see it here.").waitFor();
+    await bench.settled();
+    await bench.click(13, 0);
+    await bench.results.locator(".scope-screen .level").waitFor({ state: "attached", timeout: 60_000 });
+    const panel = bench.results.locator(".scope-panel");
+    const labels = panel.locator(".scope-label");
+    expect(await labels.allTextContents()).toEqual(["Time", "Screen", "Trigger", "Pace", "Channels"]);
+    const lefts = await labels.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().left));
+    expect(new Set(lefts).size).toBe(1);
+    const heights = await panel
+      .locator("button:visible, select")
+      .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height));
+    expect(new Set(heights)).toEqual(new Set([22]));
+    const stroke = (name: string) =>
+      bench.results
+        .locator(`.scope-screen ${name}`)
+        .first()
+        .evaluate((each) => getComputedStyle(each).stroke);
+    const border = await bench.results.locator(".scope-screen").evaluate((each) => getComputedStyle(each).borderColor);
+    expect(await stroke(".grid")).toBe(border);
+    await bench.page.getByRole("button", { name: "Stop", exact: true }).click();
+  });
 });

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Minus, Plus } from "lucide-react";
 
 /** A value stepped down or up, as a knob of an instrument; without words for it, two arrows. */
 export function ScopeSteps(props: { name: string; said?: string; step: (direction: 1 | -1) => void }) {
@@ -12,7 +12,7 @@ export function ScopeSteps(props: { name: string; said?: string; step: (directio
           step(-1);
         }}
       >
-        {said === undefined ? <ChevronDown size={12} /> : "-"}
+        {said === undefined ? <ChevronDown size={12} /> : <Minus size={12} />}
       </button>
       {said === undefined ? null : (
         <span
@@ -31,7 +31,7 @@ export function ScopeSteps(props: { name: string; said?: string; step: (directio
           step(1);
         }}
       >
-        {said === undefined ? <ChevronUp size={12} /> : "+"}
+        {said === undefined ? <ChevronUp size={12} /> : <Plus size={12} />}
       </button>
     </span>
   );

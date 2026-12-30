@@ -5,6 +5,7 @@ import type { ScopeView } from "../../hooks/useScope";
 import { Quantity } from "../../model/Quantity";
 import { SLOPES, Scope, type Screen } from "../../model/Scope";
 import { PaceChoice } from "./PaceChoice";
+import { ScopeLine } from "./ScopeLine";
 import { ScopeSteps } from "./ScopeSteps";
 
 /** Time, auto-set, hold and the trigger. */
@@ -23,11 +24,13 @@ export function ScopeControls(props: {
   const { settings, per, held, summary } = view;
   return (
     <>
-      <div className="scope-row">
+      <ScopeLine label="Time">
         <ScopeSteps name="time per division" said={`${Quantity.written(per, "s")}/div`} step={retime} />
         <button type="button" onClick={() => void auto()}>
           Auto-set
         </button>
+      </ScopeLine>
+      <ScopeLine label="Screen">
         <button
           type="button"
           aria-pressed={held !== undefined}
@@ -71,8 +74,8 @@ export function ScopeControls(props: {
             </button>
           </>
         )}
-      </div>
-      <div className="scope-row">
+      </ScopeLine>
+      <ScopeLine label="Trigger">
         <select
           aria-label="Trigger slope"
           value={settings.slope}
@@ -90,8 +93,8 @@ export function ScopeControls(props: {
         <span className="scope-said mono" role="status">
           {screen === undefined ? "" : Scope.said(screen, summary?.keptFrom)}
         </span>
-        <PaceChoice />
-      </div>
+      </ScopeLine>
+      <PaceChoice />
     </>
   );
 }

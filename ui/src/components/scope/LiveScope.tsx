@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useInks, useSize } from "../../hooks/usePlot";
@@ -97,6 +98,7 @@ export function LiveScope(props: { tab: Drawn }) {
       </div>
       <div className="scope-panel">
         <ScopeControls view={view} screen={picture?.screen} still={still} auto={auto} retime={retime} pan={pan} />
+        <span className="scope-label">Channels</span>
         {channels.map((channel) => (
           <ScopeChannelRow
             key={channel.key}
@@ -117,12 +119,14 @@ export function LiveScope(props: { tab: Drawn }) {
         ))}
         <button
           type="button"
+          className="scope-add"
           aria-pressed={picking}
           onClick={() => {
             setArmed(armed === channels.length ? undefined : channels.length);
           }}
         >
-          {picking ? "Click a wire..." : "+ channel"}
+          {picking ? null : <Plus size={12} />}
+          {picking ? "Click a wire..." : "Channel"}
         </button>
       </div>
     </div>

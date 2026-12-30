@@ -76,9 +76,10 @@ export function ScopeScreen(props: {
           />
         );
       })}
+      {at === undefined ? null : <line className="level" x1={0} x2={DIVISIONS.across} y1={at} y2={at} />}
       {at === undefined ? null : (
         <line
-          className="level"
+          className="level-grip"
           x1={0}
           x2={DIVISIONS.across}
           y1={at}

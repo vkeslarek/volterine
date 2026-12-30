@@ -1,6 +1,7 @@
 import { useStudio, useView } from "../../hooks/useStudio";
 import { RunWords } from "../../model/RunWords";
 import { States } from "../../model/State";
+import { ScopeLine } from "./ScopeLine";
 
 /** The pace of the live run that goes: how much of its time passes in a second, and how much is reached. */
 export function PaceChoice() {
@@ -14,7 +15,7 @@ export function PaceChoice() {
   }
   const { reached } = run.status;
   return (
-    <span className="pace">
+    <ScopeLine label="Pace" className="pace">
       <select
         aria-label="Pace"
         value={run.pace === undefined ? "" : String(run.pace)}
@@ -34,6 +35,6 @@ export function PaceChoice() {
           {RunWords.reached(reached, run.pace)}
         </span>
       )}
-    </span>
+    </ScopeLine>
   );
 }
