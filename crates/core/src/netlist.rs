@@ -24,6 +24,8 @@ pub struct Terminal {
     pub component: String,
     /// The port of its module.
     pub port: String,
+    /// The name the symbol draws at it, else that of the port.
+    pub shown: String,
     /// Its place.
     pub at: [i32; 2],
     /// The id of its wire type.
@@ -43,6 +45,8 @@ pub struct Net {
     pub made: bool,
     /// The ids of its terminals.
     pub terminals: Vec<String>,
+    /// The terminal of what drives it: an output of its part.
+    pub driver: Option<String>,
     /// The places of its wires in the design.
     pub wires: Vec<usize>,
     /// The id of its wire type, the highest rank among what is on it.
@@ -60,9 +64,9 @@ impl Net {
             .is_none_or(|found| found.drivers == Drivers::Any)
     }
 
-    /// What the net is called to a person: its label, or else its first terminal.
+    /// What the net is called to a person: its label, else the terminal that drives it, else its first one.
     pub fn called(&self) -> String {
-        match self.terminals.first() {
+        match self.driver.as_ref().or(self.terminals.first()) {
             Some(terminal) if self.made => terminal.clone(),
             _ => self.name.clone(),
         }
@@ -170,7 +174,32 @@ impl NaturalOrder {
     }
 }
 
+impl Terminal {
+    /// The terminal with its part, as a list of them names it.
+    pub fn whole(&self) -> String {
+        match self.shown.eq_ignore_ascii_case(&self.port) {
+            true => format!("`{}.{}`", self.component, self.shown),
+            false => format!("`{}.{}` (`{}`)", self.component, self.shown, self.port),
+        }
+    }
+
+    /// The terminal as a fault names it: as its symbol draws it, then by the name of its port when that says more.
+    pub fn called(&self) -> String {
+        match self.shown.eq_ignore_ascii_case(&self.port) {
+            true => format!("`{}`", self.shown),
+            false => format!("`{}` (`{}`)", self.shown, self.port),
+        }
+    }
+}
+
 impl Netlist {
+    /// Whether the part of `terminal` names it as one that gives, where its type cannot say it.
+    fn is_output(design: &Design, catalog: &Catalog, terminal: &Terminal) -> bool {
+        let placed = design.component(&terminal.component);
+        let part = placed.and_then(|placed| catalog.part(&placed.part));
+        part.is_some_and(|part| part.outputs.contains(&terminal.port))
+    }
+
     /// Whether a current flows into the terminal `id`, by the type of its wire.
     pub fn carries_current(&self, id: &str, catalog: &Catalog) -> bool {
         let net = self.terminal_nets.get(id);
@@ -201,6 +230,9 @@ impl Netlist {
         let sizing = catalog
             .part(&component.part)
             .map(|part| Sizing::of(part, &component.params));
+        let symbol = catalog
+            .part(&component.part)
+            .and_then(|part| catalog.symbols.get(&part.symbol));
         catalog
             .pins(component)
             .into_iter()
@@ -213,8 +245,11 @@ impl Netlist {
                     .as_ref()
                     .zip(spec)
                     .map_or(1, |(sizing, spec)| sizing.width(&port, &spec.nature));
+                // The pins of a repeated port are written beside them by their places, not by the symbol.
+                let said = symbol.and_then(|symbol| symbol.said(pin));
                 Terminal {
                     width,
+                    shown: said.map_or_else(|| port.clone(), str::to_string),
                     id: format!("{}.{port}", component.name),
                     component: component.name.clone(),
                     at: Netlist::placed(component, pin),
@@ -362,7 +397,12 @@ impl Netlist {
             let driver = members.clone().find(|terminal| terminal.drives);
             let widest = members.map(|terminal| terminal.width).max();
             let width = driver.map(|terminal| terminal.width).or(widest).unwrap_or(1);
+            let giving = group.terminals.iter().map(|place| &terminals[*place]);
+            let giver = giving
+                .clone()
+                .find(|terminal| terminal.drives || Netlist::is_output(design, catalog, terminal));
             let net = Net {
+                driver: giver.map(|terminal| terminal.id.clone()),
                 name,
                 width,
                 wire_type,
@@ -429,7 +469,11 @@ impl Netlist {
             }
             let found = terminals.iter().find(|terminal| terminal.id == net.terminals[0]);
             if let Some(terminal) = found.filter(|terminal| !Netlist::may_be_open(design, catalog, terminal)) {
-                let message = format!("{}: terminal `{}` is not connected", terminal.component, terminal.port);
+                let message = format!(
+                    "{}: terminal {} is not connected",
+                    terminal.component,
+                    terminal.called()
+                );
                 self.issues
                     .push(Issue::element(&terminal.component, message).placed(terminal.at));
             }

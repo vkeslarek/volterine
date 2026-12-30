@@ -8,6 +8,7 @@
     "GeometricInductor": "passive"
   },
   "carried": {
+    "Potentiometer": "potentiometer",
     "Transformer": "transformer",
     "CentreTappedTransformer": "centre_tapped_transformer"
   },
@@ -24,6 +25,18 @@
       "ports": ["p", "n"], "caption": ["{r:Ω}"],
       "starts": {"r": "1k"},
       "common": ["r", "m"]
+    },
+    {
+      "id": "potentiometer",
+      "title": "Potentiometer",
+      "letter": "R",
+      "symbol": "potentiometer",
+      "names": ["pot", "trimmer", "wiper"],
+      "help": "The position goes from 0, the wiper at a, to 1, at b. At an end the side of no length keeps the least resistance, so that nothing is shorted.",
+      "models": ["Potentiometer"],
+      "ports": ["a", "w", "b"], "caption": ["{resistance:Ω}", "at {position:}"],
+      "starts": {"resistance": "10k", "position": "0.5", "end_resistance": "0.1"},
+      "common": ["resistance", "position", "end_resistance"]
     },
     {
       "id": "resistor-iec",

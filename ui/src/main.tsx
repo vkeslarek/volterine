@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/space-grotesk/600.css";
 import "@fontsource/space-grotesk/700.css";
+import { Sessions } from "./model/Session";
 import { Shelves } from "./model/Shelf";
 import "./theme.css";
 
@@ -23,6 +24,7 @@ const theme = THEMES.find((each) => each === remembered) ?? "system";
 const parent = window.localStorage.getItem("volterine-parent") ?? undefined;
 const shelf = Shelves.read(window.localStorage.getItem("volterine-shelf"));
 const studio = new Studio(Shells.current(), theme, parent, shelf);
+studio.projects.recall(Sessions.read(window.localStorage.getItem("volterine-session")));
 const shown = window.localStorage.getItem("volterine-values");
 studio.store.set({ values: VALUES_SHOWN.find((each) => each === shown) ?? "off" });
 const root = document.getElementById("root");

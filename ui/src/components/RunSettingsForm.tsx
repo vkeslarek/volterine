@@ -2,6 +2,7 @@ import { useStudio } from "../hooks/useStudio";
 import { ANALYSES, type RunSettings } from "../model/Design";
 import { Forms } from "../model/Forms";
 import { ANALYSIS_TITLES } from "../model/RunWords";
+import { BeforeRun } from "./BeforeRun";
 import { BuiltinFields } from "./BuiltinFields";
 import { CatalogFields } from "./CatalogFields";
 import { RecordField } from "./RecordField";
@@ -43,6 +44,7 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
       <div className="run-values">
         <BuiltinFields settings={settings} />
         <CatalogFields settings={settings} />
+        <BeforeRun settings={settings} />
         <div className="run-fields">
           <TextField
             label="temperature (°C)"

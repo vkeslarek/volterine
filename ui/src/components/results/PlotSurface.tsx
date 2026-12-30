@@ -103,6 +103,10 @@ export function PlotSurface(props: {
             if (pane !== undefined) {
               change((current) => PlotGestures.boxed(current, pane, gesture.from, to, data));
             }
+            // One box per press of the tool: Shift and a drag takes another.
+            if (tool === "zoom") {
+              studio.results.hold(PlotTools.START);
+            }
           } else if (gesture?.kind === "cursor") {
             void studio.hover.settle(card, gesture.which);
           } else if (gesture?.kind === "put") {

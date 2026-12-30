@@ -493,6 +493,26 @@ fn a_value_that_is_no_number_is_marked_on_its_field() {
 }
 
 #[test]
+fn a_drawing_with_no_small_signal_size_offers_one_to_its_source() {
+    let lacking = |source: &str, size: &str| {
+        let drawing = Drawing::new()
+            .part("V1", source, [0, 0])
+            .set("V1", "acmag", size)
+            .part("R1", "resistor", [10, 0])
+            .part("C1", "capacitor", [20, 0])
+            .net("vin", &["V1.p", "R1.p"])
+            .net("vo", &["R1.n", "C1.p"])
+            .net("gnd", &["V1.n", "C1.n"]);
+        let asked = json!({ "design": drawing.design });
+        Bench::call(Bench::application(), "analysis_forms", asked)["stimulus"].clone()
+    };
+    let offer = &lacking("voltage-pulse", "0")["offers"][0];
+    assert_eq!(offer["title"], "Use V1 as the stimulus, 1 V");
+    assert_eq!((&offer["param"], &offer["value"]), (&json!("acmag"), &json!("1")));
+    assert_eq!(lacking("voltage-ac", "1"), serde_json::Value::Null);
+}
+
+#[test]
 fn the_gain_from_a_current_is_in_ohms() {
     let drawing = Drawing::new()
         .part("I1", "current-dc", [0, 0])

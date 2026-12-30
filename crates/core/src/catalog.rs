@@ -66,7 +66,7 @@ pub struct Part {
     /// The port of the module each pin of the symbol stands for, in the order of the pins.
     pub ports: Vec<String>,
     /// The ports that drive their nets, among those whose type cannot say it in the module (`direction_by_part`);
-    /// the others of such a type read theirs.
+    /// the others of such a type read theirs. Among the electrical ones, the port a net nobody named is called by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<String>,
     /// The list params that may be left empty: `[]` is then written, as MSL takes no length from a default.
@@ -130,6 +130,9 @@ pub struct Part {
     /// Whether a part that keeps a value gives its input at every point of a DC sweep, as a sample and hold does.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub follows_at_rest: bool,
+    /// The unit of what each signal output gives, by port, where the part has one.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub units: IndexMap<String, String>,
     /// The output whose value the sheet shows beside the part after a transient or a DC sweep: a meter's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shows: Option<Shows>,
@@ -549,6 +552,48 @@ pub struct Symbol {
     /// The value it draws in its body, for a part that is one value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<HeldValue>,
+}
+
+/// How far from its terminal a word still names it.
+const REACH: f64 = 2.8;
+
+impl Symbol {
+    /// The words of the drawing that name the terminal at `pin`: those in line with it, a short way into the body and
+    /// off its middle, where signs of the whole part stand.
+    pub fn said(&self, pin: [i32; 2]) -> Option<&str> {
+        let [left, top, width, height] = self.bounds;
+        let [x, y] = pin.map(f64::from);
+        let sides = [
+            (x - left, [-1.0, 0.0]),
+            (left + width - x, [1.0, 0.0]),
+            (y - top, [0.0, -1.0]),
+            (top + height - y, [0.0, 1.0]),
+        ];
+        let [out_x, out_y] = sides
+            .into_iter()
+            .reduce(|one, other| if other.0 < one.0 { other } else { one })?
+            .1;
+        let middle = if out_x == 0.0 {
+            top + height / 2.0
+        } else {
+            left + width / 2.0
+        };
+        let words = self.draw.iter().filter_map(|stroke| {
+            if stroke.get(0)?.as_str()? != "text" {
+                return None;
+            }
+            let at = [stroke.get(1)?.as_f64()?, stroke.get(2)?.as_f64()?];
+            let [along, across] = [at[0] - x, at[1] - y];
+            let inward = -(along * out_x + across * out_y);
+            let aside = (along * out_y).abs() + (across * out_x).abs();
+            let centred = (at[usize::from(out_x == 0.0)] - middle).abs() < 1.0;
+            let names = (0.0..=REACH).contains(&inward) && aside <= 0.5 && !centred;
+            names.then_some((inward, stroke.get(3)?.as_str()?))
+        });
+        words
+            .min_by(|one, other| one.0.total_cmp(&other.0))
+            .map(|(_, text)| text)
+    }
 }
 
 /// A value written in the body of a symbol, which is as wide as the text needs.

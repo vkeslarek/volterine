@@ -237,7 +237,7 @@ impl<'text> Parser<'text> {
             from,
             to: self.place(self.at),
         };
-        let read = Quantity::read(text);
+        let read = Quantity::bare(text);
         let number = read.ok_or_else(|| Fault::at(span, format!("`{text}` is no number.")))?;
         Ok(Node {
             term: Term::Number(number.value()),

@@ -581,6 +581,21 @@ button.part[aria-pressed="true"] {
   stroke-dasharray: 0.5 0.3;
 }
 
+.ghost circle.caught {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: max(0.14px, calc(2px / var(--scale, 16)));
+}
+
+/* A fault at a point that is no terminal: the footer counts it, so the sheet shows it. */
+.problem-place {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: max(0.1px, calc(1.5px / var(--scale, 16)));
+  stroke-dasharray: 0.25 0.2;
+  pointer-events: none;
+}
+
 .joint {
   fill: var(--wire, var(--fg));
 }
@@ -816,6 +831,17 @@ button.part[aria-pressed="true"] {
   justify-content: center;
   gap: var(--s2);
   margin-top: var(--s3);
+}
+
+.welcome .recent {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+  max-width: 420px;
+  margin: var(--s3) auto 0;
+  padding: 0;
+  list-style: none;
 }
 
 .properties {
@@ -1271,22 +1297,17 @@ progress {
 }
 
 .hint-line {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  position: absolute;
-  left: var(--s2);
-  right: var(--s2);
-  bottom: var(--s2);
-  margin: 0;
-  padding: var(--s1) var(--s2);
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted);
-  pointer-events: none;
-  text-shadow:
-    0 0 3px var(--bg),
-    0 0 3px var(--bg);
+}
+
+.status .zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
 }
 
 /* The results area. */

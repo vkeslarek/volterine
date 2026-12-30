@@ -68,6 +68,7 @@ describe("a motor on a half bridge", () => {
     await bench.page.keyboard.press("Escape");
     await bench.page.keyboard.press("g");
     await bench.click(0, 12);
+    // A ground put a step under an open end is put on it.
     await bench.click(24, 12);
     await bench.click(28, 11);
     await bench.page.keyboard.press("Escape");
@@ -95,14 +96,6 @@ describe("a motor on a half bridge", () => {
       [
         [24, 8],
         [28, 6],
-      ],
-      [
-        [24, 11],
-        [24, 12],
-      ],
-      [
-        [28, 10],
-        [28, 11],
       ],
       [
         [36, 10],

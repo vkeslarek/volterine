@@ -10,6 +10,7 @@ import { Keys } from "./Keys";
 import { Laid } from "./Laid";
 import { Moving } from "./Moving";
 import { Offers } from "./Offered";
+import { OpenPins } from "./OpenPins";
 import { Reach } from "./Reach";
 import { Reachable } from "./Reachable";
 import { Shelves } from "./Shelf";
@@ -106,10 +107,10 @@ export class Pointing {
         }
         break;
       case "ground":
-        this.editing.apply(sheet.grounded(at));
+        this.editing.apply(sheet.grounded(OpenPins.caught(sheet, at) ?? at));
         break;
       case "supply":
-        this.editing.apply(sheet.labelled(at, tool.supply.label));
+        this.editing.apply(sheet.labelled(OpenPins.caught(sheet, at) ?? at, tool.supply.label));
         break;
       case "label": {
         const laid = sheet.labelled(at, sheet.nextLabel());
@@ -319,10 +320,14 @@ export class Pointing {
     this.store.set({ menu: screen, gesture: undefined });
   }
 
-  /** The point a wire is taken to at a place of the screen: a terminal or mark within reach, else the grid. */
+  /**
+   * The point a wire is taken to at a place of the screen: a terminal or mark within reach, the point of the ground or
+   * supply whose symbol is there, else the grid.
+   */
   private wireEnd(sheet: Sheet, viewport: Viewport, screen: Point): Point {
     const reach = Reach.connector(viewport);
-    return sheet.connectorAt(viewport.world(screen), reach, true) ?? viewport.grid(screen);
+    const at = viewport.grid(screen);
+    return sheet.connectorAt(viewport.world(screen), reach, true) ?? sheet.markDrawnOver(at) ?? at;
   }
 
   /** A press with the select tool: routes from a terminal, else takes an element or starts a box. */

@@ -19,7 +19,11 @@ class Sight {
   }
 
   public static hint(): Promise<string> {
-    return bench.page.locator(".hint-line").innerText();
+    // Nothing is said of a drawing at rest.
+    return bench.page
+      .locator(".hint-line")
+      .allInnerTexts()
+      .then((said) => said.join(""));
   }
 
   /** The lit terminals of one kind. */

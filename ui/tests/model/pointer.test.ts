@@ -169,6 +169,33 @@ describe("a drag", () => {
     expect(desk.studio.store.get().gesture).toMatchObject({ kind: "move", by: [0, -2], blocked: true });
   });
 
+  it("of a ground one step from an open terminal is put on it, and two steps away stays where it is", () => {
+    // A resistor lying: its open ends at 7 and 13 along the row 10.
+    const desk = new Desk(Bench.laid(Bench.sheet().design, "two", [10, 10]));
+    desk.studio.store.set({ tool: { kind: "ground" } });
+    desk.click(7, 11);
+    desk.click(14, 10);
+    desk.click(7, 12);
+    expect(desk.design.grounds).toEqual([
+      [7, 10],
+      [13, 10],
+      [7, 12],
+    ]);
+    // A wire then drawn down to where the ground was put ends on the ground: nothing hangs under its symbol.
+    desk.studio.store.set({ tool: TOOLS.wire });
+    desk.click(7, 10);
+    desk.click(7, 11);
+    expect([desk.design.wires, desk.studio.store.get().tool]).toEqual([[], TOOLS.wire]);
+  });
+
+  it("of a ground put on a wire stays on the wire, though an open terminal is a step away", () => {
+    const laid = Bench.laid(Bench.sheet().design, "two", [10, 10]);
+    const desk = new Desk({ ...laid, wires: [[4, 11, 9, 11]] });
+    desk.studio.store.set({ tool: { kind: "ground" } });
+    desk.click(7, 11);
+    expect(desk.design.grounds).toEqual([[7, 11]]);
+  });
+
   it("is dropped by Esc and by a button that goes up elsewhere", () => {
     const made = Circuit.make();
     const desk = new Desk(made);

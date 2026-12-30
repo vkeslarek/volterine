@@ -64,6 +64,39 @@ describe("the converter on the spot", () => {
     return hand;
   };
 
+  it("lays leads that run under no symbol and do not knot", () => {
+    const layouts: Point[] = [
+      [24, 0],
+      [9, 4],
+      [-18, 0],
+      [-16, -6],
+    ];
+    const read = layouts.map(([x, y]) => {
+      const hand = new Hand(Made.laid(["source", 0, 0], ["wire", x, y]));
+      hand.press(Made.at(hand.sheet, "H1.q"));
+      hand.press(Made.at(hand.sheet, "R1.p"));
+      const { tool } = hand.studio.store.get();
+      const [first] = tool.kind === "wire" ? (tool.offer?.choices ?? []) : [];
+      if (first === undefined) {
+        return "none offered";
+      }
+      const solid = first.design.components.map((each) => hand.sheet.catalog.bounds(each));
+      const wires = Offers.laid(hand.sheet, first);
+      const under = wires.filter(([x1, y1, x2, y2]) =>
+        solid.some(
+          ([left, top, right, bottom]) =>
+            Math.min(x1, x2) < right - 0.25 &&
+            Math.max(x1, x2) > left + 0.25 &&
+            Math.min(y1, y2) < bottom - 0.25 &&
+            Math.max(y1, y2) > top + 0.25,
+        ),
+      ).length;
+      return `${String(under)} under of ${String(wires.length)}`;
+    });
+    // An end behind the start takes leads that go round with few corners, not a knot.
+    expect(read).toEqual(["0 under of 2", expect.stringMatching(/^0 under of \d$/), "0 under of 6", "0 under of 7"]);
+  });
+
   it("shows a ghost and changes nothing until it is taken (TW-07)", () => {
     const hand = offered();
     const { tool } = hand.studio.store.get();

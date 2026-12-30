@@ -153,7 +153,7 @@ describe("logic tracks", () => {
     await bench.results.getByRole("button", { name: "Curves", exact: true }).click();
     const [from, to] = [bench.results.locator(".card").first(), bench.results.locator(".card").nth(1)];
     const held = await from.locator(".legend li").count();
-    await from.locator(".legend li").filter({ hasText: "U2.enable" }).dragTo(to.locator(".card-body"));
+    await from.locator(".legend li").filter({ hasText: "U3.q" }).dragTo(to.locator(".card-body"));
     await expect.poll(() => from.locator(".legend li").count()).toBe(held - 1);
     await to.getByRole("button", { name: "Delete the plot" }).click();
     // Levels alone are written as their changes, with every digit; the drawing has the values of the bus.

@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { useStudio } from "../hooks/useStudio";
 import { Answers, type Issue } from "../model/Answers";
 
@@ -29,17 +31,19 @@ export function RunFault(props: { issue: Issue }) {
       <p className="fault-item">{issue.message}</p>
       <p>
         Show{" "}
-        {issue.parts.map((name) => (
-          <button
-            key={name}
-            type="button"
-            className="part-link"
-            onClick={() => {
-              show([name]);
-            }}
-          >
-            {name}
-          </button>
+        {issue.parts.map((name, place) => (
+          <Fragment key={name}>
+            {place === 0 ? null : ", "}
+            <button
+              type="button"
+              className="part-link"
+              onClick={() => {
+                show([name]);
+              }}
+            >
+              {name}
+            </button>
+          </Fragment>
         ))}
       </p>
       {issue.detail === undefined ? null : (

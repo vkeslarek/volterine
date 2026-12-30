@@ -42,6 +42,30 @@ export class RunWords {
   }
 
   /**
+   * How far a run has got, as a share and the time left at the pace since the first share it told; nothing while it
+   * has no share.
+   */
+  public static progress(run: Run): string | undefined {
+    const { status, since } = run;
+    if (status?.share === undefined) {
+      return undefined;
+    }
+    const done = `${String(Math.floor(status.share * 100))} %`;
+    const gained = status.share - (since?.share ?? status.share);
+    if (since === undefined || gained <= 0) {
+      return done;
+    }
+    const left = ((status.elapsed - since.elapsed) * (1 - status.share)) / gained;
+    const said = left < 90 ? `${String(Math.ceil(left))} s` : `${String(Math.ceil(left / 60))} min`;
+    return `${done}, ${said} left`;
+  }
+
+  /** Whether the parts of a run are being compiled now. */
+  public static compiling(run: Run): boolean {
+    return run.status?.stage.startsWith("compiling") === true;
+  }
+
+  /**
    * Whether a run ended with nothing more to say than how: its state goes into the head of the area. A cancelled run
    * is such: its result says where it stopped. Not one with analyses left to run.
    */

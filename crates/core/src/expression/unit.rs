@@ -13,6 +13,12 @@ pub enum Mark {
     Degree,
     /// Percent.
     Percent,
+    /// Radians, alone or a second.
+    Radian,
+    /// The newton metre, which is not said as the joule it is made of.
+    Torque,
+    /// Degrees Celsius.
+    Celsius,
 }
 
 /// A unit.
@@ -84,6 +90,10 @@ impl Unit {
             "dB" => Some(Unit::DECIBEL),
             "\u{b0}" => Some(Unit::DEGREE),
             "%" => Some(Unit::PERCENT),
+            "rad" => Some(Unit::of(0, 0, 0, Mark::Radian)),
+            "rad/s" => Some(Unit::of(0, 0, -2, Mark::Radian)),
+            "N\u{b7}m" => Some(Unit::of(2, 2, 2, Mark::Torque)),
+            "\u{b0}C" => Some(Unit::of(0, 0, 0, Mark::Celsius)),
             _ => None,
         };
         marked.or_else(|| {
@@ -108,6 +118,10 @@ impl Unit {
             Mark::Decibel => return "dB".to_string(),
             Mark::Degree => return "\u{b0}".to_string(),
             Mark::Percent => return "%".to_string(),
+            Mark::Radian if self.seconds == 0 => return "rad".to_string(),
+            Mark::Radian => return "rad/s".to_string(),
+            Mark::Torque => return "N\u{b7}m".to_string(),
+            Mark::Celsius => return "\u{b0}C".to_string(),
             Mark::Plain if self.is_dimensionless() => return String::new(),
             Mark::Plain => {}
         }

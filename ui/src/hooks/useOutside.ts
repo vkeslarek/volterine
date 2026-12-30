@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { Screen } from "../model/Screen";
+import { Sessions } from "../model/Session";
 import { Shelves } from "../model/Shelf";
 import { States } from "../model/State";
 import { SpeedRun } from "../plot/SpeedRun";
@@ -107,6 +108,17 @@ export function useShelf(): void {
   useEffect(() => {
     window.localStorage.setItem("volterine-shelf", Shelves.written(shelf));
   }, [shelf]);
+}
+
+/** Keeps what is open, and what was opened last, between windows. */
+export function useSession(): void {
+  const recent = useView((state) => state.recent);
+  const open = useView((state) => state.tabs.map((tab) => tab.directory).join("\n"));
+  const active = useView((state) => state.active);
+  useEffect(() => {
+    const session = { recent, open: open === "" ? [] : open.split("\n"), active };
+    window.localStorage.setItem("volterine-session", Sessions.written(session));
+  }, [recent, open, active]);
 }
 
 /** Puts the chosen colours on the page and remembers them. */

@@ -1,8 +1,10 @@
-import { useStudio } from "../hooks/useStudio";
+import { useStudio, useView } from "../hooks/useStudio";
+import { States } from "../model/State";
 
 /** What the middle shows before a project is open. */
 export function Welcome() {
   const studio = useStudio();
+  const recent = useView((state) => state.recent);
   return (
     <div className="welcome">
       <h1>
@@ -28,6 +30,23 @@ export function Welcome() {
           Open project
         </button>
       </div>
+      {recent.length === 0 ? null : (
+        <ul className="recent" aria-label="Last projects">
+          {recent.map((directory) => (
+            <li key={directory}>
+              <button
+                type="button"
+                title={directory}
+                onClick={() => {
+                  void studio.projects.open(directory);
+                }}
+              >
+                {States.title(directory)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

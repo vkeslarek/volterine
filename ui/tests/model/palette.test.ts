@@ -239,6 +239,9 @@ describe("the names a person types", () => {
     ["and", "AND"],
     ["logic gate", "Buffer"],
     ["transmission line", "Lossless line"],
+    ["potentiometer", "Potentiometer"],
+    ["pot", "Potentiometer"],
+    ["trimmer", "Potentiometer"],
   ])("finds for %s first %s", (search, title) => {
     const [first] = PaletteView.search(Written.catalog(), search).flatMap((group) => group.found);
     expect(first?.part.title).toBe(title);

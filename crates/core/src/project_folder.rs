@@ -7,6 +7,7 @@ use crate::design::Design;
 use crate::design_file::DesignFile;
 use crate::generator::{GeneratedSource, Generator};
 use crate::issue::Issue;
+use crate::kept_names::KeptNames;
 use crate::library::{CarriedFile, Library};
 use crate::plots_file::{BoardFault, PlotsFile, SavedBoard};
 use crate::refusal::Refusal;
@@ -41,7 +42,8 @@ impl ProjectFolder {
         }
     }
 
-    /// The package name of a project called `name`: lower case, every other character an underscore.
+    /// The package name of a project called `name`: lower case, every other character an underscore, and `_project`
+    /// after a name that is a word of MSL, which names no package.
     pub fn package_name(name: &str) -> Option<String> {
         let package: String = name
             .chars()
@@ -53,6 +55,10 @@ impl ProjectFolder {
                 }
             })
             .collect();
+        let package = match KeptNames::is_word(&package) {
+            true => format!("{package}_project"),
+            false => package,
+        };
         let has_letter = package.chars().any(|character| character.is_ascii_alphabetic());
         (has_letter && Generator::is_identifier(&package)).then_some(package)
     }

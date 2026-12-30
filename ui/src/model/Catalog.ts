@@ -118,6 +118,8 @@ export interface Part {
   readonly symbol: string;
   readonly models: readonly string[];
   readonly ports: readonly string[];
+  /** The ports that give the value of their nets, where the type of their wires cannot say it. */
+  readonly outputs?: readonly string[] | undefined;
   /** The list params that may be left empty. */
   readonly empty?: readonly string[] | undefined;
   /** A param that numbers the parts that share it. */
@@ -498,6 +500,11 @@ export class Catalog {
     });
   }
 
+  /** Whether the terminal `terminal` of `component` gives the value of its net, by its type or by its part. */
+  public gives(component: Component, terminal: Terminal): boolean {
+    return terminal.drives || (this.part(component.part)?.outputs?.includes(terminal.port) ?? false);
+  }
+
   /** The rectangle a component's symbol covers on the sheet. */
   public bounds(component: Component): Box {
     const shape = this.symbolOf(component)?.bounds ?? [-1, -1, 1, 1];
@@ -635,6 +642,7 @@ export class CatalogReader {
       symbol: json.field("symbol").text(),
       models: texts("models"),
       ports: texts("ports"),
+      outputs: json.field("outputs").optional((each) => each.list((value) => value.text())),
       empty: texts("empty"),
       numbered: json.field("numbered").optional((each) => each.text()),
       sets: json.field("sets").record((each) => each.list((value) => value.text())),

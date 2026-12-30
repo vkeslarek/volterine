@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::analysis::catalog::AnalysisCatalog;
 use crate::analysis::form::Forms;
+use crate::analysis::stimulus::Stimulus;
 use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
@@ -418,7 +419,8 @@ impl Application {
         let forms = Forms::of(design, catalog).every(&analyses);
         let stop = Quantity::read(&design.run.transient.stop).map_or(0.0, |quantity| quantity.value());
         let step = TimeStep::of(design, catalog, stop);
-        Ok(json!({ "forms": forms, "step": step }))
+        let stimulus = Stimulus::missing(design, catalog);
+        Ok(json!({ "forms": forms, "step": step, "stimulus": stimulus }))
     }
 
     /// The faults and nets of a drawing that is not saved.

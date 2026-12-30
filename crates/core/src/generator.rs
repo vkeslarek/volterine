@@ -111,6 +111,10 @@ struct Wiring<'design> {
     netlist: &'design Netlist,
     /// The types of their wires.
     types: &'design WireTypes,
+    /// The drawing, and its parts.
+    design: &'design Design,
+    /// The catalog of parts.
+    catalog: &'design Catalog,
     /// The sense net of each terminal that a current probe reads.
     senses: BTreeMap<String, String>,
     /// The terminals of lists that read a net of another type through a part, by their ids.
@@ -263,13 +267,30 @@ impl Wiring<'_> {
         net.filter(|_| digital).map(|net| net.width)
     }
 
+    /// The unit the part that drives the net `name` declares for what it gives, when it declares one.
+    fn declared_unit(&self, name: &str) -> Option<&str> {
+        let net = self.netlist.nets.iter().find(|each| each.name == name)?;
+        net.terminals.iter().find_map(|id| {
+            let (component, port) = id.split_once('.')?;
+            let placed = self.design.component(component)?;
+            let part = self.catalog.part(&placed.part)?;
+            let shown = part.shows.as_ref().filter(|shows| shows.output == port);
+            let unit = part.units.get(port).or(shown.map(|shows| &shows.unit));
+            unit.map(String::as_str).filter(|unit| !unit.is_empty())
+        })
+    }
+
     /// The unit of what a net reads, and the stream of its changes when its type has one.
     fn read_as(&self, name: &str) -> (&str, Option<String>) {
         let Some(found) = self.kind_of(name) else {
             return ("", None);
         };
         let changes = (found.records == Records::Changes).then(|| format!("{CHANGES}{name}"));
-        (&found.probe.unit, changes)
+        let unit = match found.probe.unit.is_empty() {
+            true => self.declared_unit(name).unwrap_or_default(),
+            false => &found.probe.unit,
+        };
+        (unit, changes)
     }
 
     /// The expression that reads a probe.
@@ -426,6 +447,8 @@ impl<'catalog> Generator<'catalog> {
             settled: self.settled(design, &netlist),
             netlist: &netlist,
             types: &self.catalog.wire_types,
+            design,
+            catalog: self.catalog,
         };
         wiring.states = Generator::state_reads(design, &netlist, wiring.types);
         wiring.readings = self.readings(design, &wiring);
@@ -687,8 +710,13 @@ impl<'catalog> Generator<'catalog> {
         for (name, value) in params {
             match module.param(name) {
                 None => faults.push(format!("`{}` has no param `{name}`", module.name)),
+                Some(param) if param.kind == ParamKind::Real && Quantity::misfit(value, &param.unit).is_some() => {
+                    let why = Quantity::misfit(value, &param.unit).unwrap_or_default();
+                    faults.push(format!("`{value}` is not a value for `{name}`: {why}"));
+                }
                 Some(param) if self.value(param, value).is_none() => {
-                    faults.push(format!("`{value}` is not a value for `{name}`"));
+                    let meant = Quantity::meant(value).map_or_else(String::new, |meant| format!(": write {meant}"));
+                    faults.push(format!("`{value}` is not a value for `{name}`{meant}"));
                 }
                 Some(_) => {}
             }
@@ -778,7 +806,7 @@ impl<'catalog> Generator<'catalog> {
     fn matrix(text: &str, whole: bool) -> Option<String> {
         let cell = |word: &str| match whole {
             true => Generator::whole(word).map(|number| number.to_string()),
-            false => Quantity::read(word).map(|quantity| quantity.msl()),
+            false => Quantity::bare(word).map(|quantity| quantity.msl()),
         };
         let row = |row: Vec<&str>| {
             let cells: Option<Vec<String>> = row.into_iter().map(cell).collect();
@@ -819,7 +847,7 @@ impl<'catalog> Generator<'catalog> {
         let words = text.split(|each: char| each.is_whitespace() || each == ',');
         let numbers = words.filter(|word| !word.is_empty());
         let numbers: Option<Vec<String>> = numbers
-            .map(|word| Quantity::read(word).map(|quantity| quantity.msl()))
+            .map(|word| Quantity::bare(word).map(|quantity| quantity.msl()))
             .collect();
         let numbers = numbers.filter(|numbers| !numbers.is_empty())?;
         Some(format!("[{}]", numbers.join(", ")))
@@ -869,7 +897,7 @@ impl<'catalog> Generator<'catalog> {
     /// `[(t, v), ...]` for `t v, t v, ...`.
     fn points(text: &str) -> Option<String> {
         let pairs = text.split(',').map(|pair| {
-            let mut numbers = pair.split_whitespace().map(Quantity::read);
+            let mut numbers = pair.split_whitespace().map(Quantity::bare);
             match (numbers.next(), numbers.next(), numbers.next()) {
                 (Some(Some(time)), Some(Some(value)), None) => Some(format!("({}, {})", time.msl(), value.msl())),
                 _ => None,
