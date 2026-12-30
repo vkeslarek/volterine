@@ -154,21 +154,42 @@ impl Libraries {
 
     /// The library in `folder`, with the texts of its licence files, else the standard text of its licence.
     fn library(&self, name: String, licence: String, folder: &Path, authors: &str) -> Result<Library, String> {
-        let entries = std::fs::read_dir(folder).map_err(|error| format!("`{}`: {error}", folder.display()))?;
-        let mut files: Vec<PathBuf> = entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| Libraries::is_notice(path))
-            .collect();
-        files.sort();
-        let mut texts = files
-            .iter()
-            .map(|file| std::fs::read_to_string(file).map_err(|error| format!("`{}`: {error}", file.display())))
-            .collect::<Result<Vec<String>, String>>()?;
+        let mut texts = Libraries::notices(folder)?;
         if texts.is_empty() {
             texts.push(format!("Authors: {authors}\n\n{}", self.standard(&name, &licence)?));
         }
         Ok(Library { name, licence, texts })
+    }
+
+    /// The texts of the licence files of `folder`, and after them those of the sources of others it carries in folders
+    /// of its own, each under its path: a crate such as `libgit2-sys` declares its own licence alone.
+    pub fn notices(folder: &Path) -> Result<Vec<String>, String> {
+        let read = |path: &Path| {
+            let bytes = std::fs::read(path).map_err(|error| format!("`{}`: {error}", path.display()))?;
+            Ok(String::from_utf8_lossy(&bytes).into_owned())
+        };
+        let mut files = Vec::new();
+        let mut carried = Vec::new();
+        let mut waiting = vec![folder.to_path_buf()];
+        while let Some(at) = waiting.pop() {
+            let entries = std::fs::read_dir(&at).map_err(|error| format!("`{}`: {error}", at.display()))?;
+            for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+                if path.is_dir() && !path.is_symlink() && !path.ends_with("node_modules") {
+                    waiting.push(path);
+                } else if Libraries::is_notice(&path) {
+                    let place = if at == folder { &mut files } else { &mut carried };
+                    place.push(path);
+                }
+            }
+        }
+        files.sort();
+        carried.sort();
+        let own = files.iter().map(|file| read(file));
+        let others = carried.iter().map(|file| {
+            let place = file.strip_prefix(folder).unwrap_or(file);
+            Ok(format!("{}\n\n{}", place.display(), read(file)?))
+        });
+        own.chain(others).collect()
     }
 
     /// The standard text of one of the licences `licence` names.

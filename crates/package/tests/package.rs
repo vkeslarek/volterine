@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use sha2::{Digest, Sha256};
-use volterine_package::libraries::Library;
+use volterine_package::libraries::{Libraries, Library};
 use volterine_package::licence::Licence;
 use volterine_package::package::{Archive, Package};
 
@@ -109,4 +109,22 @@ fn the_package_holds_what_it_names_and_is_refused_by_name() {
     assert!(refused.contains("not the archive Piperine pins"), "{refused}");
     assert!(!tree.0.join("third").exists());
     assert!(Licence::allowed("Apache-2.0 WITH LLVM-exception OR MIT") && !Licence::allowed("MIT OR"));
+}
+
+#[test]
+fn the_notices_of_a_library_hold_those_of_the_sources_it_carries() {
+    let made = tempfile::tempdir().expect("a folder");
+    let tree = Tree(made.path().to_path_buf());
+    for path in [
+        "src/lib.rs",
+        "libother/COPYING",
+        "node_modules/apart/LICENSE",
+        "LICENSE-MIT",
+    ] {
+        tree.file(path);
+    }
+    assert_eq!(
+        Libraries::notices(&tree.0),
+        Ok(vec!["x".to_string(), "libother/COPYING\n\nx".to_string()])
+    );
 }
