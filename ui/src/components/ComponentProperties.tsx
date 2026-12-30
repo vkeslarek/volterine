@@ -8,7 +8,9 @@ import { Tables } from "../model/Tabled";
 import { DeviceValues } from "./DeviceValues";
 import { GroupsField } from "./GroupsField";
 import { MoreParams } from "./MoreParams";
+import { PanelHead } from "./PanelHead";
 import { ParamField } from "./ParamField";
+import { PartHelp } from "./PartHelp";
 import { SelectField } from "./SelectField";
 import { SignsField } from "./SignsField";
 import { TextField } from "./TextField";
@@ -21,7 +23,12 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
   const part = sheet.catalog.part(component.part);
   const module = sheet.catalog.module(component.model);
   if (part === undefined || module === undefined) {
-    return <p className="hint">This part is not in the catalog.</p>;
+    return (
+      <>
+        <PanelHead />
+        <p className="hint">This part is not in the catalog.</p>
+      </>
+    );
   }
   const list = ParamList.of(module, part);
   const signs = module.params.find((param) => param.name === part.repeats?.param && param.kind === "signs");
@@ -39,15 +46,16 @@ export function ComponentProperties(props: { sheet: Sheet; component: Component;
         : String(sheet.catalog.count(part, component));
   return (
     <>
-      <p className="kind">{part.title}</p>
-      {part.help === undefined ? null : <p className="hint">{part.help}</p>}
-      <TextField
-        label="Name"
-        words
-        value={component.name}
-        taking={naming}
-        commit={(name) => studio.editing.fields((current) => Fields.renamedComponent(current, component, name))}
-      />
+      <PanelHead kind={part.title}>
+        <TextField
+          label="Name"
+          words
+          value={component.name}
+          taking={naming}
+          commit={(name) => studio.editing.fields((current) => Fields.renamedComponent(current, component, name))}
+        />
+      </PanelHead>
+      {part.help === undefined ? null : <PartHelp key={part.id} words={part.help} />}
       {part.models.length > 1 ? (
         <SelectField
           label="Model"

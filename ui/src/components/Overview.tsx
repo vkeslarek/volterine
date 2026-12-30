@@ -2,6 +2,7 @@ import { useStudio } from "../hooks/useStudio";
 import { useTab } from "../hooks/useTab";
 import { Readout } from "../model/Readout";
 import { States } from "../model/State";
+import { PanelHead } from "./PanelHead";
 import { Problem } from "./Problem";
 
 /** The id of the list of problems, which the footer brings into view. */
@@ -14,11 +15,16 @@ export function Overview() {
   const sheet = studio.store.sheet();
   const kinds = sheet === undefined ? new Map<string, string>() : Readout.probes(sheet);
   if (tab === undefined) {
-    return <p className="hint">Open a project to see the properties of its parts.</p>;
+    return (
+      <>
+        <PanelHead />
+        <p className="hint">Open a project to see the properties of its parts.</p>
+      </>
+    );
   }
   return (
     <>
-      <p className="kind">{States.title(tab.directory)}</p>
+      <PanelHead kind={States.title(tab.directory)} />
       <p className="hint mono path">{tab.directory}</p>
       {tab.design.probes.length === 0 ? null : (
         <section>

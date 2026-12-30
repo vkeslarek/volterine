@@ -17,7 +17,6 @@ export function Properties() {
       <QuickBar />
       {catalog === undefined ? null : <SupplyRow catalog={catalog} />}
       <div className="properties-body">
-        <h2>Properties</h2>
         {chosen ? <Selected sheet={new Sheet(tab.design, catalog)} selection={tab.selection} /> : <Overview />}
         <PlotButton />
       </div>

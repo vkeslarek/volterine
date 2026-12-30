@@ -160,4 +160,18 @@ describe("the look of the interface", () => {
     expect([...places]).toEqual([expect.stringMatching(/ 184$/)]);
     await bench.page.keyboard.press("Escape");
   });
+
+  it("keeps the name of what is edited at the top while the params scroll", async () => {
+    await bench.page.keyboard.press("Escape");
+    await bench.page.locator(".placed[data-name=R1]").first().click({ force: true });
+    const body = bench.page.locator(".properties-body");
+    await body.getByRole("button", { name: /^All parameters/ }).click();
+    const name = body.getByLabel("Name", { exact: true });
+    const before = await name.boundingBox();
+    await body.evaluate((each) => {
+      each.scrollTop = each.scrollHeight;
+    });
+    expect((await name.boundingBox())?.y).toBe(before?.y);
+    await bench.page.keyboard.press("Escape");
+  });
 });

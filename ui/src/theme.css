@@ -1099,7 +1099,27 @@ h2.section {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--s3);
+  padding: 0 var(--s3) var(--s3);
+}
+
+.panel-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-top: var(--s3);
+  background: var(--surface);
+}
+
+.panel-head .field {
+  margin-bottom: 0;
+  padding-bottom: var(--s2);
+}
+
+.hint.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .quick-bar {
