@@ -41,6 +41,8 @@ One way for all of them, with the same names of params.
 
 | Part | In XSPICE | What it is for |
 | --- | --- | --- |
+| Comparator with an analog output | none | goes from one supply to the other, with hysteresis; today's gives logic (user, 2026-12-30) |
+| Op-amp with supplies | none | an error amplifier that stops at its rails, with a finite band; today's is ideal |
 | Magnetic core with saturation and hysteresis, and its windings | `core`, `lcouple` | real inductors and transformers in converters |
 | Transconductance amplifier with noise | `ota` | filters, integrated circuits |
 | Output with a current limit | `ilimit` | an amplifier or supply that runs out of current |
