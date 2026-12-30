@@ -161,18 +161,31 @@ it with no Volterine there. The text is written from the drawing and not read ba
 
 ## Get it
 
-Volterine runs on Linux, x86-64.
+Volterine runs on Linux and Windows, x86-64.
+
+On **Linux**:
 
 1. Download `volterine-<version>-linux-x86_64.tar.xz` from the
    [releases page](https://github.com/vkeslarek/volterine/releases). `SHA256SUMS` is beside it.
 2. Unpack it anywhere you can write.
 3. Open `volterine` in the folder, by a double click or as `./volterine` on a terminal.
 
-It needs WebKitGTK 4.1 and glibc 2.35 or newer, and says so if they are missing. The compiler it carries is most of
-its size: 137 MB to download and 617 MB unpacked for 0.1.0. The first run on a machine takes 5 to 10 seconds with a
-small circuit.
+It needs WebKitGTK 4.1 and glibc 2.35 or newer, and says so if they are missing.
 
-To remove it, choose "Remove from the menu" in Settings and delete the folder. What is left is in
+On **Windows** 10 or 11:
+
+1. Download `volterine-<version>-windows-x86_64.zip` from the same page.
+2. Extract the whole folder anywhere you can write.
+3. Open `volterine.exe` in it. The program is not signed, so Windows may warn the first time: "More info", then
+   "Run anyway".
+
+It needs the Microsoft Edge WebView2 Runtime, which Windows 11 and most Windows 10 machines have.
+
+The compiler it carries is most of its size: 137 MB to download and 617 MB unpacked for 0.1.0 on Linux, 206 MB and
+719 MB on Windows. The first run on a machine takes 5 to 10 seconds with a small circuit.
+
+To remove it, delete the folder, on Linux after "Remove from the menu" in Settings, which also names the folders of
+the settings, the cache and the crash reports. On Linux these are
 `~/.config/volterine`, `~/.cache/volterine` and `~/.local/state/volterine`.
 
 ## Build from source
@@ -198,7 +211,7 @@ compile each circuit. The layout of the code and its rules are in [CLAUDE.md](CL
 
 ## Not there yet
 
-- Packages for Windows and macOS: there is one for Linux alone.
+- A package for macOS.
 - Subcircuits, symbols of your own, a library of real parts by number.
 - Values on the sheet and wires coloured by what they carry while the circuit runs: a live run shows its values on
   the scope only.
