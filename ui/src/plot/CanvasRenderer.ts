@@ -191,6 +191,8 @@ export class CanvasRenderer implements Renderer {
   /** The dense curves of every pane, filled. */
   private filled(context: CanvasRenderingContext2D, picture: Picture): void {
     const thickness = Math.max(1, Math.round(LINE * picture.ratio));
+    // The pixels of panes that are gone are let go.
+    this.filledPanes.splice(picture.panes.length);
     for (const [place, pane] of picture.panes.entries()) {
       const width = Math.round(pane.box.width * picture.ratio);
       const height = Math.round(pane.box.height * picture.ratio);
