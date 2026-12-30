@@ -7,6 +7,7 @@ use volterine_core::design::Design;
 use volterine_core::design_file::DesignFile;
 use volterine_core::library::Library;
 use volterine_core::project_folder::ProjectFolder;
+use volterine_core::results::ResultFolder;
 
 #[test]
 fn a_new_project_holds_four_files() {
@@ -267,8 +268,17 @@ fn a_drawing_not_saved_is_offered_while_it_is_newer_and_a_save_removes_it() {
     folder.keep_recovery(&changed, catalog).expect("kept");
     let (offered, _) = folder.recovery().expect("read").expect("offered");
     assert_eq!(offered.components.len(), 1);
+    // What a crash leaves of the results goes as the project opens, and the copy stays to be taken, also beside a
+    // result of the old folder of an analysis.
+    let results = ResultFolder::root(&folder.directory);
+    for left in ["closed", "live", "transient"] {
+        std::fs::create_dir_all(results.join(left)).expect("a folder");
+    }
     let opened = Bench::call(application, "open_project", json!({ "directory": directory }));
     assert_eq!(opened["recovery"]["design"]["components"][0]["name"], "R1", "{opened}");
+    let there = ["closed", "live", "transient"].map(|each| results.join(each).exists());
+    assert_eq!(there, [false, false, true]);
+    assert!(folder.recovery().expect("read").is_some());
 
     // One older than the drawing saved is not offered.
     let file = std::fs::File::options()

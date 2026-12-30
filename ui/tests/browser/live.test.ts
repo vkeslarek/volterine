@@ -102,6 +102,8 @@ describe("a fast run", () => {
     const said = bench.results.locator(".scope-said");
     const read = async (name: string) => Number(await screen.getAttribute(`data-${name}`));
     await expect.poll(() => said.innerText(), { timeout: 60_000 }).toBe("triggered");
+    // Auto-set chose the time: two periods of 1 kHz.
+    await expect.poll(async () => (await read("to")) - (await read("from"))).toBeCloseTo(2e-3, 9);
     // A sweep replaces the one before and the wave stands: the trigger stays in the middle of a screen that does not grow.
     const shape = async () => {
       // Read at one instant: the screen moves between one reading and the next.
@@ -121,8 +123,8 @@ describe("a fast run", () => {
     await expect.poll(() => bench.results.locator(".pace").innerText()).toMatch(/[\d.]+ (ms|µs)\/s$/);
     await pace.selectOption("");
     await press("more time per division");
-    await expect.poll(async () => (await shape())[0]).toBeGreaterThan(wide ?? 0);
-    const chosen = (await shape())[0];
+    const chosen = 5e-3;
+    await expect.poll(async () => (await shape())[0]).toBe(chosen);
     await press("Hold");
     const held = await read("from");
     const clock = bench.results.getByLabel("Simulated time");

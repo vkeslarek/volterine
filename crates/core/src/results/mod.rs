@@ -106,8 +106,8 @@ impl ResultFolder {
         }
     }
 
-    /// The number and the folder of a result of `analysis` that is about to be made. One that failed holds nothing to
-    /// keep, and the new one takes its place. Else a number is never used twice, also when its result is gone: the last
+    /// The number and the folder of a result of `analysis` that is about to be made. One that failed before its
+    /// first row holds nothing to keep, and the new one takes its place. Else a number is never used twice, also when its result is gone: the last
     /// one given is written beside the results.
     pub fn next(project: &Path, analysis: &str) -> std::io::Result<(u32, PathBuf)> {
         let root = ResultFolder::root(project);
@@ -119,7 +119,8 @@ impl ResultFolder {
         if let Some(newest) = held {
             let base = ResultFolder::numbered(project, analysis, newest);
             let manifest = Manifest::read(&ResultFolder::within(base.clone()));
-            if manifest.is_ok_and(|found| found.is_some_and(|found| found.state == ResultState::Failed)) {
+            let empty = |found: Manifest| found.state == ResultState::Failed && found.rows == 0;
+            if manifest.is_ok_and(|found| found.is_some_and(empty)) {
                 std::fs::remove_dir_all(&base)?;
                 return Ok((newest, base));
             }
@@ -128,6 +129,16 @@ impl ResultFolder {
         std::fs::create_dir_all(&root)?;
         std::fs::write(given, number.to_string())?;
         Ok((number, root.join(format!("{analysis}-{number}"))))
+    }
+
+    /// Remembers, in the folder `root` of results, that number 1 was given to `name`: a version that kept one result for
+    /// each analysis, in a folder of its name alone, did not write it.
+    pub fn count(root: &Path, name: &str) -> std::io::Result<()> {
+        let given = root.join(format!("{name}.last"));
+        if name.contains('-') || given.exists() {
+            return Ok(());
+        }
+        std::fs::write(given, "1")
     }
 
     /// The folder that holds the files of the newest result of `analysis` now, as [`ResultFolder::within`] tells it.

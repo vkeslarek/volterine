@@ -299,6 +299,21 @@ describe("the results area", () => {
     await bench.results.getByRole("status").filter({ hasText: "Same circuit and settings" }).waitFor();
     await bench.results.getByRole("button", { name: "Run anyway" }).click();
     await expect.poll(() => tabs.allInnerTexts(), LONG).toEqual(["Transient 1", "Transient 2"]);
+    // In a row too narrow for them the one in front is in sight.
+    const row = bench.results.getByRole("tablist", { name: "Results" });
+    await row.evaluate((element) => {
+      element.style.setProperty("width", "150px");
+    });
+    for (const tab of [tabs.first(), tabs.last()]) {
+      await tab.evaluate((element) => {
+        element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      await expect.poll(() => tab.evaluate((element) => element.getBoundingClientRect().right)).toBeLessThan(170);
+      await expect
+        .poll(() => tab.evaluate((element) => element.getBoundingClientRect().left))
+        .toBeGreaterThanOrEqual(0);
+    }
+    await row.evaluate((element) => element.style.removeProperty("width"));
     await tabs.first().click();
     await bench.results.getByRole("button", { name: "Close Transient 1" }).click();
     await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);

@@ -1,6 +1,7 @@
 import { History, X } from "lucide-react";
 import { useState } from "react";
 
+import { useInSight } from "../../hooks/useInSight";
 import { useStudio } from "../../hooks/useStudio";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { ResultRow } from "../../model/ResultRow";
@@ -10,6 +11,7 @@ import type { MenuAt } from "./ResultMenu";
 export function ResultTab(props: { summary: ResultSummary; front: boolean; menu: (at: MenuAt) => void }) {
   const studio = useStudio();
   const { summary, front, menu } = props;
+  const seen = useInSight<HTMLSpanElement>(front);
   const [typed, setTyped] = useState<string>();
   const title = ResultRow.title(summary);
   const close = () => void studio.closing.close([summary.run]);
@@ -21,6 +23,7 @@ export function ResultTab(props: { summary: ResultSummary; front: boolean; menu:
   };
   return (
     <span
+      ref={seen}
       className={front ? "result-tab front" : "result-tab"}
       onAuxClick={(event) => {
         if (event.button === 1) {

@@ -55,10 +55,11 @@ check, and offers **Run precisely**, for the whole run or for the stretch one is
 
 ## Known limits
 
-- The application follows one run at a time: a run started in another project stops the run of the first, which keeps
-  its rows (VL-19 asks that only a run of the same project would).
-- A live run keeps the last ten stretches of the stop time of the setup, and between once and twice that on disk; a
-  stretch whose ten would hold more than 2 000 000 rows keeps fewer.
+- One live run goes at a time: Live in another project stops the live run of the first, and says so.
+- A live run reads no stop time. It goes by stretches of five times the slowest time the drawing says, 1 ms at the least,
+  and keeps the last ten, with between once and twice that on disk; a stretch whose ten would hold more than 1 000 000
+  rows keeps fewer. The slowest time a division is half a stretch, so a change slower than that, as a duty that ramps
+  over 150 ms beside a 20 kHz carrier, is not seen whole on the scope: a Run shows it.
 - A live run records what a run records: a net it does not record cannot be added while it runs.
 - A click on the dot where wires meet starts a wire, in Live as elsewhere: a channel is added by a click on the wire
   away from it.
@@ -73,7 +74,7 @@ check, and offers **Run precisely**, for the whole run or for the stretch one is
 | A new project and an old file | Precise | Nothing changes for a drawing that did not ask (Q1) |
 | The pixel | Of the whole run on the widest plot of the transient, taken when the run starts (Q2) | The whole picture is right; a zoom does not make the run a hundred times longer |
 | A fast result and the mark "before the last change" | Changing the choice or the detail does not mark a result | The mark is for a changed circuit; a fast result says Fast by itself |
-| One result for each analysis | Kept: a transient run, fast or precise, replaces the last | `analyses-and-results`; the precise stretch (VL-27) lies beside it |
+| A result for each run | A transient run, fast or precise, opens a tab of its own | `analyses-and-results/amendment-run-tabs.md` |
 
 ## Behaviours
 

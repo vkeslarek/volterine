@@ -158,6 +158,12 @@ export class Scope {
     return { ...settings, per, channels, level };
   }
 
+  /** The first scale of a scope: everything set by itself but the time a division, when the person chose one before. */
+  public static first(settings: ScopeSettings, keys: readonly string[], measured: Measured, most: number) {
+    const set = Scope.auto(settings, keys, measured, most, true);
+    return { ...set, per: settings.per ?? set.per };
+  }
+
   /** What a screen says of its trigger and of rows the run no longer has. */
   public static said(screen: Screen, keptFrom: number | undefined): string {
     if (keptFrom !== undefined && screen.from < keptFrom) {

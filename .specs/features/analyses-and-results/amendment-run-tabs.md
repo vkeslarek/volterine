@@ -16,8 +16,8 @@ to an analysis.
 1. WHEN a run starts THEN each ticked analysis SHALL open a tab of its own, in the order of the dialog, and the old results SHALL stay; a run of three analyses opens three tabs (RT-01). One kind of thing, one level of tabs, each closed by itself.
 2. A tab SHALL be called by its analysis and a number that counts the runs of that analysis in the project and is never used twice ("Transient 3"); its title on hover SHALL give when it was run, its length and its size on disk; a double click SHALL rename it, and the name SHALL be kept with the result (RT-02)
 3. WHEN a run starts THEN the tab of the analysis the dialog stood on SHALL come to the front, also when the person was reading another, which stays where it was in the row; Ctrl+Enter SHALL do the same (RT-03)
-4. IF the circuit and the settings of an analysis are those of a tab that ended whole and is not marked THEN no run SHALL be made: that tab SHALL come to the front with "Same circuit and settings as this result" and **Run anyway** (RT-04)
-5. A run that fails SHALL keep its tab with the fault, as today; the next run of that analysis SHALL take that tab's place and number, for it holds nothing. A run that is stopped is a result ("stopped at"), and its tab stays (RT-05)
+4. IF the circuit and the settings of an analysis are those of a tab that ended whole and is not marked THEN no run SHALL be made: that tab SHALL come to the front with "Same circuit and settings as this result" and **Run anyway**. A probe laid or moved since, whose signal that result does not hold, and a result whose files are gone or damaged, make a run (RT-04)
+5. A run that fails before its first row SHALL open no tab: the line of the run SHALL say "Failed" and the fault SHALL stand under it, with its links to the parts, over whichever tab is in front, until the next run. One that fails after rows came SHALL keep its tab, and the next run SHALL not take it. A run that is stopped is a result ("stopped at"), and its tab stays (RT-05)
 
 **Closing.**
 
@@ -28,13 +28,13 @@ to an analysis.
 **What is kept, and how much.**
 
 9. WHEN a project is opened THEN every tab whose files are there SHALL come back in its order, with the one that was in front; `target/results/` of a version before this SHALL be read as one tab for each analysis, numbered 1, where it lies (RT-09)
-10. The end of the row of tabs SHALL say what they hold on disk ("7 results · 1.3 GB"). WHEN that passes 2 GB, or a run would stop by AR-46, THEN one line SHALL say so and offer **Close all but the newest of each analysis**; nothing SHALL ever be removed that the person did not close (RT-10)
+10. The end of the row of tabs SHALL say what they hold on disk ("7 results · 1.3 GB"). WHEN that passes 2 GB THEN the row SHALL offer **Close all but the newest of each analysis**; a run stopped by AR-46 says that the disk is full, and the size of the row beside it says what may be closed; nothing SHALL ever be removed that the person did not close (RT-10)
 
 **Plots.**
 
-11. Each tab SHALL have its own arrangement of plots. WHEN a tab opens THEN it SHALL take a copy of the arrangement of the tab of its analysis that was changed last, also when that tab is closed by now, so a plot is never set up twice; from then on a change in one tab SHALL change no other (RT-11). Own and not shared, because a result that is kept is kept as it was read, and because a shared arrangement would move under an old tab while the new one is worked on.
+11. Each tab SHALL have its own arrangement of plots. WHEN a tab opens THEN it SHALL take a copy of the arrangement of the tab of its analysis that is in front, or was last when it is closed by now, so a plot is never set up twice; from then on a change in one tab SHALL change no other (RT-11). Own and not shared, because a result that is kept is kept as it was read, and because a shared arrangement would move under an old tab while the new one is worked on.
 12. A curve whose signal the new result does not have SHALL be said so in its place (AR-08, unchanged). A plot shows one result; two results in one plot are not part of this (RT-12)
-13. `plots.json` SHALL hold the arrangement of each tab and the last one of each analysis; a file of the version before SHALL be read, its plots going to the one tab of their analysis (RT-13)
+13. `plots.json` SHALL hold the arrangement of each tab and the last one of each analysis, and none of a tab that was closed once Undo is over; a file of the version before SHALL be read, its plots going to the one tab of their analysis (RT-13)
 
 **The sheet and the marks.**
 

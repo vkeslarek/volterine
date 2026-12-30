@@ -203,6 +203,15 @@ export class Results {
     this.view({ closed: said }, directory);
   }
 
+  /** Lets go of the plots of the results that were closed for good. */
+  public forget(directory: string): void {
+    const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
+    if (results !== undefined) {
+      const held = results.list.map((each) => Board.keyOf(each.analysis, each.number ?? 1));
+      this.view({ board: Board.cleared(results.board, new Set(held)) }, directory);
+    }
+  }
+
   /** Marks the result of `run` as the one a run would make again, or none. */
   public same(run: string | undefined, directory = this.store.get().active): void {
     this.view({ same: run }, directory);

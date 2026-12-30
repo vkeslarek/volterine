@@ -273,8 +273,15 @@ export class Board {
       past: board.past.map(over),
       future: board.future.map(over),
       preview: undefined,
-      revision: board.revision + 1,
+      looked: true,
     };
+  }
+
+  /** `board` without the plots that stand aside for results that are gone; `held` has those there are, by `keyOf`. */
+  public static cleared(board: BoardState, held: ReadonlySet<string>): BoardState {
+    const aside = Object.fromEntries(Object.entries(board.aside).filter(([key]) => held.has(key)));
+    const same = Object.keys(aside).length === Object.keys(board.aside).length;
+    return same ? board : { ...board, aside, looked: true };
   }
 
   /** `board` with the plot `id` as `change` makes it, a change the data brought: nothing to save by itself. */

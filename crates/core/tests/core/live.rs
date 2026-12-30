@@ -517,6 +517,21 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     };
     assert_eq!(summary["span"], Value::Null, "{summary}");
     assert_eq!(summary["endless"], json!(true), "{summary}");
+    // It says how far it goes at a time, for the scope, and whether the drawing changed under it.
+    assert_eq!(
+        (&summary["stretch"], &summary["stale"]),
+        (&json!(1e-3), &json!(false)),
+        "{summary}"
+    );
+    let mut edited = design.clone();
+    let part = edited
+        .components
+        .iter_mut()
+        .find(|part| part.params.contains_key("r"))
+        .expect("a resistor");
+    part.params.insert("r".to_string(), "4.7k".to_string());
+    let ask = json!({ "directory": directory, "design": edited });
+    assert_eq!(Bench::call(application, "results", ask)["live"]["stale"], json!(true));
     // Held to a pace, it reaches it and no more.
     let paced = json!({ "job": start["job"], "rate": "20m" });
     Bench::call(application, "pace_job", paced);

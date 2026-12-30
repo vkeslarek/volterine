@@ -161,10 +161,13 @@ export class Bench {
 
   /** Opens the fields of the run dialog that are seldom used, when they are closed. */
   public async more(): Promise<void> {
+    // Looked at and pressed at one instant: they open by themselves for a fault, and a press after that closes them.
     const summary = this.page.getByRole("dialog").getByText("More", { exact: true });
-    if (!(await summary.evaluate((element) => element.closest("details")?.open === true))) {
-      await summary.click();
-    }
+    await summary.evaluate((element) => {
+      if (element instanceof HTMLElement && element.closest("details")?.open !== true) {
+        element.click();
+      }
+    });
   }
 
   /** Saves and reads `design.json` of a project. */

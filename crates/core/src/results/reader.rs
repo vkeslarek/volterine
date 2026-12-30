@@ -54,6 +54,8 @@ pub struct ResultSummary {
     pub reach: Option<[f64; 2]>,
     /// Whether the run goes, or went, until it was stopped.
     pub endless: bool,
+    /// The seconds such a run goes at a time: it keeps the last ten.
+    pub stretch: Option<f64>,
     /// The time of the first row such a run keeps, once it dropped the ones before.
     pub kept_from: Option<f64>,
     /// The ends of the scale of the whole run asked for, while it goes.
@@ -127,11 +129,26 @@ enum Looked {
     Wanting(Vec<Run>),
 }
 
+/// What was measured of a result that has ended.
+#[derive(Debug, Clone)]
+struct Measured {
+    /// Its run.
+    run: String,
+    /// The bytes of its files: one gone or cut is seen by them.
+    bytes: u64,
+    /// Its rows.
+    rows: usize,
+    /// The least and the greatest value of the scale.
+    reach: Option<[f64; 2]>,
+}
+
 /// The results being read.
 #[derive(Default)]
 pub struct ResultReader {
     /// Those opened, by their folder.
     stores: Mutex<HashMap<PathBuf, ResultStore>>,
+    /// What the list says of each result that has ended, by its folder: its files are opened only to be looked at.
+    measures: Mutex<HashMap<PathBuf, Measured>>,
     /// What is read of the files of results.
     pub(crate) counted: Arc<Counts>,
 }
@@ -150,6 +167,37 @@ impl ResultReader {
     /// The stores.
     fn stores(&self) -> MutexGuard<'_, HashMap<PathBuf, ResultStore>> {
         self.stores.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What was measured of the results that have ended.
+    fn measures(&self) -> MutexGuard<'_, HashMap<PathBuf, Measured>> {
+        self.measures.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets go of what is held of the results of the project at `directory` whose files are gone, or, with `whole`, of
+    /// all of them: a file held open keeps its room on the disk.
+    pub fn forget(&self, directory: &Path, whole: bool) {
+        self.stores()
+            .retain(|folder, store| !folder.starts_with(directory) || (!whole && store.is_present()));
+        self.measures()
+            .retain(|folder, _| !folder.starts_with(directory) || (!whole && folder.exists()));
+    }
+
+    /// The rows and the reach of the result in `folder`, which has ended and whose files take `bytes`: measured once.
+    fn measured(&self, folder: &Path, manifest: &Manifest, bytes: u64) -> Result<Measured, Refusal> {
+        let known = self.measures().get(folder).cloned();
+        if let Some(known) = known.filter(|known| known.run == manifest.run && known.bytes == bytes) {
+            return Ok(known);
+        }
+        let store = ResultStore::counted(folder, manifest.clone(), &self.counted)?;
+        let ended = Measured {
+            run: manifest.run.clone(),
+            bytes,
+            rows: store.rows,
+            reach: store.reach()?,
+        };
+        self.measures().insert(folder.to_path_buf(), ended.clone());
+        Ok(ended)
     }
 
     /// The results of the project at `directory`, told against `design`; `running` are the analyses a job is doing now.
@@ -172,10 +220,11 @@ impl ResultReader {
                 let mut summary = summary.unwrap_or_else(|refusal| ResultSummary {
                     analysis: name.to_string(),
                     number,
+                    run: KeptResults::run_of(&ResultFolder::numbered(directory, name, number)),
                     gone: Some(ResultReader::within(directory, &refusal.message)),
+                    bytes: KeptResults::bytes(&folder),
                     ..ResultSummary::default()
                 });
-                summary.bytes = KeptResults::bytes(&ResultFolder::numbered(directory, name, number));
                 if summary.gone.is_none() {
                     summary.stale = self.is_stale(&folder, analysis, design, catalog, &circuit);
                 }
@@ -185,13 +234,22 @@ impl ResultReader {
         found
     }
 
-    /// The live run of the project at `directory`, which is none of its results; `alive` while a job makes it.
-    pub fn live(&self, directory: &Path, alive: bool) -> Option<ResultSummary> {
+    /// The live run of the project at `directory`, which is none of its results, told against the circuit of `design`;
+    /// `alive` while a job makes it.
+    pub fn live(&self, directory: &Path, design: &Design, catalog: &Catalog, alive: bool) -> Option<ResultSummary> {
         let folder = ResultFolder::of(directory, ResultFolder::LIVE);
         if !ResultFolder::manifest(&folder).exists() {
             return None;
         }
-        self.summary(&folder, Analysis::Transient.simulator_name(), alive).ok()
+        let summary = self
+            .summary(&folder, Analysis::Transient.simulator_name(), alive)
+            .ok()?;
+        let manifest = Manifest::read(&folder).ok()??;
+        let circuit = RunPlan::circuit(design, &Generator::new(catalog).reading(directory));
+        Some(ResultSummary {
+            stale: manifest.circuit != circuit,
+            ..summary
+        })
     }
 
     /// `message` with the paths under the project at `directory` told from it.
@@ -215,17 +273,23 @@ impl ResultReader {
     fn summary(&self, folder: &Path, analysis: &str, alive: bool) -> Result<ResultSummary, Refusal> {
         let manifest =
             Manifest::read(folder)?.ok_or_else(|| Refusal::new(format!("the result of `{analysis}` is gone")))?;
-        let mut stores = self.stores();
-        let store = ResultReader::current(&mut stores, folder, manifest, &self.counted)?;
-        let manifest = &store.manifest;
         let dropped = manifest.state == ResultState::Running && !alive;
         let state = if dropped { ResultState::Stopped } else { manifest.state };
         let going = state == ResultState::Running;
-        let reach = store.reach()?;
-        // What a run in time ends at is told as it goes, from the last row that came.
-        let readings = match reach {
-            Some([_, last]) if going && analysis == "transient" => ResultReader::at(store, last)?,
-            _ => manifest.readings.clone(),
+        let bytes = KeptResults::bytes(folder);
+        let mut readings = manifest.readings.clone();
+        let (rows, reach) = if going {
+            let mut stores = self.stores();
+            let store = ResultReader::current(&mut stores, folder, manifest.clone(), &self.counted)?;
+            let reach = store.reach()?;
+            // What a run in time ends at is told as it goes, from the last row that came.
+            if let Some([_, last]) = reach.filter(|_| analysis == "transient") {
+                readings = ResultReader::at(store, last)?;
+            }
+            (store.rows, reach)
+        } else {
+            let ended = self.measured(folder, &manifest, bytes)?;
+            (ended.rows, ended.reach)
         };
         let order = &manifest.order;
         // A run that goes until it is stopped has no end to be drawn up to: its plots go with what it keeps.
@@ -243,9 +307,10 @@ impl ResultReader {
             time: manifest.time,
             run: manifest.run.clone(),
             state: Some(state),
-            rows: store.rows,
+            rows,
             reach,
             endless: order.endless.is_some(),
+            stretch: order.endless.and(order.stop),
             kept_from: manifest.kept_from,
             scale: manifest.scale.clone(),
             signals: manifest.signals.clone(),
@@ -258,7 +323,7 @@ impl ResultReader {
             stale: false,
             gone: None,
             superseded: manifest.superseded,
-            bytes: 0,
+            bytes,
         })
     }
 
@@ -318,20 +383,18 @@ impl ResultReader {
                 return Ok((folder, manifest));
             }
         }
-        let newest = ResultFolder::of(directory, analysis);
-        let manifest = Manifest::read(&newest)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run == run {
-            return Ok((newest, manifest));
-        }
+        let mut fault = Refusal::new("the result is gone");
         for number in ResultFolder::numbers(directory, analysis).into_iter().rev() {
             let folder = ResultFolder::within(ResultFolder::numbered(directory, analysis, number));
-            if let Ok(Some(manifest)) = Manifest::read(&folder)
-                && manifest.run == run
-            {
-                return Ok((folder, manifest));
+            // One that cannot be read stands in the way of no other.
+            match Manifest::read(&folder) {
+                Ok(Some(manifest)) if manifest.run == run => return Ok((folder, manifest)),
+                Ok(Some(_)) => fault = Refusal::new("the result was replaced by another run"),
+                Ok(None) => {}
+                Err(refusal) => fault = refusal,
             }
         }
-        Err(Refusal::new("the result was replaced by another run"))
+        Err(fault)
     }
 
     /// Does `work` on the store a query names.

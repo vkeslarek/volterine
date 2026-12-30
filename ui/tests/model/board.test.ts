@@ -112,6 +112,9 @@ describe("the board", () => {
     const first = Board.brought(Made.started("u"), "transient", 1);
     const second = Board.brought(first, "transient", 2);
     expect(second.cards).toEqual(first.cards);
+    // Going from one result to another is a look, kept without a word: it leaves nothing to save.
+    expect([Board.dirty(second), second.looked]).toEqual([Board.dirty(first), true]);
+    expect(Board.cleared(second, new Set(["transient-2"])).aside).toEqual({});
     const changed = Board.titled(second, second.cards[0]?.id ?? 0, "second");
     const back = Board.brought(changed, "transient", 1);
     expect(back.cards.map((card) => card.title)).toEqual([""]);
