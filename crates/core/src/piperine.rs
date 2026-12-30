@@ -637,8 +637,12 @@ struct Watch<'events, 'rows> {
     rows: &'rows mut dyn RowSink,
     /// The row being handed over.
     row: Vec<f64>,
-    /// Whether the run is a transient, whose rows are handed over as they are made.
+    /// Whether the run is a transient, whose columns the sink already has.
     transient: bool,
+    /// Whether the run is a sweep whose rows are handed over as they are made.
+    sweep: Option<&'rows RunOrder>,
+    /// The columns told to the sink for a sweep.
+    told: Vec<OutputColumn>,
     /// Asks the run to stop.
     cancel: CancelToken,
     /// Whether the sink took no more, so that the run cannot go on.
@@ -678,8 +682,8 @@ impl RunSink for Watch<'_, '_> {
     }
 
     fn row(&mut self, cells: &[TableCell]) {
-        // The rows of a sweep are read from its finished table, which names what each column shows.
-        if !self.transient {
+        // The rows of the other analyses are read from their finished table, which names what each column shows.
+        if !self.transient && self.sweep.is_none() {
             return;
         }
         self.row.clear();
@@ -687,6 +691,13 @@ impl RunSink for Watch<'_, '_> {
         if self.rows.row(&self.row).is_break() {
             self.broken = true;
             self.cancel.cancel();
+        }
+    }
+
+    fn columns(&mut self, names: &[String]) {
+        if let Some(order) = self.sweep {
+            self.told = Piperine::sweep_columns(order, names);
+            self.rows.columns(&self.told);
         }
     }
 
@@ -794,8 +805,9 @@ const _: () = assert!(
 /// The steps of the finest an edge of a source asks for, to a run or a period.
 const FINEST_EDGE_PARTS: f64 = 1e6;
 
-/// The analyses whose rows are curves over a scale, which go to the sink as they are.
-const CURVES: [&str; 4] = ["dc", "ac", "sp", "pss"];
+/// The sweeps, whose points reach the sink as they are made. A periodic steady state, whose orbit is whole once found,
+/// hands its rows at its end.
+const SWEPT: [&str; 3] = ["dc", "ac", "sp"];
 
 /// How many steps of a period a periodic steady state takes at first, and at the second try.
 const PSS_STEPS: [f64; 2] = [500.0, 2000.0];
@@ -1216,6 +1228,8 @@ impl Piperine {
             rows,
             row: Vec::new(),
             transient,
+            sweep: SWEPT.contains(&order.analysis.as_str()).then_some(order),
+            told: Vec::new(),
             cancel,
             broken: false,
             emitted: Vec::new(),
@@ -1239,6 +1253,7 @@ impl Piperine {
             emitted,
             fatal,
             said,
+            told,
             ..
         } = watch;
         if let Some((instance, said)) = fatal {
@@ -1266,7 +1281,10 @@ impl Piperine {
         if order.analysis == "sp" {
             Piperine::number_the_ports(&mut output, &order.port_numbers);
         }
-        if CURVES.contains(&order.analysis.as_str()) {
+        if SWEPT.contains(&order.analysis.as_str()) {
+            return Piperine::handed(output, &told);
+        }
+        if order.analysis == "pss" {
             return Ok(Piperine::sent(output, rows));
         }
         Ok(output)
@@ -1297,6 +1315,57 @@ impl Piperine {
             session.end_here(watch)?;
         }
         Ok(())
+    }
+
+    /// The columns of a sweep, from the names Piperine tells before its first point: the scale, then each printed signal,
+    /// for `ac` as its magnitude and phase, and for `sp` the entries of the matrix by the numbers of the ports. The
+    /// finished table says the same, and is held to it.
+    fn sweep_columns(order: &RunOrder, names: &[String]) -> Vec<OutputColumn> {
+        let matrix = order.analysis == "sp";
+        let mut printed = 0;
+        let column = |(place, name): (usize, &String)| {
+            let phasor = name.strip_suffix(')').and_then(|name| {
+                let magnitude = name.strip_prefix("mag(").map(|signal| (ColumnRole::Magnitude, signal));
+                magnitude.or_else(|| name.strip_prefix("phase(").map(|signal| (ColumnRole::Phase, signal)))
+            });
+            let role = match phasor {
+                _ if place == 0 => ColumnRole::Scale,
+                Some((role, _)) => role,
+                None => ColumnRole::Value,
+            };
+            let print = (!matrix && place > 0).then(|| {
+                // A phase is of the probe of the magnitude before it.
+                printed += usize::from(role != ColumnRole::Phase);
+                printed - 1
+            });
+            let named = phasor.filter(|_| matrix).map(|(_, signal)| {
+                let numbered = Piperine::numbered(signal, &order.port_numbers);
+                (numbered.unwrap_or_else(|| signal.to_string()), String::new())
+            });
+            OutputColumn {
+                name: name.clone(),
+                role,
+                print,
+                named,
+            }
+        };
+        names.iter().enumerate().map(column).collect()
+    }
+
+    /// What is left of the table of a sweep whose rows the sink has as `told`; a table that shows something else is a
+    /// fault, for the rows were then read wrong.
+    fn handed(mut output: RunOutput, told: &[OutputColumn]) -> Result<RunOutput, Vec<SimulationFault>> {
+        let shows = |column: &OutputColumn| (column.role, column.print, column.named.clone());
+        if !output.columns.iter().map(shows).eq(told.iter().map(shows)) {
+            let message = format!(
+                "the points of the sweep were told as {told:?}, its table as {:?}",
+                output.columns
+            );
+            return Err(vec![SimulationFault::new("host", message)]);
+        }
+        output.rows.clear();
+        output.row_prints.clear();
+        Ok(output)
     }
 
     /// Names each S parameter of `output` by the numbers of its ports; Piperine counts them from 1 in their order.

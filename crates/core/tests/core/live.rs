@@ -1,10 +1,12 @@
 //! Runs that are watched: the fast mode and its smallest detail.
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 
 use crate::support::{Bench, Drawing};
 
@@ -344,4 +346,52 @@ fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() 
     assert_eq!(summary["state"], "stopped", "{summary}");
     assert!(summary["rows"].as_u64() > Some(0), "{summary}");
     assert!(summary["readings"][0]["value"].is_number(), "{summary}");
+}
+
+/// A sink that asks the run to end at its third row.
+struct Third<'run> {
+    control: &'run RunControl,
+    rows: usize,
+}
+
+impl RowSink for Third<'_> {
+    fn columns(&mut self, _: &[OutputColumn]) {}
+
+    fn row(&mut self, _: &[f64]) -> ControlFlow<()> {
+        self.rows += 1;
+        if self.rows == 3 {
+            self.control.end();
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+}
+
+#[test]
+fn a_sweep_gives_each_point_as_it_is_made_and_keeps_them_when_stopped() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let design = Sheet::fast();
+    let directory = Bench::project(application, folder.path(), "swept", &design);
+    let order = RunOrder {
+        analysis: "dc".to_string(),
+        sweep: Some("V1.dc".to_string()),
+        from: Some(0.0),
+        to: Some(1.0),
+        step: Some(0.1),
+        ..RunOrder::default()
+    };
+    let check = json!({ "directory": directory });
+    let start = Bench::call(application, "start_check", check);
+    assert_eq!(Bench::finish(application, &start)["state"], "done");
+    let control = RunControl::default();
+    let mut rows = Third {
+        control: &control,
+        rows: 0,
+    };
+    let output = Piperine::run(Path::new(&directory), &order, &mut |_| {}, &mut rows, &control).expect("the sweep");
+    assert_eq!((rows.rows, output.stopped), (3, true));
 }
