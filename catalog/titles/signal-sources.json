@@ -1,7 +1,7 @@
 [
   {"modules": ["Constant"], "params": {"value": "Value", "acmag": "AC magnitude", "acphase": "AC phase (°)"}},
   {"modules": ["Step"], "params": {"start": "Step time (s)", "initial": "Initial value", "final_value": "Final value", "rise_time": "Rise time (s)", "acmag": "AC magnitude", "acphase": "AC phase (°)"}},
-  {"modules": ["Ramp"], "params": {"slope": "Slope (1/s)", "start": "Start time (s)", "initial": "Initial value"}},
+  {"modules": ["Ramp"], "params": {"slope": "Slope (1/s)", "start": "Start time (s)", "initial": "Initial value", "final_value": "Final value"}},
   {"modules": ["SineWave"], "params": {"amplitude": "Amplitude", "frequency": "Frequency (Hz)", "phase": "Phase (°)", "offset": "Offset", "acmag": "AC magnitude", "acphase": "AC phase (°)"}},
   {"modules": ["PulseTrain"], "params": {"low": "Low value", "high": "High value", "period": "Period (s)", "duty": "Duty (%)", "delay": "Delay (s)"}},
   {"modules": ["TriangleWave"], "params": {"amplitude": "Amplitude", "frequency": "Frequency (Hz)", "symmetry": "Symmetry (%)"}},

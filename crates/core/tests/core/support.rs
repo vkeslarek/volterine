@@ -317,10 +317,13 @@ impl Drawing {
             .components
             .iter_mut()
             .find(|placed| placed.name == component);
-        found
-            .expect("the component is placed")
-            .params
-            .insert(param.to_string(), value.to_string());
+        let params = &mut found.expect("the component is placed").params;
+        // As the field does: an emptied one is left out.
+        if value.is_empty() {
+            params.shift_remove(param);
+        } else {
+            params.insert(param.to_string(), value.to_string());
+        }
         self
     }
 
