@@ -37,6 +37,8 @@
   /* The height of a field, and of one in a head, a row of tools or a cell. */
   --field: 27px;
   --field-compact: 20px;
+  /* The room a choice keeps for its arrow. */
+  --arrow: 14px;
 }
 
 :root[data-theme="light"] {
@@ -132,7 +134,8 @@ select {
   width: 100%;
   min-width: 0;
   height: var(--field);
-  padding: 0 var(--s2);
+  --pad: var(--s2);
+  padding: 0 var(--pad);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -144,6 +147,30 @@ select,
 input[type="search"],
 input.words {
   font-family: var(--font-ui);
+}
+
+/*
+ * A choice and a search are drawn by us: the native ones of some engines keep a padding and an arrow of their own, which
+ * cut the words of a compact field.
+ */
+select,
+input[type="search"] {
+  appearance: none;
+  -webkit-appearance: none;
+  line-height: 16px;
+}
+
+select {
+  padding-right: calc(var(--pad) + var(--arrow));
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right calc(var(--pad) + 4px) center,
+    right var(--pad) center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
 }
 
 input[type="checkbox"],
@@ -167,7 +194,7 @@ input[type="radio"] {
   )
   :is(input:not([type="checkbox"]), select) {
   height: var(--field-compact);
-  padding: 0 var(--s1);
+  --pad: var(--s1);
 }
 
 /* A label, a box with its words, a hint under a field and an error under it. */
@@ -2072,7 +2099,7 @@ progress {
 
 .readout header select {
   /* As wide as its own words: the list it opens is as wide as its longest line. */
-  width: calc(12ch + 2 * var(--s1) + 2px);
+  width: calc(12ch + 2 * var(--s1) + var(--arrow) + 2px);
   flex: none;
 }
 
