@@ -35,9 +35,16 @@ class Area {
     }
   }
 
-  /** Stands cursor `key` at a share of the plot. */
+  /**
+   * Stands cursor `key` at a share of the plot. The readings that open beside it make the plot narrower, so the hand goes
+   * again when the plot changed under it; once it rests on the plot, the page keeps its place.
+   */
   public static async cursor(key: "a" | "b" | "m", across: number): Promise<void> {
-    await bench.page.mouse.move(...(await Area.point(across, 0.4)));
+    let went: [number, number];
+    do {
+      went = await Area.point(across, 0.4);
+      await bench.page.mouse.move(...went);
+    } while (String(await Area.point(across, 0.4)) !== String(went));
     await bench.page.keyboard.press(key);
   }
 
