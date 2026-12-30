@@ -226,7 +226,7 @@ impl ResultReader {
                     ..ResultSummary::default()
                 });
                 if summary.gone.is_none() {
-                    summary.stale = self.is_stale(&folder, analysis, design, catalog, &circuit);
+                    summary.stale = self.is_stale(&folder, &circuit);
                 }
                 found.push(summary);
             }
@@ -258,15 +258,9 @@ impl ResultReader {
         message.replace(&root, "")
     }
 
-    /// Whether the circuit or the settings of the result in `folder` differ from those of `design`.
-    fn is_stale(&self, folder: &Path, analysis: Analysis, design: &Design, catalog: &Catalog, circuit: &str) -> bool {
-        let Ok(Some(manifest)) = Manifest::read(folder) else {
-            return false;
-        };
-        let now = RunPlan::settings_of(design, analysis, catalog);
-        let ran = manifest.order;
-        let same = now.is_some_and(|now| now.same_settings(&ran));
-        manifest.circuit != circuit || !same
+    /// Whether the circuit changed since the run in `folder`: what the setup says of a run is not the circuit.
+    fn is_stale(&self, folder: &Path, circuit: &str) -> bool {
+        Manifest::read(folder).is_ok_and(|found| found.is_some_and(|manifest| manifest.circuit != circuit))
     }
 
     /// What the page sees of the result in `folder`.
