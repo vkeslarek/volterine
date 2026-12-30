@@ -175,7 +175,7 @@ impl Bench {
         let arguments = json!({ "directory": directory, "design": design });
         let listed = Bench::call(application, "results", arguments);
         let results = listed["results"].as_array().expect("results");
-        let found = results.iter().find(|result| result["analysis"] == analysis);
+        let found = results.iter().rfind(|result| result["analysis"] == analysis);
         found.unwrap_or_else(|| panic!("no {analysis} in {listed}")).clone()
     }
 

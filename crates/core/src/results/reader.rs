@@ -37,6 +37,12 @@ const ANALYSES: [Analysis; 10] = [
 pub struct ResultSummary {
     /// Its analysis.
     pub analysis: String,
+    /// Which run of that analysis it is.
+    pub number: u32,
+    /// The name it was given, when it was.
+    pub name: Option<String>,
+    /// When it was run, in seconds since 1970; 0 where that was not kept.
+    pub time: u64,
     /// Tells one run from another.
     pub run: String,
     /// Where the run is; none when the result cannot be read.
@@ -149,23 +155,28 @@ impl ResultReader {
         let mut found = Vec::new();
         for analysis in ANALYSES {
             let name = analysis.simulator_name();
-            let folder = ResultFolder::of(directory, name);
-            let alive = running.iter().any(|each| each == name);
-            // A run that has begun to clear the folder has no result there yet.
-            let unwritten = alive && !ResultFolder::manifest(&folder).exists();
-            if !folder.exists() || unwritten {
-                continue;
+            let numbers = ResultFolder::numbers(directory, name);
+            let newest = numbers.last().copied();
+            let going = running.iter().any(|each| each == name);
+            for number in numbers {
+                let folder = ResultFolder::within(ResultFolder::numbered(directory, name, number));
+                let alive = going && Some(number) == newest;
+                // A run that has just made its folder has no result there yet.
+                if alive && !ResultFolder::manifest(&folder).exists() {
+                    continue;
+                }
+                let summary = self.summary(&folder, name, alive);
+                let mut summary = summary.unwrap_or_else(|refusal| ResultSummary {
+                    analysis: name.to_string(),
+                    number,
+                    gone: Some(ResultReader::within(directory, &refusal.message)),
+                    ..ResultSummary::default()
+                });
+                if summary.gone.is_none() {
+                    summary.stale = self.is_stale(&folder, analysis, design, catalog, &circuit);
+                }
+                found.push(summary);
             }
-            let summary = self.summary(&folder, name, alive);
-            let mut summary = summary.unwrap_or_else(|refusal| ResultSummary {
-                analysis: name.to_string(),
-                gone: Some(ResultReader::within(directory, &refusal.message)),
-                ..ResultSummary::default()
-            });
-            if summary.gone.is_none() {
-                summary.stale = self.is_stale(&folder, analysis, design, catalog, &circuit);
-            }
-            found.push(summary);
         }
         found
     }
@@ -223,6 +234,9 @@ impl ResultReader {
         Ok(ResultSummary {
             span,
             analysis: analysis.to_string(),
+            number: manifest.number,
+            name: manifest.name.clone(),
+            time: manifest.time,
             run: manifest.run.clone(),
             state: Some(state),
             rows: store.rows,
@@ -288,8 +302,8 @@ impl ResultReader {
         Ok(stores.entry(held.to_path_buf()).or_insert(store))
     }
 
-    /// The folder and manifest of the run `run`: the result of `analysis` of the project at `directory`, or its live
-    /// run; refused when neither is that run any more.
+    /// The folder and manifest of the run `run`: a result of `analysis` of the project at `directory`, or its live
+    /// run; refused when none is that run any more.
     pub(crate) fn named(directory: &Path, analysis: &str, run: &str) -> Result<(PathBuf, Manifest), Refusal> {
         if analysis == Analysis::Transient.simulator_name() {
             let folder = ResultFolder::of(directory, ResultFolder::LIVE);
@@ -299,12 +313,20 @@ impl ResultReader {
                 return Ok((folder, manifest));
             }
         }
-        let folder = ResultFolder::of(directory, analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != run {
-            return Err(Refusal::new("the result was replaced by another run"));
+        let newest = ResultFolder::of(directory, analysis);
+        let manifest = Manifest::read(&newest)?.ok_or_else(|| Refusal::new("the result is gone"))?;
+        if manifest.run == run {
+            return Ok((newest, manifest));
         }
-        Ok((folder, manifest))
+        for number in ResultFolder::numbers(directory, analysis).into_iter().rev() {
+            let folder = ResultFolder::within(ResultFolder::numbered(directory, analysis, number));
+            if let Ok(Some(manifest)) = Manifest::read(&folder)
+                && manifest.run == run
+            {
+                return Ok((folder, manifest));
+            }
+        }
+        Err(Refusal::new("the result was replaced by another run"))
     }
 
     /// Does `work` on the store a query names.

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design};
 use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
+use volterine_core::results::ResultFolder;
 use volterine_core::results::recording::ResultRecorder;
 
 use crate::support::{Bench, Drawing};
@@ -315,14 +316,15 @@ impl Held {
 
     /// Every column of the result, as the files have them.
     fn columns(directory: &str) -> Vec<(String, Vec<u8>)> {
-        let folder = Path::new(directory).join("target/results/transient");
+        let folder = ResultFolder::of(Path::new(directory), "transient");
         let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(folder)
             .expect("a result")
             .map(|entry| entry.expect("an entry").path())
             .filter(|path| path.extension().is_some_and(|kind| kind != "json"))
             .map(|path| {
                 let bytes = std::fs::read(&path).expect("a column");
-                (path.display().to_string(), bytes)
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                (name, bytes)
             })
             .collect();
         files.sort();

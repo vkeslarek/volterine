@@ -19,6 +19,7 @@ use crate::results::ResultFolder;
 use crate::results::device_plan::ValuePlan;
 use crate::results::manifest::Manifest;
 use crate::results::operating::{OperatingFile, ValuesFile};
+use crate::results::reader::ResultReader;
 use crate::results::recording::{Recording, ResultRecorder};
 use crate::start_probe::StartProbe;
 
@@ -307,7 +308,7 @@ impl SimulationWorker {
     fn values(job: &Job, run: &str) -> Result<(), Vec<SimulationFault>> {
         SimulationWorker::stage("preparing");
         let refused = |refusal: Refusal| vec![SimulationFault::new("host", refusal.message)];
-        let folder = ResultFolder::of(&job.directory, ANALYSIS);
+        let folder = ResultReader::named(&job.directory, ANALYSIS, run).map_err(refused)?.0;
         let operating = OperatingFile::read(&folder, run).map_err(refused)?;
         let manifest = Manifest::read(&folder).map_err(refused)?;
         let manifest = manifest.ok_or_else(|| refused(Refusal::new("the operating point is gone")))?;

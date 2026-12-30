@@ -425,6 +425,40 @@ fn a_project_reopened_has_its_results_and_an_old_one_none() {
 }
 
 #[test]
+fn the_results_of_one_analysis_are_listed_by_their_numbers_and_an_old_folder_is_the_first() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let directory = folder.path();
+    let make = |base: &Path, number: u32| {
+        std::fs::create_dir_all(base).expect("a folder");
+        let mut writer = ColumnWriter::new(base, &[ColumnSource::Value(0)]).expect("a writer");
+        writer.row(0.0, &[1.0]).expect("a row");
+        writer.flush().expect("written");
+        let mut manifest = Manifest::new("transient", RunOrder::default(), String::new());
+        (manifest.state, manifest.rows, manifest.signals) = (ResultState::Done, 1, Written::signals());
+        manifest.number = number;
+        manifest.write(base).expect("a manifest");
+    };
+    make(&ResultFolder::root(directory).join("transient"), 1);
+    for _ in 0..2 {
+        let (number, base) = ResultFolder::next(directory, "transient").expect("a number");
+        make(&base, number);
+    }
+    let arguments = json!({ "directory": directory, "design": LowPass::design() });
+    let listed = Bench::call(Bench::application(), "results", arguments);
+    let numbers: Vec<Option<u64>> = listed["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|result| result["number"].as_u64())
+        .collect();
+    assert_eq!(numbers, [Some(1), Some(2), Some(3)], "{listed}");
+    // A number is never given twice, also when its result is gone.
+    std::fs::remove_dir_all(ResultFolder::base(directory, "transient")).expect("removed");
+    let (number, _) = ResultFolder::next(directory, "transient").expect("a number");
+    assert_eq!(number, 4);
+}
+
+#[test]
 fn over_thirty_two_nets_only_probes_are_recorded() {
     // A chain of 34 resistors after a source has 35 nets; one is probed.
     let mut drawing = Drawing::new()

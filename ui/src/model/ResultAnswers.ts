@@ -152,7 +152,9 @@ export interface DeviceReadout {
 export class ResultAnswers {
   /** The results of a project. */
   public static list(json: Json): ResultSummary[] {
-    return json.field("results").list((each) => ResultAnswers.summary(each));
+    // The results come the oldest first for each analysis: the newest of each is the one shown.
+    const all = json.field("results").list((each) => ResultAnswers.summary(each));
+    return all.filter((each, at) => all[at + 1]?.analysis !== each.analysis);
   }
 
   /** The live run of a project, when there is one. */

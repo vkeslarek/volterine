@@ -551,7 +551,8 @@ impl Application {
         let palette = &self.catalog()?.palette;
         let placed = palette.parts.iter().find(|each| each.id == values.part);
         let placed = placed.ok_or_else(|| Refusal::new(format!("no part `{}`", values.part)))?;
-        let folder = ResultFolder::of(&directory, Analysis::Op.simulator_name());
+        let op = Analysis::Op.simulator_name();
+        let folder = ResultReader::named(&directory, op, &file.run)?.0;
         let (read, state) = match ValuesFile::read(&folder, &file.run) {
             Some(mut held) => (held.parts.shift_remove(&part), ValuesState::Ready),
             None => (None, self.fetch(&directory, &file.run)?),
@@ -669,7 +670,9 @@ impl Application {
     fn operating_file(directory: Option<String>, run: Option<String>) -> Result<OperatingFile, Refusal> {
         let directory = Arguments::folder(directory, "directory")?;
         let run = Arguments::need(run, "run")?;
-        let folder = ResultFolder::of(&directory, Analysis::Op.simulator_name());
+        let op = Analysis::Op.simulator_name();
+        let folder = ResultReader::named(&directory, op, &run)
+            .map_or_else(|_| ResultFolder::of(&directory, op), |found| found.0);
         OperatingFile::read(&folder, &run)
             .map_err(|refusal| Refusal::new(ResultReader::within(&directory, &refusal.message)))
     }

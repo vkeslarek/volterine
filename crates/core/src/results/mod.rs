@@ -1,6 +1,6 @@
 //! A result on disk: the columns a run writes as it goes, and what reads them.
 //!
-//! A project keeps the last result of each analysis in `target/results/<analysis>/`: [`manifest::Manifest`] as
+//! A project keeps each result of an analysis in `target/results/<analysis>-<number>/`: [`manifest::Manifest`] as
 //! `result.json` names the signals, [`column_writer::ColumnWriter`] writes one file of 64-bit numbers for each column, and
 //! [`store::ResultStore`] answers what of them a plot sees. An operating point has [`operating::OperatingFile`] too, the circuit it ran and,
 //! once someone looked, [`operating::ValuesFile`].
@@ -61,15 +61,72 @@ impl ResultFolder {
         project.join("target").join("results")
     }
 
-    /// The folder of the result of `analysis` of the project at `project`, which holds the whole of it.
-    pub fn base(project: &Path, analysis: &str) -> PathBuf {
-        ResultFolder::root(project).join(analysis)
+    /// The numbers of the results of `analysis` that the project at `project` holds, the oldest first. A result of a
+    /// version that kept one for each analysis, in a folder of its name alone, is number 1.
+    pub fn numbers(project: &Path, analysis: &str) -> Vec<u32> {
+        let prefix = format!("{analysis}-");
+        let entries = std::fs::read_dir(ResultFolder::root(project))
+            .into_iter()
+            .flatten()
+            .flatten();
+        let mut numbers: Vec<u32> = entries
+            .filter_map(|entry| {
+                let name = entry.file_name();
+                let name = name.to_str()?;
+                if name == analysis {
+                    Some(1)
+                } else {
+                    name.strip_prefix(&prefix)?.parse().ok()
+                }
+            })
+            .collect();
+        numbers.sort_unstable();
+        numbers.dedup();
+        numbers
     }
 
-    /// The folder that holds the files of that result now: the base, or the folder in it that a run that drops its
-    /// oldest rows was last written over into.
+    /// The folder of the result `number` of `analysis`, which holds the whole of it.
+    pub fn numbered(project: &Path, analysis: &str, number: u32) -> PathBuf {
+        let old = ResultFolder::root(project).join(analysis);
+        if number == 1 && old.is_dir() {
+            old
+        } else {
+            ResultFolder::root(project).join(format!("{analysis}-{number}"))
+        }
+    }
+
+    /// The folder of the newest result of `analysis` of the project at `project`, or of its live run.
+    pub fn base(project: &Path, analysis: &str) -> PathBuf {
+        let newest = (analysis != ResultFolder::LIVE).then(|| ResultFolder::numbers(project, analysis).pop());
+        match newest.flatten() {
+            Some(number) => ResultFolder::numbered(project, analysis, number),
+            None => ResultFolder::root(project).join(analysis),
+        }
+    }
+
+    /// The number and the folder of a result of `analysis` that is about to be made. A number is never used twice, also
+    /// when its result is gone: the last one given is written beside the results.
+    pub fn next(project: &Path, analysis: &str) -> std::io::Result<(u32, PathBuf)> {
+        let root = ResultFolder::root(project);
+        let given = root.join(format!("{analysis}.last"));
+        let last = std::fs::read_to_string(&given)
+            .ok()
+            .and_then(|text| text.trim().parse().ok());
+        let held = ResultFolder::numbers(project, analysis).pop();
+        let number = held.max(last).unwrap_or(0) + 1;
+        std::fs::create_dir_all(&root)?;
+        std::fs::write(given, number.to_string())?;
+        Ok((number, root.join(format!("{analysis}-{number}"))))
+    }
+
+    /// The folder that holds the files of the newest result of `analysis` now, as [`ResultFolder::within`] tells it.
     pub fn of(project: &Path, analysis: &str) -> PathBuf {
-        let base = ResultFolder::base(project, analysis);
+        ResultFolder::within(ResultFolder::base(project, analysis))
+    }
+
+    /// The folder that holds the files of the result of `base` now: the base, or the folder in it that a run that drops
+    /// its oldest rows was last written over into.
+    pub fn within(base: PathBuf) -> PathBuf {
         match std::fs::read_to_string(ResultFolder::current(&base)) {
             Ok(number) => base.join(number.trim()),
             Err(_) => base,

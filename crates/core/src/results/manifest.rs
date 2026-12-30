@@ -125,6 +125,15 @@ pub struct Manifest {
     pub run: String,
     /// `op`, `dc`, `ac` or `transient`.
     pub analysis: String,
+    /// Which run of that analysis in the project it is.
+    #[serde(default = "Manifest::first")]
+    pub number: u32,
+    /// The name it was given, when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// When it was run, in seconds since 1970; 0 where that was not kept.
+    #[serde(default)]
+    pub time: u64,
     /// Where the run is.
     pub state: ResultState,
     /// What the run was asked, signals left out.
@@ -158,16 +167,24 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// The number of the only result a version before this one kept of an analysis.
+    fn first() -> u32 {
+        1
+    }
+
     /// A manifest of a run that just began.
     pub fn new(analysis: &str, order: RunOrder, circuit: String) -> Manifest {
-        let run = std::time::SystemTime::now()
+        let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos());
+            .unwrap_or_default();
         Manifest {
             format: FORMAT.to_string(),
             version: VERSION,
-            run: format!("{run:x}"),
+            run: format!("{:x}", since.as_nanos()),
             analysis: analysis.to_string(),
+            number: Manifest::first(),
+            name: None,
+            time: since.as_secs(),
             state: ResultState::Running,
             order,
             circuit,

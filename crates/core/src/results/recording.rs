@@ -100,7 +100,9 @@ pub struct Recording {
 
 /// The sink that writes one result.
 pub struct ResultRecorder {
-    /// The folder of the analysis.
+    /// The project it is a result of.
+    project: PathBuf,
+    /// The folder of the result.
     base: PathBuf,
     /// Where it goes: the base, or a folder in it once rows were dropped.
     folder: PathBuf,
@@ -149,6 +151,7 @@ impl ResultRecorder {
         });
         let short = ShortLevels::of(order.fast_step, &recording.signals);
         ResultRecorder {
+            project: project.to_path_buf(),
             base: ResultFolder::base(project, ResultFolder::name_of(order)),
             folder: ResultFolder::base(project, ResultFolder::name_of(order)),
             moves: 0,
@@ -180,11 +183,20 @@ impl ResultRecorder {
         SimulationFault::new("host", message)
     }
 
-    /// Puts the last result of this analysis away and makes an empty folder. The folder of results keeps itself out of
-    /// git, whatever the project ignores.
-    fn clear(&self) -> Result<(), SimulationFault> {
-        if self.base.exists() {
-            std::fs::remove_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
+    /// Makes the folder of the result: a new one, or for a live run the one of its kind emptied. The folder of results
+    /// keeps itself out of git, whatever the project ignores.
+    fn clear(&mut self) -> Result<(), SimulationFault> {
+        if self.manifest.order.endless.is_some() {
+            if self.base.exists() {
+                std::fs::remove_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
+            }
+        } else {
+            let analysis = self.manifest.analysis.clone();
+            let next = ResultFolder::next(&self.project, &analysis);
+            let (number, base) = next.map_err(|error| self.disk_fault(error))?;
+            self.manifest.number = number;
+            self.base.clone_from(&base);
+            self.folder = base;
         }
         std::fs::create_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
         let ignore = self.base.with_file_name(".gitignore");
