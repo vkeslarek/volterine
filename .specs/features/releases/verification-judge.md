@@ -17,7 +17,7 @@ the package "until Part 2" was true then and is not now.
 
 **The rehearsal** (one, `0.1.0-rc.1`, 17 min; its draft and tag deleted): both `prove` pass with no compiler in the
 image, first result 7.6 and 6.2 s, second 0.5 and 0.4 s. The archive is 136.8 MB, 617 MB unpacked, the sum right; it
-asks for glibc 2.35 at most. GitHub gave macOS no runner: the run is marked as cancelled though the draft is whole.
+asks for glibc 2.35 at most. GitHub gave macOS no runner: the run is marked as failed though the draft is whole.
 
 **The archive tried here** in Ubuntu 22.04, Ubuntu 24.04 and Fedora 45: their own files under `bwrap`, with WebKitGTK's
 libraries, no Rust, no `cc`, no network, read-only, under `José da Silva/Área de trabalho`.
