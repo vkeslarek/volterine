@@ -74,6 +74,9 @@ export class Fast {
   /** What a fast run of detail `step` loses. */
   public static loses(step: number): string {
     const period = Quantity.written(STEPS_A_PERIOD * step, "s");
-    return `ringing faster than ${period} a period is damped; edges are one step wide.`;
+    return (
+      `ringing faster than ${period} a period is damped; edges are one step wide; the mean or the RMS of what dies ` +
+      `away between two switchings, as the current of an inductor at light load, may be far off.`
+    );
   }
 }

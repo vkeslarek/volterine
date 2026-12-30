@@ -8,7 +8,7 @@ const CHOICES = [
   {
     fast: true,
     label: "Fast",
-    hint: "Switching instants, duties and averages hold; what is shorter than the smallest detail is not drawn.",
+    hint: "Switching instants, duties and smoothed voltages hold; what is shorter than the smallest detail is not drawn.",
   },
 ];
 

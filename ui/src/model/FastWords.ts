@@ -96,7 +96,7 @@ export class FastWords {
         ? ["Piperine gave no report of this run: it did not get to its end."]
         : FastWords.counted(report, detail)),
       ...short,
-      "What holds: every switching instant, duty and delay; averages; slow envelopes.",
+      "What holds: every switching instant, duty and delay; averages of voltages a capacitor smooths; slow envelopes.",
       `What does not: ${Fast.loses(step)}`,
     ];
   }
