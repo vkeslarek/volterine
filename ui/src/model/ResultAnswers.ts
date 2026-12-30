@@ -96,6 +96,8 @@ export interface ResultSummary {
   readonly stretch?: number | undefined;
   /** The time of the first row such a run keeps, once it dropped the ones before. */
   readonly keptFrom?: number | undefined;
+  /** From where to where a live run kept the peaks of its rows and not each of them; without `to` it still does. */
+  readonly peaks?: { readonly from: number; readonly to?: number | undefined } | undefined;
   /** What a result of a fast run says of itself; absent for a precise one. */
   readonly fast?: FastMark | undefined;
   readonly elapsed: number;
@@ -237,6 +239,10 @@ export class ResultAnswers {
       endless: json.field("endless").boolean(),
       stretch: json.field("stretch").optional((stretch) => stretch.number()),
       keptFrom: json.field("kept_from").optional((from) => from.number()),
+      peaks: json.field("peaks").optional((peaks) => ({
+        from: peaks.field("from").number(),
+        to: peaks.field("to").optional((to) => to.number()),
+      })),
       span: json.field("span").optional((span) => {
         const [from = 0, to = 0] = span.list((end) => end.number());
         return [from, to] as const;

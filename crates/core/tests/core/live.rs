@@ -639,26 +639,35 @@ fn a_live_run_asked_for_a_longer_screen_keeps_it_by_the_peaks_of_its_rows() {
     for step in 100..120_000 {
         assert!(recorder.row(&row(step)).is_continue());
     }
+    // Back at a fast screen every row is kept again, and the result says where the peaks are.
+    control.keep(1e-3);
+    for step in 120_000..120_500 {
+        assert!(recorder.row(&row(step)).is_continue());
+    }
     recorder.finish(None, 0.0).expect("written");
     let live = Path::new(&directory).join("target/results/live");
     let text = std::fs::read_to_string(live.join("result.json")).expect("a result");
     let result: Value = serde_json::from_str(&text).expect("JSON");
+    let [from, to] = ["from", "to"].map(|end| result["peaks"][end].as_f64().expect("an end"));
+    assert!((from - 5e-4).abs() < 6e-6 && (to - 0.6).abs() < 6e-6, "{result}");
     let rows = result["rows"].as_u64().expect("rows");
     assert!((10_000..28_000).contains(&rows), "{rows} rows of 120000");
     // Nothing was let go of, though it is much more than it keeps by itself.
     let times = std::fs::read(live.join("x.f64")).expect("the times");
     assert_eq!(times.first_chunk::<8>(), Some(&0.0_f64.to_le_bytes()), "{result}");
-    let measured = |signal: usize| {
+    let measured = |signal: usize, since: f64| {
         let query = json!({ "directory": directory, "analysis": "transient", "run": result["run"],
-            "columns": [result["signals"][signal]["column"]], "since": 0.0, "kept": 20.0 });
+            "columns": [result["signals"][signal]["column"]], "since": since });
         Bench::call(application, "scope_auto", query)
     };
-    let slow = measured(1);
+    let slow = measured(1, 0.0);
     assert_eq!(slow["spans"][0], json!([0.0, 11.0]), "{slow}");
     let period = slow["period"].as_f64().expect("a period");
     assert!((period - 0.2).abs() < 1e-3, "{slow}");
     // The pulse alone is shorter than what its rows were kept at: no period is made of it.
-    assert_eq!(measured(2)["period"], Value::Null);
+    assert_eq!(measured(2, 0.0)["period"], Value::Null);
+    let exact = measured(2, 0.6001)["period"].as_f64().expect("a period");
+    assert!((exact - 5e-5).abs() < 1e-9, "{exact}");
 }
 
 /// A folder on disk.

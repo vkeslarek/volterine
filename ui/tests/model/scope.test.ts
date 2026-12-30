@@ -46,11 +46,17 @@ describe("a scope", () => {
     expect(Scope.search(1, 100)).toEqual({ before: 95, since: 0 });
     expect(Scope.screen(1, 100, 90)).toEqual({ from: 85, to: 95, fired: 90 });
     expect(Scope.screen(1, 100, undefined)).toEqual({ from: 90, to: 100 });
-    expect(Scope.said({ from: 90, to: 100 }, undefined)).toBe("no trigger");
+    expect(Scope.said({ from: 90, to: 100 }, {})).toBe("no trigger");
     const longer = { first: 97, filling: true };
-    expect(Scope.said({ from: 90, to: 100 }, 97, longer)).toBe("Filling this screen: 3 s of 10 s so far.");
-    expect(Scope.said({ from: 98, to: 99, fired: 98.5 }, 97, longer)).toBe("triggered, peaks kept");
-    expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, 1.2)).toContain("no longer kept");
+    expect(Scope.said({ from: 90, to: 100 }, { keptFrom: 97 }, longer)).toBe(
+      "Filling this screen: 3 s of 10 s so far.",
+    );
+    // It is told of the rows on the screen, whatever the time a division is now.
+    const peaks = { from: 97, to: 98.5 };
+    const told = [97, 98.5].map((from) => Scope.said({ from, to: from + 1, fired: from }, { peaks }, longer));
+    expect(told).toEqual(["triggered, peaks kept", "triggered"]);
+    expect(Scope.said({ from: 98.5, to: 99 }, { peaks: { from: 97 } })).toBe("no trigger, peaks kept");
+    expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, { keptFrom: 1.2 })).toContain("no longer kept");
     expect(Scope.moved({ from: 4, to: 6 }, -10, { from: 1, to: 9 })).toEqual({ from: 1, to: 3 });
   });
 

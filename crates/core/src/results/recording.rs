@@ -16,7 +16,9 @@ use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
-use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
+use crate::results::manifest::{
+    FastMark, Manifest, PeaksKept, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME,
+};
 use crate::results::operating::{HeldStart, OperatingFile};
 use crate::results::peaks::{AskedSpan, RowPeaks};
 use crate::results::short_levels::ShortLevels;
@@ -287,8 +289,29 @@ impl ResultRecorder {
             }
             None => 0.0,
         };
+        self.tell_peaks(grain, at)?;
         self.peaks.take(grain, self.scale, values);
         self.put_ready(values.len())
+    }
+
+    /// Says in the manifest from where to where rows are kept as peaks, once that changes: `grain` is the time kept as
+    /// one from `at` on.
+    fn tell_peaks(&mut self, grain: f64, at: f64) -> Result<(), SimulationFault> {
+        match &mut self.manifest.peaks {
+            None if grain > 0.0 => {
+                let (from, to) = (at, None);
+                self.manifest.peaks = Some(PeaksKept { grain, from, to });
+            }
+            Some(told) if grain > 0.0 && (told.to.is_some() || grain > told.grain) => {
+                told.to = None;
+                told.grain = told.grain.max(grain);
+            }
+            Some(told) if grain <= 0.0 && told.to.is_none() => told.to = Some(at),
+            _ => return Ok(()),
+        }
+        self.manifest
+            .write(&self.folder)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))
     }
 
     /// Writes the rows the peaks have ready, each of `width` numbers; answers whether the run may go on.
@@ -354,6 +377,8 @@ impl ResultRecorder {
             .moved(&self.folder, &next, &self.sources, from)
             .map_err(|error| self.disk_fault(error))?;
         self.manifest.kept_from = writer.first();
+        let first = writer.first().unwrap_or(at);
+        self.manifest.peaks = self.manifest.peaks.take().filter(|peaks| peaks.reach(first));
         self.writer = Some(writer);
         self.manifest
             .write(&next)
