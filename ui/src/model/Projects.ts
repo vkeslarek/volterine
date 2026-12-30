@@ -272,7 +272,7 @@ export class Projects {
       });
       return;
     }
-    const { tabs, active, run } = this.store.get();
+    const { tabs, active, runs } = this.store.get();
     const tab = tabs.find((candidate) => candidate.directory === directory);
     if (tab === undefined) {
       return;
@@ -281,7 +281,8 @@ export class Projects {
       this.store.set({ dialog: { kind: "close", directory } });
       return;
     }
-    if (run?.directory === directory && run.job !== undefined && States.busy(run)) {
+    const run = States.run(this.store.get(), directory);
+    if (run?.job !== undefined && States.busy(run)) {
       const { job } = run;
       void this.attempt(async () => {
         await this.backend.call("stop_job", { job });
@@ -299,8 +300,8 @@ export class Projects {
     }
     const rest = tabs.filter((candidate) => candidate !== tab);
     const next = active === directory ? (rest.at(-1)?.directory ?? "") : active;
-    const kept = run?.directory === directory ? undefined : run;
-    this.store.set({ tabs: rest, active: next, run: kept, dialog: { kind: "none" } });
+    const kept = States.put(runs, directory, undefined);
+    this.store.set({ tabs: rest, active: next, runs: kept, dialog: { kind: "none" } });
   }
 
   /** Saves and closes; one that something stood in the way of, or that left an entry out, keeps the tab. */

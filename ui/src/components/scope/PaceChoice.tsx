@@ -5,9 +5,10 @@ import { States } from "../../model/State";
 /** The pace of the live run that goes: how much of its time passes in a second, and how much is reached. */
 export function PaceChoice() {
   const studio = useStudio();
-  const run = useView((state) =>
-    state.run?.directory === state.active && state.run.live === true && States.busy(state.run) ? state.run : undefined,
-  );
+  const run = useView((state) => {
+    const found = States.run(state);
+    return States.living(found) ? found : undefined;
+  });
   if (run?.status?.stage !== "running") {
     return null;
   }

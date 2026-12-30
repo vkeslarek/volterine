@@ -37,7 +37,7 @@ const SO_FAR = 2000;
 
 /** Whether the run of the result `summary` tells of goes now, and is not held. */
 export function useGoing(summary: ResultSummary): boolean {
-  const held = useView((state) => state.run?.directory === state.active && state.run.status?.state === "paused");
+  const held = useView((state) => States.run(state)?.status?.state === "paused");
   return summary.state === "running" && !held;
 }
 

@@ -8,7 +8,7 @@ export function Tabs() {
   const studio = useStudio();
   const tabs = useView((state) => state.tabs);
   const active = useView((state) => state.active);
-  const run = useView((state) => (States.busy(state.run) ? state.run : undefined));
+  const runs = useView((state) => state.runs);
   return (
     <nav className="tabs" role="tablist" aria-label="Open projects">
       {tabs.map((tab) => {
@@ -25,7 +25,7 @@ export function Tabs() {
               }}
             >
               {title}
-              {run?.directory !== tab.directory ? null : run.status?.state === "paused" ? (
+              {!States.busy(runs[tab.directory]) ? null : runs[tab.directory]?.status?.state === "paused" ? (
                 <Pause size={11} aria-label="paused" />
               ) : (
                 <Play size={11} aria-label="running" />

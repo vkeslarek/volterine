@@ -16,7 +16,10 @@ export function StatusBar() {
   const zoom = useView((state) => States.active(state)?.viewport.zoom);
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
-  const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
+  // The run in view when it goes, else any other that does.
+  const running = useView(
+    (state) => [States.run(state), ...Object.values(state.runs)].find((run) => States.busy(run))?.directory,
+  );
   const open = useView((state) => state.results.open);
   const problems = tab === undefined ? [] : States.problems(tab);
   const [first] = problems;

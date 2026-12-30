@@ -21,9 +21,7 @@ function Note(props: { sign: LucideIcon; words: string; kind?: string; role?: "a
  * it is gone; and while its parts are compiled, why it may take long.
  */
 export function ResultNotes(props: { summary: ResultSummary | undefined }) {
-  const compiling = useView(
-    (state) => state.run?.directory === state.active && States.busy(state.run) && RunWords.compiling(state.run),
-  );
+  const compiling = useView((state) => RunWords.compilingNow(States.run(state)));
   const { summary } = props;
   const ending = summary === undefined || summary.gone !== undefined ? undefined : RunWords.ending(summary);
   return (

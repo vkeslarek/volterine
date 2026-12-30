@@ -12,7 +12,7 @@ import { DIVISIONS } from "./Scope";
 import type { ResultAnalysis } from "./ResultAnswers";
 import type { Results } from "./Results";
 import { ANALYSIS_TITLES } from "./RunWords";
-import { States } from "./State";
+import { States, type Run } from "./State";
 import type { Store } from "./Store";
 
 /** Milliseconds between two looks at a job. */
@@ -156,12 +156,18 @@ export class Runner {
 
   /** Starts a live run: the transient, going until it is stopped, on its scope; or stops the one that goes. */
   public async live(): Promise<void> {
-    const { run } = this.store.get();
-    if (run?.live === true && States.busy(run)) {
+    const state = this.store.get();
+    if (States.living(States.run(state))) {
       await this.stop();
       return;
     }
-    await this.start("start_run", ["transient"], false, true);
+    // One live run at a time: the one of another project is stopped, and it is said.
+    const other = Object.values(state.runs).find((run) => States.living(run));
+    if (other !== undefined) {
+      await this.stop(other.directory);
+    }
+    const said = other === undefined ? undefined : `The live run of ${States.title(other.directory)} was stopped.`;
+    await this.start("start_run", ["transient"], false, true, said);
   }
 
   /**
@@ -174,13 +180,14 @@ export class Runner {
     again?: readonly ResultAnalysis[],
     precise = false,
     live = false,
+    said?: string,
   ): Promise<void> {
     const directory = this.store.get().active;
     const tab = this.store.tab();
     if (tab === undefined) {
       return;
     }
-    await this.stop();
+    await this.stop(directory);
     const checking = command === "start_check";
     if (await this.unread(directory, checking)) {
       return;
@@ -190,7 +197,7 @@ export class Runner {
     let elapsed = 0;
     this.store.update({ found: undefined, judged: true }, directory);
     for (const [place, analysis] of queue.entries()) {
-      const way = { precise, live };
+      const way = { precise, live, said };
       const status = await this.one(directory, command, analysis, place === 0, way);
       // Replaced by another run, or refused as a whole: the rest is not done.
       if (status === undefined) {
@@ -216,8 +223,8 @@ export class Runner {
       return false;
     }
     const status: JobStatus = { state: "failed", stage: "", elapsed: 0, share: undefined, issues };
+    this.put(directory, { directory, checking, analysis: undefined, job: undefined, status });
     this.store.set({
-      run: { directory, checking, analysis: undefined, job: undefined, status },
       notice: undefined,
       dialog: { kind: "none" },
     });
@@ -230,21 +237,21 @@ export class Runner {
 
   /** Notes on the run cancelled what was asked for with it and is not run. */
   private leave(directory: string, rest: readonly (ResultAnalysis | undefined)[]): void {
-    const run = this.store.get().run;
+    const run = this.at(directory);
     const left = rest.filter((analysis) => analysis !== undefined);
-    if (run?.directory === directory && left.length > 0) {
-      this.store.set({ run: { ...run, left } });
+    if (run !== undefined && left.length > 0) {
+      this.put(directory, { ...run, left });
     }
   }
 
   /** Ends the queue of a run: its faults are those of every analysis of it, on the drawing as it is. */
   private sum(directory: string, failed: readonly Issue[], elapsed: number): void {
-    const run = this.store.get().run;
-    if (run?.directory !== directory || run.status === undefined || failed.length === 0) {
+    const run = this.at(directory);
+    if (run?.status === undefined || failed.length === 0) {
       return;
     }
     const status: JobStatus = { ...run.status, state: "failed", elapsed, issues: failed };
-    this.store.set({ run: { ...run, status } });
+    this.put(directory, { ...run, status });
     const design = this.store.get().tabs.find((each) => each.directory === directory)?.design;
     if (design !== undefined) {
       this.store.update({ found: { design, issues: failed } }, directory);
@@ -257,18 +264,19 @@ export class Runner {
     command: "start_run" | "start_check",
     again: ResultAnalysis | undefined,
     first: boolean,
-    way: { readonly precise: boolean; readonly live: boolean },
+    way: { readonly precise: boolean; readonly live: boolean; readonly said: string | undefined },
   ): Promise<JobStatus | undefined> {
     const checking = command === "start_check";
     const { precise, live } = way;
     const asked = { directory, checking, live, analysis: undefined, job: undefined, status: undefined };
-    this.store.set({ run: asked, notice: undefined, dialog: { kind: "none" } });
+    this.put(directory, asked);
+    this.store.set({ notice: way.said, dialog: { kind: "none" } });
     this.editing.releaseWire();
     this.results.area({ open: true });
     let ended: JobStatus | undefined;
     const went = await this.projects.attempt(async () => {
       if (!(await this.projects.save(directory))) {
-        this.store.set({ run: undefined });
+        this.put(directory, undefined);
         return;
       }
       const named = again === undefined ? { directory } : { directory, analysis: again };
@@ -280,11 +288,11 @@ export class Runner {
       };
       const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
-      if (this.store.get().run !== asked) {
+      if (this.at(directory) !== asked) {
         await this.backend.call("cancel_job", { job });
         return;
       }
-      this.store.set({ run: { directory, checking, live, analysis, job, status: undefined } });
+      this.put(directory, { directory, checking, live, analysis, job, status: undefined });
       if (analysis !== undefined && !live) {
         this.results.expect(analysis, directory);
       }
@@ -299,7 +307,7 @@ export class Runner {
       ended = await this.follow(directory, job);
     });
     if (!went) {
-      this.store.set({ run: undefined });
+      this.put(directory, undefined);
     }
     return ended;
   }
@@ -312,10 +320,19 @@ export class Runner {
     return per === undefined || columns === undefined ? {} : { screen: (per * DIVISIONS.across) / columns };
   }
 
-  /** Stops the run, which keeps what came; so does one that another takes the place of. */
-  public async stop(): Promise<void> {
-    const directory = this.store.get().run?.directory;
-    if (await this.tell("stop_job")) {
+  /** The run of the project of `directory`. */
+  private at(directory: string): Run | undefined {
+    return States.run(this.store.get(), directory);
+  }
+
+  /** Sets the run of the project of `directory`, or takes it away. */
+  private put(directory: string, run: Run | undefined): void {
+    this.store.set({ runs: States.put(this.store.get().runs, directory, run) });
+  }
+
+  /** Stops the run of a project, which keeps what came; so does one that another takes the place of. */
+  public async stop(directory = this.store.get().active): Promise<void> {
+    if (await this.tell("stop_job", directory)) {
       await this.results.refresh(directory);
     }
   }
@@ -332,17 +349,20 @@ export class Runner {
 
   /** Holds the transient under way to `pace` simulated seconds a second, or lets it go as fast as it can. */
   public async pace(pace: number | undefined): Promise<void> {
-    const { run } = this.store.get();
+    const run = this.at(this.store.get().active);
     if (run?.job === undefined || !States.busy(run)) {
       return;
     }
-    this.store.set({ run: { ...run, pace } });
+    this.put(run.directory, { ...run, pace });
     await this.backend.call("pace_job", { job: run.job, rate: pace === undefined ? "" : String(pace) });
   }
 
   /** Says `command` of the job under way. */
-  private async tell(command: "stop_job" | "pause_job" | "continue_job"): Promise<boolean> {
-    const { run } = this.store.get();
+  private async tell(
+    command: "stop_job" | "pause_job" | "continue_job",
+    directory = this.store.get().active,
+  ): Promise<boolean> {
+    const run = this.at(directory);
     if (run?.job === undefined || !States.busy(run)) {
       return false;
     }
@@ -357,18 +377,18 @@ export class Runner {
     let status: JobStatus | undefined;
     do {
       await new Promise((resolve) => setTimeout(resolve, status === undefined ? 20 : POLL));
-      if (this.store.get().run?.job !== job) {
+      if (this.at(directory)?.job !== job) {
         return undefined;
       }
       status = Answers.status(await this.backend.call("poll_job", { job }));
-      const run = this.store.get().run;
+      const run = this.at(directory);
       if (run?.job !== job) {
         return undefined;
       }
       const { elapsed, share } = status;
       const held = status.state === "paused" && run.status?.state === "paused";
       const since = run.since ?? (share === undefined ? undefined : { elapsed, share });
-      this.store.set({ run: { ...run, status, since } });
+      this.put(directory, { ...run, status, since });
       // A run refused before it began has no analysis, and still marks the operating point as followed by a failure.
       // A run that holds makes nothing new: its result is read once when it stops to hold.
       if (!held && (run.analysis !== undefined || status.state === "failed")) {

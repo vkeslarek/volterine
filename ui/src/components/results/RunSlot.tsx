@@ -12,7 +12,7 @@ import { RunAgain } from "./RunAgain";
  */
 export function RunSlot(props: { summary: ResultSummary | undefined }) {
   const studio = useStudio();
-  const run = useView((state) => (state.run?.directory === state.active ? state.run : undefined));
+  const run = useView((state) => States.run(state));
   const { summary } = props;
   const left = run?.left;
   return (

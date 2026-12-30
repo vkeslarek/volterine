@@ -33,7 +33,7 @@ export function TopBar() {
   const tool = useView((state) => state.tool.kind);
   const theme = useView((state) => state.theme);
   const closed = tab === undefined;
-  const live = useView((state) => state.run?.live === true && States.busy(state.run));
+  const live = useView((state) => States.living(States.run(state)));
   const ThemeIcon = THEME_ICONS[theme];
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? "system";
   return (

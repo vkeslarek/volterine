@@ -126,7 +126,8 @@ export interface State {
   readonly menu: Point | undefined;
   readonly clipboard: Fragment | undefined;
   readonly dialog: Dialog;
-  readonly run: Run | undefined;
+  /** The run of each project that has one, by its folder. */
+  readonly runs: Readonly<Record<string, Run>>;
   readonly results: Area;
   readonly advice: readonly string[];
   /** The forms of the analyses of the catalog, of the drawing whose run dialog is open. */
@@ -175,7 +176,7 @@ export class States {
       menu: undefined,
       clipboard: undefined,
       dialog: { kind: "none" },
-      run: undefined,
+      runs: {},
       results: { open: false, full: false, height: 320 },
       advice: [],
       forms: [],
@@ -223,6 +224,22 @@ export class States {
   /** Whether a job in this state has not ended. */
   public static live(state: JobStatus["state"]): boolean {
     return state === "running" || state === "paused";
+  }
+
+  /** The run of the project of `directory`, by default of the one in view. */
+  public static run(state: Pick<State, "runs" | "active">, directory = state.active): Run | undefined {
+    return state.runs[directory];
+  }
+
+  /** The runs with that of the project of `directory` set to `run`, or taken away. */
+  public static put(runs: State["runs"], directory: string, run: Run | undefined): State["runs"] {
+    const others = Object.entries(runs).filter(([each]) => each !== directory);
+    return Object.fromEntries(run === undefined ? others : [...others, [directory, run]]);
+  }
+
+  /** Whether `run` is a live one under way. */
+  public static living(run: Run | undefined): boolean {
+    return run?.live === true && States.busy(run);
   }
 
   /** Whether a run is under way. */

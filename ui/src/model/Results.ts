@@ -80,7 +80,7 @@ export class Results {
   public static visible(state: State): boolean {
     const tab = States.active(state);
     const { open, full } = state.results;
-    const running = state.run?.directory === state.active;
+    const running = States.run(state) !== undefined;
     return open && tab !== undefined && (full || running || Results.some(tab));
   }
 

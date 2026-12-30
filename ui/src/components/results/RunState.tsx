@@ -1,10 +1,11 @@
 import { useView } from "../../hooks/useStudio";
 import { RunWords } from "../../model/RunWords";
 import { RunFault } from "../RunFault";
+import { States } from "../../model/State";
 
 /** How the run of the project in view goes, in the words of the top line. */
 export function RunState() {
-  const run = useView((state) => (state.run?.directory === state.active ? state.run : undefined));
+  const run = useView((state) => States.run(state));
   if (run === undefined) {
     return null;
   }
@@ -18,7 +19,7 @@ export function RunState() {
 
 /** What the run found, under the top line. */
 export function RunFaults() {
-  const issues = useView((state) => (state.run?.directory === state.active ? state.run.status?.issues : undefined));
+  const issues = useView((state) => States.run(state)?.status?.issues);
   if (issues === undefined || issues.length === 0) {
     return null;
   }

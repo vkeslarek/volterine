@@ -3,6 +3,7 @@
 import { Quantity } from "./Quantity";
 import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Run } from "./State";
+import { States } from "./State";
 
 /** The name of each analysis. */
 export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
@@ -85,6 +86,16 @@ export class RunWords {
     }
     const kept = summary.keptFrom === undefined ? "" : `, kept from ${Quantity.written(summary.keptFrom, "s")}`;
     return `t = ${Quantity.written(at, "s")}${kept}`;
+  }
+
+  /** Whether `run`, when there is one, is quiet. */
+  public static quietly(run: Run | undefined): boolean {
+    return run !== undefined && RunWords.quiet(run);
+  }
+
+  /** Whether `run` is one under way that compiles its parts. */
+  public static compilingNow(run: Run | undefined): boolean {
+    return run !== undefined && States.busy(run) && RunWords.compiling(run);
   }
 
   /** The paces offered, in simulated seconds a second: 1, 2, 5 from a microsecond to a second. */

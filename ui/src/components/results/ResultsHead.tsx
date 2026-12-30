@@ -10,12 +10,13 @@ import { RunClock } from "./RunClock";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
 import { RunState } from "./RunState";
+import { States } from "../../model/State";
 
 /** The top line: the analyses, what the one in view holds, the run and its notes, and the buttons of the area. */
 export function ResultsHead(props: { tab: Drawn }) {
   const studio = useStudio();
   const full = useView((state) => state.results.full);
-  const quiet = useView((state) => state.run?.directory === state.active && RunWords.quiet(state.run));
+  const quiet = useView((state) => RunWords.quietly(States.run(state)));
   const { tab } = props;
   const { instrument, live } = tab.results;
   const summary = instrument ? live : Results.shown(tab);

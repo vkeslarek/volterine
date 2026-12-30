@@ -12,7 +12,7 @@ export function RunDialog() {
   const studio = useStudio();
   const tab = useTab();
   const advice = useView((state) => state.advice);
-  const busy = useView((state) => States.busy(state.run));
+  const busy = useView((state) => States.busy(States.run(state)));
   const span = useView((state) => state.step?.span);
   if (tab === undefined) {
     return null;

@@ -19,10 +19,8 @@ export function LiveScope(props: { tab: Drawn }) {
   const { tab } = props;
   const studio = useStudio();
   const { instrument } = studio.results;
-  const running = useView(
-    (state) => state.run?.directory === tab.directory && state.run.live === true && States.busy(state.run),
-  );
-  const settled = useView((state) => (state.run?.status?.elapsed ?? 0) >= SETTLED);
+  const running = useView((state) => States.living(States.run(state, tab.directory)));
+  const settled = useView((state) => (States.run(state, tab.directory)?.status?.elapsed ?? 0) >= SETTLED);
   const view = useScope(tab);
   const { summary, settings, channels, per, most, held } = view;
   const holder = useRef<HTMLDivElement>(null);

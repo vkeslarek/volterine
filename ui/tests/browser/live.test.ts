@@ -104,7 +104,10 @@ describe("a fast run", () => {
     await expect.poll(() => said.innerText(), { timeout: 60_000 }).toBe("triggered");
     // A sweep replaces the one before and the wave stands: the trigger stays in the middle of a screen that does not grow.
     const shape = async () => {
-      const [from, to, fired] = [await read("from"), await read("to"), await read("fired")];
+      // Read at one instant: the screen moves between one reading and the next.
+      const [from = 0, to = 0, fired = 0] = await screen.evaluate((each) =>
+        ["from", "to", "fired"].map((name) => Number(each.getAttribute(`data-${name}`))),
+      );
       return [Number((to - from).toPrecision(6)), Number(((fired - from) / (to - from)).toPrecision(6))];
     };
     const [wide, middle] = await shape();
