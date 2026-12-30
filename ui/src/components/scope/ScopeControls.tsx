@@ -11,12 +11,13 @@ import { ScopeSteps } from "./ScopeSteps";
 export function ScopeControls(props: {
   view: ScopeView;
   screen: Screen | undefined;
-  running: boolean;
+  /** Whether the run ended and its last rows are on the screen. */
+  still: boolean;
   auto: () => Promise<void>;
   retime: (direction: 1 | -1) => void;
   pan: (divisions: number) => void;
 }) {
-  const { view, screen, running, auto, retime, pan } = props;
+  const { view, screen, still, auto, retime, pan } = props;
   const studio = useStudio();
   const { instrument } = studio.results;
   const { settings, per, held, summary } = view;
@@ -46,7 +47,7 @@ export function ScopeControls(props: {
         >
           Single
         </button>
-        {held === undefined && running ? null : (
+        {held === undefined && !still ? null : (
           <>
             <button
               type="button"
