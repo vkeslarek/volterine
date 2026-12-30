@@ -197,6 +197,8 @@ describe("the curves of the results", () => {
   it("says no value where a shorter or a cancelled run has no data", async () => {
     await Area.ran("shorter");
     await Area.cursor("a", 0.2);
+    // The first cursor opens the panel and narrows the plot: the next place is measured after that.
+    await expect.poll(() => Area.readout()).toContain("probe1");
     await Area.cursor("b", 0.9);
     await expect.poll(() => Area.readout()).toMatch(/Δy -?[\d.]+/);
     await Area.cursor("m", 0.9);
