@@ -13,6 +13,8 @@ piperine-transpile = { git = "https://github.com/vkeslarek/piperine.git", rev = 
 piperine-analog-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
 piperine-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
 piperine-language = { git = "https://github.com/vkeslarek/piperine.git", rev = "f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f" }
+# The path of a folder as a person writes it, which Windows' own canonical form is not.
+dunce = "1"
 fs4 = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

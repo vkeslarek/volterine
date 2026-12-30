@@ -190,6 +190,8 @@ jobs:
   # moved away first: what builds the circuit can then only be what the folder holds.
   prove-windows:
     needs: package-windows
+    # Also after a failed test of the core, so that one run shows both: the run stays red.
+    if: ${{ !cancelled() && needs.package-windows.result != 'skipped' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:

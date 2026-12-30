@@ -5416,6 +5416,7 @@ dependencies = [
 name = "volterine-core"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "fs4",
  "include_dir",
  "indexmap 2.14.0",

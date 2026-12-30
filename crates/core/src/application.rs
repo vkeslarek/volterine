@@ -478,9 +478,7 @@ impl Application {
 
     /// The design of the folder at `directory`.
     fn open_project(&self, directory: &Path) -> Result<Value, Refusal> {
-        let directory = directory
-            .canonicalize()
-            .map_err(|error| Refusal::file(directory, &error))?;
+        let directory = dunce::canonicalize(directory).map_err(|error| Refusal::file(directory, &error))?;
         let folder = ProjectFolder::at(directory);
         if !folder.holds_design() {
             return Err(Refusal::new(format!(
@@ -636,10 +634,7 @@ impl Application {
         let kept = KeptResults::of(&directory);
         match command {
             // What was closed before goes now; what is closed now may be brought back, and is held until then.
-            "close_results" => {
-                self.results.forget(&directory, false);
-                kept.close(&arguments.runs)?;
-            }
+            "close_results" => self.results.released(&directory, || kept.close(&arguments.runs))?,
             "restore_results" => kept.restore()?,
             "drop_closed" => {
                 kept.let_go()?;
@@ -1180,9 +1175,7 @@ impl Application {
         if !directory.exists() && Some(&directory) == self.offered_folder().as_ref() {
             return Ok(json!({ "directory": directory, "parent": directory.parent(), "folders": [] }));
         }
-        let directory = directory
-            .canonicalize()
-            .map_err(|error| Refusal::file(&directory, &error))?;
+        let directory = dunce::canonicalize(&directory).map_err(|error| Refusal::file(&directory, &error))?;
         let entries = std::fs::read_dir(&directory).map_err(|error| Refusal::file(&directory, &error))?;
         let mut folders: Vec<(String, bool)> = entries
             .filter_map(Result::ok)
