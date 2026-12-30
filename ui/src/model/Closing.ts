@@ -85,6 +85,7 @@ export class Closing {
     this.disarm(directory);
     const over = () => {
       this.results.closed(undefined, directory);
+      this.results.forget(directory);
       void this.projects.attempt(async () => {
         await this.backend.call("drop_closed", { directory });
       });
