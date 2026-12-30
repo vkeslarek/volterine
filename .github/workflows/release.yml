@@ -5,7 +5,7 @@ name: release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
-    branches: ["feature/windows", "package/**"]
+    branches: ["package/**"]
   workflow_dispatch:
 
 # A tag moved to another commit stops the build of the one before it.
