@@ -22,6 +22,8 @@ export interface Commands {
   readonly runAgain: () => void;
   readonly results: Results;
   readonly plot: PlotHover;
+  /** Turns the transient from precise to fast and back. */
+  readonly hurry: () => void;
 }
 
 /** The keys over the sheet. */
@@ -184,6 +186,7 @@ export class Keyboard {
       ],
       ["control+s", save],
       ["control+enter", runAgain],
+      ["control+shift+f", commands.hurry],
       [
         "f4",
         () => {

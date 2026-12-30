@@ -1,5 +1,6 @@
 import { useStudio, useView } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
+import { FastFields } from "./FastFields";
 import { TextField } from "./TextField";
 
 /** The values of the sweeps and the transient, which have settings of their own in the design. */
@@ -34,6 +35,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         {(transient.max_step ?? "") === "" && step !== undefined && step.hint !== "" ? (
           <p className="hint">{step.hint}</p>
         ) : null}
+        <FastFields settings={settings} />
       </div>
     );
   }

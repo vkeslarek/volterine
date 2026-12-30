@@ -4,6 +4,7 @@ import { Answers, type Issue, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
 import type { Design, RecordChoice, RunSettings } from "./Design";
 import type { Editing } from "./Editing";
+import { Fast } from "./Fast";
 import { Forms } from "./Forms";
 import { Offers } from "./Offered";
 import type { Projects } from "./Projects";
@@ -31,8 +32,19 @@ export class Runner {
   /** For what a run makes. */
   private readonly results: Results;
 
-  /** Runs over the state in `store`. */
-  public constructor(store: Store, backend: Backend, projects: Projects, results: Results, editing: Editing) {
+  /** The device pixels across the widest plot of the transient, when one is laid out. */
+  private readonly columns: () => number | undefined;
+
+  /** Runs over the state in `store`, a fast one made for the plot `columns` tells of. */
+  public constructor(
+    store: Store,
+    backend: Backend,
+    projects: Projects,
+    results: Results,
+    editing: Editing,
+    columns: () => number | undefined,
+  ) {
+    this.columns = columns;
     this.editing = editing;
     this.results = results;
     this.store = store;
@@ -45,7 +57,8 @@ export class Runner {
     if (this.store.tab() === undefined) {
       return;
     }
-    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, stimulus: undefined, notice: undefined });
+    const unknown = { forms: [], step: undefined, stimulus: undefined, fast: undefined };
+    this.store.set({ dialog: { kind: "run" }, ...unknown, notice: undefined });
     await this.forms();
     await this.projects.attempt(async () => {
       this.store.set({ advice: Answers.advice(await this.backend.call("toolchain", {})) });
@@ -72,12 +85,32 @@ export class Runner {
       return;
     }
     await this.projects.attempt(async () => {
-      const answer = await this.backend.call("analysis_forms", { design: tab.design });
+      const asking = { design: tab.design, ...this.wide() };
+      const answer = await this.backend.call("analysis_forms", asking);
       // The answer of a drawing that changed since is left to the one asked for it.
       if (this.store.tab()?.design === tab.design) {
-        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer), stimulus: Forms.stimulus(answer) });
+        this.store.set({
+          forms: Forms.read(answer),
+          step: Forms.step(answer),
+          stimulus: Forms.stimulus(answer),
+          fast: Fast.detail(answer),
+        });
       }
     });
+  }
+
+  /** Chooses a fast or a precise transient; nothing where a run does none. */
+  public hurry(fast: boolean): void {
+    const run = this.store.tab()?.design.run;
+    if (run !== undefined && Fast.applies(run)) {
+      this.settings({ transient: Fast.set(run, fast) });
+    }
+  }
+
+  /** The columns of the plot, as a command takes them. */
+  private wide(): { columns?: number } {
+    const columns = this.columns();
+    return columns === undefined ? {} : { columns };
   }
 
   /** Sets what a run records; nothing leaves it to the number of nets. */
@@ -214,7 +247,8 @@ export class Runner {
         this.store.set({ run: undefined });
         return;
       }
-      const asking = again === undefined ? { directory } : { directory, analysis: again };
+      const named = again === undefined ? { directory } : { directory, analysis: again };
+      const asking = { ...named, ...this.wide() };
       const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.store.get().run !== asked) {

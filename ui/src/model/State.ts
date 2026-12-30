@@ -1,5 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
+import type { FastDetail } from "./Fast";
 import type { PlotTool } from "./PlotTool";
 import { Board, type BoardState } from "./Board";
 import type { Held, Told } from "./TableEntry";
@@ -125,6 +126,8 @@ export interface State {
   readonly stimulus: Stimulus | undefined;
   /** The largest step of its transient while none is set. */
   readonly step: LargestStep | undefined;
+  /** The smallest detail a fast run of it would get. */
+  readonly fast: FastDetail | undefined;
   readonly theme: Theme;
   /** What the switch puts of the operating point on the sheet. */
   readonly values: ValuesShown;
@@ -166,6 +169,7 @@ export class States {
       forms: [],
       stimulus: undefined,
       step: undefined,
+      fast: undefined,
       theme,
       values: "off",
       parent,

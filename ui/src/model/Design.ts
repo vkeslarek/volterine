@@ -62,7 +62,14 @@ export interface RunSettings {
   readonly analysis: Analysis;
   readonly temperature: string;
   /** `max_step` is the largest step of the simulator; absent or empty leaves it to the simulator. */
-  readonly transient: { readonly stop: string; readonly max_step?: string };
+  readonly transient: {
+    readonly stop: string;
+    readonly max_step?: string;
+    /** Whether the run keeps only what is longer than the smallest detail; absent is precise. */
+    readonly fast?: boolean;
+    /** The smallest detail typed; absent or empty takes it from the plot. */
+    readonly fast_step?: string;
+  };
   readonly ac: { readonly from: string; readonly to: string; readonly per_decade: string };
   readonly dc: { readonly sweep: string; readonly from: string; readonly to: string; readonly step: string };
   readonly record?: RecordChoice;
@@ -194,13 +201,20 @@ export class DesignReader {
     const ticked = json.field("ticked").optional((value) => value.list((each) => each.choice(ANALYSES)));
     const fields = json.field("fields").optional((value) => DesignReader.fields(value));
     const max_step = transient.field("max_step").optional((value) => value.text());
+    const fast = transient.field("fast").optional((value) => value.boolean());
+    const fast_step = transient.field("fast_step").optional((value) => value.text());
     return {
       ...(record === undefined ? {} : { record }),
       ...(ticked === undefined ? {} : { ticked }),
       ...(fields === undefined ? {} : { fields }),
       analysis: json.field("analysis").choice(ANALYSES),
       temperature: texts(json, "temperature"),
-      transient: { stop: texts(transient, "stop"), ...(max_step === undefined ? {} : { max_step }) },
+      transient: {
+        stop: texts(transient, "stop"),
+        ...(max_step === undefined ? {} : { max_step }),
+        ...(fast === undefined ? {} : { fast }),
+        ...(fast_step === undefined ? {} : { fast_step }),
+      },
       ac: { from: texts(ac, "from"), to: texts(ac, "to"), per_decade: texts(ac, "per_decade") },
       dc: { sweep: texts(dc, "sweep"), from: texts(dc, "from"), to: texts(dc, "to"), step: texts(dc, "step") },
     };

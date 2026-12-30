@@ -99,6 +99,12 @@ export function PlotView(props: {
   useEffect(() => {
     studio.hover.seeing(card, { frames, panes, data, analysis: summary.analysis, plot });
   }, [studio, card, frames, panes, data, summary.analysis, plot]);
+  useEffect(
+    () => () => {
+      studio.hover.gone(card);
+    },
+    [studio, card],
+  );
   return (
     <div className="plot-column">
       <div className="plot-head drawn">

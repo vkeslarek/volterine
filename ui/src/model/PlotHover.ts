@@ -72,6 +72,16 @@ export class PlotHover {
     return this.hand !== undefined && this.hand[0] === across && this.hand[1] === down;
   }
 
+  /** What each plot on the board shows now. */
+  public seen(): Iterable<PlotSight> {
+    return this.sights.values();
+  }
+
+  /** Takes that the plot `card` is on the board no more. */
+  public gone(card: number): void {
+    this.sights.delete(card);
+  }
+
   /**
    * Takes what the plot `card` shows. When it takes another size under the pointer, as when the readings open beside
    * it, the pointer keeps its share of the frame: the next key acts on what was pointed at.

@@ -1,0 +1,42 @@
+import { useStudio, useView } from "../hooks/useStudio";
+import type { RunSettings } from "../model/Design";
+import { Fast } from "../model/Fast";
+import { FastSwitch } from "./FastSwitch";
+import { TextField } from "./TextField";
+
+/** The choice of a fast transient and, when it is fast, its smallest detail with what that costs. */
+export function FastFields(props: { settings: RunSettings }) {
+  const studio = useStudio();
+  const fast = useView((state) => state.fast);
+  const { settings } = props;
+  return (
+    <>
+      <FastSwitch settings={settings} />
+      {Fast.chosen(settings) ? (
+        <>
+          <TextField
+            label="smallest detail (s)"
+            value={settings.transient.fast_step ?? ""}
+            placeholder={fast?.shown}
+            hint="Nothing shorter is drawn."
+            fault={fast?.problem}
+            commit={(fast_step) => {
+              studio.runner.settings({ transient: { ...settings.transient, fast_step } });
+            }}
+          />
+          {fast === undefined ? null : (
+            <p className="hint">
+              {settings.transient.fast_step ? `${fast.shown}. ` : ""}
+              {Fast.loses(fast.step)}
+            </p>
+          )}
+          {fast?.warnings.map((each) => (
+            <p key={each} className="note">
+              {each}
+            </p>
+          ))}
+        </>
+      ) : null}
+    </>
+  );
+}

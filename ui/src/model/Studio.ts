@@ -1,5 +1,6 @@
 /** The studio: the state and everything that changes it. */
 
+import { Fast } from "./Fast";
 import { Edits } from "./Edits";
 import { TableEntry } from "./TableEntry";
 import { TableFiles } from "./TableFiles";
@@ -60,7 +61,9 @@ export class Studio {
     this.tables = new TableFiles(this.store, backend);
     this.entries = new TableEntry(this.store, this.tables, edits);
     this.pointing = new Pointing(this.store, this.editing, this.results);
-    this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing);
+    this.runner = new Runner(this.store, backend, this.projects, this.results, this.editing, () =>
+      Fast.columns(this.hover.seen(), typeof window === "undefined" ? 1 : window.devicePixelRatio),
+    );
     this.keyboard = new Keyboard(this.store, this.editing, this.pointing, {
       save: () => {
         void this.projects.save();
@@ -73,6 +76,12 @@ export class Studio {
       },
       results: this.results,
       plot: this.hover,
+      hurry: () => {
+        const run = this.store.tab()?.design.run;
+        if (run !== undefined) {
+          this.runner.hurry(!Fast.chosen(run));
+        }
+      },
     });
   }
 }

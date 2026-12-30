@@ -17,6 +17,7 @@ import { useStudio, useView } from "../hooks/useStudio";
 import { States, THEMES } from "../model/State";
 import { TOOLS } from "../model/Tool";
 import { BarButton } from "./BarButton";
+import { FastSwitch } from "./FastSwitch";
 import { ValuesSwitch } from "./ValuesSwitch";
 
 /** The icon of each choice of colours. */
@@ -101,6 +102,7 @@ export function TopBar() {
       />
       <span className="divider" />
       <BarButton icon={Play} label="Run" primary off={closed} act={() => void studio.runner.open()} />
+      <FastSwitch settings={tab?.design.run} />
       <span className="divider" />
       <ValuesSwitch off={closed} />
       <span className="spring" />

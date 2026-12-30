@@ -425,7 +425,10 @@ impl Application {
         let step = TimeStep::of(design, catalog, stop);
         let stimulus = Stimulus::missing(design, catalog);
         let typed = Quantity::read(&design.run.transient.fast_step).map(|quantity| quantity.value());
-        let fast = (stop > 0.0).then(|| FastDetail::of(design, catalog, stop, typed, columns));
+        let fast = (stop > 0.0).then(|| {
+            let detail = FastDetail::of(design, catalog, stop, typed, columns);
+            detail.refusing(&design.run.transient.fast_step)
+        });
         Ok(json!({ "forms": forms, "step": step, "stimulus": stimulus, "fast": fast }))
     }
 

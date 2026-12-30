@@ -25,6 +25,8 @@ pub struct FastDetail {
     pub shown: String,
     /// The sources with a pulse, or a gap between two, that is shorter than the detail.
     pub warnings: Vec<String>,
+    /// Why what is typed in the field cannot be the detail.
+    pub problem: Option<String>,
 }
 
 /// The largest step of a run, and what says so.
@@ -72,7 +74,12 @@ impl FastDetail {
             let step = largest.step;
             let shown = format!("held at {} by {}", Quantity::said(step, "s"), largest.from);
             let warnings = FastDetail::short(design, catalog, step);
-            return FastDetail { step, shown, warnings };
+            return FastDetail {
+                step,
+                shown,
+                warnings,
+                problem: None,
+            };
         }
         let origin = match (asked, columns) {
             (Some(_), _) => "as typed",
@@ -85,7 +92,16 @@ impl FastDetail {
             step: wanted,
             shown,
             warnings,
+            problem: None,
         }
+    }
+
+    /// The same, told why `typed`, when something is, cannot be the detail.
+    pub fn refusing(self, typed: &str) -> FastDetail {
+        let typed = typed.trim();
+        let time = Quantity::read(typed).is_some_and(|quantity| quantity.value() > 0.0);
+        let problem = (!typed.is_empty() && !time).then(|| format!("`{typed}` is not a time longer than nothing"));
+        FastDetail { problem, ..self }
     }
 
     /// What is told of each source of `design` two of whose edges lie, start of the one to end of the next, within less
