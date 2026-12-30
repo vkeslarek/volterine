@@ -73,6 +73,23 @@ export interface Picture {
   readonly mark?: string | undefined;
 }
 
+/** Where the mark of a picture is written. */
+export class Corners {
+  /**
+   * The right end and the top of the mark in each pane of curves, inside its frame; of a picture of logic tracks alone,
+   * over the first of them.
+   */
+  public static of({ mark, panes }: Picture): readonly (readonly [number, number])[] {
+    if (mark === undefined) {
+      return [];
+    }
+    const curved = panes.filter((pane) => pane.track === undefined);
+    return curved.length > 0
+      ? curved.map(({ box }) => [box.left + box.width - 4, box.top + 3])
+      : panes.slice(0, 1).map(({ box }) => [box.left + box.width - 4, box.top - 14]);
+  }
+}
+
 /** Puts pictures on the screen. */
 export interface Renderer {
   /** Draws `picture`, replacing what was drawn. */

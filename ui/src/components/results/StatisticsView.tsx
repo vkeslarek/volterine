@@ -4,6 +4,7 @@ import { useStudio } from "../../hooks/useStudio";
 import { useStatistics } from "../../hooks/useStatistics";
 import { useSubjects } from "../../hooks/useSubjects";
 import { Board, type Card } from "../../model/Board";
+import { FastWords } from "../../model/FastWords";
 import { Legend } from "../../model/Legend";
 import { Quantity } from "../../model/Quantity";
 import type { ResultSummary } from "../../model/ResultAnswers";
@@ -34,6 +35,11 @@ export function StatisticsView(props: { summary: ResultSummary; card: Card; lack
       <div className="plot-head">
         <PlotLegend summary={summary} plot={card} lacking={props.lacking} values />
         <span className="hint">{between ? "between A and B" : "whole run"}</span>
+        {summary.fast === undefined ? null : (
+          <span className="hint" title={FastWords.from(summary.fast)}>
+            {FastWords.badge(summary.fast)}
+          </span>
+        )}
         {card.kind === "histogram" ? (
           <>
             <BarButton

@@ -4,7 +4,7 @@
  */
 
 import type { AxisScale } from "./AxisScale";
-import type { Box, PanePicture, Picture, Renderer, SidePicture } from "./Picture";
+import { Corners, type Box, type PanePicture, type Picture, type Renderer, type SidePicture } from "./Picture";
 import { Polyline, type Dot } from "./Polyline";
 import { Raster } from "./Raster";
 import type { Samples } from "./Trace";
@@ -53,21 +53,20 @@ export class CanvasRenderer implements Renderer {
     for (const pane of picture.panes) {
       this.stroked(over, pane);
       this.track(over, picture, pane);
-      this.corner(over, picture, pane);
     }
+    this.corners(over, picture);
     this.tell(picture);
   }
 
-  /** What is written in the corner of a pane. */
-  private corner(context: CanvasRenderingContext2D, { mark, ink }: Picture, { box, track }: PanePicture): void {
-    if (mark === undefined || track !== undefined) {
-      return;
-    }
-    context.font = ink.font;
-    context.fillStyle = ink.text;
+  /** The mark of the picture, in its corners. */
+  private corners(context: CanvasRenderingContext2D, picture: Picture): void {
+    context.font = picture.ink.font;
+    context.fillStyle = picture.ink.text;
     context.textAlign = "right";
     context.textBaseline = "top";
-    context.fillText(mark, box.left + box.width - 4, box.top + 3);
+    for (const [right, top] of Corners.of(picture)) {
+      context.fillText(picture.mark ?? "", right, top);
+    }
   }
 
   /** The name of a track and what is drawn of it beside the line of a bit. */

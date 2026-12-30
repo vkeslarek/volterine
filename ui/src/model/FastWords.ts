@@ -68,6 +68,11 @@ export class FastWords {
     return `from a fast run, smallest detail ${Quantity.written(step, "s")}`;
   }
 
+  /** `scale` as the title of the times of numbers taken out, which says that the run was fast. */
+  public static scale(scale: string, mark: FastMark | undefined): string {
+    return mark === undefined ? scale : `${scale} (fast run, smallest detail ${mark.step.toExponential()} s)`;
+  }
+
   /** `value` as a number of the result `mark` is of is written: with `~` when the run was fast. */
   public static about(value: string, mark: FastMark | undefined): string {
     return mark === undefined || value === "—" ? value : `~${value}`;
