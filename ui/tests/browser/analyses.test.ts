@@ -99,7 +99,7 @@ describe("the analyses of the catalog", () => {
     await expect.poll(() => bench.results.getByRole("tab").count(), LONG).toBe(3);
     await expect.poll(() => bench.results.locator(".run-state.failed").count(), LONG).toBe(1);
     await expect
-      .poll(() => bench.results.getByRole("tab").allInnerTexts())
+      .poll(() => bench.results.getByRole("tab").allTextContents())
       .toEqual(["AC 1", "Noise 1", "Sensitivity 1"]);
     expect(await bench.results.innerText()).toContain("No source of the drawing repeats");
     await bench.results.getByRole("tab", { name: "Noise" }).click();

@@ -1,17 +1,15 @@
 import { useBoardView } from "../../hooks/useBoardView";
-import { useView } from "../../hooks/useStudio";
 import { Board } from "../../model/Board";
 import { Fronts } from "../../model/Fronts";
 import { Results } from "../../model/Results";
 import type { Drawn } from "../../model/State";
 import { PlotCard } from "./PlotCard";
 
-/** The plots on twelve columns: under the sheet those of the analysis in view, over the whole window all of them. */
+/** The plots of the analysis in view on twelve columns. */
 export function BoardGrid(props: { tab: Drawn }) {
-  const full = useView((state) => state.results.full);
   const { tab } = props;
   const { board, shown } = tab.results;
-  const cards = Board.landing(board, full ? undefined : shown);
+  const cards = Board.landing(board, shown);
   const view = useBoardView(board);
   const current = Results.plot(tab)?.id;
   // A plot alone takes what room there is; several keep a height that reads, and the board scrolls.

@@ -174,4 +174,30 @@ describe("the look of the interface", () => {
     expect((await name.boundingBox())?.y).toBe(before?.y);
     await bench.page.keyboard.press("Escape");
   });
+
+  it("keeps the results head one row, the front tab in sight, and a clock only where there is time", async () => {
+    await bench.newProject("tabbed");
+    await bench.lowPass("Sine voltage");
+    await bench.run("Transient");
+    const head = bench.page.locator(".results-head");
+    const clock = bench.results.getByLabel("Simulated time");
+    expect(await clock.count()).toBe(1);
+    const height = (await head.boundingBox())?.height;
+    await bench.run("AC");
+    await bench.run("Operating point");
+    expect(await clock.count()).toBe(0);
+    await bench.page.setViewportSize({ width: 640, height: 700 });
+    const front = bench.results.getByRole("tab", { selected: true });
+    await expect
+      .poll(() =>
+        front.evaluate((tab) => {
+          const row = tab.closest("[role=tablist]")?.getBoundingClientRect();
+          const at = tab.getBoundingClientRect();
+          return row !== undefined && at.left >= row.left - 1 && at.right <= row.right + 1;
+        }),
+      )
+      .toBe(true);
+    expect((await head.boundingBox())?.height).toBe(height);
+    await bench.page.setViewportSize({ width: 1360, height: 860 });
+  });
 });

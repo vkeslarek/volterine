@@ -293,12 +293,12 @@ describe("the results area", () => {
   it("keeps a tab for each run, closes and brings back one, and makes none that is there already", async () => {
     await Area.ran("rowed");
     const tabs = bench.results.getByRole("tablist", { name: "Results" }).getByRole("tab");
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 1"]);
     // The same circuit and settings: no second result, unless it is asked for.
     await bench.page.keyboard.press("Control+Enter");
     await bench.results.getByRole("status").filter({ hasText: "Same circuit and settings" }).waitFor();
     await bench.results.getByRole("button", { name: "Run anyway" }).click();
-    await expect.poll(() => tabs.allInnerTexts(), LONG).toEqual(["Transient 1", "Transient 2"]);
+    await expect.poll(() => tabs.allTextContents(), LONG).toEqual(["Transient 1", "Transient 2"]);
     // In a row too narrow for them the one in front is in sight.
     const row = bench.results.getByRole("tablist", { name: "Results" });
     await row.evaluate((element) => {
@@ -316,15 +316,15 @@ describe("the results area", () => {
     await row.evaluate((element) => element.style.removeProperty("width"));
     await tabs.first().click();
     await bench.results.getByRole("button", { name: "Close Transient 1" }).click();
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 2"]);
     await bench.results.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1", "Transient 2"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 1", "Transient 2"]);
     await tabs.first().dblclick();
     await bench.results.getByLabel("Name of the result").fill("first try");
     await bench.page.keyboard.press("Enter");
     await expect.poll(() => tabs.first().innerText()).toBe("first try");
     await tabs.last().click({ button: "right" });
     await bench.results.getByRole("menuitem", { name: "Close the others" }).click();
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 2"]);
   });
 });

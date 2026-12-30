@@ -14,6 +14,7 @@ export function ResultTab(props: { summary: ResultSummary; front: boolean; menu:
   const seen = useInSight<HTMLSpanElement>(front);
   const [typed, setTyped] = useState<string>();
   const title = ResultRow.title(summary);
+  const [stem, number] = ResultRow.parted(title);
   const close = () => void studio.closing.close([summary.run]);
   const named = () => {
     if (typed !== undefined && typed !== title) {
@@ -48,7 +49,8 @@ export function ResultTab(props: { summary: ResultSummary; front: boolean; menu:
             setTyped(title);
           }}
         >
-          {title}
+          <span className="name">{stem}</span>
+          {number === "" ? null : <span>{number}</span>}
         </button>
       ) : (
         <input

@@ -33,12 +33,11 @@ export function ResultsArea() {
   const summary = instrument ? undefined : Results.shown(tab);
   const readable = summary !== undefined && summary.gone === undefined;
   const op = summary?.analysis === "op";
-  // The board stands for every analysis that has curves, and over the whole window for all the plots it holds.
+  // The board stands for every analysis that has curves.
   const boarded =
     !instrument &&
     !op &&
-    (tab.results.board.cards.some((card) => area.full || card.analysis === summary?.analysis) ||
-      (summary?.signals.length ?? 0) > 0);
+    (tab.results.board.cards.some((card) => card.analysis === summary?.analysis) || (summary?.signals.length ?? 0) > 0);
   return (
     <section
       className="results"

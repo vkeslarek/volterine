@@ -86,7 +86,11 @@ describe("the row of tabs of the results", () => {
     expect(ResultRow.neighbour(list, ["10"], "10")?.run).toBe("3");
     expect(ResultRow.neighbour(list, ["2"], "3")).toBeUndefined();
     expect(ResultRow.older(list)).toEqual(["3"]);
-    expect(ResultRow.total(list)).toEqual({ words: "3 results · 3 GB", much: true });
+    expect(ResultRow.much(list)).toBe(true);
+    expect([ResultRow.parted("Transient 12"), ResultRow.parted("ripple")]).toEqual([
+      ["Transient ", "12"],
+      ["ripple", ""],
+    ]);
   });
 });
 

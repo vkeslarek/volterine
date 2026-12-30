@@ -1795,6 +1795,8 @@ progress:indeterminate::-webkit-progress-bar {
 }
 
 .results-about {
+  flex-shrink: 4;
+  min-width: 12ch;
   color: var(--muted);
   overflow: hidden;
   white-space: nowrap;
@@ -3462,6 +3464,7 @@ rect.mark.terminal {
   min-width: 0;
 }
 
+/* One row: the tabs give up letters down to nine before the row scrolls, by the wheel and with no bar. */
 .result-tabs {
   display: flex;
   gap: var(--s1);
@@ -3469,9 +3472,18 @@ rect.mark.terminal {
   overflow-x: auto;
 }
 
+.result-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.result-tabs > button {
+  flex: none;
+}
+
 .result-tab {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: calc(9ch + 2 * var(--s2) + var(--control-compact));
   align-items: center;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -3482,18 +3494,26 @@ rect.mark.terminal {
   border: 0;
 }
 
+.result-tab [role="tab"] {
+  min-width: 0;
+}
+
+.result-tab [role="tab"] {
+  gap: 0;
+}
+
+.result-tab .name {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
 .results-head .result-tab .result-close {
   color: var(--muted);
 }
 
 .result-tab input {
   width: 14ch;
-}
-
-.result-total {
-  color: var(--muted);
-  font-size: var(--text-small);
-  white-space: nowrap;
 }
 
 .closed-line {
