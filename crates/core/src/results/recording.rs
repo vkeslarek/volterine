@@ -307,7 +307,8 @@ impl ResultRecorder {
             self.manifest.state = ResultState::Stopped;
         }
         if self.writer.is_none() {
-            if failed {
+            // One that failed or was stopped before its first row made nothing: the result before it stays.
+            if failed || output.is_some_and(|output| output.stopped) {
                 return Ok(());
             }
             self.writer = Some(self.start()?);

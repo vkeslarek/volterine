@@ -11,7 +11,8 @@ import { RunWords } from "../../src/model/RunWords";
 import type { Run } from "../../src/model/State";
 import type { PlotSight } from "../../src/model/PlotHover";
 import { AxisScale } from "../../src/plot/AxisScale";
-import type { PanePicture } from "../../src/plot/Picture";
+import { CursorFacts } from "../../src/model/Readings";
+import { Corners, type PanePicture } from "../../src/plot/Picture";
 
 /** Boards of plots. */
 class Boards {
@@ -55,7 +56,7 @@ describe("the fast mode", () => {
     expect(Fast.set(fast, false)).toEqual(transient.transient);
     const read = DesignReader.read(new Json({ ...DesignReader.empty(), run: fast }));
     expect(read.run.transient).toEqual(fast.transient);
-    expect(Fast.loses(2e-6)).toBe("ringing faster than 40 µs a period is damped; edges are one step wide.");
+    expect(Fast.loses(2e-6)).toMatch(/^ringing faster than 40 µs a period is damped; .* the mean or the RMS /);
   });
 
   it("says of a fast result what Piperine counted, and that a run cut short gave no report", () => {
@@ -80,11 +81,16 @@ describe("the fast mode", () => {
       "3 pulses shorter than the fast step, first at 1 ms on ck.",
       "2 instants came closer together than 2 µs, the closest 500 ns apart: each such pair is drawn as one step.",
       "Top.ck stayed at one level for as little as 1 µs: a pulse shorter than the detail delivers the wrong energy.",
-      "What holds: every switching instant, duty and delay; averages; slow envelopes.",
+      "What holds: every switching instant, duty and delay; averages of voltages a capacitor smooths; slow envelopes.",
       `What does not: ${Fast.loses(2e-6)}`,
     ]);
     const cut: FastMark = { step: 2e-6, report: undefined, shortLevels: [] };
     expect(FastWords.sentences(cut)[0]).toBe("Piperine gave no report of this run: it did not get to its end.");
+    // What is taken out or read between the cursors says so too; how far apart the cursors stand is no number of the run.
+    expect(FastWords.scale("time (s)", mark)).toBe("time (s) (fast run, smallest detail 2e-6 s)");
+    const reading = { key: "", name: "", unit: "V", colour: 0, a: 1, b: 3, holdsA: true, holdsB: true };
+    const facts = CursorFacts.between(1e-3, 3e-3, "s", [reading], mark);
+    expect(facts.map((fact) => fact.text)).toEqual(["2 ms", "~2 V", "~1 kV/s", "500 Hz"]);
     expect([FastWords.about("5 V", mark), FastWords.about("—", mark), FastWords.about("5 V", undefined)]).toEqual([
       "~5 V",
       "—",
@@ -98,6 +104,11 @@ describe("the fast mode", () => {
     const picture = (span: number, fast?: FastMark) => PlotLayout.picture([Panes.of(span)], [1000, 100], 1, ink, fast);
     expect(picture(1e-4).mark).toBeUndefined();
     expect(picture(2e-3, mark).mark).toBe("Fast · 2 µs");
+    expect(Corners.of(picture(2e-3, mark))).toEqual([[996, 3]]);
+    // A picture of logic tracks alone says it too, over the first of them.
+    const track = { name: "ck", bits: 1, colour: "", trace: undefined, written: String };
+    const tracks = [{ ...Panes.of(2e-3), track }];
+    expect(Corners.of(PlotLayout.picture(tracks, [1000, 100], 1, ink, mark))).toEqual([[996, -14]]);
     expect(picture(2e-3, mark).panes[0]?.curves[0]?.marked).toBeUndefined();
     expect(picture(1e-4, mark).panes[0]?.curves[0]?.marked).toBe(true);
   });

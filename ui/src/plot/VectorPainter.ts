@@ -5,7 +5,15 @@
  */
 
 import type { AxisScale } from "./AxisScale";
-import type { Box, CurvePicture, PanePicture, Picture, Side, SidePicture } from "./Picture";
+import {
+  Corners,
+  type Box,
+  type CurvePicture,
+  type PanePicture,
+  type Picture,
+  type Side,
+  type SidePicture,
+} from "./Picture";
 import { Polyline, type Dot } from "./Polyline";
 import type { Columns } from "./Trace";
 import { Tracks } from "./Track";
@@ -75,11 +83,8 @@ export class VectorPainter {
     const { width, height } = VectorPainter.size(scene);
     const { text, font } = picture.ink;
     const panes = picture.panes.map((pane, place) => VectorPainter.pane(picture, pane, place));
-    const mark = picture.mark;
-    const corners = picture.panes.flatMap(({ box, track }) =>
-      mark === undefined || track !== undefined
-        ? []
-        : [VectorPainter.text(mark, box.left + box.width - 4, box.top + 13, "end", text)],
+    const corners = Corners.of(picture).map(([right, top]) =>
+      VectorPainter.text(picture.mark ?? "", right, top + 10, "end", text),
     );
     const head = LINE * VectorPainter.rows(scene);
     const notes = scene.notes.map((note, place) =>

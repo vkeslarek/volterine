@@ -1,6 +1,7 @@
 /** What the two cursors read, and what lies between them. */
 
 import type { Answered } from "./Computed";
+import { FastWords, type FastMark } from "./FastWords";
 import { Levels, type NumberForm } from "./Levels";
 import { NetValue } from "./NetValue";
 import { Quantity } from "./Quantity";
@@ -95,12 +96,16 @@ export class CursorFacts {
     return CursorFacts.isBare(unit) ? `${String(Number(slope.toPrecision(4)))} ${over}` : Quantity.written(slope, over);
   }
 
-  /** `Δx`, `Δy`, `Δy/Δx` and `1/Δx` between cursor A and cursor B, on the curves they stand on. */
+  /**
+   * `Δx`, `Δy`, `Δy/Δx` and `1/Δx` between cursor A and cursor B, on the curves they stand on; what is read of the curves
+   * is written as a number of a fast run when `fast` marks it.
+   */
   public static between(
     atA: number | undefined,
     atB: number | undefined,
     unit: string,
     readings: readonly CurveReading[],
+    fast?: FastMark,
   ): Fact[] {
     if (atA === undefined || atB === undefined) {
       return [];
@@ -113,8 +118,8 @@ export class CursorFacts {
     if (from !== undefined && to !== undefined && from.unit === to.unit && analog) {
       // A difference with a value that is not there, or is infinite, is no number.
       const rise = Number.isFinite(to.b - from.a) ? to.b - from.a : Number.NaN;
-      facts.push({ name: "Δy", text: CursorFacts.written(rise, from.unit) });
-      facts.push({ name: "Δy/Δx", text: CursorFacts.slope(rise, width, from.unit, unit) });
+      facts.push({ name: "Δy", text: FastWords.about(CursorFacts.written(rise, from.unit), fast) });
+      facts.push({ name: "Δy/Δx", text: FastWords.about(CursorFacts.slope(rise, width, from.unit, unit), fast) });
     }
     const inverse = unit === "s" ? "Hz" : unit === "Hz" ? "s" : "";
     facts.push({ name: "1/Δx", text: width === 0 ? "—" : Quantity.written(1 / Math.abs(width), inverse) });

@@ -116,7 +116,12 @@ export function PlotView(props: {
         <ExpressionAdder summary={summary} />
         <LetGoNote plot={plot} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
-        <ExportOfView summary={summary} plot={plot} directory={props.directory} scene={scene} />
+        <ExportOfView
+          summary={summary}
+          plot={followed === undefined ? plot : { ...plot, x: followed }}
+          directory={props.directory}
+          scene={scene}
+        />
         {summary.fast !== undefined && picture?.panes.some((pane) => pane.curves.some((curve) => curve.marked)) ? (
           <span className="hint fast-past">{FastWords.past(summary.fast)}</span>
         ) : null}

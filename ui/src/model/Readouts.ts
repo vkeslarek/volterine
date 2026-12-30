@@ -1,6 +1,7 @@
 /** What each curve of a plot reads at the two cursors. */
 
 import { Curves } from "./Curve";
+import { FastWords, type FastMark } from "./FastWords";
 import type { Cursor, PlotState } from "./Plot";
 import { PlotLayout, type Drawn, type Frame } from "./PlotLayout";
 import { CursorFacts, type CurveReading } from "./Readings";
@@ -13,13 +14,21 @@ export class Readouts {
   }
 
   /** The value of the curve a marker stands on, as the first pane of the plot writes it. */
-  public static marked(marker: Cursor, frames: readonly Frame[], values: ReadonlyMap<number, number>): string {
+  public static marked(
+    marker: Cursor,
+    frames: readonly Frame[],
+    values: ReadonlyMap<number, number>,
+    fast?: FastMark,
+  ): string {
     const drawn = frames.flatMap((frame) => frame.drawn).find((each) => Curves.same(each.curve, marker.curve));
     if (drawn === undefined) {
       return "—";
     }
     const value = PlotLayout.shown(drawn.shownAs, values.get(drawn.column) ?? Number.NaN);
-    return CursorFacts.read(value, { unit: drawn.unit, ...Readouts.level(drawn) });
+    const level = Readouts.level(drawn);
+    const written = CursorFacts.read(value, { unit: drawn.unit, ...level });
+    // A logic level is read at an instant a fast run lands on: it is no number that was not checked.
+    return "level" in level ? written : FastWords.about(written, fast);
   }
 
   /** A reading for each curve of each pane, from the values by column at cursor A and at cursor B. */

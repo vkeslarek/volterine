@@ -114,7 +114,7 @@ export function CursorReadout(props: {
           <EdgeSteps plot={plot} frames={props.frames} />
           <InstantChanges summary={summary} plot={plot} frames={props.frames} />
           <dl>
-            {CursorFacts.between(plot.a?.at, plot.b?.at, unit, readings).map((fact) => (
+            {CursorFacts.between(plot.a?.at, plot.b?.at, unit, readings, summary.fast).map((fact) => (
               <div key={fact.name}>
                 <dt>{fact.name}</dt>
                 <dd>{fact.text}</dd>

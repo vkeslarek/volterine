@@ -11,15 +11,16 @@ export const ValueMarks = memo(function ValueMarks(props: { sheet: Sheet; shown:
   }
   return (
     <g className={written.stale ? "sheet-values stale" : "sheet-values"}>
-      {written.values.map(({ key, measures, colour, stale, text, at }) =>
+      {written.values.map(({ key, measures, colour, stale, text, told, at }) =>
         at === undefined ? null : (
           <text
             key={key}
-            className={`sheet-value ${measures} ${colour ?? ""}${stale === true ? " stale" : ""}`}
+            className={`sheet-value ${measures} ${colour ?? ""}${stale === true ? " stale" : ""}${told === undefined ? "" : " told"}`}
             x={at.x}
             y={at.y}
             data-value={key}
           >
+            {told === undefined ? null : <title>{told}</title>}
             {text}
           </text>
         ),

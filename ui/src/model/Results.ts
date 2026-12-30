@@ -31,6 +31,7 @@ import {
 import { Scattering } from "./Scattering";
 import { Sheet } from "./Sheet";
 import { Statistical, type Statistics } from "./Statistics";
+import { FastWords } from "./FastWords";
 import { States, type Area, type ResultsView, type State, type Drawn } from "./State";
 import type { Store } from "./Store";
 import { Table, type TableColumn } from "./Table";
@@ -612,7 +613,7 @@ export class Results {
       const asked = columns.map((column) => column.column);
       const rows = await this.rows(this.store.get().active, summary, asked, first, count);
       const scale = `${summary.scale?.name ?? "x"} (${summary.scale?.unit ?? ""})`;
-      await navigator.clipboard.writeText(Table.copied(scale, columns, rows));
+      await navigator.clipboard.writeText(Table.copied(FastWords.scale(scale, summary.fast), columns, rows));
       const copied = rows[0]?.length ?? 0;
       this.tell(
         copied < count
@@ -767,12 +768,13 @@ export class Results {
     return { summary, data: results?.operating, ended: Results.ended(results?.list ?? []) };
   }
 
-  /** The run in time or sweep that was done last or goes now: a run is named by the time it began. */
+  /** The run in time or sweep that was done last, or the run in time that goes or was stopped: a run is named by the time it began. */
   private static ended(list: readonly ResultSummary[]): ResultSummary | undefined {
     const done = list.filter(
       (each) =>
         (each.analysis === "transient" || each.analysis === "dc") &&
-        (each.state === "done" || (each.analysis === "transient" && each.state === "running")) &&
+        (each.state === "done" ||
+          (each.analysis === "transient" && (each.state === "running" || each.state === "stopped"))) &&
         each.gone === undefined &&
         !each.superseded,
     );
