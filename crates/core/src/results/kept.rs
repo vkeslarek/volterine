@@ -9,6 +9,7 @@ use crate::piperine::RunOrder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
+use crate::results::store::ResultStore;
 
 /// The folder, among the results, that holds those just closed, until they are let go.
 const CLOSED: &str = "closed";
@@ -44,10 +45,13 @@ impl<'project> KeptResults<'project> {
             .map(|entry| (entry.path(), entry.file_name()))
     }
 
-    /// The runs of the folder `folder`, when it holds a result.
-    fn run_of(folder: &Path) -> Option<String> {
-        let manifest = Manifest::read(&ResultFolder::within(folder.to_path_buf())).ok()??;
-        Some(manifest.run)
+    /// The run of the result in `folder`; of one that cannot be read, the name of the folder, so that it can be closed.
+    pub(crate) fn run_of(folder: &Path) -> String {
+        let manifest = Manifest::read(&ResultFolder::within(folder.to_path_buf()));
+        manifest.ok().flatten().map_or_else(
+            || folder.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            |manifest| manifest.run,
+        )
     }
 
     /// Sets aside the results of the runs `runs`, after letting go of those set aside before.
@@ -57,10 +61,8 @@ impl<'project> KeptResults<'project> {
         let closed = root.join(CLOSED);
         std::fs::create_dir_all(&closed).map_err(|error| Refusal::file(&closed, &error))?;
         for (folder, name) in KeptResults::folders(&root) {
-            if name != CLOSED
-                && name != ResultFolder::LIVE
-                && KeptResults::run_of(&folder).is_some_and(|run| runs.contains(&run))
-            {
+            if name != CLOSED && name != ResultFolder::LIVE && runs.contains(&KeptResults::run_of(&folder)) {
+                ResultFolder::count(&root, &name.to_string_lossy()).map_err(|error| Refusal::file(&root, &error))?;
                 std::fs::rename(&folder, closed.join(name)).map_err(|error| Refusal::file(&folder, &error))?;
             }
         }
@@ -109,7 +111,9 @@ impl<'project> KeptResults<'project> {
                 && manifest.order.same_settings(order)
                 && manifest.order.fast_step == order.fast_step
                 && KeptResults::holds(&manifest, &recording.signals);
-            (whole && same).then_some(manifest.run)
+            // One whose files are gone or damaged shows nothing: it stands for no run.
+            let opens = whole && same && ResultStore::open(&folder, manifest.clone()).is_ok();
+            opens.then_some(manifest.run)
         })
     }
 

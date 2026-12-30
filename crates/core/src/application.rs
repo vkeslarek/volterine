@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -78,6 +79,9 @@ struct Asked {
     /// Whether no run is made when a result is what it would make.
     unless_same: bool,
 }
+
+/// The most open files asked of the system.
+const MOST_FILES: u64 = 65_536;
 
 /// The arguments of the commands.
 #[derive(Debug, Default, Deserialize)]
@@ -201,6 +205,7 @@ pub struct Application {
 impl Application {
     /// An application whose jobs are done by `worker` called with `arguments`; the catalog starts to be read.
     pub fn new(worker: PathBuf, arguments: Vec<String>) -> Application {
+        Application::allow_files();
         let catalog: Arc<OnceLock<Result<Catalog, Refusal>>> = Arc::default();
         let background = Arc::clone(&catalog);
         std::thread::spawn(move || {
@@ -215,6 +220,23 @@ impl Application {
             results: ResultReader::default(),
             disk_floor: crate::results::recording::DISK_FLOOR,
             sample: None,
+        }
+    }
+
+    /// Asks the system for as many open files as it lets this process have: a result being looked at holds six for each of
+    /// its signals, and a desktop starts its programs with 1024.
+    fn allow_files() {
+        let limit = getrlimit(Resource::Nofile);
+        let wanted = limit.maximum.map_or(MOST_FILES, |most| most.min(MOST_FILES));
+        if limit.current.is_some_and(|current| current < wanted) {
+            // Where it is refused, the limit there is stands.
+            let _refused = setrlimit(
+                Resource::Nofile,
+                Rlimit {
+                    current: Some(wanted),
+                    ..limit
+                },
+            );
         }
     }
 
@@ -269,13 +291,11 @@ impl Application {
             "table_file" => self.table_file(arguments),
             "read_numbers" => self.read_numbers(arguments),
             "create_project" => self.create_project(arguments),
-            "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
+            "open_project" => self.open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
             "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?, arguments.columns),
-            "close_results" | "restore_results" | "drop_closed" | "rename_result" => {
-                Application::kept_results(name, arguments)
-            }
+            "close_results" | "restore_results" | "drop_closed" | "rename_result" => self.kept_results(name, arguments),
             "settings_faults" => self.settings_faults(
                 Arguments::need(arguments.design, "design")?,
                 &arguments.analyses,
@@ -384,11 +404,11 @@ impl Application {
         let parent = Arguments::folder(arguments.parent, "parent")?;
         let name = Arguments::need(arguments.name, "name")?;
         let folder = ProjectFolder::create(&parent, &name)?;
-        Application::open_project(&folder.directory)
+        self.open_project(&folder.directory)
     }
 
     /// The design of the folder at `directory`.
-    fn open_project(directory: &Path) -> Result<Value, Refusal> {
+    fn open_project(&self, directory: &Path) -> Result<Value, Refusal> {
         let directory = directory
             .canonicalize()
             .map_err(|error| Refusal::file(directory, &error))?;
@@ -400,6 +420,14 @@ impl Application {
             )));
         }
         let design = folder.read()?;
+        // A window closed on a live run, or before the time to take a closing back was over, left their files here.
+        let runs = |context: &JobContext| {
+            let project = context.run.as_ref().map(|(project, _)| project);
+            project == Some(&folder.directory)
+        };
+        if !self.contexts().values().any(runs) {
+            Application::let_go(&folder.directory)?;
+        }
         // A board that cannot be read is said, and the project opens without it.
         let (board, fault, newer) = match folder.board() {
             Ok(board) => (board, None, false),
@@ -505,13 +533,20 @@ impl Application {
 
     /// Does with the results of a project what `command` says: closes those of `runs`, brings back those closed last,
     /// removes their files, or names one.
-    fn kept_results(command: &str, arguments: Arguments) -> Result<Value, Refusal> {
+    fn kept_results(&self, command: &str, arguments: Arguments) -> Result<Value, Refusal> {
         let directory = Arguments::folder(arguments.directory, "directory")?;
         let kept = KeptResults::of(&directory);
         match command {
-            "close_results" => kept.close(&arguments.runs)?,
+            // What was closed before goes now; what is closed now may be brought back, and is held until then.
+            "close_results" => {
+                self.results.forget(&directory, false);
+                kept.close(&arguments.runs)?;
+            }
             "restore_results" => kept.restore()?,
-            "drop_closed" => kept.let_go()?,
+            "drop_closed" => {
+                kept.let_go()?;
+                self.results.forget(&directory, false);
+            }
             _ => {
                 let analysis = Arguments::need(arguments.analysis, "analysis")?;
                 let run = Arguments::need(arguments.run, "run")?;
@@ -575,7 +610,10 @@ impl Application {
             .values()
             .any(|context| context.live && context.run.as_ref().is_some_and(|(project, _)| *project == directory));
         let alive = self.running(&directory).iter().any(|each| each == ResultFolder::LIVE);
-        let live = ran_live.then(|| self.results.live(&directory, alive)).flatten();
+        let live = match ran_live {
+            true => self.results.live(&directory, &design, self.catalog()?, alive),
+            false => None,
+        };
         Ok(json!({ "results": Application::answer(&found)?, "live": Application::answer(&live)? }))
     }
 
@@ -701,12 +739,19 @@ impl Application {
         let directory = Arguments::folder(arguments.directory, "directory")?;
         self.stop_runs(&directory)?;
         self.end_readings(&mut self.readings(), &directory);
-        KeptResults::of(&directory).let_go()?;
-        // A live run is not kept as a result of the project.
-        let folder = ResultFolder::base(&directory, ResultFolder::LIVE);
+        self.results.forget(&directory, true);
+        Application::let_go(&directory)?;
+        Ok(json!({}))
+    }
+
+    /// Removes the files of the results closed last and of the live run of the project at `directory`: a live run is not
+    /// kept as a result of the project.
+    fn let_go(directory: &Path) -> Result<(), Refusal> {
+        KeptResults::of(directory).let_go()?;
+        let folder = ResultFolder::base(directory, ResultFolder::LIVE);
         match std::fs::remove_dir_all(&folder) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Refusal::file(&folder, &error)),
-            _ => Ok(json!({})),
+            _ => Ok(()),
         }
     }
 

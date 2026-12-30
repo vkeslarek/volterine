@@ -444,7 +444,7 @@ fn the_results_of_one_analysis_are_listed_by_their_numbers_and_an_old_folder_is_
         make(&base, number);
     }
     let arguments = json!({ "directory": directory, "design": LowPass::design() });
-    let listed = Bench::call(Bench::application(), "results", arguments);
+    let listed = Bench::call(Bench::application(), "results", arguments.clone());
     let numbers: Vec<Option<u64>> = listed["results"]
         .as_array()
         .expect("results")
@@ -452,10 +452,49 @@ fn the_results_of_one_analysis_are_listed_by_their_numbers_and_an_old_folder_is_
         .map(|result| result["number"].as_u64())
         .collect();
     assert_eq!(numbers, [Some(1), Some(2), Some(3)], "{listed}");
-    // A number is never given twice, also when its result is gone.
-    std::fs::remove_dir_all(ResultFolder::base(directory, "transient")).expect("removed");
+    // A list alone keeps no file open: a project may hold hundreds of results.
+    let open = std::fs::read_dir("/proc/self/fd").expect("the open files").flatten();
+    let held = open.filter_map(|each| std::fs::read_link(each.path()).ok());
+    assert_eq!(held.filter(|path| path.starts_with(directory)).count(), 0);
+    // One that cannot be read hides no other, and is closed as any.
+    std::fs::write(ResultFolder::root(directory).join("transient-3/result.json"), "{").expect("damaged");
+    let listed = Bench::call(Bench::application(), "results", arguments.clone());
+    let [first, .., damaged] = listed["results"].as_array().expect("results").as_slice() else {
+        panic!("{listed}");
+    };
+    assert!(damaged["gone"].is_string(), "{listed}");
+    let run = &first["run"];
+    let export = json!({ "directory": directory, "analysis": "transient", "run": run, "scale": "t", "columns": [] });
+    assert_eq!(
+        Bench::call(Bench::application(), "export_csv", export)["text"],
+        "t\n0\n"
+    );
+    // A number is never given twice, also when its result is gone: not that of the old folder either.
+    let runs: Vec<&Value> = listed["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|each| &each["run"])
+        .collect();
+    Bench::call(
+        Bench::application(),
+        "close_results",
+        json!({ "directory": directory, "runs": runs }),
+    );
+    assert_eq!(
+        Bench::call(Bench::application(), "results", arguments)["results"],
+        json!([])
+    );
     let (number, _) = ResultFolder::next(directory, "transient").expect("a number");
     assert_eq!(number, 4);
+    let old = ResultFolder::root(directory).join("ac");
+    std::fs::create_dir_all(&old).expect("a folder");
+    Bench::call(
+        Bench::application(),
+        "close_results",
+        json!({ "directory": directory, "runs": ["ac"] }),
+    );
+    assert_eq!(ResultFolder::next(directory, "ac").expect("a number").0, 2);
 }
 
 #[test]
@@ -484,10 +523,23 @@ fn a_closed_result_can_be_brought_back_until_the_next_is_closed_and_the_same_run
     assert_eq!(listed(), Vec::<Value>::new());
     call("restore_results", json!({ "directory": directory }));
     assert_eq!(listed()[0]["run"], first["run"]);
+    // One that lost a file stands for no run: a new one is made.
+    std::fs::remove_file(ResultFolder::column(
+        &ResultFolder::of(Path::new(&directory), "transient"),
+        0,
+    ))
+    .expect("removed");
+    assert!(listed()[0]["gone"].is_string());
+    let made = call("start_run", json!({ "directory": directory, "unlessSame": true }));
+    assert!(made["job"].is_u64(), "{made}");
+    call("close_project", json!({ "directory": directory }));
     call("close_results", close);
     call("close_results", json!({ "directory": directory, "runs": [] }));
     call("restore_results", json!({ "directory": directory }));
-    assert_eq!(listed(), Vec::<Value>::new(), "gone at the next closing");
+    assert!(
+        listed().iter().all(|each| each["run"] != first["run"]),
+        "gone at the next closing"
+    );
 }
 
 #[test]
