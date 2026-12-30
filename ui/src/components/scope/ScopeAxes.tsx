@@ -1,4 +1,3 @@
-import { Quantity } from "../../model/Quantity";
 import { DIVISIONS, Scope, type ChannelScale, type Screen } from "../../model/Scope";
 
 /** The values of the channel the trigger watches, at every other line of the graticule; the wheel changes its units. */
@@ -19,9 +18,11 @@ export function ScopeValues(props: {
     >
       {scale === undefined
         ? null
-        : Array.from({ length: DIVISIONS.up / 2 + 1 }, (_, place) => (
-            <span key={place}>{Quantity.written(Scope.value(scale, place * 2), unit, 3)}</span>
-          ))}
+        : Scope.labels(
+            Array.from({ length: DIVISIONS.up / 2 + 1 }, (_, place) => Scope.value(scale, place * 2)),
+            2 * scale.per,
+            unit,
+          ).map((label, place) => <span key={place}>{label}</span>)}
     </div>
   );
 }
@@ -36,14 +37,7 @@ export function ScopeTimes(props: { screen: Screen | undefined; step: (direction
         step(event.deltaY > 0 ? 1 : -1);
       }}
     >
-      {screen === undefined
-        ? null
-        : Array.from({ length: DIVISIONS.across / 2 + 1 }, (_, place) => {
-            const at = screen.from + ((screen.to - screen.from) * place * 2) / DIVISIONS.across;
-            const from = at - (screen.fired ?? screen.to);
-            const wide = screen.to - screen.from;
-            return <span key={place}>{Quantity.written(Math.abs(from) < wide / 1000 ? 0 : from, "s", 3)}</span>;
-          })}
+      {screen === undefined ? null : Scope.times(screen).map((label, place) => <span key={place}>{label}</span>)}
     </div>
   );
 }

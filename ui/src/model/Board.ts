@@ -4,7 +4,7 @@
  * Looking (zoom, cursors, scroll) is no change: it is kept, and nothing of it is to be saved or undone.
  */
 
-import { Curves, type CurveName } from "./Curve";
+import { Curves, type Curve, type CurveName } from "./Curve";
 import { Plot, type Cursor, type PlotState } from "./Plot";
 import type { ScopeSettings } from "./Scope";
 import type { ResultAnalysis } from "./ResultAnswers";
@@ -195,6 +195,32 @@ export class Board {
       return board;
     }
     return { ...board, cards, past: board.past.map(each), future: board.future.map(each) };
+  }
+
+  /**
+   * `board` as a new result of `analysis` finds it: the curves whose signal left the drawing are dropped, and when no
+   * plot of the analysis has one left that lives, the first shows `probes`, as after a first run.
+   */
+  public static revived(
+    board: BoardState,
+    analysis: ResultAnalysis,
+    alive: (curve: CurveName) => boolean,
+    probes: readonly Curve[],
+  ): BoardState {
+    const plots = board.cards.filter((card) => card.analysis === analysis && card.kind === "curves");
+    const curves = plots.flatMap((card) => card.curves);
+    if (curves.every(alive)) {
+      return board;
+    }
+    const empty = curves.some(alive) ? undefined : plots[0]?.id;
+    return Board.throughout(board, (card) => {
+      if (card.analysis !== analysis) {
+        return card;
+      }
+      const dead = card.curves.filter((curve) => !alive(curve));
+      const left = dead.reduce((plot, curve) => ({ ...plot, ...Plot.removed(plot, curve) }), card);
+      return card.id === empty ? { ...left, curves: probes } : left;
+    });
   }
 
   /** `board` with the plot `id` as `change` makes it, a change the data brought: nothing to save by itself. */

@@ -394,6 +394,17 @@ describe("a curve", () => {
     expect(renamed.curves[0]?.called).toBe("vout");
   });
 
+  it("goes from the plots at a new result, which shows the probes when nothing else lives", () => {
+    const gone = { subject: { kind: "probe" as const, id: "gone" }, called: "old", colour: 3 };
+    const board = Board.started(Board.of([], "read"), "transient", Plot.of([gone]));
+    const probes = [{ ...vout, colour: 0 }];
+    const revived = (from: typeof board) => Board.revived(from, "transient", (curve) => subjects.has(curve), probes);
+    expect(revived(board).cards[0]?.curves).toEqual(probes);
+    const both = Board.started(Board.of([], "read"), "transient", Plot.of([gone, { ...vout, colour: 1 }]));
+    expect(revived(both).cards[0]?.curves).toEqual([{ ...vout, colour: 1 }]);
+    expect(revived(revived(both))).toEqual(revived(both));
+  });
+
   it("stays in the legend, said to be missing, when the result lacks it", () => {
     const [entry] = Legend.entries([{ ...vout, colour: 0 }], [], subjects);
     expect([entry?.name, entry?.missing]).toEqual(["vout", "not in this result"]);

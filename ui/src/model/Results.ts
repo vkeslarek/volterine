@@ -799,6 +799,12 @@ export class Results {
           card.analysis === analysis ? Results.kept(card, Plot.followed(card, subjects)) : card,
         );
       }
+      // A new result is not left with plots of what is no longer on the drawing.
+      const fresh = board.expected.includes(analysis) || (known !== undefined && known !== summary.run);
+      if (fresh && summary.signals.length > 0) {
+        const { curves } = this.starting(summary, subjects);
+        board = Board.revived(board, analysis, (curve) => subjects.has(curve), curves);
+      }
       // A plot is made for a run the person started, and for a result of a project that has no board yet.
       const wanted = board.expected.includes(analysis) || (known === undefined && board.file !== "read");
       if (!held && wanted && analysis !== "op" && summary.signals.length > 0) {

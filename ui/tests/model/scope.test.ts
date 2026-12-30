@@ -39,4 +39,10 @@ describe("a scope", () => {
     expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, 1.2)).toContain("no longer kept");
     expect(Scope.moved({ from: 4, to: 6 }, -10, { from: 1, to: 9 })).toEqual({ from: 1, to: 3 });
   });
+
+  it("writes each label of an axis with the digits that tell it from the next", () => {
+    const volts = Scope.labels([3.572, 3.57, 3.568, 3.566], 0.002, "V");
+    expect(volts).toEqual(["3.572 V", "3.57 V", "3.568 V", "3.566 V"]);
+    expect(Scope.labels([1, 0.5, 0], 0.5, "V")).toEqual(["1 V", "500 mV", "0 V"]);
+  });
 });

@@ -166,6 +166,25 @@ export class Scope {
     return screen.fired === undefined ? "no trigger" : "triggered";
   }
 
+  /** The labels of an axis, `values` a `step` apart, each written with as many digits as tell it from its neighbours. */
+  public static labels(values: readonly number[], step: number, unit: string): string[] {
+    const largest = Math.max(...values.map(Math.abs));
+    const places = largest > step ? Math.floor(Math.log10(largest)) - Math.floor(Math.log10(step) + 1e-9) + 1 : 3;
+    const digits = Math.min(12, Math.max(3, places));
+    return values.map((value) => Quantity.written(value, unit, digits));
+  }
+
+  /** The labels under `screen`, at every other line, from where it fired or else from its right edge. */
+  public static times(screen: Screen): string[] {
+    const wide = screen.to - screen.from;
+    const every = (wide * 2) / DIVISIONS.across;
+    const times = Array.from({ length: DIVISIONS.across / 2 + 1 }, (_, place) => {
+      const from = screen.from + every * place - (screen.fired ?? screen.to);
+      return Math.abs(from) < wide / 1000 ? 0 : from;
+    });
+    return Scope.labels(times, every, "s");
+  }
+
   /** Where `value` of a channel stands, in divisions under the top of the screen. */
   public static down(scale: ChannelScale, value: number): number {
     return DIVISIONS.up / 2 - (value - scale.at) / scale.per;
