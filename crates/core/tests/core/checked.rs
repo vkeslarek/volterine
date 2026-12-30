@@ -33,6 +33,16 @@ impl Checked {
             .collect()
     }
 
+    /// `drawing` with `terminal` on the net `net`, a resistor taking that net to the ground.
+    fn loaded(drawing: Drawing, net: &str, terminal: &str) -> Drawing {
+        let load = format!("Z{}", drawing.design.components.len());
+        let at = i32::try_from(drawing.design.components.len()).unwrap_or(i32::MAX);
+        drawing
+            .part(&load, "resistor", [at * 20, 80])
+            .net(net, &[terminal, &format!("{load}.p")])
+            .net("gnd", &[&format!("{load}.n")])
+    }
+
     /// One sheet with every part of the palette under each of its first `models` models, and every waveform, which
     /// must be written with no issue and pass the check.
     pub fn every_part(models: usize) {
@@ -53,8 +63,13 @@ impl Checked {
                 let placed = drawing.design.component(&name).expect("placed");
                 for terminal in Netlist::terminals(placed, catalog) {
                     let own = format!("{name}_{}", terminal.port.replace(['[', ']'], ""));
+                    // An electrical terminal keeps a net of its own too: a source with both on one net is a loop of
+                    // itself, which Piperine refuses.
+                    if terminal.wire_type == "electrical" {
+                        drawing = Checked::loaded(drawing, &own, &terminal.id);
+                        continue;
+                    }
                     let net = match terminal.wire_type.as_str() {
-                        "electrical" => "gnd",
                         _ if terminal.drives => own.as_str(),
                         "shared" => "bus",
                         "thermal" => "heat",
@@ -81,13 +96,14 @@ impl Checked {
             let name = format!("W{place}");
             drawing = drawing
                 .part(&name, "voltage-dc", [place as i32 * 20, 40])
-                .net("gnd", &[&format!("{name}.p"), &format!("{name}.n")]);
+                .net("gnd", &[&format!("{name}.n")]);
             let params = catalog.palette.waveforms.starts[waveform].clone();
             let source = drawing.design.components.last_mut().expect("a source");
             source.waveform = Some(volterine_core::design::Waveform {
                 model: waveform.clone(),
                 params,
             });
+            drawing = Checked::loaded(drawing, &format!("{name}_p"), &format!("{name}.p"));
         }
         let source = Generator::new(catalog).generate(&drawing.design, "all");
         assert_eq!(source.issues, []);

@@ -483,6 +483,8 @@ struct Watch<'events, 'rows> {
     rows: &'rows mut dyn RowSink,
     /// The row being handed over.
     row: Vec<f64>,
+    /// Whether the run is a transient, whose rows are handed over as they are made.
+    transient: bool,
     /// Asks the run to stop.
     cancel: CancelToken,
     /// The records kept.
@@ -520,6 +522,10 @@ impl RunSink for Watch<'_, '_> {
     }
 
     fn row(&mut self, cells: &[TableCell]) {
+        // The rows of a sweep are read from its finished table, which names what each column shows.
+        if !self.transient {
+            return;
+        }
         self.row.clear();
         self.row.extend(cells.iter().map(Piperine::number));
         if self.rows.row(&self.row).is_break() {
@@ -1048,6 +1054,7 @@ impl Piperine {
             events,
             rows,
             row: Vec::new(),
+            transient,
             cancel,
             emitted: Vec::new(),
             keep: order.keep_emitted,

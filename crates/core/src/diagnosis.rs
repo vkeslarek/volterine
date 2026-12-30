@@ -396,7 +396,8 @@ impl<'a> Diagnosis<'a> {
         })
     }
 
-    /// `text` without the net names made up here: a node is left with its pins, any other mention says a terminal.
+    /// `text` as the drawing names things: without the top before a name, and without the net names made up here, so that
+    /// a node is left with its pins and any other mention says a terminal.
     fn unnamed(&self, text: &str) -> String {
         let mut said = String::new();
         let mut rest = text;
@@ -419,10 +420,7 @@ impl<'a> Diagnosis<'a> {
                     said.push_str("the net of ");
                     said.push_str(&net.called());
                 }
-                None => {
-                    said.push_str(TOP);
-                    said.push_str(&after[..end]);
-                }
+                None => said.push_str(name),
             }
         }
         said.push_str(rest);

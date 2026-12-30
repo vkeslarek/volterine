@@ -113,12 +113,9 @@ Histogram, scatter and families of curves are drawn by this feature from data of
 
 ## Departures
 
-- **A floating secondary may be answered** (verification of delivery 3, F1). A transformer's secondary with no path to
-  ground has no voltage to ground, only across its ends. The Piperine that Volterine pins looks for an exact zero pivot, so
-  rounding decides: some loads are refused, naming the part, and others are answered, where the voltage across the load is
-  right and the voltage of each end to ground means nothing. The same holds for any floating loop of older parts. The cure
-  is to move the pin to a Piperine that finds it from the structure (`E0503: no path to gnd`, a warning of `check` and an
-  error of `run`). Volterine builds no electrical check of its own (the user's decision).
+- **A floating secondary is refused.** A transformer's secondary with no path to ground has no voltage to ground;
+  Piperine finds it from the structure (`E0503: no path to gnd`) and the run says so, naming the parts. The departure
+  recorded before the pin of `live-and-fast` (some loads answered, by rounding) is gone.
 - **A negative coupling is refused.** A transformer's coupling is above 0 and at most 1. The design allowed a negative one;
   the dots say which way a winding goes, and swapping its ends turns it.
 

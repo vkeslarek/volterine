@@ -279,45 +279,23 @@ fn a_transformer_passes_a_sine_in_a_transient() {
 }
 
 #[test]
-fn a_floating_secondary_gives_the_voltage_across_it_or_is_refused() {
-    let mut answered = 0;
-    for load in [10.0, 33.0, 100.0, 470.0, 1000.0] {
-        let drawing = Drawing::new()
-            .part("V1", "voltage-ac", [0, 0])
-            .part("T1", "transformer", [10, 0])
-            .part("R1", "resistor", [20, 0])
-            .set("R1", "r", &load.to_string())
-            .net("drive", &["V1.p", "T1.p1"])
-            .net("gnd", &["V1.n", "T1.n1"])
-            .net("top", &["T1.p2", "R1.p"])
-            .net("bottom", &["T1.n2", "R1.n"])
-            .voltage("upper", "R1.p")
-            .voltage("lower", "R1.n");
-        let ran = Ran::of(&Circuit::sweep(drawing));
-        let answer = ran.answer();
-        // Which loads are refused hangs on rounding in the pinned Piperine: see the departure in the spec.
-        if answer["state"] == "failed" {
-            let element = answer["issues"][0]["element"].as_str().expect("an element");
-            assert!(["T1", "R1"].contains(&element), "{answer}");
-            continue;
-        }
-        answered += 1;
-        let result = ran.result();
-        let windings = Windings::of(10.0, 0.999, load);
-        let across = Ran::phasors(&result, "upper")
-            .into_iter()
-            .zip(Ran::phasors(&result, "lower"));
-        for (frequency, (upper, lower)) in Ran::scale(&result).into_iter().zip(across) {
-            let got = upper.plus(Phasor::new(-lower.real, -lower.imaginary));
-            let wanted = windings.out(frequency);
-            let off = got.plus(Phasor::new(-wanted.real, -wanted.imaginary)).magnitude();
-            assert!(
-                off <= 1e-3 * wanted.magnitude(),
-                "{load} Ω at {frequency} Hz: {got:?}, expected {wanted:?}"
-            );
-        }
-    }
-    assert!(answered > 0);
+fn a_floating_secondary_is_refused_by_its_parts() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-ac", [0, 0])
+        .part("T1", "transformer", [10, 0])
+        .part("R1", "resistor", [20, 0])
+        .net("drive", &["V1.p", "T1.p1"])
+        .net("gnd", &["V1.n", "T1.n1"])
+        .net("top", &["T1.p2", "R1.p"])
+        .net("bottom", &["T1.n2", "R1.n"])
+        .voltage("upper", "R1.p");
+    let answer = Ran::of(&Circuit::sweep(drawing)).answer();
+    assert_eq!(answer["state"], "failed", "{answer}");
+    let issue = &answer["issues"][0];
+    let message = issue["message"].as_str().expect("a message");
+    assert!(message.starts_with("E0503: no path to gnd: "), "{answer}");
+    let element = issue["element"].as_str().expect("an element");
+    assert!(["T1", "R1"].contains(&element), "{answer}");
 }
 
 #[test]
