@@ -9,7 +9,8 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design, Waveform};
 use volterine_core::piperine::Piperine;
 
-use crate::support::{Bench, Drawing, Phasor};
+use crate::phasor::Phasor;
+use crate::support::{Bench, Drawing};
 
 /// The resistance of each winding when the part is placed, in ohms.
 const WINDING: f64 = 0.01;

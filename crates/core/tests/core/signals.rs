@@ -10,7 +10,8 @@ use volterine_core::generator::Generator;
 use volterine_core::netlist::Netlist;
 
 use crate::logic::Curves;
-use crate::support::{Bench, Drawing, Phasor};
+use crate::phasor::Phasor;
+use crate::support::{Bench, Drawing};
 
 /// Time between the two samples of the discrete blocks of these tests.
 const SAMPLE: f64 = 0.5e-3;

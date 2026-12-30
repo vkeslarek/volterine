@@ -20,6 +20,7 @@ mod mixed_analyses;
 mod netlist;
 mod operating;
 mod parts;
+mod phasor;
 mod power;
 mod project;
 mod proof;
