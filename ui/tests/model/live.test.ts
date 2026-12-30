@@ -1,5 +1,6 @@
 //! The fast mode: its choice, the plot it is made for, and what is said of it.
 
+import { Opening } from "../../src/model/Opening";
 import { describe, expect, it } from "vitest";
 
 import { DesignReader, type RunSettings } from "../../src/model/Design";
@@ -139,5 +140,13 @@ describe("the fast mode", () => {
     expect(RunWords.reached(2.1e-3, undefined)).toBe("2.1 ms/s");
     expect(RunWords.reached(4e-4, 1e-3)).toBe("as fast as it can: 400 µs/s of 1 ms/s asked");
     expect(RunWords.reached(9.8e-4, 1e-3)).toBe("980 µs/s");
+  });
+});
+
+describe("the panel of a mark", () => {
+  it("opens below where the window holds it, else above, else as low as it stays inside", () => {
+    const mark = { top: 500, bottom: 520 };
+    expect([900, 700, 400].map((height) => Opening.top(mark, 200, height))).toEqual([520, 300, 300]);
+    expect(Opening.top({ top: 100, bottom: 120 }, 200, 250)).toBe(50);
   });
 });
