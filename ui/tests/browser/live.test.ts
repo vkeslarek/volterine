@@ -146,6 +146,9 @@ describe("a fast run", () => {
     expect((await shape())[0]).toBe(chosen);
     await top("Stop").click();
     await top("Live").waitFor();
+    // Stopped, it is none of the results: the closed area leaves no clock of it behind.
+    await bench.page.keyboard.press("Shift+F4");
+    await expect.poll(() => bench.page.getByLabel("Simulated time").count()).toBe(0);
   });
 
   it("runs live with no stop time, and a run that lacks a field opens the setup there", async () => {

@@ -60,7 +60,7 @@ export function StatusBar() {
       )}
       <HintLine />
       <span className="spring" />
-      {open ? null : <RunClock />}
+      {open ? null : <RunClock status />}
       {running === undefined ? null : (
         <button
           type="button"
