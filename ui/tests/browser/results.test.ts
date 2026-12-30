@@ -295,14 +295,14 @@ describe("the results area", () => {
     const tabs = bench.results.getByRole("tablist", { name: "Results" }).getByRole("tab");
     await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1"]);
     // The same circuit and settings: no second result, unless it is asked for.
-    await bench.run("Transient");
+    await bench.page.keyboard.press("Control+Enter");
     await bench.results.getByRole("status").filter({ hasText: "Same circuit and settings" }).waitFor();
     await bench.results.getByRole("button", { name: "Run anyway" }).click();
     await expect.poll(() => tabs.allInnerTexts(), LONG).toEqual(["Transient 1", "Transient 2"]);
     await tabs.first().click();
     await bench.results.getByRole("button", { name: "Close Transient 1" }).click();
     await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
-    await bench.results.getByRole("button", { name: "Undo" }).click();
+    await bench.results.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1", "Transient 2"]);
     await tabs.first().dblclick();
     await bench.results.getByLabel("Name of the result").fill("first try");

@@ -190,13 +190,14 @@ describe("the curves of the results", () => {
     await Area.looked();
     expect(await Area.legend()).toEqual(["probe1"]);
     expect(await bench.results.locator(".results-empty").count()).toBe(0);
-    // A run started from here ends the other, which keeps what came.
+    // A run started here leaves the other project's going, which is stopped there and keeps what came.
     await bench.click(8, 0);
     await bench.enter(bench.field("Resistance (Ω)"), "2k");
     await bench.page.keyboard.press("Control+Enter");
     await bench.results.locator(".run-state.done").waitFor();
     await bench.page.getByRole("tab", { name: "busy" }).click();
     await bench.results.getByRole("tab", { name: "Transient" }).click();
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
   });
 

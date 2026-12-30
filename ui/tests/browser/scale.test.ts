@@ -232,8 +232,8 @@ class Said {
   /** Marks the stored transient of the project `name` as one that failed. */
   public static failed(name: string): void {
     const root = join(bench.folder, name);
-    const [file] = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((each) =>
-      each.endsWith("result.json"),
+    const [file] = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
+      (each) => each.endsWith("result.json") && readFileSync(join(root, each), "utf8").includes('"stopped"'),
     );
     const path = join(root, file ?? "");
     writeFileSync(path, readFileSync(path, "utf8").replace('"stopped"', '"failed"'));

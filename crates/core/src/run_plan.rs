@@ -58,7 +58,7 @@ impl Field {
     /// Its end.
     const TO: Field = Field::new("to", "To", "V or A", "Say where the sweep ends");
     /// Its step.
-    const STEP: Field = Field::new("step", "Step", "V or A", "Say the step of the sweep");
+    const STEP: Field = Field::new("step", "Sweep step", "V or A", "Say the step of the sweep");
 
     /// The field `id`.
     const fn new(id: &'static str, title: &'static str, unit: &'static str, asks: &'static str) -> Field {
