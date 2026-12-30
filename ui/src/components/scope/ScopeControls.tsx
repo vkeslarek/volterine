@@ -22,6 +22,11 @@ export function ScopeControls(props: {
   const studio = useStudio();
   const { instrument } = studio.results;
   const { settings, per, held, summary } = view;
+  // A screen slower than what the run keeps by itself fills as the run goes on.
+  const longer =
+    per > Scope.within(view.stretch)
+      ? { first: summary?.reach?.[0] ?? 0, filling: held === undefined && summary?.state === "running" }
+      : undefined;
   return (
     <>
       <ScopeLine label="Time">
@@ -91,7 +96,7 @@ export function ScopeControls(props: {
           ))}
         </select>
         <span className="scope-said mono" role="status">
-          {screen === undefined ? "" : Scope.said(screen, summary?.keptFrom)}
+          {screen === undefined ? "" : Scope.said(screen, summary?.keptFrom, longer)}
         </span>
       </ScopeLine>
       <PaceChoice />

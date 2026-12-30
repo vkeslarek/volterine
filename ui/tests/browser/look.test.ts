@@ -184,6 +184,11 @@ describe("the look of the interface", () => {
     expect(await clock.count()).toBe(1);
     const height = (await head.boundingBox())?.height;
     await bench.run("AC");
+    // Over the whole window the board holds the plots of the tab in front and no other's.
+    await bench.page.keyboard.press("F4");
+    await bench.results.getByRole("region", { name: "AC plot" }).waitFor();
+    expect(await bench.results.getByRole("region", { name: / plot$/ }).count()).toBe(1);
+    await bench.page.keyboard.press("F4");
     await bench.run("Operating point");
     expect(await clock.count()).toBe(0);
     await bench.page.setViewportSize({ width: 640, height: 700 });

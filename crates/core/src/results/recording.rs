@@ -6,10 +6,11 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
+use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunControl, RunOrder, RunOutput, SimulationFault};
 use crate::project_holds::ProjectHolds;
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
@@ -17,6 +18,7 @@ use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
 use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
 use crate::results::operating::{HeldStart, OperatingFile};
+use crate::results::peaks::{AskedSpan, RowPeaks};
 use crate::results::short_levels::ShortLevels;
 use crate::results::state_notes::StateNotes;
 use crate::results::table::{ResultTable, TableValue};
@@ -132,6 +134,12 @@ pub struct ResultRecorder {
     told: StateNotes,
     /// The last row written: what a run in time or a sweep ends at.
     last: Vec<f64>,
+    /// The time the person watching asks a live run to keep.
+    asked: Arc<AskedSpan>,
+    /// The longest asked so far: a live run does not let go of what it kept for a longer screen.
+    longest: f64,
+    /// The rows kept as one for a long screen.
+    peaks: RowPeaks,
     /// The first fault of writing.
     fault: Option<SimulationFault>,
 }
@@ -173,8 +181,16 @@ impl ResultRecorder {
             short,
             told: StateNotes::default(),
             last: Vec::new(),
+            asked: Arc::default(),
+            longest: 0.0,
+            peaks: RowPeaks::default(),
             fault: None,
         }
+    }
+
+    /// Keeps of a live run what `control` is asked to, as it is asked.
+    pub fn follow(&mut self, control: &RunControl) {
+        self.asked = control.span();
     }
 
     /// Whether a row has been written.
@@ -260,29 +276,62 @@ impl ResultRecorder {
             }
         }
         let at = values.get(self.scale).copied().unwrap_or(f64::NAN);
-        let Some(writer) = self.writer.as_mut() else {
-            return Ok(false);
-        };
         self.told.see(at, values);
         self.last.clear();
         self.last.extend_from_slice(values);
-        let written = writer.row(at, values);
-        let rows = writer.rows();
-        written.map_err(|error| self.disk_fault(error))?;
-        if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) {
-            if !self.has_room() {
-                self.manifest.state = ResultState::Disk;
-                return Ok(false);
+        let grain = match self.manifest.order.endless {
+            Some(keeps) => {
+                let asked = self.asked.now();
+                self.longest = self.longest.max(asked);
+                AskedSpan::grain(asked, keeps)
             }
-            self.drop_oldest(at)?;
+            None => 0.0,
+        };
+        self.peaks.take(grain, self.scale, values);
+        self.put_ready(values.len())
+    }
+
+    /// Writes the rows the peaks have ready, each of `width` numbers; answers whether the run may go on.
+    fn put_ready(&mut self, width: usize) -> Result<bool, SimulationFault> {
+        let rows = std::mem::take(&mut self.peaks.ready);
+        let went = self.put(&rows, width);
+        self.peaks.ready = rows;
+        went
+    }
+
+    /// Writes `rows`, each of `width` numbers, one after another; answers whether the run may go on.
+    fn put(&mut self, rows: &[f64], width: usize) -> Result<bool, SimulationFault> {
+        for values in rows.chunks_exact(width.max(1)) {
+            let at = values.get(self.scale).copied().unwrap_or(f64::NAN);
+            let Some(writer) = self.writer.as_mut() else {
+                return Ok(false);
+            };
+            let written = writer.row(at, values);
+            let rows = writer.rows();
+            written.map_err(|error| self.disk_fault(error))?;
+            if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) {
+                if !self.has_room() {
+                    self.manifest.state = ResultState::Disk;
+                    return Ok(false);
+                }
+                self.drop_oldest(at)?;
+            }
         }
         Ok(true)
+    }
+
+    /// Writes the rows still held for a long screen.
+    fn put_rest(&mut self) -> Result<(), SimulationFault> {
+        self.peaks.rest(self.scale);
+        self.put_ready(self.last.len())?;
+        Ok(())
     }
 
     /// Of a run that goes until it is stopped, at the time `at`: once it holds twice what it keeps, writes what it
     /// keeps into a new folder and names that one as the result. The one before stays for a look that began in it.
     fn drop_oldest(&mut self, at: f64) -> Result<(), SimulationFault> {
-        let Some(keep) = self.manifest.order.endless else {
+        let longest = self.longest;
+        let Some(keep) = self.manifest.order.endless.map(|keeps| keeps.max(longest)) else {
             return Ok(());
         };
         let Some(writer) = self.writer.as_ref() else {
@@ -333,6 +382,7 @@ impl ResultRecorder {
         for row in self.levels.rest() {
             self.write(&row)?;
         }
+        self.put_rest()?;
         let failed = output.is_none();
         if output.is_some_and(|output| output.stopped) && self.manifest.state == ResultState::Running {
             self.manifest.state = ResultState::Stopped;
@@ -614,6 +664,9 @@ impl RowSink for ResultRecorder {
     }
 
     fn held(&mut self) {
+        if let Err(fault) = self.put_rest() {
+            self.fault = Some(fault);
+        }
         let Some(writer) = self.writer.as_mut() else {
             return;
         };
