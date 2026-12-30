@@ -293,7 +293,9 @@ fn a_floating_secondary_is_refused_by_its_parts() {
     assert_eq!(answer["state"], "failed", "{answer}");
     let issue = &answer["issues"][0];
     let message = issue["message"].as_str().expect("a message");
-    assert!(message.starts_with("E0503: no path to gnd: "), "{answer}");
+    assert!(message.starts_with("These cannot be found: "), "{answer}");
+    let detail = issue["detail"].as_str().expect("what the simulator said");
+    assert!(detail.starts_with("E0503: no path to gnd: "), "{answer}");
     let element = issue["element"].as_str().expect("an element");
     assert!(["T1", "R1"].contains(&element), "{answer}");
 }
@@ -420,7 +422,7 @@ fn a_fault_inside_a_carried_module_is_on_the_part() {
     assert_eq!(answer["state"], "failed", "{answer}");
     assert_eq!(answer["issues"][0]["element"], "T1", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a message");
-    assert!(message.contains("turns_ratio"), "{message}");
+    assert!(message.starts_with("T1: Turns ratio"), "{message}");
 }
 
 /// A file of a project's `src/`.

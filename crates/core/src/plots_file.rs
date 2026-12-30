@@ -16,7 +16,7 @@ pub struct SavedBoard {
     #[serde(default)]
     pub scroll: f64,
     /// What the scope of a live run is set to, as the page wrote it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Value>,
 }
 
