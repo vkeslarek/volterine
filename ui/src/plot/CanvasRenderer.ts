@@ -15,6 +15,12 @@ const LINE = 1.6;
 /** The radius of a lone row. */
 const DOT = 2.5;
 
+/** The pixels of the dense curves of a pane, as the canvas takes them and as they are written. */
+interface FilledPane {
+  readonly image: ImageData;
+  readonly raster: Raster;
+}
+
 /** The renderer of the screen. */
 export class CanvasRenderer implements Renderer {
   /** The canvas of the frames. */
@@ -23,6 +29,9 @@ export class CanvasRenderer implements Renderer {
   private readonly curves: HTMLCanvasElement;
   /** The colours turned into pixels so far. */
   private readonly colours = new Map<string, number>();
+
+  /** The pixels of the dense curves of each pane, kept from one drawing to the next while the pane keeps its size. */
+  private readonly filledPanes: FilledPane[] = [];
 
   /** A renderer onto the two canvases, which must lie one over the other. */
   public constructor(frames: HTMLCanvasElement, curves: HTMLCanvasElement) {
@@ -195,23 +204,42 @@ export class CanvasRenderer implements Renderer {
   /** The dense curves of every pane, filled. */
   private filled(context: CanvasRenderingContext2D, picture: Picture): void {
     const thickness = Math.max(1, Math.round(LINE * picture.ratio));
-    for (const pane of picture.panes) {
+    // The pixels of panes that are gone are let go.
+    this.filledPanes.splice(picture.panes.length);
+    for (const [place, pane] of picture.panes.entries()) {
       const width = Math.round(pane.box.width * picture.ratio);
       const height = Math.round(pane.box.height * picture.ratio);
       const dense = pane.curves.filter((curve) => curve.trace.kind === "columns");
       if (dense.length === 0 || width < 1 || height < 1) {
         continue;
       }
-      const image = context.createImageData(width, height);
-      const raster = new Raster(width, height, new Uint32Array(image.data.buffer));
+      const { image, raster } = this.emptied(context, place, width, height);
       for (const curve of dense) {
         const axis = this.axisOf(pane, curve.side);
         if (curve.trace.kind === "columns") {
           raster.fill(curve.trace, pane.x, axis, this.pixel(curve.colour), thickness);
         }
       }
-      context.putImageData(image, Math.round(pane.box.left * picture.ratio), Math.round(pane.box.top * picture.ratio));
+      const [first, rows] = raster.drawn();
+      if (rows > 0) {
+        // The canvas is empty: only the rows drawn on are copied to it.
+        const [left, top] = [Math.round(pane.box.left * picture.ratio), Math.round(pane.box.top * picture.ratio)];
+        context.putImageData(image, left, top, 0, first, width, rows);
+      }
     }
+  }
+
+  /** The pixels of the pane of place `place`, emptied. New memory for each drawing would be some megabytes a frame. */
+  private emptied(context: CanvasRenderingContext2D, place: number, width: number, height: number): FilledPane {
+    const kept = this.filledPanes[place];
+    if (kept !== undefined && kept.raster.width === width && kept.raster.height === height) {
+      kept.raster.clear();
+      return kept;
+    }
+    const image = context.createImageData(width, height);
+    const made = { image, raster: new Raster(width, height, new Uint32Array(image.data.buffer)) };
+    this.filledPanes[place] = made;
+    return made;
   }
 
   /** The axis of a side of a pane. */
@@ -227,7 +255,8 @@ export class CanvasRenderer implements Renderer {
     context.rect(box.left, box.top, box.width, box.height);
     context.clip();
     context.lineWidth = LINE;
-    context.lineJoin = "round";
+    // Round joins are an arc to fill at each of thousands of points; at this width they look the same.
+    context.lineJoin = "bevel";
     for (const curve of pane.curves) {
       if (curve.trace.kind === "samples") {
         context.strokeStyle = curve.colour;

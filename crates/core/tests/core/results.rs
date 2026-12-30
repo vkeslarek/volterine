@@ -3,6 +3,7 @@
 
 use std::ops::ControlFlow;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use volterine_core::sample_result::SampleResult;
 
@@ -13,6 +14,7 @@ use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
+use volterine_core::results::reader::ResultReader;
 use volterine_core::results::store::{ResultStore, Span};
 
 use crate::support::{Bench, Drawing};
@@ -260,6 +262,18 @@ fn a_peak_of_one_row_in_ten_million_shows_at_every_zoom() {
         }
     }
     assert_eq!(store.values(&[0], peak as f64, false).expect("a value"), [9.0]);
+    // Columns of pixels that stand near one another are read at once: of thousands of places, a few reads.
+    let mut fresh = written.store();
+    let span = Span {
+        from: 3_000_000.0,
+        to: 3_200_000.0,
+        pixels: 858,
+        logarithmic: false,
+    };
+    let before = fresh.reads_made();
+    fresh.window(&[0], span).expect("a window");
+    let reads = fresh.reads_made() - before;
+    assert!(reads <= 100, "{reads} reads");
 }
 
 #[test]
@@ -506,7 +520,7 @@ fn a_run_that_would_fill_the_disk_stops_and_says_so() {
 #[test]
 fn the_sample_of_the_speed_measure_reads_as_a_result() {
     let folder = tempfile::tempdir().expect("a folder");
-    let directory = SampleResult::write(folder.path(), 5_000, Bench::catalog()).expect("the sample is written");
+    let directory = SampleResult::write(folder.path(), 5_000, 0, Bench::catalog()).expect("the sample is written");
     let application = Bench::application();
     let summary = Bench::summary(application, directory.to_str().expect("a path"), "transient");
     assert_eq!(summary["rows"], 5_000);
@@ -552,6 +566,54 @@ fn there_is_no_value_where_there_is_no_data() {
         let (least, greatest) = Pixels::of(&answer);
         assert!(least[3].is_nan() && greatest[3].is_nan(), "{answer:?}");
     }
+}
+
+#[test]
+fn a_window_is_of_the_run_it_names_while_others_replace_it() {
+    let project = tempfile::tempdir().expect("a project");
+    let folder = ResultFolder::of(project.path(), "transient");
+    let done = AtomicBool::new(false);
+    let reader = ResultReader::default();
+    let mut read = 0;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            // Each run holds its own number everywhere.
+            for run in 1..=60 {
+                let _none_yet = std::fs::remove_dir_all(&folder);
+                std::fs::create_dir_all(&folder).expect("the folder");
+                let mut writer = ColumnWriter::new(&folder, &[ColumnSource::Value(0)]).expect("a writer");
+                for place in 0..20_000 {
+                    writer.row(f64::from(place), &[f64::from(run)]).expect("a row");
+                }
+                writer.flush().expect("written");
+                let mut manifest = Manifest::new("transient", RunOrder::default(), String::new());
+                (manifest.run, manifest.state, manifest.rows) = (run.to_string(), ResultState::Done, 20_000);
+                manifest.signals = Written::signals();
+                manifest.write(&folder).expect("a manifest");
+                std::thread::sleep(Duration::from_millis(4));
+            }
+            done.store(true, Ordering::SeqCst);
+        });
+        while !done.load(Ordering::SeqCst) {
+            let Ok(Some(manifest)) = Manifest::read(&folder) else {
+                continue;
+            };
+            let run: f64 = manifest.run.parse().expect("a number");
+            let query = json!({
+                "directory": project.path(), "analysis": "transient", "run": manifest.run, "columns": [0],
+                "from": 10.0, "to": 15_000.0 + run, "pixels": 100,
+            });
+            // A run that is no more is refused.
+            if let Ok(answer) = reader.window(&serde_json::from_value(query).expect("a query")) {
+                assert!(
+                    answer[2..].iter().all(|value| *value == run),
+                    "run {run} has the values of another"
+                );
+                read += 1;
+            }
+        }
+    });
+    assert!(read > 0, "no window was read");
 }
 
 #[test]

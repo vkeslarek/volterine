@@ -10,6 +10,7 @@ pub mod derived;
 pub mod device_plan;
 pub mod edge;
 pub mod export;
+pub(crate) mod gathering;
 mod level_changes;
 pub mod manifest;
 pub mod operating;

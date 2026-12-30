@@ -334,6 +334,7 @@ fn arithmetic_follows_the_units() {
     // A signal keeps the unit its part declares, and one that says none may be taken from it.
     written.holds("mean(turning)", 20.0, "rad/s", 1e-15);
     written.holds("maximum(turning - setpoint)", 29.0, "rad/s", 1e-15);
+    written.holds("maximum(u - setpoint)", 5.0, "V", 1e-15);
     written.holds("maximum(u * flow)", 18.0, "W", 1e-15);
     // A name that is not a plain word stands between quotes wherever a name does.
     written.holds("maximum(\"u\" * \"flow\")", 18.0, "W", 1e-15);
@@ -398,6 +399,7 @@ fn a_wrong_expression_says_where_and_why() {
         ("maximum(bandwidth(u))", "u", "`bandwidth` is of a run over frequency."),
         ("u^u", "u^u", "A power is one number without unit."),
         ("3.3.3", "3.3.3", "`3.3.3` is no number."),
+        ("maximum(u + 5A)", "5A", "`5A` is no number."),
         ("maximum(\"u)", "\"", "A `\"` is missing."),
     ];
     for (text, part, message) in faults {

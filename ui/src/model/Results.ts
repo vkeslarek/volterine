@@ -28,7 +28,7 @@ import {
 import { Scattering } from "./Scattering";
 import { Sheet } from "./Sheet";
 import { Statistical, type Statistics } from "./Statistics";
-import { States, type Area, type ResultsView, type State, type Tab } from "./State";
+import { States, type Area, type ResultsView, type State, type Drawn } from "./State";
 import type { Store } from "./Store";
 import { Table, type TableColumn } from "./Table";
 import { Turns } from "./Turns";
@@ -77,7 +77,7 @@ export class Results {
   }
 
   /** The result in view of a tab. */
-  public static shown(tab: Tab | undefined): ResultSummary | undefined {
+  public static shown(tab: Drawn | undefined): ResultSummary | undefined {
     return tab?.results.list.find((each) => each.analysis === tab.results.shown);
   }
 
@@ -149,7 +149,7 @@ export class Results {
   }
 
   /** The plot that the signal list and the keys act on, of the result in view. */
-  public static plot(tab: Tab | undefined): Card | undefined {
+  public static plot(tab: Drawn | undefined): Card | undefined {
     return tab === undefined ? undefined : Board.current(tab.results.board, tab.results.shown);
   }
 

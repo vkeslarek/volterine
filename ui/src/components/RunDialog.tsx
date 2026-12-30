@@ -1,6 +1,7 @@
 import { Play } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { States } from "../model/State";
 import { Modal } from "./Modal";
 import { RunSettingsForm } from "./RunSettingsForm";
@@ -8,7 +9,7 @@ import { RunSettingsForm } from "./RunSettingsForm";
 /** The settings of a run. What it does and what comes of it show in the results area. */
 export function RunDialog() {
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const advice = useView((state) => state.advice);
   const busy = useView((state) => States.busy(state.run));
   if (tab === undefined) {

@@ -75,9 +75,12 @@ export class OpenPins {
 
   /**
    * The open terminal of `sheet` that a ground or a supply put down at `at` takes: the nearest one a step away at most,
-   * under, over or beside; nothing when there is none.
+   * under, over or beside; nothing when there is none, or when `at` is on a wire, a terminal or a mark already.
    */
   public static caught(sheet: Sheet, at: Point): Point | undefined {
+    if (sheet.isJoint(at)) {
+      return undefined;
+    }
     const wired = OpenPins.wired(sheet);
     const open = sheet.terminals().map((terminal) => terminal.at);
     const away = (pin: Point) => Math.abs(pin[0] - at[0]) + Math.abs(pin[1] - at[1]);

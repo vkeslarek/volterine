@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -12,8 +12,9 @@ use crate::design::{Analysis, Design};
 use crate::generator::Generator;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::gathering::Run;
 use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
-use crate::results::store::{ResultStore, Span};
+use crate::results::store::{Counts, ResultStore, Span};
 use crate::results::table::ResultTable;
 use crate::run_plan::RunPlan;
 
@@ -103,19 +104,32 @@ pub struct ColumnQuery {
     pub plot: u64,
 }
 
+/// What a look for a window gives.
+enum Looked {
+    /// The window.
+    Made(Vec<f64>),
+    /// What has to be read first.
+    Wanting(Vec<Run>),
+}
+
 /// The results being read.
 #[derive(Default)]
 pub struct ResultReader {
     /// Those opened, by their folder.
     stores: Mutex<HashMap<PathBuf, ResultStore>>,
-    /// The numbers read of the files of results.
-    pub(crate) counted: Arc<AtomicU64>,
+    /// What is read of the files of results.
+    pub(crate) counted: Arc<Counts>,
 }
 
 impl ResultReader {
     /// How many numbers were read of the files of results so far: what the work of an answer is counted by.
     pub fn numbers_read(&self) -> u64 {
-        self.counted.load(Ordering::SeqCst)
+        self.counted.numbers.load(Ordering::SeqCst)
+    }
+
+    /// How many reads of the disk they took.
+    pub fn reads_made(&self) -> u64 {
+        self.counted.reads.load(Ordering::SeqCst)
     }
 
     /// The stores.
@@ -201,7 +215,7 @@ impl ResultReader {
         stores: &'stores mut HashMap<PathBuf, ResultStore>,
         folder: &Path,
         manifest: Manifest,
-        counted: &Arc<AtomicU64>,
+        counted: &Arc<Counts>,
     ) -> Result<&'stores mut ResultStore, Refusal> {
         let kept = stores
             .remove(folder)
@@ -244,7 +258,34 @@ impl ResultReader {
             pixels: query.pixels,
             logarithmic: query.logarithmic,
         };
-        self.with(query, |store| store.window(&query.columns, span))
+        let columns = &query.columns;
+        self.with(query, |store| {
+            store.make_room();
+            Ok(())
+        })?;
+        // The disk is read while the stores are free for others; what a look finds to read tells where to look next.
+        let mut chunks = Vec::new();
+        loop {
+            let held = std::mem::take(&mut chunks);
+            let (looked, back) = self.with(query, |store| {
+                store.hold(held);
+                let looked = store.wanted(columns, span).and_then(|runs| {
+                    Ok(if runs.is_empty() {
+                        Looked::Made(store.made(columns, span)?)
+                    } else {
+                        Looked::Wanting(runs)
+                    })
+                });
+                Ok((looked, store.give_back()))
+            })?;
+            match looked? {
+                Looked::Made(answer) => return Ok(answer),
+                Looked::Wanting(runs) => {
+                    chunks = back;
+                    chunks.extend(Run::read_all(&runs, &self.counted)?);
+                }
+            }
+        }
     }
 
     /// Where the columns spend the scale, as [`ResultStore::spread`] gives it. The columns are read while the stores are

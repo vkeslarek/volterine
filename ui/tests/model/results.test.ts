@@ -123,6 +123,34 @@ describe("the raster", () => {
     raster.fill(spike(4321, 10_000), new AxisScale({ from: 0, to: 1 }), new AxisScale({ from: 0, to: 1 }), 7, 1);
     const tops = Array.from({ length: 100 }, (_, pixel) => (raster.pixels[pixel] === 7 ? pixel : -1));
     expect(tops.filter((pixel) => pixel >= 0)).toEqual([43]);
+    // The pane is kept for the next drawing: what it says it drew is all there is to empty.
+    const [first, rows] = raster.drawn();
+    const inside = raster.pixels.subarray(first * 100, (first + rows) * 100);
+    expect(inside.filter((pixel) => pixel === 7).length).toBe(raster.pixels.filter((pixel) => pixel === 7).length);
+    raster.clear();
+    expect([raster.drawn(), raster.pixels.some((pixel) => pixel !== 0)]).toEqual([[0, 0], false]);
+  });
+
+  it("on a logarithmic axis runs to the foot where a curve goes below zero, and stands on no edge out of view", () => {
+    const level = (low: number, high: number): Columns => ({
+      ...spike(0, 4),
+      least: new Float64Array(4).fill(low),
+      greatest: new Float64Array(4).fill(high),
+    });
+    const across = new AxisScale({ from: 0, to: 1 });
+    const decades = new AxisScale({ from: 1, to: 100 }, true);
+    const raster = new Raster(4, 11);
+    raster.fill(level(-10, 10), across, decades, 7, 1);
+    expect([raster.drawn(), raster.pixels.filter((pixel) => pixel === 7).length]).toEqual([[5, 6], 24]);
+    raster.clear();
+    for (const [low, high] of [
+      [1e3, 1e4],
+      [-2, -1],
+      [0.01, 0.1],
+    ] as const) {
+      raster.fill(level(low, high), across, decades, 7, 1);
+    }
+    expect([raster.drawn(), raster.pixels.some((pixel) => pixel !== 0)]).toEqual([[0, 0], false]);
   });
 
   it("reaches only what is in view", () => {

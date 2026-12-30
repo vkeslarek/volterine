@@ -136,7 +136,8 @@ pub struct Value {
     pub data: Data,
     /// Its unit.
     pub unit: Unit,
-    /// Whether only typed numbers made it: in a sum it takes the unit of the other side, as in `v(out) - 2.5`.
+    /// Whether only typed numbers made it, or signals whose parts declare no unit: in a sum it takes the unit of the other
+    /// side, as in `v(out) - 2.5` and in a speed less its setpoint.
     pub bare: bool,
     /// What is to be said beside it: how much a mean hides.
     pub note: Option<String>,

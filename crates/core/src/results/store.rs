@@ -13,6 +13,7 @@ use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::ColumnWriter;
 use crate::results::derived::Answered;
+use crate::results::gathering::{Chunk, Run, Which};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::pyramid::{BLOCK, Extent, LEVELS, Pyramid, Sample};
 use crate::results::spread::{Line, PASSES, SpreadSearch};
@@ -47,8 +48,17 @@ const FLAT: f64 = 1.0 / 256.0;
 /// Blocks between two that are measured on their rows under which theirs are read with them.
 const NEAR: usize = 16;
 
-/// The numbers read of the files of results, counted.
-pub(crate) type Read = Arc<AtomicU64>;
+/// What is read of the files of results, counted.
+#[derive(Debug, Default)]
+pub(crate) struct Counts {
+    /// The numbers.
+    pub(crate) numbers: AtomicU64,
+    /// The reads of the disk.
+    pub(crate) reads: AtomicU64,
+}
+
+/// The counts that the files of a result share.
+pub(crate) type Read = Arc<Counts>;
 
 /// The pages held of a file, by place: a view that moves or is zoomed asks for much of what the one before it did.
 #[derive(Default)]
@@ -62,25 +72,28 @@ struct Pages {
 /// A file of 64-bit numbers.
 struct Numbers {
     /// The file.
-    file: File,
+    file: Arc<File>,
     /// Its path, for faults.
     path: PathBuf,
     /// Where what is read of it is counted.
     counted: Read,
     /// The pages held of it, when they are.
     pages: Option<RefCell<Pages>>,
+    /// What was gathered of it for the window being made: each run by its first number.
+    gathered: RefCell<Vec<(usize, Vec<f64>)>>,
 }
 
 impl Numbers {
     /// Opens the file at `path`.
     fn open(path: PathBuf, counted: &Read) -> Result<Numbers, Refusal> {
-        let file = File::open(&path).map_err(|error| Refusal::file(&path, &error))?;
+        let file = Arc::new(File::open(&path).map_err(|error| Refusal::file(&path, &error))?);
         let counted = Arc::clone(counted);
         Ok(Numbers {
             file,
             path,
             counted,
             pages: None,
+            gathered: RefCell::default(),
         })
     }
 
@@ -170,15 +183,71 @@ impl Numbers {
         Ok(())
     }
 
-    /// The numbers from `first` up to `end` from the disk.
+    /// What of the numbers from `first` up to `end` was gathered, when all of them were.
+    fn taken(&self, first: usize, end: usize) -> Option<Vec<f64>> {
+        let gathered = self.gathered.borrow();
+        let after = gathered.partition_point(|(start, _)| *start <= first);
+        // Runs of two looks may overlap.
+        gathered[..after].iter().rev().take(4).find_map(|(start, numbers)| {
+            numbers
+                .get(first - start..end.checked_sub(*start)?)
+                .map(<[f64]>::to_vec)
+        })
+    }
+
+    /// Keeps a run that was gathered.
+    fn hold(&self, first: usize, numbers: Vec<f64>) {
+        let mut gathered = self.gathered.borrow_mut();
+        let place = gathered.partition_point(|(start, _)| *start <= first);
+        gathered.insert(place, (first, numbers));
+    }
+
+    /// The runs that must be read for the `ranges` to be in memory; of a file held by pages, whole pages.
+    fn missing(&self, which: Which, ranges: Vec<[usize; 2]>) -> Result<Vec<Run>, Refusal> {
+        let count = self.count()?;
+        let mut wanted = Vec::with_capacity(ranges.len());
+        for [first, end] in ranges {
+            let end = end.min(count);
+            if first >= end {
+                continue;
+            }
+            if let Some(pages) = &self.pages {
+                let pages = pages.borrow();
+                for place in first / PAGE..end.div_ceil(PAGE) {
+                    let [start, stop] = [place * PAGE, ((place + 1) * PAGE).min(count)];
+                    let whole =
+                        |page: &Option<Box<[f64]>>| page.as_ref().is_some_and(|page| page.len() >= stop - start);
+                    if !pages.held.get(place).is_some_and(whole) && self.taken(start, stop).is_none() {
+                        wanted.push([start, stop]);
+                    }
+                }
+            } else if self.taken(first, end).is_none() {
+                wanted.push([first, end]);
+            }
+        }
+        let run = |[first, end]: [usize; 2]| Run {
+            which,
+            file: Arc::clone(&self.file),
+            path: self.path.clone(),
+            first,
+            end,
+        };
+        Ok(Run::joined(wanted).into_iter().map(run).collect())
+    }
+
+    /// The numbers from `first` up to `end`, gathered or else from the disk.
     fn fetched(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        if let Some(numbers) = self.taken(first, end) {
+            return Ok(numbers);
+        }
         let mut bytes = vec![0; end.saturating_sub(first) * 8];
         let offset = u64::try_from(first).unwrap_or(u64::MAX).saturating_mul(8);
         self.file
             .read_exact_at(&mut bytes, offset)
             .map_err(|error| Refusal::file(&self.path, &error))?;
         let (chunks, _) = bytes.as_chunks::<8>();
-        self.counted.fetch_add(chunks.len() as u64, Ordering::Relaxed);
+        self.counted.numbers.fetch_add(chunks.len() as u64, Ordering::Relaxed);
+        self.counted.reads.fetch_add(1, Ordering::Relaxed);
         Ok(chunks.iter().map(|chunk| f64::from_le_bytes(*chunk)).collect())
     }
 
@@ -193,6 +262,21 @@ impl Numbers {
         let numbers = self.read(first, end)?;
         Ok(numbers.into_iter().map(Sample::told).collect())
     }
+}
+
+/// A part of what an extent is read from.
+enum Piece {
+    /// Rows of the samples.
+    Rows(usize, usize),
+    /// Blocks of a level.
+    Blocks {
+        /// The level.
+        level: usize,
+        /// The first block.
+        start: usize,
+        /// The one after the last.
+        stop: usize,
+    },
 }
 
 /// One column with its pyramid, of which only what a view needs is read.
@@ -261,8 +345,29 @@ impl Series {
         Ok(())
     }
 
-    /// Takes into `extent` the samples from `first` up to `end`: the whole blocks of the levels under `levels`, the
-    /// coarsest first, and what is left at either end from finer ones and at last from the rows.
+    /// What the extent of the samples from `first` up to `end` is read from: the whole blocks of the levels under
+    /// `levels`, the coarsest first, and what is left at either end from finer ones and at last from the rows.
+    fn pieces(&self, first: usize, end: usize, levels: usize, found: &mut Vec<Piece>) {
+        if first >= end {
+            return;
+        }
+        let Some(level) = levels.checked_sub(1) else {
+            found.push(Piece::Rows(first, end));
+            return;
+        };
+        let size = Pyramid::samples_of(level);
+        let start = first.div_ceil(size);
+        let stop = (end / size).min(self.whole[level]);
+        if start >= stop {
+            self.pieces(first, end, level, found);
+            return;
+        }
+        self.pieces(first, start * size, level, found);
+        found.push(Piece::Blocks { level, start, stop });
+        self.pieces(stop * size, end, level, found);
+    }
+
+    /// Takes into `extent` the samples from `first` up to `end`, read through the levels under `levels`.
     fn take_range(
         &mut self,
         extent: &mut Extent,
@@ -271,37 +376,36 @@ impl Series {
         rows: usize,
         levels: usize,
     ) -> Result<(), Refusal> {
-        if first >= end {
-            return Ok(());
-        }
-        let Some(level) = levels.checked_sub(1) else {
-            return self.take_rows(extent, first, end, rows);
-        };
-        let size = Pyramid::samples_of(level);
-        let start = first.div_ceil(size);
-        let stop = (end / size).min(self.whole[level]);
-        if start >= stop {
-            return self.take_range(extent, first, end, rows, level);
-        }
-        self.take_range(extent, first, start * size, rows, level)?;
-        let (mut at, mut unplain) = (start * size, Vec::new());
-        self.levels[level].visit(start * 2, stop * 2, |piece| {
-            let (pairs, _) = piece.as_chunks::<2>();
-            for &[least, greatest] in pairs {
-                let block = Extent { least, greatest };
-                if block.is_plain() {
-                    extent.join(block);
-                } else {
-                    unplain.push(at);
+        let mut pieces = Vec::new();
+        self.pieces(first, end, levels, &mut pieces);
+        for piece in pieces {
+            let (level, start, stop) = match piece {
+                Piece::Rows(first, end) => {
+                    self.take_rows(extent, first, end, rows)?;
+                    continue;
                 }
-                at += size;
+                Piece::Blocks { level, start, stop } => (level, start, stop),
+            };
+            let size = Pyramid::samples_of(level);
+            let (mut at, mut unplain) = (start * size, Vec::new());
+            self.levels[level].visit(start * 2, stop * 2, |piece| {
+                let (pairs, _) = piece.as_chunks::<2>();
+                for &[least, greatest] in pairs {
+                    let block = Extent { least, greatest };
+                    if block.is_plain() {
+                        extent.join(block);
+                    } else {
+                        unplain.push(at);
+                    }
+                    at += size;
+                }
+            })?;
+            // A block written with a number without end is worked out again from what is finer.
+            for at in unplain {
+                self.take_range(extent, at, at + size, rows, level)?;
             }
-        })?;
-        // A block written with a number without end is worked out again from what is finer.
-        for at in unplain {
-            self.take_range(extent, at, at + size, rows, level)?;
         }
-        self.take_range(extent, stop * size, end, rows, level)
+        Ok(())
     }
 
     /// The extent of the samples from `first` up to `end`.
@@ -558,7 +662,12 @@ impl ResultStore {
 
     /// How many numbers were read of its files so far.
     pub fn numbers_read(&self) -> u64 {
-        self.counted.load(Ordering::SeqCst)
+        self.counted.numbers.load(Ordering::SeqCst)
+    }
+
+    /// How many reads of the disk they took.
+    pub fn reads_made(&self) -> u64 {
+        self.counted.reads.load(Ordering::SeqCst)
     }
 
     /// Opens the result in `folder`, whose manifest is `manifest`.
@@ -727,13 +836,33 @@ impl ResultStore {
                 sign * value <= sign * at
             }
         };
-        let entries = self.index.count(within)?;
-        if entries == 0 {
+        let Some([start, end]) = self.sixteen(within)? else {
             return Ok(0);
-        }
-        let start = (entries - 1) * BLOCK;
-        let block = self.scale.read(start, (start + BLOCK).min(self.rows))?;
+        };
+        let block = self.scale.read(start, end)?;
         Ok(start + block.partition_point(within))
+    }
+
+    /// The rows of the scale among which the first that is not `within` stands, as the index tells; none when it is the
+    /// first of all.
+    fn sixteen(&self, within: impl Fn(&f64) -> bool) -> Result<Option<[usize; 2]>, Refusal> {
+        let entries = self.index.count(within)?;
+        Ok((entries > 0).then(|| {
+            let start = (entries - 1) * BLOCK;
+            [start, (start + BLOCK).min(self.rows)]
+        }))
+    }
+
+    /// The rows of the scale that are read to count those at or before `at`: see [`ResultStore::count_to`].
+    fn block_of(&self, at: f64, before: bool) -> Result<Option<[usize; 2]>, Refusal> {
+        let sign = self.direction;
+        self.sixteen(|value| {
+            if before {
+                sign * value < sign * at
+            } else {
+                sign * value <= sign * at
+            }
+        })
     }
 
     /// Whether the rows reach `at`; a place that only rounding puts beyond an end is at that end.
@@ -799,7 +928,7 @@ impl ResultStore {
     }
 
     /// Lets every page go when there are too many.
-    fn make_room(&self) {
+    pub(crate) fn make_room(&self) {
         let levels = self.series.iter().flat_map(|series| &series.levels);
         let files = || levels.clone().chain([&self.index.file]);
         if files().map(Numbers::pages).sum::<usize>() > MOST_PAGES {
@@ -807,11 +936,113 @@ impl ResultStore {
         }
     }
 
-    /// What a view of `span` sees of `columns`. With fewer than two rows for each column of pixels the answer is
-    /// `0, n, x..., y of the first..., y of the next...`; else `1, pixels, least..., greatest..., least..., ...`, where a
-    /// column of pixels without a row has the value of the line that crosses it.
-    pub fn window(&mut self, columns: &[usize], span: Span) -> Result<Vec<f64>, Refusal> {
-        self.make_room();
+    /// The file `which` of the result.
+    fn file(&self, which: Which) -> &Numbers {
+        match which {
+            Which::Scale => &self.scale,
+            Which::Index => &self.index.file,
+            Which::Values(column) => &self.series[column].values,
+            Which::Level(column, level) => &self.series[column].levels[level],
+        }
+    }
+
+    /// Every file of the result, each with its name.
+    fn files(&self) -> impl Iterator<Item = (Which, &Numbers)> {
+        let columns = self.series.iter().enumerate().flat_map(|(column, series)| {
+            let levels = series.levels.iter().enumerate();
+            let levels = levels.map(move |(level, file)| (Which::Level(column, level), file));
+            levels.chain([(Which::Values(column), &series.values)])
+        });
+        columns.chain([(Which::Scale, &self.scale), (Which::Index, &self.index.file)])
+    }
+
+    /// Takes the chunks read for a window while it is looked at.
+    pub(crate) fn hold(&self, chunks: Vec<Chunk>) {
+        for chunk in chunks {
+            self.file(chunk.which).hold(chunk.first, chunk.numbers);
+        }
+    }
+
+    /// Gives the chunks back to the window they were read for: another may be looked for meanwhile.
+    pub(crate) fn give_back(&self) -> Vec<Chunk> {
+        let chunks = self.files().flat_map(|(which, file)| {
+            let gathered = file.gathered.take().into_iter();
+            gathered.map(move |(first, numbers)| Chunk { which, first, numbers })
+        });
+        chunks.collect()
+    }
+
+    /// The reads to make before the window of `span` can be made from memory; none when it can. It is asked again after
+    /// they were made, for what they tell where to look: the index, then the scale, then the columns.
+    pub(crate) fn wanted(&mut self, columns: &[usize], span: Span) -> Result<Vec<Run>, Refusal> {
+        let (span, inside, rows) = self.seen(columns, span)?;
+        let [first, last] = rows;
+        if last.saturating_sub(first) <= span.pixels * 2 {
+            let mut runs = self.scale.missing(Which::Scale, vec![rows])?;
+            for column in columns {
+                let values = &self.series[*column].values;
+                runs.extend(values.missing(Which::Values(*column), vec![rows])?);
+            }
+            return Ok(runs);
+        }
+        // The index is gathered where a column of pixels falls on each of its pages, which the searches then read all of.
+        let index = [(inside[0] / BLOCK).saturating_sub(1), inside[1] / BLOCK + 1];
+        if index[1] - index[0] <= span.pixels * PAGE {
+            let runs = self.index.file.missing(Which::Index, vec![index])?;
+            if !runs.is_empty() {
+                return Ok(runs);
+            }
+        }
+        let held = self
+            .views
+            .iter()
+            .any(|view| view.span == span && view.rows == self.rows);
+        if !held {
+            let count = f64::from(u32::try_from(span.pixels).unwrap_or(1));
+            let mut blocks = Vec::with_capacity(span.pixels);
+            for pixel in 1..span.pixels {
+                let share = f64::from(u32::try_from(pixel).unwrap_or(0)) / count;
+                blocks.extend(self.block_of(span.at(share), self.direction < 0.0)?);
+            }
+            let runs = self.scale.missing(Which::Scale, blocks)?;
+            if !runs.is_empty() {
+                return Ok(runs);
+            }
+        }
+        let pixels = self.rows_of_pixels(span, inside)?;
+        let whole = inside[1] - inside[0] <= span.pixels * READ_WHOLE;
+        let mut runs = Vec::new();
+        for column in columns {
+            let series = &self.series[*column];
+            let mut samples = Vec::new();
+            let mut levels: [Vec<[usize; 2]>; LEVELS] = Default::default();
+            if whole {
+                samples.push(inside);
+            } else {
+                let mut pieces = Vec::new();
+                for &[first, end] in pixels.iter() {
+                    series.pieces(first, end, LEVELS, &mut pieces);
+                }
+                for piece in pieces {
+                    match piece {
+                        Piece::Rows(first, end) => {
+                            let block = [first / BLOCK * BLOCK, end.div_ceil(BLOCK) * BLOCK];
+                            samples.push([block[0], block[1].min(self.rows)]);
+                        }
+                        Piece::Blocks { level, start, stop } => levels[level].push([start * 2, stop * 2]),
+                    }
+                }
+            }
+            runs.extend(series.values.missing(Which::Values(*column), samples)?);
+            for (level, (file, ranges)) in series.levels.iter().zip(levels).enumerate() {
+                runs.extend(file.missing(Which::Level(*column, level), ranges)?);
+            }
+        }
+        Ok(runs)
+    }
+
+    /// The span a window is made of, the rows it sees and those it reads.
+    fn seen(&mut self, columns: &[usize], span: Span) -> Result<(Span, [usize; 2], [usize; 2]), Refusal> {
         self.check(columns)?;
         let pixels = span.pixels.clamp(1, MOST_PIXELS);
         let ordered = span.from.is_finite() && span.to.is_finite() && span.from < span.to;
@@ -828,10 +1059,33 @@ impl ResultStore {
         let end = self.count_to(high, false)?;
         let first = inside.saturating_sub(1);
         let last = (end + 1).min(self.rows);
-        if last.saturating_sub(first) <= pixels * 2 {
-            return self.samples(columns, first, last);
+        Ok((span, [inside, end], [first, last]))
+    }
+
+    /// The window of `span`, made of what was gathered for it.
+    pub(crate) fn made(&mut self, columns: &[usize], span: Span) -> Result<Vec<f64>, Refusal> {
+        let (span, inside, [first, last]) = self.seen(columns, span)?;
+        if last.saturating_sub(first) <= span.pixels * 2 {
+            self.samples(columns, first, last)
+        } else {
+            self.extents(columns, span, inside)
         }
-        self.extents(columns, span, [inside, end])
+    }
+
+    /// What a view of `span` sees of `columns`. With fewer than two rows for each column of pixels the answer is
+    /// `0, n, x..., y of the first..., y of the next...`; else `1, pixels, least..., greatest..., least..., ...`, where a
+    /// column of pixels without a row has the value of the line that crosses it.
+    pub fn window(&mut self, columns: &[usize], span: Span) -> Result<Vec<f64>, Refusal> {
+        self.make_room();
+        loop {
+            let runs = self.wanted(columns, span)?;
+            if runs.is_empty() {
+                let answer = self.made(columns, span);
+                self.give_back();
+                return answer;
+            }
+            self.hold(Run::read_all(&runs, &self.counted)?);
+        }
     }
 
     /// The rows from `first` up to `end` of the scale and of `columns`.

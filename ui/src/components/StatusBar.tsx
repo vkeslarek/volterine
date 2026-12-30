@@ -3,6 +3,7 @@ import { ZoomControl } from "./ZoomControl";
 import { CircleAlert, CircleCheck } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { Problems } from "../model/Problems";
 import { States } from "../model/State";
 import { PROBLEMS_LIST } from "./Overview";
@@ -10,7 +11,8 @@ import { PROBLEMS_LIST } from "./Overview";
 /** Problems of the drawing, the grid point under the pointer and the zoom. */
 export function StatusBar() {
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
+  const zoom = useView((state) => States.active(state)?.viewport.zoom);
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
   const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
@@ -83,7 +85,7 @@ export function StatusBar() {
           x {pointer[0]} y {pointer[1]}
         </span>
       )}
-      {tab === undefined ? null : <ZoomControl zoom={tab.viewport.zoom} />}
+      {zoom === undefined ? null : <ZoomControl zoom={zoom} />}
     </footer>
   );
 }

@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
-import { States, THEMES } from "../model/State";
+import { useTab } from "../hooks/useTab";
+import { THEMES } from "../model/State";
 import { TOOLS } from "../model/Tool";
 import { BarButton } from "./BarButton";
 import { FastSwitch } from "./FastSwitch";
@@ -26,7 +27,7 @@ const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 /** The bar of commands at the top. */
 export function TopBar() {
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const tool = useView((state) => state.tool.kind);
   const theme = useView((state) => state.theme);
   const closed = tab === undefined;

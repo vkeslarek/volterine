@@ -30,12 +30,18 @@ const BETWEEN_PEAKS: usize = 1_000_003;
 /// The circuit of the sample: a source and a resistor, with a probe for each curve. The curves are made up.
 const DESIGN: &str = include_str!("../sample/design.json");
 
+/// The parts added to the sheet of a measure of gestures, so that a zoom of it costs what a full sheet's does.
+const CROWD: usize = 200;
+
+/// The file a measure of gestures leaves its figures in, beside where the sample was.
+const GESTURES: &str = "volterine-gestures.txt";
+
 /// Making the sample.
 pub struct SampleResult;
 
 impl SampleResult {
     /// Makes the project `speed` in `parent` with a transient of `rows` rows, and answers its folder.
-    pub fn write(parent: &Path, rows: usize, catalog: &Catalog) -> Result<PathBuf, Refusal> {
+    pub fn write(parent: &Path, rows: usize, crowd: usize, catalog: &Catalog) -> Result<PathBuf, Refusal> {
         let since = Instant::now();
         let design: Design = serde_json::from_str(DESIGN).map_err(|error| Refusal::new(error.to_string()))?;
         let folder = ProjectFolder::create(parent, "speed")?;
@@ -66,6 +72,9 @@ impl SampleResult {
         recorder
             .finish(Some(&output), since.elapsed().as_secs_f64())
             .map_err(|fault| Refusal::new(fault.message))?;
+        if crowd > 0 {
+            folder.save(&SampleResult::crowded(design, crowd), catalog)?;
+        }
         Ok(folder.directory)
     }
 
@@ -115,6 +124,21 @@ impl SampleResult {
         reader.measurement(&mean, catalog)?;
         read("mean", before);
         Ok(lines)
+    }
+
+    /// `design` with `crowd` copies of its first part beside it, joined to nothing: the run is already made.
+    fn crowded(mut design: Design, crowd: usize) -> Design {
+        if let Some(first) = design.components.first().cloned() {
+            for place in 0..crowd {
+                let mut part = first.clone();
+                part.id = String::new();
+                part.name = format!("R{}", place + 100);
+                let (column, row) = (place % 20, place / 20);
+                part.at = [column as i32 * 8, 20 + row as i32 * 6];
+                design.components.push(part);
+            }
+        }
+        design
     }
 
     /// The signal of place `place`.
@@ -210,6 +234,8 @@ pub struct SpeedSample {
     pub directory: PathBuf,
     /// The rows it has.
     rows: usize,
+    /// Whether the gestures of the window are measured, not the speed of the results area alone.
+    gestures: bool,
     /// What the core reads to answer each thing the window asks of it first.
     work: Vec<String>,
     /// The memory before, of this process and of those it started.
@@ -218,7 +244,7 @@ pub struct SpeedSample {
 
 impl SpeedSample {
     /// Writes a sample of `rows` rows under the system's temporary folder.
-    pub fn make(rows: usize, catalog: &Catalog) -> Result<SpeedSample, Refusal> {
+    pub fn make(rows: usize, gestures: bool, catalog: &Catalog) -> Result<SpeedSample, Refusal> {
         // On a disk, as a project is: the temporary folder of many systems is memory.
         let disk = Path::new("/var/tmp");
         let base = if disk.is_dir() {
@@ -228,12 +254,13 @@ impl SpeedSample {
         };
         let parent = base.join(format!("volterine-speed-{}", std::process::id()));
         std::fs::create_dir_all(&parent).map_err(|error| Refusal::file(&parent, &error))?;
-        let directory = SampleResult::write(&parent, rows, catalog)?;
+        let directory = SampleResult::write(&parent, rows, if gestures { CROWD } else { 0 }, catalog)?;
         Ok(SpeedSample {
             parent,
             work: SampleResult::work(&directory, rows, catalog)?,
             directory,
             rows,
+            gestures,
             before: std::sync::Mutex::new(None),
         })
     }
@@ -243,7 +270,12 @@ impl SpeedSample {
         if let Ok(mut before) = self.before.lock() {
             before.get_or_insert_with(|| ProcessMemory::resident().unwrap_or_default());
         }
-        serde_json::json!({ "directory": self.directory, "rows": self.rows, "signals": SIGNALS })
+        serde_json::json!({
+            "directory": self.directory,
+            "rows": self.rows,
+            "signals": SIGNALS,
+            "gestures": self.gestures,
+        })
     }
 
     /// The figures of the window with those of the memory, as the lines to print. The sample is removed.
@@ -271,6 +303,13 @@ impl SpeedSample {
         }
         if let Err(error) = std::fs::remove_dir_all(&self.parent) {
             printed.push(format!("the sample stays in {}: {error}", self.parent.display()));
+        }
+        if self.gestures {
+            let path = self.parent.with_file_name(GESTURES);
+            match std::fs::write(&path, printed.join("\n")) {
+                Ok(()) => printed.push(format!("written to {}", path.display())),
+                Err(error) => printed.push(format!("{} was not written: {error}", path.display())),
+            }
         }
         printed.join("\n")
     }

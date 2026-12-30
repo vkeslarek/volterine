@@ -202,8 +202,8 @@ impl Application {
     }
 
     /// Makes a sample of `rows` rows for the window to measure its speed on.
-    pub fn measure(&mut self, rows: usize) -> Result<(), Refusal> {
-        let sample = SpeedSample::make(rows, self.catalog()?)?;
+    pub fn measure(&mut self, rows: usize, gestures: bool) -> Result<(), Refusal> {
+        let sample = SpeedSample::make(rows, gestures, self.catalog()?)?;
         self.sample = Some(sample);
         Ok(())
     }

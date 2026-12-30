@@ -102,11 +102,6 @@ impl Unit {
         })
     }
 
-    /// Whether it is one a part declares for its signal, which a signal that says none may be added to.
-    pub fn is_declared(self) -> bool {
-        matches!(self.mark, Mark::Radian | Mark::Torque | Mark::Celsius)
-    }
-
     /// Whether it has no dimension.
     pub fn is_dimensionless(self) -> bool {
         (self.volts, self.amperes, self.seconds) == (0, 0, 0)

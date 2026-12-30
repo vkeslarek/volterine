@@ -181,6 +181,19 @@ describe("a drag", () => {
       [13, 10],
       [7, 12],
     ]);
+    // A wire then drawn down to where the ground was put ends on the ground: nothing hangs under its symbol.
+    desk.studio.store.set({ tool: TOOLS.wire });
+    desk.click(7, 10);
+    desk.click(7, 11);
+    expect([desk.design.wires, desk.studio.store.get().tool]).toEqual([[], TOOLS.wire]);
+  });
+
+  it("of a ground put on a wire stays on the wire, though an open terminal is a step away", () => {
+    const laid = Bench.laid(Bench.sheet().design, "two", [10, 10]);
+    const desk = new Desk({ ...laid, wires: [[4, 11, 9, 11]] });
+    desk.studio.store.set({ tool: { kind: "ground" } });
+    desk.click(7, 11);
+    expect(desk.design.grounds).toEqual([[7, 11]]);
   });
 
   it("is dropped by Esc and by a button that goes up elsewhere", () => {
