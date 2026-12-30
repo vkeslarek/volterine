@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Volterine",
-  "version": "0.1.0",
   "identifier": "dev.volterine.editor",
   "build": {
     "frontendDist": "../../ui/dist"
