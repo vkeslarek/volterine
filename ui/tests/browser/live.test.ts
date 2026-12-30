@@ -109,6 +109,11 @@ describe("a fast run", () => {
     await expect.poll(() => said.innerText()).toContain("trigger at");
     const before = await from();
     await expect.poll(from).toBeGreaterThan(before);
+    // Held to a pace, the run goes on and says what it reaches.
+    const pace = bench.results.getByRole("combobox", { name: "Pace" });
+    await pace.selectOption("0.001");
+    await expect.poll(() => bench.results.locator(".pace").innerText()).toMatch(/[\d.]+ (ms|µs)\/s$/);
+    await pace.selectOption("");
     await press("More time per division");
     await press("Auto-set");
     await press("Hold");

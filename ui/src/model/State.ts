@@ -88,6 +88,8 @@ export interface Run {
   readonly status: JobStatus | undefined;
   /** The first share it told and when, from which what is left is worked out. */
   readonly since?: { readonly elapsed: number; readonly share: number } | undefined;
+  /** The pace asked of a transient, in simulated seconds a second; none goes as fast as it can. */
+  readonly pace?: number | undefined;
   /** The analyses asked for with a cancelled one and not run. */
   readonly left?: readonly ResultAnalysis[];
 }

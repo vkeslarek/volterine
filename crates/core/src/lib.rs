@@ -25,6 +25,7 @@ mod loops;
 pub mod model_readings;
 pub mod netlist;
 pub mod number_block;
+mod pacer;
 pub mod param_title;
 pub mod piperine;
 pub mod plots_file;

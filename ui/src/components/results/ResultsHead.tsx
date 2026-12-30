@@ -6,6 +6,7 @@ import { Results } from "../../model/Results";
 import type { Drawn } from "../../model/State";
 import { BarButton } from "../BarButton";
 import { FastBadge } from "./FastBadge";
+import { PaceChoice } from "./PaceChoice";
 import { RunClock } from "./RunClock";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
@@ -38,6 +39,7 @@ export function ResultsHead(props: { tab: Drawn }) {
       <span className="results-about mono">{summary === undefined ? "" : RunWords.about(summary, !quiet)}</span>
       {summary?.fast === undefined ? null : <FastBadge key={summary.run} summary={summary} mark={summary.fast} />}
       <RunClock />
+      <PaceChoice />
       <RunState />
       <ResultNotes summary={summary} />
       <RunSlot summary={summary} />

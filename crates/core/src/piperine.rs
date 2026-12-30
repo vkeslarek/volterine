@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_analog_solver::math::integration::Integrator;
@@ -23,6 +24,7 @@ use piperine_solver::prelude::{
 use crate::expression::waveform::{COARSE_NOISE, Points};
 use crate::generator::{GUARDED, WATCHED};
 use crate::library::Library;
+use crate::pacer::Pacer;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::table::ResultTable;
@@ -360,6 +362,8 @@ pub enum RunEvent {
     Compiling,
     /// The analysis runs.
     Running,
+    /// A transient goes this many simulated seconds in a second.
+    Pace(f64),
     /// A transient reached `share` of its stop time.
     Share(f64),
     /// A transient holds at this time, in seconds, until it is told to go on.
@@ -570,6 +574,8 @@ pub struct RunControl {
     asked: Mutex<(Wanted, CancelToken)>,
     /// Told when what is wanted changes.
     told: Condvar,
+    /// The simulated seconds a transient goes in a second; none goes as fast as it can.
+    pace: Mutex<Option<f64>>,
 }
 
 impl RunControl {
@@ -586,6 +592,21 @@ impl RunControl {
     /// Asks the run to end with what it has made; nothing takes this back.
     pub fn end(&self) {
         self.ask(Wanted::End);
+    }
+
+    /// Holds a transient to `rate` simulated seconds in a second, or lets it go as fast as it can.
+    pub fn pace(&self, rate: Option<f64>) {
+        *self.pace.lock().unwrap_or_else(PoisonError::into_inner) = rate.filter(|rate| *rate > 0.0);
+    }
+
+    /// The pace asked now.
+    fn rate(&self) -> Option<f64> {
+        *self.pace.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the run is wanted to go.
+    pub(crate) fn goes(&self) -> bool {
+        self.wanted() == Wanted::Go
     }
 
     /// What is asked, also after a panic of another thread.
@@ -652,6 +673,10 @@ struct Watch<'events, 'rows> {
     told: Vec<OutputColumn>,
     /// Asks the run to stop.
     cancel: CancelToken,
+    /// What holds a transient and its pace.
+    control: &'rows RunControl,
+    /// The pace of a transient.
+    pacer: Pacer,
     /// Whether the sink took no more, so that the run cannot go on.
     broken: bool,
     /// The records kept.
@@ -699,6 +724,11 @@ impl RunSink for Watch<'_, '_> {
             self.broken = true;
             self.cancel.cancel();
         }
+        if self.transient
+            && let Some(at) = self.row.first().copied()
+        {
+            self.paced(at);
+        }
     }
 
     fn columns(&mut self, names: &[String]) {
@@ -716,6 +746,21 @@ impl RunSink for Watch<'_, '_> {
 }
 
 impl Watch<'_, '_> {
+    /// Holds the run at the row of time `at` to its pace, and tells the pace reached.
+    fn paced(&mut self, at: f64) {
+        let paced = self.pacer.row(at, self.control.rate());
+        if let Some(reached) = paced.reached {
+            (self.events)(RunEvent::Pace(reached));
+        }
+        if let Some(wait) = paced.wait {
+            // What came is written out before a wait a watcher would see.
+            if wait > Duration::from_millis(50) {
+                self.rows.held();
+            }
+            self.control.idle(wait);
+        }
+    }
+
     /// The instance and the words of a model that ended the run as failed, when `record` is of that.
     fn stopped_by(record: &Record) -> Option<(String, String)> {
         let field = |wanted: &str| {
@@ -1241,6 +1286,8 @@ impl Piperine {
             endless: order.endless.is_some(),
             sweep: SWEPT.contains(&order.analysis.as_str()).then_some(order),
             told: Vec::new(),
+            control,
+            pacer: Pacer::NEW,
             cancel,
             broken: false,
             emitted: Vec::new(),

@@ -44,6 +44,8 @@ export interface JobStatus {
   readonly share: number | undefined;
   /** The time a paused transient holds at, in seconds. */
   readonly pausedAt?: number | undefined;
+  /** The simulated seconds a transient goes in a second, as last told. */
+  readonly reached?: number | undefined;
   readonly issues: readonly Issue[];
 }
 
@@ -90,6 +92,7 @@ export class Answers {
       elapsed: json.field("elapsed").number(),
       share: json.field("share").optional((share) => share.number()),
       pausedAt: json.field("paused_at").optional((at) => at.number()),
+      reached: json.field("reached").optional((reached) => reached.number()),
       issues: Answers.issues(json),
     };
   }

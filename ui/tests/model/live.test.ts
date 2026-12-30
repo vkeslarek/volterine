@@ -122,4 +122,11 @@ describe("the fast mode", () => {
     expect(followed({ x: { ...x }, follow: x })).toBeUndefined();
     expect(followed({ x })).toBeUndefined();
   });
+
+  it("says the pace reached, and when the machine cannot keep the one asked", () => {
+    expect(RunWords.PACES.slice(0, 4)).toEqual([1e-6, 2e-6, 5e-6, 1e-5]);
+    expect(RunWords.reached(2.1e-3, undefined)).toBe("2.1 ms/s");
+    expect(RunWords.reached(4e-4, 1e-3)).toBe("as fast as it can: 400 µs/s of 1 ms/s asked");
+    expect(RunWords.reached(9.8e-4, 1e-3)).toBe("980 µs/s");
+  });
 });

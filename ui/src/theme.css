@@ -3041,3 +3041,14 @@ rect.mark.terminal {
   opacity: 0.35;
   cursor: ns-resize;
 }
+
+.pace {
+  display: inline-flex;
+  gap: var(--s2);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.results-head .pace select {
+  width: auto;
+}

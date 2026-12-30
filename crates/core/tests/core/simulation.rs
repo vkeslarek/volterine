@@ -191,7 +191,10 @@ fn a_fault_found_by_piperine_is_on_its_element() {
     assert_eq!(answer["state"], "failed", "{answer}");
     assert_eq!(answer["issues"][0]["element"], "X1", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a message");
-    assert!(message.contains("where"), "{message}");
+    assert!(
+        message.starts_with("X1: Series resistance does not take this value."),
+        "{message}"
+    );
 
     let floating = Drawing::new()
         .part("V1", "voltage-dc", [0, 0])

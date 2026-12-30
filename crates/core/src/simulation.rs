@@ -56,6 +56,8 @@ pub struct JobStatus {
     pub faults: Vec<SimulationFault>,
     /// The time a paused transient holds at, in seconds.
     pub paused_at: Option<f64>,
+    /// The simulated seconds a transient goes in a second, as last told.
+    pub reached: Option<f64>,
 }
 
 /// One job and its process.
@@ -106,6 +108,7 @@ impl Running {
                 status.state = JobState::Paused;
                 status.paused_at = Some(at);
             }
+            Answer::Pace { reached } => status.reached = Some(reached),
             Answer::Going => {
                 status.state = JobState::Running;
                 status.paused_at = None;
@@ -223,6 +226,7 @@ impl Simulation {
                 share: None,
                 faults: Vec::new(),
                 paused_at: None,
+                reached: None,
             }),
             stopping: AtomicBool::new(false),
             started: Instant::now(),

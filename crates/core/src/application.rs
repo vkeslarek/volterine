@@ -91,6 +91,8 @@ struct Arguments {
     /// Whether this run is precise whatever the settings say.
     #[serde(default)]
     precise: bool,
+    /// The simulated time a second of a pace, as typed; absent or empty is as fast as it can.
+    rate: Option<String>,
     /// The run of a result the page knows.
     run: Option<String>,
     /// The identity of a part.
@@ -266,6 +268,7 @@ impl Application {
             "stop_job" => self.stop_job(Arguments::need(arguments.job, "job")?),
             "pause_job" => self.pause_job(Arguments::need(arguments.job, "job")?),
             "continue_job" => self.continue_job(Arguments::need(arguments.job, "job")?),
+            "pace_job" => self.pace_job(Arguments::need(arguments.job, "job")?, arguments.rate.as_deref()),
             "results" => self.list_results(arguments),
             "operating_point" => Application::operating_point(arguments),
             "device_values" => self.device_values(arguments),
@@ -723,6 +726,21 @@ impl Application {
         Ok(json!({}))
     }
 
+    /// Holds a transient to the pace `rate` says, seconds of its time in a second, or lets it go as fast as it can.
+    fn pace_job(&self, number: u64, rate: Option<&str>) -> Result<Value, Refusal> {
+        let rate = rate.map(str::trim).filter(|rate| !rate.is_empty());
+        let rate = match rate {
+            None => None,
+            Some(text) => {
+                let read = Quantity::read(text).map(|quantity| quantity.value());
+                let read = read.filter(|value| *value > 0.0 && Quantity::misfit(text, "s").is_none());
+                Some(read.ok_or_else(|| Refusal::new(format!("`{text}` is not a time simulated in a second")))?)
+            }
+        };
+        self.simulation.say(number, Ask::Pace { rate });
+        Ok(json!({}))
+    }
+
     /// Lets a paused transient go on.
     fn continue_job(&self, number: u64) -> Result<Value, Refusal> {
         self.simulation.say(number, Ask::Continue);
@@ -871,7 +889,7 @@ impl Application {
         };
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
-            "paused_at": status.paused_at,
+            "paused_at": status.paused_at, "reached": status.reached,
             "issues": issues,
         }))
     }

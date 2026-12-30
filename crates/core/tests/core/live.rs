@@ -436,6 +436,14 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     };
     assert_eq!(summary["span"], Value::Null, "{summary}");
     assert_eq!(summary["endless"], json!(true), "{summary}");
+    // Held to a pace, it reaches it and no more.
+    let paced = json!({ "job": start["job"], "rate": "200u" });
+    Bench::call(application, "pace_job", paced);
+    Held::until(&job, |answer| {
+        answer["reached"]
+            .as_f64()
+            .is_some_and(|reached| (1e-4..3e-4).contains(&reached))
+    });
     Bench::call(application, "stop_job", job.clone());
     Held::until(&job, |answer| answer["state"] == "cancelled");
     let summary = Sheet::summary(&directory);

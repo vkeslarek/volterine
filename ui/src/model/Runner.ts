@@ -299,6 +299,16 @@ export class Runner {
     await this.tell("continue_job");
   }
 
+  /** Holds the transient under way to `pace` simulated seconds a second, or lets it go as fast as it can. */
+  public async pace(pace: number | undefined): Promise<void> {
+    const { run } = this.store.get();
+    if (run?.job === undefined || !States.busy(run)) {
+      return;
+    }
+    this.store.set({ run: { ...run, pace } });
+    await this.backend.call("pace_job", { job: run.job, rate: pace === undefined ? "" : String(pace) });
+  }
+
   /** Says `command` of the job under way. */
   private async tell(command: "stop_job" | "pause_job" | "continue_job"): Promise<boolean> {
     const { run } = this.store.get();

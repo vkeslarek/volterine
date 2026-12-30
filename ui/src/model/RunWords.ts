@@ -87,6 +87,24 @@ export class RunWords {
     return `t = ${Quantity.written(at, "s")}${kept}`;
   }
 
+  /** The paces offered, in simulated seconds a second: 1, 2, 5 from a microsecond to a second. */
+  public static readonly PACES: readonly number[] = [-6, -5, -4, -3, -2, -1]
+    .flatMap((ten) => [1, 2, 5].map((each) => Number(`${String(each)}e${String(ten)}`)))
+    .concat(1);
+
+  /** A pace as it is said. */
+  public static paceOf(pace: number): string {
+    return `${Quantity.written(pace, "s", 3)}/s`;
+  }
+
+  /** The pace reached, and that it is all the machine does when it is well under the one asked. */
+  public static reached(reached: number, asked: number | undefined): string {
+    const said = RunWords.paceOf(reached);
+    return asked !== undefined && reached < 0.9 * asked
+      ? `as fast as it can: ${said} of ${RunWords.paceOf(asked)} asked`
+      : said;
+  }
+
   /** Whether the parts of a run are being compiled now. */
   public static compiling(run: Run): boolean {
     return run.status?.stage.startsWith("compiling") === true;

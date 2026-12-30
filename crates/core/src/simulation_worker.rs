@@ -82,6 +82,11 @@ pub enum Answer {
     },
     /// A transient that held goes on.
     Going,
+    /// The pace a transient reaches.
+    Pace {
+        /// Simulated seconds in a second.
+        reached: f64,
+    },
     /// The job ended well; a run has written its result into the project.
     Done,
     /// The job failed.
@@ -101,6 +106,11 @@ pub enum Command {
     Continue,
     /// End the run with what it has made.
     Stop,
+    /// Hold a transient to a pace.
+    Pace {
+        /// Simulated seconds in a second; none goes as fast as it can.
+        rate: Option<f64>,
+    },
 }
 
 /// The worker.
@@ -141,6 +151,7 @@ impl SimulationWorker {
                 Ok(Command::Pause) => control.hold(),
                 Ok(Command::Continue) => control.go(),
                 Ok(Command::Stop) => control.end(),
+                Ok(Command::Pace { rate }) => control.pace(rate),
                 // A line that is no command is from another version of the application: it asks nothing.
                 Err(_) => {}
             }
@@ -198,6 +209,7 @@ impl SimulationWorker {
             RunEvent::Running => SimulationWorker::stage("running"),
             RunEvent::Paused(at) => SimulationWorker::answer(&Answer::Paused { at }),
             RunEvent::Going => SimulationWorker::answer(&Answer::Going),
+            RunEvent::Pace(reached) => SimulationWorker::answer(&Answer::Pace { reached }),
             RunEvent::Share(share) => {
                 if told.elapsed() > Duration::from_millis(100) {
                     told = Instant::now();
@@ -311,7 +323,7 @@ impl SimulationWorker {
             let mut events = |event: RunEvent| match event {
                 RunEvent::Compiling => SimulationWorker::stage("compiling the models"),
                 RunEvent::Running => SimulationWorker::stage("solving"),
-                RunEvent::Share(_) | RunEvent::Paused(_) | RunEvent::Going => {}
+                RunEvent::Share(_) | RunEvent::Paused(_) | RunEvent::Going | RunEvent::Pace(_) => {}
             };
             Piperine::run(&circuit, &order, &mut events, &mut NoRows, &RunControl::default())?.numbers()
         };
