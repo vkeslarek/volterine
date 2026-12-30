@@ -883,7 +883,7 @@ impl Forms {
 fn a_chain_of_sampled_blocks_is_on_time_after_a_thousand_samples_late_in_a_run() {
     let period = ("period", "9");
     let drawing = Blocks::new()
-        .part("S1", "signal-ramp", &[], &[("y", "rmp")])
+        .part("S1", "signal-ramp", &[("final_value", "")], &[("y", "rmp")])
         .part("S4", "signal-constant", &[], &[("y", "one")])
         .block("Ua", "unit-delay", &[period], "rmp")
         .block("Ub", "unit-delay", &[period], "Uay")
