@@ -76,12 +76,6 @@ export class Studio {
       },
       results: this.results,
       plot: this.hover,
-      hurry: () => {
-        const run = this.store.tab()?.design.run;
-        if (run !== undefined) {
-          this.runner.hurry(!Fast.chosen(run));
-        }
-      },
     });
   }
 }

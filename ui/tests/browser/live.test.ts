@@ -42,8 +42,12 @@ describe("a fast run", () => {
     expect(await bench.run("Transient")).toContain("Done");
     const mark = bench.results.getByRole("button", { name: /^Fast ·/ });
     expect(await mark.count()).toBe(0);
-    await bench.page.getByRole("radio", { name: "Fast", exact: true }).click();
+    // The choice lives in the settings of the simulation alone.
+    const fast = bench.page.getByRole("radio", { name: "Fast", exact: true });
+    expect(await fast.count()).toBe(0);
     await bench.page.keyboard.press("F5");
+    await bench.page.getByRole("radio", { name: "Transient" }).click();
+    await fast.click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("smallest detail (s)"), "5u");
     expect(await bench.run("Transient")).toContain("Done");
     await mark.filter({ hasText: "Fast · 5 µs" }).click();
@@ -56,8 +60,7 @@ describe("a fast run", () => {
     await panel.getByRole("button", { name: "Run precisely" }).click();
     await mark.waitFor({ state: "detached" });
     expect(await bench.ended()).toContain("Done");
-    expect(await bench.page.getByRole("radio", { name: "Fast", exact: true }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    await bench.page.keyboard.press("F5");
+    expect(await fast.getAttribute("aria-checked")).toBe("true");
   });
 });

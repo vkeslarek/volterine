@@ -53,13 +53,10 @@ detail   = the smaller of asked and largest                    -> RunOrder.fast_
 
 ## 3. The controls and their words
 
-Top bar (the switch is `ValuesSwitch`'s kind of control; the key is Ctrl+Shift+F if the keys' table has it free):
-
-```
-[▶ Run]  [ Precise | Fast ]      Values [ off | V | V and I ]
-          └ Precise: every edge and every ringing is followed.
-            Fast: switching instants, duties and averages hold; what is shorter than the smallest detail is not drawn.
-```
+The choice lives in the run dialog alone (user's decision, 2026-12-29): the main bar has no control of it and no key
+moves it. It is `ValuesSwitch`'s kind of control, and each position says when pointed at what it keeps and loses:
+"Precise: every edge and every ringing is followed. Fast: switching instants, duties and averages hold; what is shorter
+than the smallest detail is not drawn."
 
 Run dialog, the transient:
 
@@ -281,7 +278,7 @@ drawn) and are listed in the table for information only.
 | `simulation.rs`, `simulation_worker.rs`, `application.rs` | Lines to a run; `Paused`; `pause_job`, `continue_job`, `stop_job`; `columns` with `start_run` and `analysis_forms`; the job of a stretch |
 | `results/manifest.rs`, `recording.rs`, `reader.rs`, `export.rs`, `level_changes.rs` | `FastMark`; the shortest level; the folder of a stretch; the summary |
 | `ui/src/model` | `FastColumns`, `FastWords`, `Runner` (pause, continue, stop, precisely), `RunWords`, `PlotViews`, `RangeBar`, `Design` (the two settings), `ResultAnswers` |
-| `ui/src/components` | The switch, the dialog's fields, the run strip, the mark and its panel, the note of a plot, the legend of a stretch |
+| `ui/src/components` | The dialog's choice and fields, the run strip, the mark and its panel, the note of a plot, the legend of a stretch |
 | `ui/src/plot` | The mark in the corner, the points as marks, the pale curve |
 | `catalog/` | Nothing |
 

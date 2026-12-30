@@ -22,13 +22,13 @@ there is no way to say "show me the behaviour, quickly".
 
 ## What a person does, in one paragraph
 
-Beside **Run** there is a switch, **Precise | Fast**. With **Fast** a transient keeps every switching instant, every
-duty and delay, the averages and the slow envelopes, and drops what is shorter than the **smallest detail**: by itself
-the time of one pixel of the plot, so the picture of the whole run is the same and what is lost shows only when one
-zooms in. The curves, the logic tracks, the meters on the sheet and the measurements move while it runs; **Pause**,
-**Continue** and **Stop** hold it, go on and end it with what came kept. A fast result says **Fast** with its detail
-everywhere it is shown or taken out, tells in plain words what it did not check, and offers **Run precisely**, for the
-whole run or for the stretch one is looking at.
+In the simulation setup (F5), among the fields of the transient, a person chooses **Precise** or **Fast**. With **Fast**
+a transient keeps every switching instant, every duty and delay, the averages and the slow envelopes, and drops what is
+shorter than the **smallest detail**: by itself the time of one pixel of the plot, so the picture of the whole run is
+the same and what is lost shows only when one zooms in. The curves, the logic tracks, the meters on the sheet and the
+measurements move while it runs; **Pause**, **Continue** and **Stop** hold it, go on and end it with what came kept. A
+fast result says **Fast** with its detail everywhere it is shown or taken out, tells in plain words what it did not
+check, and offers **Run precisely**, for the whole run or for the stretch one is looking at.
 
 ## Goals
 
@@ -61,19 +61,19 @@ whole run or for the stretch one is looking at.
 | Where the choice is kept | `design.json`, `run.transient.fast` and `run.transient.fast_step`: one for each project, of the transient | The run settings are there; only a transient runs fast |
 | A new project and an old file | Precise | Nothing changes for a drawing that did not ask (Q1) |
 | The pixel | Of the whole run on the widest plot of the transient, taken when the run starts (Q2) | The whole picture is right; a zoom does not make the run a hundred times longer |
-| A fast result and the mark "before the last change" | Moving the switch or the detail does not mark a result | The mark is for a changed circuit; a fast result says Fast by itself |
+| A fast result and the mark "before the last change" | Changing the choice or the detail does not mark a result | The mark is for a changed circuit; a fast result says Fast by itself |
 | One result for each analysis | Kept: a transient run, fast or precise, replaces the last | `analyses-and-results`; the precise stretch (VL-27) lies beside it |
 
 ## Behaviours
 
 ### P1: Choosing
 
-1. The top bar SHALL show, beside Run, a switch of two positions, **Precise** and **Fast**; one click or Ctrl+Shift+F
-   SHALL move it, and it SHALL say when pointed at what each keeps and loses; WHILE no transient is among the analyses a
-   run would do, the switch SHALL be off and say that only a transient runs fast (VL-01)
-2. The run dialog SHALL show the same choice among the fields of the transient and, WHILE it is Fast, the field
-   **Smallest detail**; WHILE the field is empty it SHALL show the detail the run would get and where it comes from
-   (VL-02)
+1. The choice between **Precise** and **Fast** SHALL live in the simulation setup alone, among the fields of the
+   transient: neither the main bar nor any shortcut or menu moves it, for a choice not seen would change a run unseen
+   (user's decision, 2026-12-29). Each position SHALL say when pointed at what it keeps and loses (VL-01)
+2. The choice SHALL be kept with the project's setup, **Run** SHALL use it and, WHILE it is Fast, the setup SHALL show
+   the field **Smallest detail** beside it; WHILE the field is empty it SHALL show the detail the run would get and where
+   it comes from (VL-02)
 3. WHEN the project is saved THEN the choice and the typed detail SHALL be written with the run settings, and SHALL come
    back when it is opened; a file without them SHALL read as Precise (VL-03)
 4. WHEN a fast transient starts with no detail typed THEN its detail SHALL be the stop time divided by the columns of
@@ -89,7 +89,7 @@ whole run or for the stretch one is looking at.
 7. IF the typed detail is no positive number, or Piperine refuses the fast step, THEN the fault SHALL be shown on the
    field with Piperine's words and no run SHALL start; a fast run SHALL never be done precisely, or with another
    detail, in silence (VL-07)
-8. A run of several analyses SHALL do the transient as the switch says and every other analysis as today (VL-08)
+8. A run of several analyses SHALL do the transient as the choice says and every other analysis as today (VL-08)
 
 ### P1: Seeing it run
 
@@ -149,7 +149,7 @@ whole run or for the stretch one is looking at.
 ### P1: From fast to precise
 
 27. **Run precisely** SHALL run the transient once with the same settings and no fast step, replace the fast result
-    and leave the switch where it is; it SHALL also be offered on a fast run that failed in the middle, with the words
+    and leave the choice as it is; it SHALL also be offered on a fast run that failed in the middle, with the words
     that a precise run may get past that point (VL-27)
 28. **Run this stretch precisely** SHALL take the range in view, or the range between the cursors A and B when both
     stand, and SHALL say before it starts what it costs: Piperine starts at time 0, so the run is precise from the
@@ -164,7 +164,7 @@ whole run or for the stretch one is looking at.
 
 31. WHEN the drawing or a setting changes while a run goes or is paused THEN the run SHALL go on with the circuit it
     started with, its result SHALL be marked "before the last change" at once, and nothing SHALL start again by itself;
-    Continue SHALL stay offered. Moving the switch or the detail SHALL act on the next run alone (VL-31)
+    Continue SHALL stay offered. Changing the choice or the detail SHALL act on the next run alone (VL-31)
 32. WHEN a project or the program is closed, or another run of the project starts, while a run goes or is paused THEN
     that run SHALL be stopped as by Stop (VL-17), and the result SHALL say "Stopped at <time>" and Fast when it is
     opened again; IF the simulator ends without an answer while paused THEN the fault SHALL be told as today and the
