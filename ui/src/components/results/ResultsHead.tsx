@@ -35,7 +35,7 @@ export function ResultsHead(props: { tab: Tab }) {
         ))}
       </div>
       <span className="results-about mono">{summary === undefined ? "" : RunWords.about(summary, !quiet)}</span>
-      {summary?.fast === undefined ? null : <FastBadge key={summary.run} mark={summary.fast} />}
+      {summary?.fast === undefined ? null : <FastBadge key={summary.run} summary={summary} mark={summary.fast} />}
       <RunState />
       <ResultNotes summary={summary} />
       <RunSlot summary={summary} />

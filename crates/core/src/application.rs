@@ -57,6 +57,17 @@ struct JobContext {
     operating: Option<PathBuf>,
 }
 
+/// What a run is asked beside the saved design.
+#[derive(Debug, Clone, Copy)]
+struct Asked {
+    /// The analysis, when it is not the one the settings are on.
+    analysis: Option<Analysis>,
+    /// The device pixels across the widest plot of the transient.
+    columns: Option<usize>,
+    /// Whether the run is precise whatever the settings say.
+    precise: bool,
+}
+
 /// The arguments of the commands.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,6 +86,9 @@ struct Arguments {
     analysis: Option<Analysis>,
     /// The device pixels across the widest plot of the transient on the board.
     columns: Option<usize>,
+    /// Whether this run is precise whatever the settings say.
+    #[serde(default)]
+    precise: bool,
     /// The run of a result the page knows.
     run: Option<String>,
     /// The identity of a part.
@@ -239,8 +253,11 @@ impl Application {
             "start_check" => self.start_check(&Arguments::folder(arguments.directory, "directory")?),
             "start_run" => self.start_run(
                 &Arguments::folder(arguments.directory, "directory")?,
-                arguments.analysis,
-                arguments.columns,
+                Asked {
+                    analysis: arguments.analysis,
+                    columns: arguments.columns,
+                    precise: arguments.precise,
+                },
             ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
             "cancel_job" => self.cancel_job(Arguments::need(arguments.job, "job")?),
@@ -660,33 +677,33 @@ impl Application {
 
     /// Starts a check of the saved design.
     fn start_check(&self, directory: &Path) -> Result<Value, Refusal> {
-        self.start(directory, None, None)
+        self.start(directory, None)
     }
 
     /// Starts a run of `analysis` of the saved design, or of the one `design.run` is on.
-    fn start_run(
-        &self,
-        directory: &Path,
-        analysis: Option<Analysis>,
-        columns: Option<usize>,
-    ) -> Result<Value, Refusal> {
-        self.start(directory, Some(analysis), columns)
+    fn start_run(&self, directory: &Path, asked: Asked) -> Result<Value, Refusal> {
+        self.start(directory, Some(asked))
     }
 
     /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
-    fn start(&self, directory: &Path, run: Option<Option<Analysis>>, columns: Option<usize>) -> Result<Value, Refusal> {
+    fn start(&self, directory: &Path, run: Option<Asked>) -> Result<Value, Refusal> {
         // Held until the job of a run is there, so that no reading starts in between.
         let mut fetching = run.is_some().then(|| self.readings());
         let folder = ProjectFolder::at(directory);
         let catalog = self.catalog()?;
-        let design = folder.read()?;
+        let mut design = folder.read()?;
         let source = folder.save(&design, catalog)?;
         let mut context = JobContext {
             refused: source.issues.clone(),
             ..JobContext::default()
         };
         let mut plan = None;
-        let analysis = run.map(|asked| asked.unwrap_or(design.run.analysis));
+        let analysis = run.map(|asked| asked.analysis.unwrap_or(design.run.analysis));
+        let columns = run.and_then(|asked| asked.columns);
+        // A run asked to be precise is planned so, and the settings of the project stay as they are.
+        if run.is_some_and(|asked| asked.precise) {
+            design.run.transient.fast = false;
+        }
         context.operating = (analysis == Some(Analysis::Op)).then(|| directory.to_path_buf());
         let mut source = source;
         let mut circuit = None;

@@ -2,13 +2,18 @@ import { useState } from "react";
 
 import { useStudio } from "../../hooks/useStudio";
 import { FastWords, type FastMark } from "../../model/FastWords";
+import type { ResultSummary } from "../../model/ResultAnswers";
 
-/** The mark of a fast result in the head, which opens what the run did not check and the way to its first short pulse. */
-export function FastBadge(props: { mark: FastMark }) {
+/** The mark of a fast result in the head, which opens what the run did not check and the ways to mend it. */
+export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
   const studio = useStudio();
   const [open, setOpen] = useState(false);
-  const { mark } = props;
+  const { summary, mark } = props;
   const pulse = mark.report?.firstPulse;
+  const precisely = () => {
+    setOpen(false);
+    void studio.runner.precisely();
+  };
   return (
     <span className="fast-badge">
       <button
@@ -22,6 +27,11 @@ export function FastBadge(props: { mark: FastMark }) {
       >
         {FastWords.badge(mark)}
       </button>
+      {summary.state === "failed" ? (
+        <button type="button" title="A precise run may get past the point where this one failed." onClick={precisely}>
+          Run precisely
+        </button>
+      ) : null}
       {open ? (
         <div className="fast-panel" role="dialog" aria-label="What a fast run did not check">
           <ul>
@@ -40,6 +50,9 @@ export function FastBadge(props: { mark: FastMark }) {
               Show the first short pulse
             </button>
           )}
+          <button type="button" onClick={precisely}>
+            Run precisely
+          </button>
         </div>
       ) : null}
     </span>

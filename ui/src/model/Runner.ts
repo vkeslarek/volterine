@@ -99,6 +99,11 @@ export class Runner {
     });
   }
 
+  /** Runs the transient once more, precisely; the choice of the project stays. */
+  public async precisely(): Promise<void> {
+    await this.start("start_run", ["transient"], true);
+  }
+
   /** Chooses a fast or a precise transient; nothing where a run does none. */
   public hurry(fast: boolean): void {
     const run = this.store.tab()?.design.run;
@@ -153,7 +158,11 @@ export class Runner {
    * way is ended first. A run does `again` when it is given, else the ticked analyses one after the other: the fault of
    * one stops none of the others. Cancelling one keeps the rest to be run.
    */
-  public async start(command: "start_run" | "start_check", again?: readonly ResultAnalysis[]): Promise<void> {
+  public async start(
+    command: "start_run" | "start_check",
+    again?: readonly ResultAnalysis[],
+    precise = false,
+  ): Promise<void> {
     const directory = this.store.get().active;
     const tab = this.store.tab();
     if (tab === undefined) {
@@ -169,7 +178,7 @@ export class Runner {
     let elapsed = 0;
     this.store.update({ found: undefined, judged: true }, directory);
     for (const [place, analysis] of queue.entries()) {
-      const status = await this.one(directory, command, analysis, place === 0);
+      const status = await this.one(directory, command, analysis, place === 0, precise);
       // Replaced by another run, or refused as a whole: the rest is not done.
       if (status === undefined) {
         return;
@@ -235,6 +244,7 @@ export class Runner {
     command: "start_run" | "start_check",
     again: ResultAnalysis | undefined,
     first: boolean,
+    precise: boolean,
   ): Promise<JobStatus | undefined> {
     const checking = command === "start_check";
     const asked = { directory, checking, analysis: undefined, job: undefined, status: undefined };
@@ -248,7 +258,7 @@ export class Runner {
         return;
       }
       const named = again === undefined ? { directory } : { directory, analysis: again };
-      const asking = { ...named, ...this.wide() };
+      const asking = { ...named, ...this.wide(), ...(precise ? { precise } : {}) };
       const { job, analysis } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
       if (this.store.get().run !== asked) {

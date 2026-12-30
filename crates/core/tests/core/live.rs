@@ -165,6 +165,17 @@ fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
         Sheet::times_of(&directory, &summary).starts_with("\"time [s] (fast run, smallest detail 2e-6 s)\""),
         "{summary}"
     );
+    // Asked to be precise once, the same project runs precisely and stays fast.
+    let asked = json!({ "directory": directory, "precise": true });
+    let start = Bench::call(application, "start_run", asked);
+    assert_eq!(Bench::finish(application, &start)["state"], "done");
+    assert_eq!(Sheet::read(&directory).0, many);
+    assert_eq!(Sheet::summary(&directory)["fast"], Value::Null);
+    let saved = std::fs::read_to_string(Path::new(&directory).join("design.json")).expect("saved");
+    assert!(
+        saved.contains("\"fast\": true") || saved.contains("\"fast\":true"),
+        "{saved}"
+    );
     // A pulse of the clock narrower than the detail is named with its width, and told by Piperine too.
     let mut narrow = design.clone();
     let clock = narrow
