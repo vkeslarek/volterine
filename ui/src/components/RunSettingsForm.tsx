@@ -29,7 +29,7 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
       faulted("temperature").fault !== undefined);
   const temperature = (
     <TextField
-      label="temperature (°C)"
+      label="Temperature (°C)"
       {...faulted("temperature")}
       value={settings.temperature}
       commit={(value) => {

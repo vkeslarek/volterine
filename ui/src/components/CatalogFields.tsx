@@ -7,6 +7,7 @@ import { Forms, type AnalysisForm, type FormField } from "../model/Forms";
 import { ChoiceField } from "./ChoiceField";
 import { PortList } from "./PortList";
 import { DisclosureSummary } from "./Disclosure";
+import { Said } from "./Said";
 
 /** The fields of an analysis of the catalog, filled from the drawing, with what stops it. */
 export function CatalogFields(props: { settings: RunSettings }) {
@@ -58,12 +59,12 @@ export function CatalogFields(props: { settings: RunSettings }) {
       )}
       {Forms.under(form).map((problem) => (
         <p key={problem.message} className="note fault-item">
-          {problem.message}
+          <Said words={problem.message} />
         </p>
       ))}
       {form.warnings.map((warning) => (
         <p key={warning} className="note">
-          {warning}
+          <Said words={warning} />
         </p>
       ))}
     </>

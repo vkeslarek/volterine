@@ -15,7 +15,7 @@ export function TablePanel(props: { table: ResultTable; name: string }) {
           void studio.exporting.table(props.name, props.table);
         }}
       >
-        Export CSV
+        Export
       </button>
       <table className="readings">
         <thead>

@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useView } from "../hooks/useStudio";
+import { Said } from "./Said";
 
 /** A dialog over the window. */
 export function Modal(props: { title: string; wide?: boolean; close: () => void; children: ReactNode }) {
@@ -29,7 +30,11 @@ export function Modal(props: { title: string; wide?: boolean; close: () => void;
             <X size={15} />
           </button>
         </header>
-        {notice === undefined ? null : <p className="fault-item">{notice}</p>}
+        {notice === undefined ? null : (
+          <p className="fault-item">
+            <Said words={notice} />
+          </p>
+        )}
         {props.children}
       </div>
     </div>

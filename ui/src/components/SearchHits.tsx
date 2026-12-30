@@ -19,7 +19,7 @@ export function SearchHits(props: {
 }) {
   const { tools, apart } = props;
   if (tools.length === 0 && PaletteView.listed(apart).length === 0) {
-    return <p className="hint">No part answers this.</p>;
+    return <p className="hint">No part found.</p>;
   }
   const groups = (hits: readonly Hits[]) =>
     hits.map((group) => (

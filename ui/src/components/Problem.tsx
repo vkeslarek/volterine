@@ -1,5 +1,6 @@
 import { useStudio, useView } from "../hooks/useStudio";
 import type { Issue } from "../model/Answers";
+import { Said } from "./Said";
 
 /** One fault of the drawing, and the part that would mend it when there is one. */
 export function Problem(props: { issue: Issue }) {
@@ -18,7 +19,7 @@ export function Problem(props: { issue: Issue }) {
           }
         }}
       >
-        {issue.message}
+        <Said words={issue.message} />
       </button>
       {offer === undefined || title === undefined ? null : (
         <button

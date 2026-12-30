@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Signs } from "../model/Signs";
 import { FieldLabel } from "./FieldLabel";
+import { Said } from "./Said";
 
 /** The inputs of a sum: a button to each that turns its sign over, and one more or one fewer. */
 export function SignsField(props: {
@@ -63,7 +64,11 @@ export function SignsField(props: {
           in
         </button>
       </div>
-      {refused === undefined ? null : <em>{refused}</em>}
+      {refused === undefined ? null : (
+        <em>
+          <Said words={refused} />
+        </em>
+      )}
     </div>
   );
 }

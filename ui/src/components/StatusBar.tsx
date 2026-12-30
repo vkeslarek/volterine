@@ -8,6 +8,8 @@ import { useTab } from "../hooks/useTab";
 import { Problems } from "../model/Problems";
 import { States } from "../model/State";
 import { PROBLEMS_LIST } from "./Overview";
+import { Sentence } from "../model/Sentence";
+import { Count } from "../model/Count";
 
 /** Problems of the drawing, the grid point under the pointer and the zoom. */
 export function StatusBar() {
@@ -36,7 +38,7 @@ export function StatusBar() {
             studio.store.set({ notice: undefined });
           }}
         >
-          {notice}
+          {Sentence.bare(notice)}
         </button>
       )}
       {tab === undefined || notice !== undefined ? null : (
@@ -55,7 +57,7 @@ export function StatusBar() {
           }}
         >
           {first === undefined ? <CircleCheck size={13} /> : <CircleAlert size={13} />}
-          {first === undefined ? "No problems" : `${String(count)} problem${count > 1 ? "s" : ""}: ${first.message}`}
+          {first === undefined ? "No problems" : `${Count.of(count, "problem")}: ${Sentence.bare(first.message)}`}
         </button>
       )}
       <HintLine />

@@ -200,9 +200,9 @@ describe("the board", () => {
     // Of an AC result the curves have a phase to wrap; a histogram, which draws none, offers nothing to wrap.
     await bench.page.keyboard.press("F4");
     expect(await bench.run("AC")).toContain("Done");
-    await bench.results.getByRole("checkbox", { name: "wrap phase" }).waitFor();
+    await bench.results.getByRole("checkbox", { name: "Wrap phase" }).waitFor();
     await Desk.add("Histogram");
     await expect.poll(() => bench.results.getByRole("img", { name: "Histogram" }).count()).toBe(1);
-    expect(await bench.results.getByRole("checkbox", { name: "wrap phase" }).count()).toBe(1);
+    expect(await bench.results.getByRole("checkbox", { name: "Wrap phase" }).count()).toBe(1);
   });
 });

@@ -181,12 +181,12 @@ describe("the results area", () => {
     const plot = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
     await bench.page.mouse.dblclick((plot?.x ?? 0) + 30, (plot?.y ?? 0) + (plot?.height ?? 0) / 2);
     const form = bench.page.getByRole("form", { name: "Axis range" });
-    await form.getByLabel("from").fill("-1");
-    await form.getByLabel("to").fill("10");
-    await form.getByLabel("logarithmic").check();
+    await form.getByLabel("From").fill("-1");
+    await form.getByLabel("To").fill("10");
+    await form.getByLabel("Logarithmic").check();
     await form.getByRole("button", { name: "Set" }).click();
     expect(await form.getByRole("alert").innerText()).toContain("logarithm");
-    await form.getByLabel("logarithmic").uncheck();
+    await form.getByLabel("Logarithmic").uncheck();
     await form.getByRole("button", { name: "Set" }).click();
     expect(await form.count()).toBe(0);
   });
@@ -237,10 +237,10 @@ describe("the results area", () => {
     await bench.click(13, 0);
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Stop time (s)"), "1000");
     // The simulator's own step: the app's, from the sine, is refused over so long a time.
     await bench.more();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), "10");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Largest step (s)"), "10");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });

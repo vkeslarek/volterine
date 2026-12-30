@@ -3192,9 +3192,21 @@ rect.mark.terminal {
   box-shadow: var(--shadow);
 }
 
-.fast-panel ul {
+.fast-panel :is(h3, h4, p, ul) {
   margin: 0 0 var(--s2);
-  padding-left: var(--s3);
+}
+
+.fast-panel :is(h3, h4) {
+  font-size: var(--text);
+}
+
+.fast-panel h4 {
+  margin-bottom: var(--s0);
+  color: var(--muted);
+}
+
+.fast-panel ul {
+  padding-left: var(--s4);
 }
 
 .run-row .follow {

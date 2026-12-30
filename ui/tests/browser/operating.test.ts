@@ -118,7 +118,7 @@ class Sheets {
     return state;
   }
 
-  public static async show(choice: "Off" | "V" | "V I"): Promise<void> {
+  public static async show(choice: "Off" | "V" | "V + I"): Promise<void> {
     await bench.page.getByRole("radio", { name: choice, exact: true }).click();
   }
 
@@ -170,13 +170,13 @@ describe("the operating point on the sheet", () => {
     expect(await Sheets.written()).toEqual([]);
     await Sheets.show("V");
     await expect.poll(() => Sheets.written()).toEqual(["10 V", "4 V"]);
-    await Sheets.show("V I");
+    await Sheets.show("V + I");
     await expect.poll(() => Sheets.written()).toEqual(["10 V", "4 V", "↑ 2 mA", "↓ 2 mA", "↓ 2 mA"]);
     await bench.page.reload();
     await bench.part("Resistor").waitFor();
-    expect(await bench.page.getByRole("radio", { name: "V I" }).count()).toBe(1);
+    expect(await bench.page.getByRole("radio", { name: "V + I" }).count()).toBe(1);
     await Sheets.open("divider");
-    expect(await bench.page.getByRole("radio", { name: "V I" }).getAttribute("aria-checked")).toBe("true");
+    expect(await bench.page.getByRole("radio", { name: "V + I" }).getAttribute("aria-checked")).toBe("true");
     await expect.poll(() => Sheets.written()).toContain("4 V");
     await Sheets.show("Off");
     await expect.poll(() => Sheets.written()).toEqual([]);
@@ -185,7 +185,7 @@ describe("the operating point on the sheet", () => {
 
   it("keeps the values over a rename, greys them when the circuit changes and lets undo take that back", async () => {
     await Sheets.made("changed", Sheets.divider("10"));
-    await Sheets.show("V I");
+    await Sheets.show("V + I");
     await expect.poll(() => Sheets.note()).toEqual([expect.stringContaining("No operating point yet")]);
     await Sheets.solved();
     const panel = bench.page.locator(".device");
@@ -212,7 +212,7 @@ describe("the operating point on the sheet", () => {
 
   it("shows none after a failure, and says so", async () => {
     await Sheets.made("failing", Sheets.divider("10"));
-    await Sheets.show("V I");
+    await Sheets.show("V + I");
     await Sheets.solved();
     await expect.poll(() => Sheets.written()).toContain("4 V");
     await bench.click(10, 3);
@@ -225,7 +225,7 @@ describe("the operating point on the sheet", () => {
 
   it("tells a value on hover when the sheet is too small to write it", async () => {
     await Sheets.made("small", Sheets.divider("10"));
-    await Sheets.show("V I");
+    await Sheets.show("V + I");
     await Sheets.solved();
     await expect.poll(() => Sheets.written()).toContain("4 V");
     await bench.move(5, 7);
@@ -304,7 +304,7 @@ describe("the operating point on the sheet", () => {
     await bench.move(6, 0);
     await bench.page.mouse.wheel(0, -600);
     const without = await Sheets.drag(6, 0);
-    await Sheets.show("V I");
+    await Sheets.show("V + I");
     await expect.poll(async () => (await Sheets.written()).length).toBeGreaterThan(150);
     const withValues = await Sheets.drag(6, 0);
     console.log(`a step of a drag: ${without.toFixed(1)} ms without values, ${withValues.toFixed(1)} ms with`);

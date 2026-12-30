@@ -50,7 +50,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
       }}
     >
       <label className="field">
-        <span>from</span>
+        <span>From</span>
         <input
           autoFocus
           value={from}
@@ -60,7 +60,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
         />
       </label>
       <label className="field">
-        <span>to</span>
+        <span>To</span>
         <input
           value={to}
           onChange={(event) => {
@@ -77,7 +77,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
             setRefused(undefined);
           }}
         />
-        logarithmic
+        Logarithmic
       </label>
       {refused === undefined ? null : <p role="alert">{refused}</p>}
       <div className="row">

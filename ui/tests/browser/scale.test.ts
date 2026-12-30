@@ -118,8 +118,8 @@ class Plot {
     const at = axis === "x" ? await Plot.point(0.5, 1) : await Plot.point(0, 0.5);
     await bench.page.mouse.dblclick(at[0] - (axis === "y" ? 25 : 0), at[1] + (axis === "x" ? 12 : 0));
     const form = bench.page.getByRole("form", { name: "Axis range" });
-    await form.getByLabel("from").fill(from);
-    await form.getByLabel("to").fill(to);
+    await form.getByLabel("From").fill(from);
+    await form.getByLabel("To").fill(to);
     await form.getByRole("button", { name: "Set" }).click();
   }
 
@@ -376,7 +376,7 @@ describe("the scale of a plot", () => {
     await Pulse.ran("said", Pulse.design());
     // A run that would take all day, ended by the person: what came is kept.
     await bench.page.keyboard.press("F5");
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Stop time (s)"), "1000");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // The rows of this run, past all of the one before, which reached 1 ms, are in the area.
     await expect

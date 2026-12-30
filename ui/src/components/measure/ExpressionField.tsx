@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStudio } from "../../hooks/useStudio";
 import { Computed, type Fault, type FunctionEntry } from "../../model/Computed";
 import type { Target } from "../../model/Computing";
+import { Said } from "../Said";
 
 /**
  * A field for an expression or a measurement, with a list of functions that writes one in. Enter or the button asks the
@@ -95,7 +96,9 @@ export function ExpressionField(props: {
             <mark>{marked.at}</mark>
             {marked.after}
           </code>
-          <em>{fault.message}</em>
+          <em>
+            <Said words={fault.message} />
+          </em>
         </div>
       )}
     </form>

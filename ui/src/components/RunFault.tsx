@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { useStudio } from "../hooks/useStudio";
 import { Answers, type Issue } from "../model/Answers";
 import { DisclosureSummary } from "./Disclosure";
+import { Said } from "./Said";
 
 /** One fault of a run: in plain words, with a link to each part it names and the simulator's own words folded. */
 export function RunFault(props: { issue: Issue }) {
@@ -23,13 +24,15 @@ export function RunFault(props: { issue: Issue }) {
           }
         }}
       >
-        {Answers.line(issue)}
+        <Said words={Answers.line(issue)} />
       </button>
     );
   }
   return (
     <div className="run-fault">
-      <p className="fault-item">{issue.message}</p>
+      <p className="fault-item">
+        <Said words={issue.message} />
+      </p>
       <p>
         Show{" "}
         {issue.parts.map((name, place) => (

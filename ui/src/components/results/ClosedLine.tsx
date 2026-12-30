@@ -1,4 +1,5 @@
 import { useStudio } from "../../hooks/useStudio";
+import { Said } from "../Said";
 
 /** What was closed last, while it can be taken back. */
 export function ClosedLine(props: { said: string | undefined }) {
@@ -8,7 +9,7 @@ export function ClosedLine(props: { said: string | undefined }) {
   }
   return (
     <p className="closed-line" role="status">
-      {props.said}
+      <Said words={props.said} />
       <button type="button" onClick={() => void studio.closing.undo()}>
         Undo
       </button>

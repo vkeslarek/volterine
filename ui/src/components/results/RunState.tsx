@@ -11,7 +11,11 @@ export function RunState() {
   }
   const state = run.status?.state ?? "running";
   return (
-    <span className={`run-state ${state}`} role="status">
+    <span
+      className={`run-state ${state}`}
+      role="status"
+      title={RunWords.compilingNow(run) ? "Later runs with the same parts start at once." : undefined}
+    >
       {RunWords.state(run)}
     </span>
   );

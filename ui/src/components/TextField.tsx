@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-import { TextFields } from "../model/TextFields";
 import { FieldLabel } from "./FieldLabel";
+import { Said } from "./Said";
 
 /** A field that keeps what is typed and hands it over on Enter, which leaves it, or on leaving. */
 export function TextField(props: {
@@ -45,7 +45,7 @@ export function TextField(props: {
         aria-label={props.label}
         spellCheck={false}
         value={typed ?? props.value}
-        placeholder={TextFields.isLong(props.placeholder) ? "" : props.placeholder}
+        placeholder={props.placeholder}
         onChange={(event) => {
           setTyped(event.target.value);
           setRefused(undefined);
@@ -62,8 +62,11 @@ export function TextField(props: {
           }
         }}
       />
-      {TextFields.isLong(props.placeholder) && props.value === "" ? <small>Default: {props.placeholder}</small> : null}
-      {fault === undefined ? null : <em>{fault}</em>}
+      {fault === undefined ? null : (
+        <em>
+          <Said words={fault} />
+        </em>
+      )}
     </label>
   );
 }

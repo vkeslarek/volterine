@@ -177,7 +177,7 @@ describe("the application in a browser", () => {
       // A Bode plot has two panes: the drawing says how many axes it has by their names.
       await bench.results.locator(".legend li").first().waitFor();
       expect(await bench.results.getByRole("application", { name: "Plot" }).count()).toBe(1);
-      expect(await bench.results.getByRole("checkbox", { name: "wrap phase" }).count()).toBe(plots - 1);
+      expect(await bench.results.getByRole("checkbox", { name: "Wrap phase" }).count()).toBe(plots - 1);
     }
   });
 
@@ -186,21 +186,21 @@ describe("the application in a browser", () => {
     await bench.lowPass();
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "2m");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Stop time (s)"), "2m");
     // Opened on a transient, the stop time has the keys and what is seldom used is closed.
     await bench.page.keyboard.press("Escape");
     await bench.page.keyboard.press("F5");
     const dialog = bench.page.getByRole("dialog");
     await expect
-      .poll(() => dialog.getByLabel("stop time (s)").evaluate((field) => field === document.activeElement))
+      .poll(() => dialog.getByLabel("Stop time (s)").evaluate((field) => field === document.activeElement))
       .toBe(true);
-    expect(await dialog.getByLabel("largest step (s)").isVisible()).toBe(false);
+    expect(await dialog.getByLabel("Largest step (s)").isVisible()).toBe(false);
     await bench.more();
-    await bench.enter(dialog.getByLabel("largest step (s)"), "20");
+    await bench.enter(dialog.getByLabel("Largest step (s)"), "20");
     await expect.poll(() => dialog.innerText()).toContain("The largest step, 20 s, is not shorter than the run, 2 ms");
     await expect.poll(() => dialog.innerText()).toContain("Simulates 2 ms");
-    await bench.enter(dialog.getByLabel("largest step (s)"), "");
-    await bench.enter(dialog.getByLabel("temperature (°C)"), "50");
+    await bench.enter(dialog.getByLabel("Largest step (s)"), "");
+    await bench.enter(dialog.getByLabel("Temperature (°C)"), "50");
     expect(await bench.run("Transient")).toContain("Done");
     const design = await bench.saved("settings");
     expect([design.run.analysis, design.run.transient.stop, design.run.temperature]).toEqual(["transient", "2m", "50"]);

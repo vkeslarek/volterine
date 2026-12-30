@@ -106,4 +106,21 @@ describe("the look of the interface", () => {
       }
     }
   });
+
+  it("writes its words as words: no tick or type in sight, and every label with a capital", async () => {
+    const text = await bench.page.locator("body").innerText();
+    expect(text).not.toMatch(/`|::/);
+    await bench.page.keyboard.press("F5");
+    const dialog = bench.page.getByRole("dialog");
+    for (const analysis of await dialog
+      .getByRole("radio")
+      .filter({ hasNotText: /^(Precise|Fast)$/ })
+      .all()) {
+      await analysis.click();
+      const labels = await dialog.locator(".field > span:first-child, legend").allInnerTexts();
+      expect(labels.filter((label) => label !== "" && label[0] !== label[0]?.toUpperCase())).toEqual([]);
+      expect(await dialog.innerText()).not.toMatch(/Default: |`|::/);
+    }
+    await bench.page.keyboard.press("Escape");
+  });
 });
