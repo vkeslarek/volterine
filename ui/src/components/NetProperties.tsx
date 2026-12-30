@@ -4,6 +4,7 @@ import type { Segment } from "../model/Geometry";
 import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
 import { NetReading } from "./NetReading";
+import { PanelHead } from "./PanelHead";
 import { TextField } from "./TextField";
 
 /** The net of the wire that was clicked: its name and what it joins. */
@@ -12,7 +13,7 @@ export function NetProperties(props: { sheet: Sheet; wire: Segment }) {
   const facts = Readout.net(props.sheet, props.wire);
   return (
     <>
-      <p className="kind">{facts.ground ? "Ground net" : "Net"}</p>
+      <PanelHead kind={facts.ground ? "Ground net" : "Net"} />
       {facts.type === undefined ? null : <p className="hint">Type of wire: {facts.type}</p>}
       {facts.ground ? (
         <p className="hint">Every wire here is the reference, gnd: its voltage is always 0 V.</p>

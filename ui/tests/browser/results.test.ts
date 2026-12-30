@@ -181,12 +181,12 @@ describe("the results area", () => {
     const plot = await bench.results.getByRole("application", { name: "Plot" }).boundingBox();
     await bench.page.mouse.dblclick((plot?.x ?? 0) + 30, (plot?.y ?? 0) + (plot?.height ?? 0) / 2);
     const form = bench.page.getByRole("form", { name: "Axis range" });
-    await form.getByLabel("from").fill("-1");
-    await form.getByLabel("to").fill("10");
-    await form.getByLabel("logarithmic").check();
+    await form.getByLabel("From").fill("-1");
+    await form.getByLabel("To").fill("10");
+    await form.getByLabel("Logarithmic").check();
     await form.getByRole("button", { name: "Set" }).click();
     expect(await form.getByRole("alert").innerText()).toContain("logarithm");
-    await form.getByLabel("logarithmic").uncheck();
+    await form.getByLabel("Logarithmic").uncheck();
     await form.getByRole("button", { name: "Set" }).click();
     expect(await form.count()).toBe(0);
   });
@@ -237,10 +237,10 @@ describe("the results area", () => {
     await bench.click(13, 0);
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Stop time (s)"), "1000");
     // The simulator's own step: the app's, from the sine, is refused over so long a time.
     await bench.more();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), "10");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Largest step (s)"), "10");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });
@@ -293,12 +293,12 @@ describe("the results area", () => {
   it("keeps a tab for each run, closes and brings back one, and makes none that is there already", async () => {
     await Area.ran("rowed");
     const tabs = bench.results.getByRole("tablist", { name: "Results" }).getByRole("tab");
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 1"]);
     // The same circuit and settings: no second result, unless it is asked for.
     await bench.page.keyboard.press("Control+Enter");
     await bench.results.getByRole("status").filter({ hasText: "Same circuit and settings" }).waitFor();
     await bench.results.getByRole("button", { name: "Run anyway" }).click();
-    await expect.poll(() => tabs.allInnerTexts(), LONG).toEqual(["Transient 1", "Transient 2"]);
+    await expect.poll(() => tabs.allTextContents(), LONG).toEqual(["Transient 1", "Transient 2"]);
     // In a row too narrow for them the one in front is in sight.
     const row = bench.results.getByRole("tablist", { name: "Results" });
     await row.evaluate((element) => {
@@ -316,15 +316,15 @@ describe("the results area", () => {
     await row.evaluate((element) => element.style.removeProperty("width"));
     await tabs.first().click();
     await bench.results.getByRole("button", { name: "Close Transient 1" }).click();
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 2"]);
     await bench.results.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1", "Transient 2"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 1", "Transient 2"]);
     await tabs.first().dblclick();
     await bench.results.getByLabel("Name of the result").fill("first try");
     await bench.page.keyboard.press("Enter");
     await expect.poll(() => tabs.first().innerText()).toBe("first try");
     await tabs.last().click({ button: "right" });
     await bench.results.getByRole("menuitem", { name: "Close the others" }).click();
-    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
+    await expect.poll(() => tabs.allTextContents()).toEqual(["Transient 2"]);
   });
 });

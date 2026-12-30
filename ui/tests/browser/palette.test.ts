@@ -266,7 +266,7 @@ describe.each(["light", "dark"] as const)("the converter on the spot, %s", (them
 
   it("takes blanks alone for no search", async () => {
     await bench.search.fill("  ");
-    expect(await bench.page.getByText("No part answers this.").count()).toBe(0);
+    expect(await bench.page.getByText("No part found.").count()).toBe(0);
     expect(await bench.page.locator(".palette button.group").first().isVisible()).toBe(true);
     await bench.search.fill("");
     await bench.search.blur();

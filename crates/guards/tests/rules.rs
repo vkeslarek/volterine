@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use volterine_guards::rust_rules::RustRules;
 use volterine_guards::source_tree::{SourceFile, SourceTree};
+use volterine_guards::style_rules::StyleRules;
 use volterine_guards::text_rules::TextRules;
 use volterine_guards::version_rules::VersionRules;
 
@@ -18,7 +19,9 @@ fn the_repository_keeps_its_rules() {
         .flat_map(RustRules::findings);
     let text = tree.files.iter().flat_map(|file| TextRules::findings(file, &parts));
     let places = VersionRules::places(&tree).expect("the places of the version are read");
-    let findings: Vec<String> = rust.chain(text).chain(VersionRules::findings(&places)).collect();
+    let style = tree.files.iter().flat_map(StyleRules::findings);
+    let found = rust.chain(text).chain(style);
+    let findings: Vec<String> = found.chain(VersionRules::findings(&places)).collect();
     assert!(findings.is_empty(), "\n{}", findings.join("\n"));
 }
 
@@ -53,6 +56,14 @@ fn a_text_that_breaks_each_rule_is_found() {
     }
     let adapter = SourceFile::written("crates/core/src/piperine.rs", "use piperine_api::Session;");
     assert!(TextRules::findings(&adapter, &parts).is_empty());
+}
+
+#[test]
+fn a_size_off_the_scale_is_found() {
+    let written =
+        ".a {\n  padding: 0 3px;\n  border-radius: 6px;\n  font-size: 14px;\n  gap: var(--s1) 0;\n  margin: -0px;\n}\n";
+    let findings = StyleRules::findings(&SourceFile::written("ui/src/theme.css", written));
+    assert_eq!(findings.len(), 3, "{findings:#?}");
 }
 
 #[test]

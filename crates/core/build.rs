@@ -1,5 +1,5 @@
 //! Builds the core again when a file of the catalog changes (the macro that takes the folder in does not say so), and
-//! tells it which commit of Piperine it is built with.
+//! tells it which version and commit of Piperine it is built with.
 
 /// The lockfile of the workspace.
 struct Lockfile;
@@ -15,6 +15,12 @@ impl Lockfile {
             .find(|line| line.starts_with("source = \"git+") && line.contains("/piperine"))?;
         source.rsplit_once('#')?.1.strip_suffix('"')
     }
+
+    /// The version of Piperine the lockfile holds.
+    fn piperine_version(text: &str) -> Option<&str> {
+        let mut lines = text.lines().skip_while(|line| *line != "name = \"piperine-api\"");
+        lines.nth(1)?.strip_prefix("version = \"")?.strip_suffix('"')
+    }
 }
 
 /// Names what the build depends on, and the commit.
@@ -25,5 +31,9 @@ fn main() {
     match Lockfile::piperine_commit(&text) {
         Some(commit) => println!("cargo::rustc-env=VOLTERINE_PIPERINE_COMMIT={commit}"),
         None => println!("cargo::error=Cargo.lock names no commit of Piperine"),
+    }
+    match Lockfile::piperine_version(&text) {
+        Some(version) => println!("cargo::rustc-env=VOLTERINE_PIPERINE_VERSION={version}"),
+        None => println!("cargo::error=Cargo.lock names no version of Piperine"),
     }
 }

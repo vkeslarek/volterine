@@ -4,6 +4,7 @@ import { Quantity } from "./Quantity";
 import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Run } from "./State";
 import { States } from "./State";
+import { Count } from "./Count";
 
 /** The name of each analysis. */
 export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
@@ -19,6 +20,14 @@ export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
   pss: "Periodic steady state",
 };
 
+/** What the analyses the page fills itself give; those of the catalog bring their own. */
+export const ANALYSIS_ABOUT: Readonly<Partial<Record<ResultAnalysis, string>>> = {
+  op: "The DC voltages and currents, every source at its value at t = 0.",
+  dc: "The DC values while one source is stepped.",
+  ac: "The small-signal response over frequency.",
+  transient: "The circuit over time.",
+};
+
 /** Sentences about runs and results. */
 export class RunWords {
   /** How a run goes, in one line. */
@@ -30,8 +39,8 @@ export class RunWords {
     const seconds = `${status.elapsed.toFixed(1)} s`;
     switch (status.state) {
       case "running":
-        return status.stage === "preparing"
-          ? `Preparing the simulator, once (about 20 s)… ${seconds}`
+        return RunWords.compiling(run)
+          ? `Compiling these parts, the first time only… ${seconds}`
           : `${status.stage || "starting"}… ${seconds}`;
       case "paused":
         return `paused at ${Quantity.written(status.pausedAt ?? 0, "s")}`;
@@ -147,11 +156,11 @@ export class RunWords {
       return `${String(summary.readings.length)} values`;
     }
     if (summary.table !== undefined && summary.signals.length === 0) {
-      return `${String(summary.table.rows.length)} rows`;
+      return Count.of(summary.table.rows.length, "row");
     }
     const [, to] = summary.reach ?? [0, 0];
     const reach = Quantity.written(to, summary.scale?.unit ?? "");
-    const points = `${summary.rows.toLocaleString("en-US")} points`;
+    const points = Count.of(summary.rows, "point");
     const took = timed && summary.elapsed > 0 ? `, ${summary.elapsed.toFixed(1)} s` : "";
     return `${reach}, ${points}${took}`;
   }

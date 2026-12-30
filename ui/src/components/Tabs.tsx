@@ -9,6 +9,9 @@ export function Tabs() {
   const tabs = useView((state) => state.tabs);
   const active = useView((state) => state.active);
   const runs = useView((state) => state.runs);
+  if (tabs.length === 0) {
+    return null;
+  }
   return (
     <nav className="tabs" role="tablist" aria-label="Open projects">
       {tabs.map((tab) => {
@@ -34,7 +37,7 @@ export function Tabs() {
             </button>
             <button
               type="button"
-              className="close"
+              className="close icon"
               aria-label={`Close ${title}`}
               onClick={() => {
                 studio.projects.close(tab.directory);

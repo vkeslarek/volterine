@@ -8,6 +8,7 @@ import { Results } from "./Results";
 import type { Runner } from "./Runner";
 import { States } from "./State";
 import type { Store } from "./Store";
+import { Count } from "./Count";
 
 /** The milliseconds a closing can be taken back. */
 const UNDONE_WITHIN = 10_000;
@@ -53,7 +54,7 @@ export class Closing {
       if (next !== undefined) {
         this.results.show(next.analysis, directory, next.number);
       }
-      const said = closing.length === 1 ? ResultRow.title(first) : `${String(closing.length)} results`;
+      const said = closing.length === 1 ? ResultRow.title(first) : Count.of(closing.length, "result");
       this.results.closed(`Closed ${said}`, directory);
       this.arm(directory);
     });

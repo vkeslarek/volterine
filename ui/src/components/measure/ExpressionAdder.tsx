@@ -2,6 +2,8 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { useFunctions, useTarget } from "../../hooks/useComputed";
+import { useDismiss } from "../../hooks/useDismiss";
+import { useOpening } from "../../hooks/useOpening";
 import { Curves } from "../../model/Curve";
 import { Plot } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
@@ -14,8 +16,12 @@ export function ExpressionAdder(props: { summary: ResultSummary }) {
   const [open, setOpen] = useState(false);
   const functions = useFunctions();
   const target = useTarget(props.summary);
+  const { panel, style } = useOpening(open);
+  const held = useDismiss<HTMLDivElement>(open, () => {
+    setOpen(false);
+  });
   return (
-    <div className="curve-adder">
+    <div className="curve-adder" ref={held}>
       <button
         type="button"
         className="tool"
@@ -28,19 +34,21 @@ export function ExpressionAdder(props: { summary: ResultSummary }) {
         Expression
       </button>
       {open ? (
-        <ExpressionField
-          label="Expression"
-          wanted="curve"
-          functions={functions}
-          target={target}
-          accept={(text) => {
-            change((current) => Plot.added(current, Curves.computed(text)));
-            setOpen(false);
-          }}
-          close={() => {
-            setOpen(false);
-          }}
-        />
+        <div className="popover" ref={panel} style={style}>
+          <ExpressionField
+            label="Expression"
+            wanted="curve"
+            functions={functions}
+            target={target}
+            accept={(text) => {
+              change((current) => Plot.added(current, Curves.computed(text)));
+              setOpen(false);
+            }}
+            close={() => {
+              setOpen(false);
+            }}
+          />
+        </div>
       ) : null}
     </div>
   );

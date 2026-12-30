@@ -137,7 +137,7 @@ describe("transformers and ports", () => {
     expect(source).toContain("mod transformer;");
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "100u");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Stop time (s)"), "100u");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     expect(await bench.ended()).toContain("Done");
   });

@@ -5,6 +5,7 @@
 
 import type { GridRules, ParamSpec } from "./Catalog";
 import { Quantity } from "./Quantity";
+import { Count } from "./Count";
 
 /** How the text of a table is written. */
 export type TableKind = "points" | "numbers" | "matrix" | "words" | "bits";
@@ -249,11 +250,11 @@ export class ParamGrid {
   private shapeFaults(rules: GridRules, context: GridContext): GridFault[] {
     const found: GridFault[] = [];
     if (this.rows.length < rules.least) {
-      found.push({ said: `needs at least ${String(rules.least)} rows` });
+      found.push({ said: `needs at least ${Count.of(rules.least, "row")}` });
     }
     const wanted = rules.rowsAs === undefined ? undefined : context.rows(rules.rowsAs);
     if (wanted !== undefined && wanted !== this.rows.length) {
-      found.push({ said: `${String(this.rows.length)} rows, and it needs ${String(wanted)}` });
+      found.push({ said: `${Count.of(this.rows.length, "row")}, and it needs ${String(wanted)}` });
     }
     const across = rules.columnsAs === undefined ? undefined : context.rows(rules.columnsAs);
     this.rows.forEach((cells, row) => {

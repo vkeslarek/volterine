@@ -44,7 +44,7 @@ export function PlotLegend(props: {
                 change((current) => ({ ...current, wrapped, y: {} }));
               }}
             />
-            wrap phase
+            Wrap phase
           </label>
         </li>
       ) : null}

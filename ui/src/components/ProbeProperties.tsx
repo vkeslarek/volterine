@@ -1,6 +1,7 @@
 import { useStudio } from "../hooks/useStudio";
 import type { Probe } from "../model/Design";
 import { Fields } from "../model/Fields";
+import { PanelHead } from "./PanelHead";
 import { SelectField } from "./SelectField";
 import { TextField } from "./TextField";
 
@@ -10,14 +11,15 @@ export function ProbeProperties(props: { probe: Probe; grounded: boolean; taking
   const { probe } = props;
   return (
     <>
-      <p className="kind">Probe</p>
-      <TextField
-        label="Name"
-        words
-        value={probe.name}
-        taking={props.taking}
-        commit={(name) => studio.editing.fields((sheet) => Fields.renamedProbe(sheet, probe, name))}
-      />
+      <PanelHead kind="Probe">
+        <TextField
+          label="Name"
+          words
+          value={probe.name}
+          taking={props.taking}
+          commit={(name) => studio.editing.fields((sheet) => Fields.renamedProbe(sheet, probe, name))}
+        />
+      </PanelHead>
       <SelectField
         label="Reads"
         value={probe.measures}

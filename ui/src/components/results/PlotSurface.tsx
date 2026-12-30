@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { useValues } from "../../hooks/usePlot";
 import { useZoomWheel } from "../../hooks/useZoomWheel";
+import { PlotWheel } from "../../model/WheelTurn";
 import type { Point } from "../../model/Geometry";
 import { OverlayMarks } from "../../model/Overlay";
 import type { PlotState } from "../../model/Plot";
@@ -72,9 +73,14 @@ export function PlotSurface(props: {
       }
     }
   };
-  useZoomWheel(holder, (where, factor, vertical) => {
-    change((current) => PlotGestures.wheeled(current, panes, where, { factor, vertical }, data));
-  });
+  const [turns] = useState(() => new PlotWheel());
+  useZoomWheel(
+    holder,
+    (where, factor, vertical) => {
+      change((current) => PlotGestures.wheeled(current, panes, where, { factor, vertical }, data));
+    },
+    (turn, notch) => turns.zoom(turn, notch),
+  );
   return (
     <div className="plot-surface" ref={holder}>
       <svg

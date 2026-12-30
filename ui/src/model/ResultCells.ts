@@ -14,6 +14,28 @@ export class ResultCells {
     return unit === "%" ? value.toFixed(1) : Quantity.written(value, "");
   }
 
+  /**
+   * The table as it is read: its heads and its rows of words. A column named `Unit` is no column of its own: each unit
+   * stands after the number of the second column, as one word with its prefix.
+   */
+  public static read(table: ResultTable): { readonly heads: string[]; readonly rows: string[][] } {
+    const units = table.columns.findIndex((column) => column.title === "Unit");
+    const heads = table.columns.map((column) =>
+      column.unit === "" ? column.title : `${column.title} (${column.unit})`,
+    );
+    const rows = table.rows.map((row) =>
+      row.map((value, place) => {
+        const own = table.columns[place]?.unit ?? "";
+        const after = place === 1 ? row[units] : undefined;
+        return typeof after === "string" && typeof value === "number"
+          ? Quantity.written(value, after)
+          : ResultCells.written(value, own);
+      }),
+    );
+    const kept = (_: string, place: number) => place !== units;
+    return { heads: heads.filter(kept), rows: rows.map((row) => row.filter(kept)) };
+  }
+
   /** The roots of a table of kind, real and imaginary part. */
   public static roots(table: ResultTable): Root[] {
     return table.rows.flatMap(([kind, re, im]) =>

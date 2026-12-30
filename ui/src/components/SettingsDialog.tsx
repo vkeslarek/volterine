@@ -8,6 +8,7 @@ export function SettingsDialog() {
   const [folders, setFolders] = useAsked(() => studio.installation.folders());
   const [menu, setMenu] = useAsked(() => studio.installation.menu());
   const [compilers] = useAsked(() => studio.installation.compilers());
+  const [about] = useAsked(() => studio.installation.about());
   const compiler = useView((state) => state.compiler);
   return (
     <Modal
@@ -16,9 +17,10 @@ export function SettingsDialog() {
         studio.store.set({ dialog: { kind: "none" }, notice: undefined });
       }}
     >
+      {about === undefined ? null : <p>Simulator: {about.simulator}</p>}
       {compilers?.packaged === true ? (
         <label>
-          Compiler
+          Rust compiler
           <select
             value={compiler}
             onChange={(event) => {
@@ -30,6 +32,7 @@ export function SettingsDialog() {
               The one on this machine
             </option>
           </select>
+          <span className="hint">Each circuit is compiled with it.</span>
           {compilers.refusal === undefined ? null : <span className="hint">{compilers.refusal}</span>}
         </label>
       ) : null}

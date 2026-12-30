@@ -5,6 +5,7 @@ import { Readout } from "../model/Readout";
 import type { Sheet } from "../model/Sheet";
 import { ComponentProperties } from "./ComponentProperties";
 import { NetProperties } from "./NetProperties";
+import { PanelHead } from "./PanelHead";
 import { ProbeProperties } from "./ProbeProperties";
 import { TextField } from "./TextField";
 
@@ -31,7 +32,7 @@ export function Selected(props: { sheet: Sheet; selection: Selection }) {
   const label = design.labels.find((each) => Keys.label(each) === only);
   return (
     <>
-      <p className="kind">{Readout.kind(selection)}</p>
+      <PanelHead kind={Readout.kind(selection)} />
       {label === undefined ? null : (
         <>
           <TextField

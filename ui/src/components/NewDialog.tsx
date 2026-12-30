@@ -21,7 +21,7 @@ export function NewDialog() {
         }}
       >
         <label className="field">
-          <span>name</span>
+          <span>Name</span>
           <input
             autoFocus
             className="words"

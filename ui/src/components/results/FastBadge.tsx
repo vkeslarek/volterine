@@ -1,7 +1,10 @@
+import { Info } from "lucide-react";
 import { useState } from "react";
 
+import { useDismiss } from "../../hooks/useDismiss";
 import { useOpening } from "../../hooks/useOpening";
 import { useStudio } from "../../hooks/useStudio";
+import { Fast } from "../../model/Fast";
 import { FastWords, type FastMark } from "../../model/FastWords";
 import type { ResultSummary } from "../../model/ResultAnswers";
 
@@ -10,6 +13,9 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
   const studio = useStudio();
   const [open, setOpen] = useState(false);
   const { panel, style } = useOpening(open);
+  const held = useDismiss<HTMLSpanElement>(open, () => {
+    setOpen(false);
+  });
   const { summary, mark } = props;
   const pulse = mark.report?.firstPulse;
   const precisely = () => {
@@ -17,7 +23,7 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
     void studio.runner.precisely();
   };
   return (
-    <span className="fast-badge">
+    <span className="fast-badge" ref={held}>
       <button
         type="button"
         className="badge"
@@ -28,6 +34,7 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
         }}
       >
         {FastWords.badge(mark)}
+        <Info size={12} />
       </button>
       {summary.state === "failed" ? (
         <button type="button" title="A precise run may get past the point where this one failed." onClick={precisely}>
@@ -35,9 +42,26 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
         </button>
       ) : null}
       {open ? (
-        <div className="fast-panel" role="dialog" aria-label="What a fast run did not check" ref={panel} style={style}>
+        <div
+          className="fast-panel"
+          role="dialog"
+          aria-label="What this fast run did not check"
+          ref={panel}
+          style={style}
+        >
+          <h3>What this fast run did not check</h3>
+          {FastWords.sentences(mark).map((each) => (
+            <p key={each}>{each}</p>
+          ))}
+          <h4>Holds</h4>
           <ul>
-            {FastWords.sentences(mark).map((each) => (
+            {Fast.HOLDS.map((each) => (
+              <li key={each}>{each}</li>
+            ))}
+          </ul>
+          <h4>May be off</h4>
+          <ul>
+            {Fast.mayBeOff(mark.step).map((each) => (
               <li key={each}>{each}</li>
             ))}
           </ul>

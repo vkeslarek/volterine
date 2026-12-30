@@ -13,6 +13,7 @@ export function Joinable(props: { wire: Reachable }) {
       <TypeSign type={type} sign={undefined} />
       {`Parts for this ${type?.title.toLowerCase() ?? ""} wire`}
       <button
+        className="icon"
         type="button"
         aria-label="Drop the wire"
         title="Drop the wire (Esc)"

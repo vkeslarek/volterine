@@ -107,6 +107,11 @@ pub enum Command {
     Continue,
     /// End the run with what it has made.
     Stop,
+    /// Keep so much of a live run.
+    Keep {
+        /// Simulated seconds.
+        seconds: f64,
+    },
     /// Hold a transient to a pace.
     Pace {
         /// Simulated seconds in a second; none goes as fast as it can.
@@ -153,6 +158,7 @@ impl SimulationWorker {
                 Ok(Command::Continue) => control.go(),
                 Ok(Command::Stop) => control.end(),
                 Ok(Command::Pace { rate }) => control.pace(rate),
+                Ok(Command::Keep { seconds }) => control.keep(seconds),
                 // A line that is no command is from another version of the application: it asks nothing.
                 Err(_) => {}
             }
@@ -273,6 +279,7 @@ impl SimulationWorker {
         control: &RunControl,
     ) -> (Option<Vec<SimulationFault>>, Answer) {
         let mut recorder = ResultRecorder::new(&job.directory, order, recording);
+        recorder.follow(control);
         let since = Instant::now();
         let ran = Piperine::run(directory, order, events, &mut recorder, control);
         let restless = ran.as_ref().err().filter(|faults| {

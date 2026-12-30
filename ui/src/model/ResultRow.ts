@@ -42,11 +42,15 @@ export class ResultRow {
     return `${String(Number((bytes / step.from).toPrecision(2)))} ${step.unit}`;
   }
 
-  /** What the row holds on the disk. */
-  public static total(list: readonly ResultSummary[]): { readonly words: string; readonly much: boolean } {
-    const bytes = list.reduce((sum, each) => sum + (each.bytes ?? 0), 0);
-    const count = `${String(list.length)} ${list.length === 1 ? "result" : "results"}`;
-    return { words: `${count} · ${ResultRow.size(bytes)}`, much: bytes > MUCH };
+  /** A title in two: what a narrow tab may cut, and the number at its end, which tells it from the next. */
+  public static parted(title: string): readonly [string, string] {
+    const number = /\d+$/.exec(title)?.[0] ?? "";
+    return [title.slice(0, title.length - number.length), number];
+  }
+
+  /** Whether the results hold so much of the disk that closing the older ones is offered. */
+  public static much(list: readonly ResultSummary[]): boolean {
+    return list.reduce((sum, each) => sum + (each.bytes ?? 0), 0) > MUCH;
   }
 
   /** The runs of every result but the newest of each analysis. */

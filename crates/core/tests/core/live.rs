@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design};
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
+use volterine_core::piperine::{ColumnRole, OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::recording::ResultRecorder;
 
@@ -595,6 +595,134 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
         "{at} {before}"
     );
     assert_eq!(crossing(from - 1e-4, 0.0), None, "what was dropped is not searched");
+}
+
+#[test]
+fn a_live_run_asked_for_a_longer_screen_keeps_it_by_the_peaks_of_its_rows() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let design = Sheet::fast();
+    let directory = Bench::project(application, folder.path(), "slow", &design);
+    // By itself it keeps 10 ms.
+    let order = RunOrder {
+        analysis: "transient".to_string(),
+        stop: Some(1e-3),
+        endless: Some(1e-2),
+        ..RunOrder::default()
+    };
+    let nothing = json!({ "signals": [], "scale": { "name": "time", "unit": "s", "logarithmic": false },
+        "circuit": "", "notes": [], "disk_floor": 0, "from_columns": true });
+    let recording = serde_json::from_value(nothing).expect("a recording");
+    let mut recorder = ResultRecorder::new(Path::new(&directory), &order, recording);
+    let control = RunControl::default();
+    recorder.follow(&control);
+    let column = |name: &str, role| OutputColumn {
+        name: name.to_string(),
+        role,
+        print: None,
+        named: Some((name.to_string(), "V".to_string())),
+    };
+    let signals = [column("v(a)", ColumnRole::Value), column("v(b)", ColumnRole::Value)];
+    let [a, b] = signals;
+    recorder.columns(&[column("time", ColumnRole::Scale), a, b]);
+    // A 20 kHz pulse of a tenth on, ten volts higher in the first half of each 0.2 s, at steps of 5 µs.
+    let row = |step: u32| {
+        let pulse = f64::from(u8::from(step.is_multiple_of(10)));
+        let slow = if (step / 20_000).is_multiple_of(2) { 10.0 } else { 0.0 };
+        [f64::from(step) * 5e-6, slow + pulse, pulse]
+    };
+    // Until a longer screen is asked, every row is kept; from then on the peaks of each 67 µs, at 1 s a division.
+    for step in 0..100 {
+        assert!(recorder.row(&row(step)).is_continue());
+    }
+    control.keep(20.0);
+    for step in 100..120_000 {
+        assert!(recorder.row(&row(step)).is_continue());
+    }
+    // Back at a fast screen every row is kept again, and the result says where the peaks are.
+    control.keep(1e-3);
+    for step in 120_000..120_500 {
+        assert!(recorder.row(&row(step)).is_continue());
+    }
+    recorder.finish(None, 0.0).expect("written");
+    let live = Path::new(&directory).join("target/results/live");
+    let text = std::fs::read_to_string(live.join("result.json")).expect("a result");
+    let result: Value = serde_json::from_str(&text).expect("JSON");
+    let [from, to] = ["from", "to"].map(|end| result["peaks"][end].as_f64().expect("an end"));
+    assert!((from - 5e-4).abs() < 6e-6 && (to - 0.6).abs() < 6e-6, "{result}");
+    let rows = result["rows"].as_u64().expect("rows");
+    assert!((10_000..28_000).contains(&rows), "{rows} rows of 120000");
+    // Nothing was let go of, though it is much more than it keeps by itself.
+    let times = std::fs::read(live.join("x.f64")).expect("the times");
+    assert_eq!(times.first_chunk::<8>(), Some(&0.0_f64.to_le_bytes()), "{result}");
+    let measured = |signal: usize, since: f64| {
+        let query = json!({ "directory": directory, "analysis": "transient", "run": result["run"],
+            "columns": [result["signals"][signal]["column"]], "since": since });
+        Bench::call(application, "scope_auto", query)
+    };
+    let slow = measured(1, 0.0);
+    assert_eq!(slow["spans"][0], json!([0.0, 11.0]), "{slow}");
+    let period = slow["period"].as_f64().expect("a period");
+    assert!((period - 0.2).abs() < 1e-3, "{slow}");
+    // The pulse alone is shorter than what its rows were kept at: no period is made of it.
+    assert_eq!(measured(2, 0.0)["period"], Value::Null);
+    let exact = measured(2, 0.6001)["period"].as_f64().expect("a period");
+    assert!((exact - 5e-5).abs() < 1e-9, "{exact}");
+}
+
+/// A sink that reads the time of each row and asks for no more once it passed `end`.
+struct Until {
+    end: f64,
+    reached: f64,
+}
+
+impl RowSink for Until {
+    fn columns(&mut self, _: &[OutputColumn]) {}
+
+    fn row(&mut self, row: &[f64]) -> ControlFlow<()> {
+        self.reached = row[0];
+        match self.reached < self.end {
+            true => ControlFlow::Continue(()),
+            false => ControlFlow::Break(()),
+        }
+    }
+
+    fn change(&mut self, _: f64, _: &str, _: f64) -> ControlFlow<()> {
+        ControlFlow::Continue(())
+    }
+}
+
+/// The stops of a live run add up in doubles: after thousands of stretches its last step and its stop are one unit of
+/// the last place apart, which once ended the run as failed.
+#[test]
+fn a_live_run_goes_past_nine_seconds_of_its_circuit() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .part("C1", "capacitor", [20, 0])
+        .set("R1", "r", "1k")
+        .set("C1", "c", "1u")
+        .net("src", &["V1.p", "R1.p"])
+        .net("o", &["R1.n", "C1.p"])
+        .net("gnd", &["V1.n", "C1.n"])
+        .design;
+    design.run.analysis = Analysis::Transient;
+    design.run.transient.fast = true;
+    let directory = Bench::project(application, folder.path(), "long", &design);
+    let order = RunOrder {
+        analysis: "transient".to_string(),
+        // A stretch that is no round number of ticks, so that the stops add up off them.
+        stop: Some(7.000_000_000_001_3e-3),
+        endless: Some(1e-2),
+        fast_step: Some(1e-5),
+        ..RunOrder::default()
+    };
+    let mut rows = Until { end: 9.5, reached: 0.0 };
+    let control = RunControl::default();
+    Piperine::run(Path::new(&directory), &order, &mut |_| {}, &mut rows, &control).expect("a run with no end");
+    assert!(rows.reached >= rows.end, "{}", rows.reached);
 }
 
 /// A folder on disk.

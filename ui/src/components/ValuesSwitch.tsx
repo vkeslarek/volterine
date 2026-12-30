@@ -8,7 +8,7 @@ import { VALUES_SHOWN } from "../model/SheetValues";
 const CHOICES = {
   off: { label: "Off", hint: "No values on the sheet" },
   voltages: { label: "V", hint: "Voltages of the operating point on the sheet" },
-  all: { label: "V I", hint: "Voltages and currents of the operating point on the sheet" },
+  all: { label: "V + I", hint: "Voltages and currents of the operating point on the sheet" },
 };
 
 /** The switch of the operating point's values on the sheet. */

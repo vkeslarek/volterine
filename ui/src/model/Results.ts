@@ -39,6 +39,7 @@ import { Table, type TableColumn } from "./Table";
 import { Turns } from "./Turns";
 import type { Viewport } from "./Viewport";
 import { Reach } from "./Reach";
+import { Count } from "./Count";
 
 /** The least height of the area, and of the sheet over it. */
 const LEAST = 150;
@@ -644,8 +645,8 @@ export class Results {
       const copied = rows[0]?.length ?? 0;
       this.tell(
         copied < count
-          ? `Copied the first ${String(copied)} of ${String(count)} rows.`
-          : `Copied ${String(copied)} rows.`,
+          ? `Copied the first ${String(copied)} of ${Count.of(count, "row")}.`
+          : `Copied ${Count.of(copied, "row")}.`,
       );
     });
   }

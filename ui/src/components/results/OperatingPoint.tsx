@@ -32,8 +32,8 @@ export function OperatingPoint(props: { summary: ResultSummary }) {
       <table className="readings">
         <thead>
           <tr>
-            {head("name", "signal")}
-            {head("value", "value")}
+            {head("name", "Signal")}
+            {head("value", "Value")}
           </tr>
         </thead>
         <tbody>

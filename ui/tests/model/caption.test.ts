@@ -6,6 +6,7 @@ import { Caption } from "../../src/model/Caption";
 import { Catalog } from "../../src/model/Catalog";
 import { DesignReader, type Component } from "../../src/model/Design";
 import { Geometry, type Point } from "../../src/model/Geometry";
+import { Flags } from "../../src/model/Flags";
 import { PartText } from "../../src/model/PartText";
 import { Sheet } from "../../src/model/Sheet";
 import { Bench, CatalogFiles } from "./support";
@@ -71,6 +72,25 @@ describe("captions", () => {
       }
     }
     expect(covered).toEqual([]);
+  });
+
+  it("a mark goes round the body of its part and what is written beside it", () => {
+    const sheet = new Sheet({ ...DesignReader.empty(), components: [placed] }, catalog);
+    const [left, top, right, bottom] = Flags.frame(sheet, placed);
+    const lines = PartText.placed(sheet).get(placed.id);
+    for (const box of [
+      catalog.bounds(placed),
+      ...[lines?.name, ...(lines?.values ?? [])].flatMap((line) =>
+        line === undefined || line.text === "" ? [] : [PartText.box(line)],
+      ),
+    ]) {
+      expect([box[0] - left > 0.39, box[1] - top > 0.39, right - box[2] > 0.39, bottom - box[3] > 0.39]).toEqual([
+        true,
+        true,
+        true,
+        true,
+      ]);
+    }
   });
 
   it("parts side by side write clear of one another, and a name clear of a ground put on it", () => {

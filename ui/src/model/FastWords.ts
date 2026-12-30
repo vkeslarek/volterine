@@ -1,6 +1,5 @@
 /** What a result of a fast run says of itself, and the words for it. */
 
-import { Fast } from "./Fast";
 import type { Json } from "./Json";
 import { Quantity } from "./Quantity";
 
@@ -83,7 +82,7 @@ export class FastWords {
     return `Fast run: nothing shorter than ${Quantity.written(step, "s")} is drawn here.`;
   }
 
-  /** The sentences of what a fast run did not check, then of what holds and what does not. */
+  /** The counts of what a fast run did not check, a sentence each. */
   public static sentences({ step, report, shortLevels }: FastMark): string[] {
     const detail = Quantity.written(step, "s");
     const short = shortLevels.map(
@@ -96,8 +95,6 @@ export class FastWords {
         ? ["Piperine gave no report of this run: it did not get to its end."]
         : FastWords.counted(report, detail)),
       ...short,
-      "What holds: every switching instant, duty and delay; averages of voltages a capacitor smooths; slow envelopes.",
-      `What does not: ${Fast.loses(step)}`,
     ];
   }
 

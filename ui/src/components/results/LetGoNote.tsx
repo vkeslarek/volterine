@@ -18,7 +18,7 @@ export function LetGoNote(props: { plot: PlotState }) {
       <span>Outside this result, let go: {letGo.join(", ")}</span>
       <button
         type="button"
-        className="tool"
+        className="tool icon"
         aria-label="Dismiss"
         title="Dismiss"
         onClick={() => {

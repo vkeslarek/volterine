@@ -1,9 +1,10 @@
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import type { ParamList } from "../model/ParamList";
 import type { Params } from "../model/Design";
 import { ParamField } from "./ParamField";
+import { DisclosureButton } from "./Disclosure";
+import { SearchField } from "./SearchField";
 
 /** How many of the others are listed at once; a search narrows them. */
 const SHOWN = 60;
@@ -19,27 +20,21 @@ export function MoreParams(props: { list: ParamList; values: Params; commit: (na
   }
   return (
     <div className="more">
-      <button
-        type="button"
-        className="group"
-        aria-expanded={open}
+      <DisclosureButton
+        open={open}
         onClick={() => {
           setOpen(!open);
         }}
       >
-        <ChevronRight size={13} />
         All parameters ({count})
-      </button>
+      </DisclosureButton>
       {open ? (
         <>
-          <input
-            type="search"
+          <SearchField
             aria-label="Search parameters"
             placeholder="Search by name or meaning"
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-            }}
+            change={setSearch}
           />
           {found.slice(0, SHOWN).map((param) => (
             <ParamField

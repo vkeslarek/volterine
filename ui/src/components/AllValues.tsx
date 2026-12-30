@@ -1,9 +1,10 @@
-import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { DeviceRows } from "../model/DeviceRows";
 import type { DeviceReadout } from "../model/ResultAnswers";
 import { ModelList } from "./ModelList";
+import { DisclosureButton } from "./Disclosure";
+import { SearchField } from "./SearchField";
 
 /** Every value the model reports, closed until asked for, with a search. */
 export function AllValues(props: { readout: DeviceReadout }) {
@@ -14,28 +15,22 @@ export function AllValues(props: { readout: DeviceReadout }) {
   const count = all.length + inside.length;
   return (
     <div className="more">
-      <button
-        type="button"
-        className="group"
-        aria-expanded={open}
+      <DisclosureButton
+        open={open}
         disabled={waiting}
         onClick={() => {
           setOpen(!open);
         }}
       >
-        <ChevronRight size={13} />
         {waiting ? "All values" : `All values (${String(count)})`}
-      </button>
+      </DisclosureButton>
       {open && !waiting ? (
         <>
-          <input
-            type="search"
+          <SearchField
             aria-label="Search values"
             placeholder="Search by name or meaning"
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-            }}
+            change={setSearch}
           />
           <ModelList title="Inside the series resistances" values={DeviceRows.found(inside, search)} />
           <ModelList title="Everything the model reports" values={DeviceRows.found(all, search)} />

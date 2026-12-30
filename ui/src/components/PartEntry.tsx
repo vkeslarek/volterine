@@ -1,6 +1,8 @@
 import { Star } from "lucide-react";
 import { useInSight } from "../hooks/useInSight";
+import { useView } from "../hooks/useStudio";
 import type { SymbolShape } from "../model/Catalog";
+import { States } from "../model/State";
 import { SymbolGlyph } from "./SymbolGlyph";
 
 /** The star of a part in the palette: whether it is kept at hand, and the change of it. */
@@ -28,6 +30,8 @@ export function PartEntry(props: {
 }) {
   const { title, star } = props;
   const seen = useInSight(props.marked === true);
+  // With no project open there is no sheet to take it to.
+  const off = useView((state) => States.active(state) === undefined);
   const tooltip = props.help === undefined ? title : `${title}. ${props.help}`;
   return (
     <div ref={seen} className={props.marked === true ? "entry marked" : "entry"}>
@@ -36,6 +40,7 @@ export function PartEntry(props: {
         className="part"
         aria-label={title}
         aria-pressed={props.active}
+        disabled={off}
         title={tooltip}
         onPointerDown={() => {
           props.take(true);
@@ -66,7 +71,7 @@ export function PartEntry(props: {
       {star === undefined ? null : (
         <button
           type="button"
-          className="star"
+          className="star icon"
           tabIndex={-1}
           aria-label={`Favourite ${title}`}
           aria-pressed={star.starred}

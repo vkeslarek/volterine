@@ -1,5 +1,6 @@
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { DisclosureButton } from "./Disclosure";
 
 /** A group of the palette, or a fold of groups, that opens and closes in place. */
 export function PartGroup(props: {
@@ -12,10 +13,9 @@ export function PartGroup(props: {
 }) {
   return (
     <section>
-      <button type="button" className="group" aria-expanded={props.open} onClick={props.toggle}>
-        <ChevronRight size={13} />
+      <DisclosureButton open={props.open} onClick={props.toggle}>
         {props.name}
-      </button>
+      </DisclosureButton>
       {props.open ? <div className={props.folding === true ? "folded" : "parts"}>{props.children}</div> : null}
     </section>
   );

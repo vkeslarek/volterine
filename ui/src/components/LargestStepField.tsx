@@ -13,7 +13,7 @@ export function LargestStepField(props: { settings: RunSettings }) {
   return (
     <>
       <TextField
-        label="largest step (s)"
+        label="Largest step (s)"
         value={transient.max_step ?? ""}
         placeholder={step?.shown}
         hint="Left empty, it follows the sources and delay lines of the sheet."

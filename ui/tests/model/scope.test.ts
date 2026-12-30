@@ -33,8 +33,12 @@ describe("a scope", () => {
     } as const;
     const added = Scope.auto(set, ["a", "c"], later, 1, false);
     expect([added.per, added.channels["a"], added.channels["c"]?.per]).toEqual([2e-4, { per: 1, at: 1 }, 10]);
-    // The slowest time a division leaves a screen and one to look back of the ten stretches a live run keeps.
-    expect([Scope.slowest(1e-3), Scope.per(Scope.NEW, 1e-3), Scope.per(set, 1e-4)]).toEqual([5e-4, 1e-4, 5e-5]);
+    // Up to half a stretch a division a screen and one to look back are in what a run keeps by itself; a slower one is
+    // offered too, and asks it to keep two of its screens.
+    expect([Scope.within(1e-3), Scope.per(Scope.NEW, 1e-3), Scope.per({ ...set, per: 10 }, 1e-3)]).toEqual([
+      5e-4, 1e-4, 10,
+    ]);
+    expect(Scope.kept(10)).toBe(200);
     expect(Scope.auto(Scope.NEW, ["a"], later, 0.5, true).per).toBe(0.5);
   });
 
@@ -42,8 +46,17 @@ describe("a scope", () => {
     expect(Scope.search(1, 100)).toEqual({ before: 95, since: 0 });
     expect(Scope.screen(1, 100, 90)).toEqual({ from: 85, to: 95, fired: 90 });
     expect(Scope.screen(1, 100, undefined)).toEqual({ from: 90, to: 100 });
-    expect(Scope.said({ from: 90, to: 100 }, undefined)).toBe("no trigger");
-    expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, 1.2)).toContain("no longer kept");
+    expect(Scope.said({ from: 90, to: 100 }, {})).toBe("no trigger");
+    const longer = { first: 97, filling: true };
+    expect(Scope.said({ from: 90, to: 100 }, { keptFrom: 97 }, longer)).toBe(
+      "Filling this screen: 3 s of 10 s so far.",
+    );
+    // It is told of the rows on the screen, whatever the time a division is now.
+    const peaks = { from: 97, to: 98.5 };
+    const told = [97, 98.5].map((from) => Scope.said({ from, to: from + 1, fired: from }, { peaks }, longer));
+    expect(told).toEqual(["triggered, peaks kept", "triggered"]);
+    expect(Scope.said({ from: 98.5, to: 99 }, { peaks: { from: 97 } })).toBe("no trigger, peaks kept");
+    expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, { keptFrom: 1.2 })).toContain("no longer kept");
     expect(Scope.moved({ from: 4, to: 6 }, -10, { from: 1, to: 9 })).toEqual({ from: 1, to: 3 });
   });
 

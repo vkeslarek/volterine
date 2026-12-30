@@ -71,12 +71,26 @@ export class Fast {
     return pixels > 0 && span / pixels < step / 2;
   }
 
-  /** What a fast run of detail `step` loses. */
-  public static loses(step: number): string {
+  /** What a fast run still gets right. */
+  public static readonly HOLDS: readonly string[] = [
+    "every switching instant, duty and delay",
+    "averages of voltages a capacitor smooths",
+    "slow envelopes",
+  ];
+
+  /** What a fast run of detail `step` may get wrong. */
+  public static mayBeOff(step: number): string[] {
     const period = Quantity.written(STEPS_A_PERIOD * step, "s");
-    return (
-      `ringing faster than ${period} a period is damped; edges are one step wide; the mean or the RMS of what dies ` +
-      `away between two switchings, as the current of an inductor at light load, may be far off.`
-    );
+    return [
+      `ringing faster than ${period} a period is damped`,
+      "edges are one step wide",
+      "the mean or the RMS of what dies away between two switchings, as the current of an inductor at light load",
+    ];
+  }
+
+  /** The sentence under the field of the smallest detail: the first of what may be off, and where the rest is. */
+  public static loses(step: number): string {
+    const [ringing = "", edges = ""] = Fast.mayBeOff(step);
+    return `${ringing}; ${edges}; see the result's Fast mark for the rest.`;
   }
 }

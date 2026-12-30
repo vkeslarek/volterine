@@ -7,6 +7,7 @@
 import type { Range } from "../plot/AxisScale";
 import type { CurveName } from "./Curve";
 import { Quantity } from "./Quantity";
+import type { ResultSummary } from "./ResultAnswers";
 
 /**
  * By how much of itself a measured period may be off: what a run starts with may still fade under the first periods, which
@@ -84,18 +85,26 @@ export class Scope {
     return direction > 0 ? Scope.step(value * 1.5) : Scope.step(value / 2.6);
   }
 
+  /** The slowest time a division offered. */
+  public static readonly SLOWEST = 100;
+
+  /** The simulated time a run is asked to keep at `per` seconds a division: a screen and one to look back. */
+  public static kept(per: number): number {
+    return 2 * DIVISIONS.across * per;
+  }
+
   /**
-   * The slowest time a division offered of a run that goes `stretch` seconds at a time: the run keeps ten stretches,
-   * which leaves a screen and one to look back.
+   * The slowest time a division that what a run keeps by itself holds, of one that goes `stretch` seconds at a time: it
+   * keeps ten stretches. A slower one makes it keep longer, by the peaks of its rows.
    */
-  public static slowest(stretch: number): number {
+  public static within(stretch: number): number {
     const half = Scope.step(stretch / 2);
     return half > stretch / 2 ? Scope.next(half, -1) : half;
   }
 
-  /** Seconds a division: what is set, else a tenth of a stretch across one division, and never past the slowest. */
+  /** Seconds a division: what is set, else a tenth of a stretch across one division. */
   public static per(settings: ScopeSettings, stretch: number): number {
-    return Math.min(settings.per ?? Scope.step(stretch / DIVISIONS.across), Scope.slowest(stretch));
+    return Math.min(settings.per ?? Scope.step(stretch / DIVISIONS.across), Scope.SLOWEST);
   }
 
   /**
@@ -172,12 +181,27 @@ export class Scope {
     return { ...set, per: settings.per ?? set.per };
   }
 
-  /** What a screen says of its trigger and of rows the run no longer has. */
-  public static said(screen: Screen, keptFrom: number | undefined): string {
+  /**
+   * What a screen says of its trigger and of rows the run no longer has, or has as the peaks of what came. `longer` is
+   * said of a screen slower than what a run keeps by itself: the first instant there is, and whether rows still come to a
+   * screen that follows them.
+   */
+  public static said(
+    screen: Screen,
+    kept: Pick<ResultSummary, "keptFrom" | "peaks">,
+    longer?: { first: number; filling: boolean },
+  ): string {
+    if (longer?.filling === true && screen.from < longer.first) {
+      const [has, of] = [screen.to - longer.first, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
+      return `Filling this screen: ${has ?? ""} of ${of ?? ""} so far.`;
+    }
+    const { keptFrom, peaks } = kept;
     if (keptFrom !== undefined && screen.from < keptFrom) {
       return `These rows are no longer kept: the run keeps from ${Quantity.written(keptFrom, "s")}.`;
     }
-    return screen.fired === undefined ? "no trigger" : "triggered";
+    const trigger = screen.fired === undefined ? "no trigger" : "triggered";
+    const among = peaks !== undefined && screen.to > peaks.from && (peaks.to === undefined || screen.from < peaks.to);
+    return among ? `${trigger}, peaks kept` : trigger;
   }
 
   /** The labels of an axis, `values` a `step` apart, each written with as many digits as tell it from its neighbours. */

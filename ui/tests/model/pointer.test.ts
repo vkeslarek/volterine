@@ -421,7 +421,7 @@ describe("one analysis of several that is cancelled", () => {
     const first = run?.status === undefined ? undefined : { ...run, status: { ...run.status, stage: "preparing" } };
     const building = first === undefined ? undefined : { ...first.status, state: "running" as const, elapsed: 3 };
     expect(first === undefined || building === undefined ? "" : RunWords.state({ ...first, status: building })).toBe(
-      "Preparing the simulator, once (about 20 s)… 3.0 s",
+      "Compiling these parts, the first time only… 3.0 s",
     );
     expect(run !== undefined && RunWords.quiet(run)).toBe(false);
     await queue.studio.runner.start("start_run", run?.left);

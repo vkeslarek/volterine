@@ -433,6 +433,14 @@ export class Runner {
     await this.backend.call("pace_job", { job: run.job, rate: pace === undefined ? "" : String(pace) });
   }
 
+  /** Asks the live run of `directory`, while it goes, to keep `seconds` of simulated time. */
+  public async keep(directory: string, seconds: number): Promise<void> {
+    const run = this.at(directory);
+    if (run?.live === true && run.job !== undefined && States.busy(run)) {
+      await this.backend.call("keep_job", { job: run.job, seconds });
+    }
+  }
+
   /** Says `command` of the job under way. */
   private async tell(
     command: "stop_job" | "pause_job" | "continue_job",

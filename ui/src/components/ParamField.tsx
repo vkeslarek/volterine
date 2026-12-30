@@ -27,7 +27,7 @@ export function ParamField(props: {
   }
   if (param.kind === "boolean" || param.kind === "choice") {
     const variants = param.kind === "boolean" ? ["true", "false"] : param.variants;
-    const fallback: [string, string] = ["", `default ${param.default ?? ""}`.trim()];
+    const fallback: [string, string] = ["", ParamValue.defaultEntry(param)];
     return (
       <SelectField
         label={ParamList.label(param)}
@@ -47,7 +47,7 @@ export function ParamField(props: {
       value={value}
       commit={commit}
       taking={props.taking}
-      placeholder={param.default ?? (param.required ? "required" : "")}
+      placeholder={ParamValue.placeholder(param)}
       fault={ParamValue.fault(param, value)}
     />
   );

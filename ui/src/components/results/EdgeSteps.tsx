@@ -16,7 +16,7 @@ export function EdgeSteps(props: { plot: PlotState; frames: readonly Frame[] }) 
         <div key={which} className="edge-steps">
           <button
             type="button"
-            className="tool"
+            className="tool icon"
             aria-label={`Previous edge of cursor ${which.toUpperCase()}`}
             title="Previous edge [ [ ]"
             onClick={() => {
@@ -28,7 +28,7 @@ export function EdgeSteps(props: { plot: PlotState; frames: readonly Frame[] }) 
           <span>{which.toUpperCase()} edge</span>
           <button
             type="button"
-            className="tool"
+            className="tool icon"
             aria-label={`Next edge of cursor ${which.toUpperCase()}`}
             title="Next edge [ ] ]"
             onClick={() => {

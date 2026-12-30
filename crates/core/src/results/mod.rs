@@ -15,6 +15,7 @@ pub mod kept;
 mod level_changes;
 pub mod manifest;
 pub mod operating;
+pub mod peaks;
 mod pyramid;
 pub mod reader;
 pub mod recording;

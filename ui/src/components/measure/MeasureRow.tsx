@@ -56,7 +56,7 @@ export function MeasureRow(props: {
       </button>
       <button
         type="button"
-        className="tool"
+        className="tool icon"
         aria-label={`Remove measurement ${text}`}
         onClick={() => {
           change((current) => Measures.removed(current, measure.id));

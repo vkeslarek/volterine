@@ -1,3 +1,5 @@
+import { useDismiss } from "../../hooks/useDismiss";
+import { useOpening } from "../../hooks/useOpening";
 import { useStudio } from "../../hooks/useStudio";
 import type { ResultSummary } from "../../model/ResultAnswers";
 
@@ -12,6 +14,13 @@ export interface MenuAt {
 export function ResultMenu(props: { at: MenuAt; list: readonly ResultSummary[]; done: () => void }) {
   const studio = useStudio();
   const { at, list, done } = props;
+  const held = useDismiss<HTMLUListElement>(true, done);
+  const { panel, style } = useOpening<HTMLSpanElement>(true, () => ({
+    top: at.top,
+    bottom: at.top,
+    left: at.left,
+    right: at.left,
+  }));
   const runs = list.map((each) => each.run);
   const entries = [
     { label: "Close", runs: [at.run] },
@@ -19,22 +28,24 @@ export function ResultMenu(props: { at: MenuAt; list: readonly ResultSummary[]; 
     { label: "Close all", runs },
   ];
   return (
-    <ul className="menu result-menu" role="menu" style={{ left: at.left, top: at.top }} onPointerLeave={done}>
-      {entries.map((entry) => (
-        <li key={entry.label} role="none">
-          <button
-            type="button"
-            role="menuitem"
-            disabled={entry.runs.length === 0}
-            onClick={() => {
-              done();
-              void studio.closing.close(entry.runs);
-            }}
-          >
-            <span>{entry.label}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <span ref={panel} className="popover menu" style={style}>
+      <ul role="menu" ref={held}>
+        {entries.map((entry) => (
+          <li key={entry.label} role="none">
+            <button
+              type="button"
+              role="menuitem"
+              disabled={entry.runs.length === 0}
+              onClick={() => {
+                done();
+                void studio.closing.close(entry.runs);
+              }}
+            >
+              <span>{entry.label}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </span>
   );
 }

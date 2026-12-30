@@ -57,7 +57,10 @@ describe("the fast mode", () => {
     expect(Fast.set(fast, false)).toEqual(transient.transient);
     const read = DesignReader.read(new Json({ ...DesignReader.empty(), run: fast }));
     expect(read.run.transient).toEqual(fast.transient);
-    expect(Fast.loses(2e-6)).toMatch(/^ringing faster than 40 µs a period is damped; .* the mean or the RMS /);
+    expect(Fast.loses(2e-6)).toBe(
+      "ringing faster than 40 µs a period is damped; edges are one step wide; see the result's Fast mark for the rest.",
+    );
+    expect(Fast.mayBeOff(2e-6)[2]).toMatch(/^the mean or the RMS /);
   });
 
   it("says of a fast result what Piperine counted, and that a run cut short gave no report", () => {
@@ -82,8 +85,6 @@ describe("the fast mode", () => {
       "3 pulses shorter than the fast step, first at 1 ms on ck.",
       "2 instants came closer together than 2 µs, the closest 500 ns apart: each such pair is drawn as one step.",
       "Top.ck stayed at one level for as little as 1 µs: a pulse shorter than the detail delivers the wrong energy.",
-      "What holds: every switching instant, duty and delay; averages of voltages a capacitor smooths; slow envelopes.",
-      `What does not: ${Fast.loses(2e-6)}`,
     ]);
     const cut: FastMark = { step: 2e-6, report: undefined, shortLevels: [] };
     expect(FastWords.sentences(cut)[0]).toBe("Piperine gave no report of this run: it did not get to its end.");
@@ -144,9 +145,15 @@ describe("the fast mode", () => {
 });
 
 describe("the panel of a mark", () => {
-  it("opens below where the window holds it, else above, else as low as it stays inside", () => {
-    const mark = { top: 500, bottom: 520 };
-    expect([900, 700, 400].map((height) => Opening.top(mark, 200, height))).toEqual([520, 300, 300]);
-    expect(Opening.top({ top: 100, bottom: 120 }, 200, 250)).toBe(50);
+  it("is placed whole inside the window, wherever its mark is", () => {
+    const corner = (left: number, top: number) =>
+      Opening.corner({ left, right: left + 20, top, bottom: top + 20 }, 300, 200, { width: 1000, height: 600 });
+    // Below and ending where the mark ends; above near the foot; starting at the mark near the left edge.
+    expect(corner(500, 100)).toEqual({ top: 120, left: 220 });
+    expect(corner(970, 560)).toEqual({ top: 360, left: 690 });
+    expect(corner(5, 100)).toEqual({ top: 120, left: 5 });
+    expect(
+      Opening.corner({ left: 5, right: 25, top: 100, bottom: 120 }, 300, 200, { width: 310, height: 250 }),
+    ).toEqual({ top: 50, left: 5 });
   });
 });

@@ -31,7 +31,7 @@ export function CursorReadout(props: {
   const fold = (
     <button
       type="button"
-      className="tool fold"
+      className="tool fold icon"
       aria-label={words}
       aria-expanded={!folded}
       title={words}
@@ -48,7 +48,7 @@ export function CursorReadout(props: {
         {fold}
         <button
           type="button"
-          className="tool fold"
+          className="tool fold icon"
           aria-label="Measure"
           title="Measure"
           onClick={() => {

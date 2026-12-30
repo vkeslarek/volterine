@@ -4,14 +4,18 @@ import { useStudio, useView } from "../../hooks/useStudio";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { RunWords } from "../../model/RunWords";
 import { States } from "../../model/State";
+import { Said } from "../Said";
+import { Sentence } from "../../model/Sentence";
 
 /** One thing to be said: its sign and its words, which are also its title where there is room for the sign alone. */
 function Note(props: { sign: LucideIcon; words: string; kind?: string; role?: "alert" | "status" }) {
   const Sign = props.sign;
   return (
-    <p className={`result-notes${props.kind ?? ""}`} role={props.role} title={props.words}>
+    <p className={`result-notes${props.kind ?? ""}`} role={props.role} title={Sentence.bare(props.words)}>
       <Sign size={14} />
-      <span>{props.words}</span>
+      <span>
+        <Said words={props.words} />
+      </span>
     </p>
   );
 }
@@ -25,11 +29,10 @@ export function StaleNote(props: { summary: ResultSummary | undefined }) {
 
 /**
  * What has to be said before a result is read, in the top line: that it is older than the drawing, how it ended or that
- * it is gone; and while its parts are compiled, why it may take long.
+ * it is gone.
  */
 export function ResultNotes(props: { summary: ResultSummary | undefined }) {
   const studio = useStudio();
-  const compiling = useView((state) => RunWords.compilingNow(States.run(state)));
   const same = useView((state) => States.active(state)?.results.same);
   const { summary } = props;
   const ending = summary === undefined || summary.gone !== undefined ? undefined : RunWords.ending(summary);
@@ -42,9 +45,6 @@ export function ResultNotes(props: { summary: ResultSummary | undefined }) {
             Run anyway
           </button>
         </>
-      ) : null}
-      {compiling ? (
-        <Note sign={Info} words="The first run of a new set of parts compiles them; this can take a minute." />
       ) : null}
       {summary?.gone === undefined ? null : (
         <Note sign={TriangleAlert} words={`This result is gone: ${summary.gone}`} role="alert" />

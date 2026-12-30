@@ -23,6 +23,7 @@ export function QuickBar() {
         const Icon = ICONS[action.id];
         return (
           <button
+            className="icon"
             key={action.id}
             type="button"
             title={`${action.label} (${action.key})`}

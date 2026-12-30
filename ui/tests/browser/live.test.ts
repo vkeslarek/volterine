@@ -96,10 +96,10 @@ describe("a fast run", () => {
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await fast.click();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("smallest detail (s)"), "5u");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Smallest detail (s)"), "5u");
     expect(await bench.run("Transient")).toContain("Done");
     await mark.filter({ hasText: "Fast · 5 µs" }).click();
-    const panel = bench.page.getByRole("dialog", { name: "What a fast run did not check" });
+    const panel = bench.page.getByRole("dialog", { name: "What this fast run did not check" });
     await expect.poll(() => panel.innerText()).toMatch(/shorter than the fast step, first at/);
     // Magnified to forty details around the pulse, the plot says that nothing shorter is drawn, and marks the instant.
     await panel.getByRole("button", { name: "Show the first short pulse" }).click();
@@ -112,7 +112,7 @@ describe("a fast run", () => {
     expect(await fast.getAttribute("aria-checked")).toBe("true");
     // A long precise run, spoken to while it goes: held, let go on, held again and stopped.
     await bench.page.getByRole("radio", { name: "Precise", exact: true }).click();
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "20");
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("Stop time (s)"), "20");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     const press = (name: string) => bench.results.getByRole("button", { name, exact: true }).click();
     const state = bench.results.locator(".run-state");
@@ -154,6 +154,14 @@ describe("a fast run", () => {
     expect(await Live.from()).toBe(held);
     await Live.press("Follow");
     await expect.poll(() => Live.from()).toBeGreaterThan(held);
+    // A screen far slower than the run keeps by itself fills as the run goes on, and says so.
+    const per = bench.results.getByText("/div").first();
+    for (let turn = 0; turn < 20 && (await per.innerText()) !== "1 s/div"; turn += 1) {
+      await Live.press("more time per division");
+    }
+    await expect.poll(async () => (await Live.shape())[0]).toBe(10);
+    const said = bench.results.locator(".scope-said");
+    await expect.poll(() => said.innerText()).toMatch(/^Filling this screen: .* of 10 s so far\.$/);
     await Live.top("Stop").click();
     await Live.top("Live").waitFor();
   });
@@ -193,7 +201,7 @@ describe("a fast run", () => {
     await bench.newProject("stopless");
     await bench.lowPass("Sine voltage");
     const dialog = bench.page.getByRole("dialog");
-    const stop = dialog.getByLabel("stop time (s)");
+    const stop = dialog.getByLabel("Stop time (s)");
     const top = (name: string) => bench.page.getByRole("banner").getByRole("button", { name, exact: true });
     // A transient that is fast and has no stop time, under a setup left on the operating point.
     await bench.page.keyboard.press("F5");

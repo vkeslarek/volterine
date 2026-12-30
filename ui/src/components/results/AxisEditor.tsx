@@ -1,5 +1,8 @@
 import { useState } from "react";
 
+import { useDismiss } from "../../hooks/useDismiss";
+import { useOpening } from "../../hooks/useOpening";
+
 import { AxisForm, type AxisSide } from "../../model/AxisForm";
 import type { PanePicture } from "../../plot/Picture";
 import { useChange } from "../../hooks/useCard";
@@ -18,6 +21,14 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
   const [to, setTo] = useState(view?.to ?? "");
   const [logarithmic, setLogarithmic] = useState(view?.logarithmic ?? false);
   const [refused, setRefused] = useState<string | undefined>(undefined);
+  // It opens over the plot, beside its left scale, and above the plot where the window ends under it.
+  const { panel, style } = useOpening<HTMLFormElement>(true, (plot) => ({
+    top: plot.top,
+    bottom: plot.top + 8,
+    left: plot.left + 62,
+    right: plot.left + 62,
+  }));
+  useDismiss(true, props.close, panel);
   if (view === undefined) {
     return null;
   }
@@ -25,12 +36,8 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
     <form
       className="axis-editor"
       aria-label="Axis range"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          props.close();
-        }
-      }}
+      style={style}
+      ref={panel}
       onSubmit={(event) => {
         event.preventDefault();
         const typed = AxisForm.read(from, to, logarithmic);
@@ -43,7 +50,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
       }}
     >
       <label className="field">
-        <span>from</span>
+        <span>From</span>
         <input
           autoFocus
           value={from}
@@ -53,7 +60,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
         />
       </label>
       <label className="field">
-        <span>to</span>
+        <span>To</span>
         <input
           value={to}
           onChange={(event) => {
@@ -70,7 +77,7 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
             setRefused(undefined);
           }}
         />
-        logarithmic
+        Logarithmic
       </label>
       {refused === undefined ? null : <p role="alert">{refused}</p>}
       <div className="row">

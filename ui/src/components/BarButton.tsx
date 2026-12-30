@@ -15,7 +15,7 @@ export function BarButton(props: {
   return (
     <button
       type="button"
-      className={props.primary === true ? "primary" : "tool"}
+      className={`${props.primary === true ? "primary" : "tool"}${props.label === undefined ? " icon" : ""}`}
       title={title}
       aria-label={props.label ?? props.hint}
       aria-pressed={props.on}

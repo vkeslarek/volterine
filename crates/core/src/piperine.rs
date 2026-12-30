@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use piperine_analog_solver::error::{AnalogError, RunError};
@@ -30,6 +30,7 @@ use crate::library::Library;
 use crate::pacer::Pacer;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
+use crate::results::peaks::AskedSpan;
 use crate::results::table::ResultTable;
 
 /// The type of a param as far as a form field is concerned.
@@ -581,6 +582,8 @@ pub struct RunControl {
     told: Condvar,
     /// The simulated seconds a transient goes in a second; none goes as fast as it can.
     pace: Mutex<Option<f64>>,
+    /// The simulated time a live run is asked to keep.
+    span: Arc<AskedSpan>,
 }
 
 impl RunControl {
@@ -602,6 +605,16 @@ impl RunControl {
     /// Holds a transient to `rate` simulated seconds in a second, or lets it go as fast as it can.
     pub fn pace(&self, rate: Option<f64>) {
         *self.pace.lock().unwrap_or_else(PoisonError::into_inner) = rate.filter(|rate| *rate > 0.0);
+    }
+
+    /// Asks a live run to keep `seconds` of simulated time.
+    pub fn keep(&self, seconds: f64) {
+        self.span.ask(seconds);
+    }
+
+    /// The time asked to be kept, which what records the run follows.
+    pub(crate) fn span(&self) -> Arc<AskedSpan> {
+        Arc::clone(&self.span)
     }
 
     /// The pace asked now.

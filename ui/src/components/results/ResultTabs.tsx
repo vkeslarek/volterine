@@ -8,7 +8,7 @@ import type { Drawn } from "../../model/State";
 import { ResultMenu, type MenuAt } from "./ResultMenu";
 import { ResultTab } from "./ResultTab";
 
-/** A tab for each result of the project, one for the live run, and what they hold on the disk. */
+/** A tab for each result of the project and one for the live run, in one row that the wheel turns. */
 export function ResultTabs(props: { tab: Drawn }) {
   const studio = useStudio();
   const [menu, setMenu] = useState<MenuAt>();
@@ -16,10 +16,17 @@ export function ResultTabs(props: { tab: Drawn }) {
   const { instrument, live, list } = tab.results;
   const seen = useInSight<HTMLButtonElement>(instrument);
   const front = instrument ? undefined : Results.shown(tab)?.run;
-  const total = ResultRow.total(list);
   return (
     <div className="result-row">
-      <div className="result-tabs" role="tablist" aria-label="Results">
+      <div
+        className="result-tabs"
+        role="tablist"
+        aria-label="Results"
+        onWheel={(event) => {
+          // The row shows no bar: the wheel turns it.
+          event.currentTarget.scrollLeft += event.deltaY;
+        }}
+      >
         {ResultRow.ordered(list).map((each) => (
           <ResultTab key={each.run} summary={each} front={each.run === front} menu={setMenu} />
         ))}
@@ -37,8 +44,7 @@ export function ResultTabs(props: { tab: Drawn }) {
           </button>
         )}
       </div>
-      {list.length === 0 ? null : <span className="result-total mono">{total.words}</span>}
-      {total.much ? (
+      {ResultRow.much(list) ? (
         <button type="button" onClick={() => void studio.closing.close(ResultRow.older(list))}>
           Close all but the newest of each analysis
         </button>

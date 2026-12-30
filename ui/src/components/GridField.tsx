@@ -13,6 +13,7 @@ import { FieldLabel } from "./FieldLabel";
 import { GridPicture } from "./GridPicture";
 import { GridRows } from "./GridRows";
 import { HeldEntries } from "./HeldEntries";
+import { Said } from "./Said";
 
 /** The field of a param that is a table: its grid, its picture, and the file it may come from. */
 export function GridField(props: {
@@ -77,7 +78,11 @@ export function GridField(props: {
     <div className="field grid-field" role="group" aria-label={label} title={param.description}>
       <FieldLabel label={label} code={ParamList.code(param)} />
       {filed ? <small>{value.slice("file:".length, value.lastIndexOf("#"))}</small> : null}
-      {read !== undefined && "fault" in read ? <em>{read.fault}</em> : null}
+      {read !== undefined && "fault" in read ? (
+        <em>
+          <Said words={read.fault} />
+        </em>
+      ) : null}
       {how === "" ? null : <small className="note">{`Read as ${how}.`}</small>}
       {read !== undefined && "changed" in read && read.changed ? (
         <small className="note">Changed since it was chosen: a run takes what it holds now.</small>

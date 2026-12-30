@@ -179,9 +179,9 @@ impl ResultTable {
             .collect();
         rows.sort_by(|left, right| right.0.total_cmp(&left.0));
         let columns = [
-            ("Param", ""),
+            ("Parameter", ""),
             ("Value", ""),
-            ("Derivative", "per unit of the param"),
+            ("Derivative", "per unit of the parameter"),
             ("Change for 1 %", ""),
         ];
         ResultTable::new(&columns, rows.into_iter().map(|(_, cells)| cells).collect())

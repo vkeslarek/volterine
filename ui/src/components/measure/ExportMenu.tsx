@@ -1,6 +1,8 @@
-import { Download } from "lucide-react";
+import { Check, Download } from "lucide-react";
 import { useState } from "react";
 
+import { useDismiss } from "../../hooks/useDismiss";
+import { useOpening } from "../../hooks/useOpening";
 import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
 import { Exporting } from "../../model/Exporting";
@@ -24,6 +26,10 @@ export function ExportMenu(props: {
   const { summary, plot, scene } = props;
   const [open, setOpen] = useState(false);
   const [light, setLight] = useState(true);
+  const { panel, style } = useOpening(open);
+  const held = useDismiss<HTMLDivElement>(open, () => {
+    setOpen(false);
+  });
   const picture = (kind: "png" | "svg") => {
     const made = scene?.(light);
     if (made === undefined) {
@@ -43,7 +49,7 @@ export function ExportMenu(props: {
     void studio.exporting.curves(props.directory, summary, columns, range, visible);
   };
   return (
-    <div className="export">
+    <div className="export" ref={held}>
       <button
         type="button"
         className="tool"
@@ -57,53 +63,74 @@ export function ExportMenu(props: {
         Export
       </button>
       {open ? (
-        <div className="popover" role="group" aria-label="Export">
-          {scene === undefined ? null : (
-            <>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={light}
-                  onChange={(event) => {
-                    setLight(event.target.checked);
-                  }}
-                />
-                Light colours
-              </label>
+        <div className="popover menu" ref={panel} style={style}>
+          <ul role="menu" aria-label="Export">
+            {scene === undefined ? null : (
+              <>
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={light}
+                    onClick={() => {
+                      setLight(!light);
+                    }}
+                  >
+                    Light colours
+                    {light ? <Check size={14} /> : null}
+                  </button>
+                </li>
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      picture("png");
+                    }}
+                  >
+                    Picture (PNG)
+                  </button>
+                </li>
+                <li role="none">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      picture("svg");
+                    }}
+                  >
+                    Drawing (SVG)
+                  </button>
+                </li>
+              </>
+            )}
+            <li role="none">
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
-                  picture("png");
+                  setOpen(false);
+                  numbers(true);
                 }}
               >
-                Picture (PNG)
+                Numbers in view (CSV)
               </button>
+            </li>
+            <li role="none">
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
-                  picture("svg");
+                  setOpen(false);
+                  numbers(false);
                 }}
               >
-                Drawing (SVG)
+                All numbers (CSV)
               </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              numbers(true);
-            }}
-          >
-            Numbers in view (CSV)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              numbers(false);
-            }}
-          >
-            All numbers (CSV)
-          </button>
+            </li>
+          </ul>
         </div>
       ) : null}
     </div>

@@ -10,6 +10,7 @@ import { Browse } from "./Browse";
 import { Joinable } from "./Joinable";
 import { SearchHits } from "./SearchHits";
 import { Shelved } from "./Shelved";
+import { SearchField } from "./SearchField";
 
 /** The bar of parts at the left, with its search. */
 export function Palette() {
@@ -40,13 +41,12 @@ export function Palette() {
     <aside className="palette" aria-label="Parts">
       <label className="search">
         <Search size={14} />
-        <input
-          type="search"
+        <SearchField
           placeholder="Search parts"
           title="Search parts ( / )"
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
+          change={(words) => {
+            setSearch(words);
             setChosen(undefined);
           }}
           onKeyDown={(event) => {

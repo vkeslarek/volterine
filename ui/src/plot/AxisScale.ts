@@ -108,8 +108,23 @@ export class AxisScale implements Range {
     return this.from === other.from && this.to === other.to && this.logarithmic === other.logarithmic;
   }
 
+  /** At most about `count` ticks, written as quantities of `unit` when one is given. */
+  public ticks(count: number, unit = ""): Tick[] {
+    const ticks = this.marks(count);
+    return unit === "" ? ticks : AxisScale.written(ticks, unit);
+  }
+
+  /** Ticks with their unit and prefix, with as many digits as tell the nearest two apart. */
+  private static written(ticks: Tick[], unit: string): Tick[] {
+    const size = Math.max(...ticks.map((tick) => Math.abs(tick.value)));
+    const nearest = Math.min(...ticks.slice(1).map((tick, place) => tick.value - (ticks[place]?.value ?? 0)));
+    const needed = Math.ceil(Math.log10(size / nearest)) + 1;
+    const digits = Math.min(12, Number.isFinite(needed) ? Math.max(4, needed) : 4);
+    return ticks.map((tick) => ({ ...tick, label: Quantity.written(tick.value, unit, digits) }));
+  }
+
   /** At most about `count` ticks. */
-  public ticks(count: number): Tick[] {
+  private marks(count: number): Tick[] {
     if (this.logarithmic) {
       const decades = this.decades(count);
       if (decades.length >= 2) {

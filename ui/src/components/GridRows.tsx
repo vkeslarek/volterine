@@ -80,7 +80,7 @@ export function GridRows(props: {
                   <td>
                     <button
                       type="button"
-                      className="drop-row"
+                      className="drop-row icon"
                       aria-label={`Drop row ${String(row + 1)} of ${props.label}`}
                       onClick={() => {
                         props.edit(grid.dropped(row, rules));

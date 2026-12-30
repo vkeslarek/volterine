@@ -15,7 +15,7 @@
   --ana: light-dark(#1f62a8, #7cb4ee);
   --dig: light-dark(#3d7a3f, #86c487);
   --warn: light-dark(#8a5a00, #e8b46f);
-  --error: light-dark(#b3261e, #ff8a80);
+  --error: light-dark(#a8123e, #ff7a9c);
   --trace-5: light-dark(#7a3fb8, #c49bf0);
   --trace-6: light-dark(#0d6b6e, #62c9c2);
   --grid: light-dark(#c4c3b6, #55534d);
@@ -29,14 +29,37 @@
   --font-title: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --s0: 2px;
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
   --s4: 16px;
-  --radius: 8px;
-  /* The height of a field, and of one in a head, a row of tools or a cell. */
-  --field: 27px;
-  --field-compact: 20px;
+  /* A control's corners, and those of what holds controls. */
+  --radius: 6px;
+  --radius-surface: 8px;
+  --radius-tick: 3px;
+  /* What lies over the page, and the dialog over all. */
+  --shadow: 0 6px 20px var(--shade);
+  --shadow-dialog: 0 12px 40px var(--shade);
+  /* The height of a button, a field or a choice, and of one in a head, a row of tools or a cell. */
+  --control: 28px;
+  --control-compact: 22px;
+  /* What the place a control stands in gives it: its height, the room at its sides. */
+  --height: var(--control);
+  --pad: var(--s2);
+  --button-pad: var(--s3);
+  /* The sizes of letters. */
+  --text-small: 11px;
+  --text: 12px;
+  --text-body: 13px;
+  --text-title: 15px;
+  /* What a plot's head leaves free for the card's name, grip, buttons and corner, which stand over it. */
+  --card-name-room: 118px;
+  --card-grip-room: 58px;
+  --card-tools-room: 138px;
+  --card-corner: 18px;
+  /* The room a choice keeps for its arrow. */
+  --arrow: 14px;
 }
 
 :root[data-theme="light"] {
@@ -61,7 +84,7 @@ body,
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 13px/1.45 var(--font-ui);
+  font: var(--text-body) / 1.45 var(--font-ui);
   user-select: none;
   overflow: hidden;
 }
@@ -77,7 +100,8 @@ button {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
-  padding: var(--s1) var(--s3);
+  min-height: var(--height);
+  padding: 0 var(--button-pad);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -120,10 +144,29 @@ button.close {
   border-color: transparent;
 }
 
-button.tool[aria-pressed="true"],
-.status button[aria-pressed="true"] {
+/* One look for what is pressed, ticked or chosen among several; a tab has its own, and a star is filled instead. */
+button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):not(
+    .star,
+    [role="tab"],
+    [role="menuitemcheckbox"]
+  ),
+.result-tab.front,
+.result-tabs > button[aria-selected="true"] {
   background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+button[aria-pressed="true"]:not(.star) > svg {
   color: var(--accent);
+}
+
+/* A state that is no choice. */
+button.badge {
+  background: transparent;
+  border-color: var(--warn);
+  color: var(--warn);
 }
 
 /* The fields. A value, a number or SI text, is in the mono face; words, a name or a search, and choices in the other. */
@@ -131,13 +174,13 @@ input,
 select {
   width: 100%;
   min-width: 0;
-  height: var(--field);
-  padding: 0 var(--s2);
+  height: var(--height);
+  padding: 0 var(--pad);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 select,
@@ -146,35 +189,193 @@ input.words {
   font-family: var(--font-ui);
 }
 
-input[type="checkbox"],
+/*
+ * A choice and a search are drawn by us: the native ones of some engines keep a padding and an arrow of their own, which
+ * cut the words of a compact field.
+ */
+select,
+input[type="search"] {
+  appearance: none;
+  -webkit-appearance: none;
+  line-height: 16px;
+}
+
+select {
+  padding-right: calc(var(--pad) + var(--arrow));
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right calc(var(--pad) + 4px) center,
+    right var(--pad) center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+
 input[type="radio"] {
   width: auto;
   height: auto;
   margin: 0;
 }
 
-/* In a head, a row of tools or a cell a field takes a line and no more. */
+/* The tick is drawn by the page, as is all that the engines would draw each their own way. */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-tick);
+}
+
+input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border: solid var(--on-accent);
+  border-width: 0 var(--s0) var(--s0) 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+  -webkit-appearance: none;
+}
+
+/* It says what an empty field stands for, so it is read as words are: the engines draw it too faint. */
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.search-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-field button {
+  --height: var(--control-compact);
+  position: absolute;
+  top: 50%;
+  right: var(--s0);
+  color: var(--muted);
+  transform: translateY(-50%);
+}
+
+.search-field input:not(:placeholder-shown) {
+  padding-right: calc(var(--control-compact) + var(--s1));
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: var(--radius);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+/* The one look of "open this". */
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--height);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+summary.disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure svg {
+  flex: none;
+}
+
+.disclosure[aria-expanded="true"] svg,
+details[open] > summary.disclosure svg {
+  transform: rotate(90deg);
+}
+
+/* In a head, a row of tools, a list or a cell a control takes a line and no more. */
 :is(
-    .grid-field td,
-    .card-head,
-    .legend,
-    .plot-head.drawn,
-    .readout header,
-    .scope-panel,
-    .pace,
-    .measure-new,
-    .expression
-  )
-  :is(input:not([type="checkbox"]), select) {
-  height: var(--field-compact);
-  padding: 0 var(--s1);
+  .grid-field td,
+  .tabs,
+  .card-head,
+  .legend,
+  .plot-head,
+  .readout,
+  .signals,
+  .scope-panel,
+  .measure-new,
+  .expression,
+  .results-head,
+  .tool-row,
+  .run-row,
+  .closed-line,
+  .table-out,
+  .peaks-note,
+  .status,
+  .parts .star,
+  .fault-row
+) {
+  --height: var(--control-compact);
+  --pad: var(--s1);
+  --button-pad: var(--s2);
+}
+
+/* What opens over a compact place is a surface of its own. */
+:is(.menu, .popover, .fast-panel, .axis-editor) {
+  --height: var(--control);
+  --pad: var(--s2);
+  --button-pad: var(--s3);
+}
+
+/* A button with a sign alone is a square. */
+button.icon {
+  width: var(--height);
+  height: var(--height);
+  flex: none;
+  justify-content: center;
+  padding: 0;
+}
+
+/* A word in a sentence that acts is no button to the eye. */
+button.link,
+button.part-link {
+  min-height: 0;
 }
 
 /* A label, a box with its words, a hint under a field and an error under it. */
 label,
 legend,
 summary {
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .check {
@@ -197,11 +398,11 @@ h3 {
 }
 
 h2 {
-  font-size: 15px;
+  font-size: var(--text-title);
 }
 
 h3 {
-  font-size: 11px;
+  font-size: var(--text-small);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted);
@@ -214,13 +415,13 @@ b {
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .hint,
 .field small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text);
   margin: var(--s2) 0;
 }
 
@@ -239,7 +440,7 @@ b {
   display: grid;
   grid-template:
     "bar bar bar" 48px "palette centre properties" minmax(0, 1fr)
-    "results results results" auto "status status status" 28px / 236px minmax(0, 1fr) 272px;
+    "results results results" auto "status status status" 28px / 264px minmax(0, 1fr) 272px;
   height: 100%;
 }
 
@@ -254,14 +455,15 @@ b {
   overflow: hidden;
 }
 
-.brand-mark {
-  flex: none;
-  margin-right: var(--s3);
+/* The smallest window holds every command. */
+@media (max-width: 1080px) {
+  .bar {
+    --button-pad: var(--s1);
+  }
 }
 
-.welcome h1 {
-  font: 700 18px var(--font-title);
-  letter-spacing: -0.01em;
+.brand-mark {
+  flex: none;
   margin-right: var(--s3);
 }
 
@@ -305,18 +507,15 @@ b {
 }
 
 .palette-scroll {
+  scrollbar-gutter: stable;
   overflow: auto;
   padding: var(--s1) var(--s2) var(--s4);
 }
 
 button.group {
   width: 100%;
-  padding: var(--s2) var(--s1);
-  font: 600 12px var(--font-title);
-}
-
-button.group[aria-expanded="true"] svg {
-  transform: rotate(90deg);
+  padding: 0 var(--s1);
+  font: 600 var(--text) var(--font-ui);
 }
 
 .parts {
@@ -336,12 +535,12 @@ button.part {
   min-width: 0;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 2px;
-  padding: var(--s1) 2px;
+  gap: var(--s0);
+  padding: var(--s1) var(--s0);
   background: var(--bg);
   white-space: normal;
   text-align: center;
-  font-size: 10.5px;
+  font-size: var(--text-small);
   line-height: 1.25;
   cursor: grab;
   overflow-wrap: anywhere;
@@ -349,7 +548,7 @@ button.part {
 
 button.part small {
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: var(--text-small);
 }
 
 .entry.marked button.part {
@@ -362,7 +561,6 @@ button.star {
   position: absolute;
   top: 1px;
   right: 1px;
-  padding: 2px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -388,7 +586,7 @@ h2.section {
   align-items: center;
   gap: var(--s2);
   margin: var(--s3) var(--s1) var(--s1);
-  font: 600 10.5px var(--font-title);
+  font: 600 var(--text-small) var(--font-title);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
@@ -427,11 +625,6 @@ h2.section {
   gap: var(--s2);
   margin: var(--s2) var(--s1) 0;
   font-weight: 600;
-}
-
-button.part[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .glyph {
@@ -475,7 +668,6 @@ button.part[aria-pressed="true"] {
 .tab button {
   background: transparent;
   border: 0;
-  padding: var(--s1) var(--s2);
 }
 
 .dot {
@@ -639,7 +831,7 @@ button.part[aria-pressed="true"] {
 .flagged rect {
   fill: none;
   stroke: var(--error);
-  stroke-width: max(0.22px, calc(2px / var(--scale, 16)));
+  stroke-width: max(0.17px, calc(1.5px / var(--scale, 16)));
   pointer-events: none;
 }
 
@@ -785,8 +977,8 @@ button.part[aria-pressed="true"] {
   padding: var(--s1) var(--s2);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font: 500 12px var(--font-mono);
+  border-radius: var(--radius-surface);
+  font: 500 var(--text) var(--font-mono);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -808,9 +1000,9 @@ button.part[aria-pressed="true"] {
   padding: var(--s1) var(--s2);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-surface);
   color: var(--warn);
-  font-size: 12px;
+  font-size: var(--text);
   pointer-events: none;
 }
 
@@ -826,7 +1018,7 @@ button.part[aria-pressed="true"] {
 
 .values-switch button {
   border-radius: 0;
-  padding: var(--s1) var(--s2);
+  padding: 0 var(--s2);
 }
 
 .values-switch button:first-of-type {
@@ -835,11 +1027,6 @@ button.part[aria-pressed="true"] {
 
 .values-switch button:last-of-type {
   border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.values-switch button[aria-checked="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .device dl {
@@ -851,7 +1038,7 @@ button.part[aria-pressed="true"] {
   flex-wrap: wrap;
   justify-content: space-between;
   column-gap: var(--s2);
-  padding: 1px 0;
+  padding: var(--s0) 0;
 }
 
 .device dt {
@@ -888,7 +1075,8 @@ button.part[aria-pressed="true"] {
 }
 
 .welcome h1 {
-  font-size: 44px;
+  font: 700 44px var(--font-title);
+  letter-spacing: -0.01em;
   margin: 0;
 }
 
@@ -921,10 +1109,31 @@ button.part[aria-pressed="true"] {
 }
 
 .properties-body {
+  scrollbar-gutter: stable;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: var(--s3);
+  padding: 0 var(--s3) var(--s3);
+}
+
+.panel-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-top: var(--s3);
+  background: var(--surface);
+}
+
+.panel-head .field {
+  margin-bottom: 0;
+  padding-bottom: var(--s2);
+}
+
+.hint.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .quick-bar {
@@ -964,11 +1173,11 @@ button.part[aria-pressed="true"] {
 .field {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: var(--s0);
   margin: var(--s2) 0;
 }
 
-.field > span {
+.field > span:first-child {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -978,7 +1187,7 @@ button.part[aria-pressed="true"] {
 
 .field > span code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   color: var(--muted);
 }
 
@@ -986,11 +1195,15 @@ button.part[aria-pressed="true"] {
   overflow-wrap: anywhere;
 }
 
+.field > .values-switch {
+  justify-self: start;
+}
+
 .field em,
 .expression-fault,
 .axis-editor p {
   color: var(--error);
-  font-size: 12px;
+  font-size: var(--text);
   font-style: normal;
 }
 
@@ -1018,7 +1231,7 @@ button.part[aria-pressed="true"] {
 .grid-field table {
   width: 100%;
   border-collapse: collapse;
-  font: 12px var(--font-mono);
+  font: var(--text) var(--font-mono);
 }
 
 /* Each row of one height: a long table draws those in view. */
@@ -1043,7 +1256,6 @@ button.part[aria-pressed="true"] {
 }
 
 .grid-field .drop-row {
-  padding: 1px;
   background: transparent;
   border-color: transparent;
   color: var(--muted);
@@ -1065,7 +1277,8 @@ button.part[aria-pressed="true"] {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: var(--s1) var(--s2);
+  min-height: var(--height);
+  padding: 0 var(--s2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   cursor: pointer;
@@ -1082,7 +1295,7 @@ button.part[aria-pressed="true"] {
 .table-picture {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-surface);
 }
 
 .table-picture polyline,
@@ -1099,7 +1312,7 @@ button.part[aria-pressed="true"] {
 
 .table-picture text {
   fill: var(--fg);
-  font: 9px var(--font-mono);
+  font: var(--text-small) var(--font-mono);
   text-anchor: middle;
 }
 
@@ -1111,7 +1324,38 @@ button.item {
   padding: var(--s1) var(--s2);
 }
 
-.run-fault p {
+/* A fault: its sign in the colour of errors, its sentence in that of words, and what goes with it under it. */
+.fault-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+}
+
+.fault-row > svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--error);
+}
+
+.fault-row > div {
+  min-width: 0;
+}
+
+.fault-row .fault-item {
+  margin: 0;
+  color: var(--fg);
+}
+
+.fault-row button.item {
+  padding: 0;
+}
+
+.fault-row .offer {
+  margin-top: var(--s1);
+}
+
+.run-fault details p {
   margin: var(--s1) 0;
 }
 
@@ -1119,8 +1363,11 @@ button.item {
   white-space: pre-wrap;
 }
 
-.part-link {
-  margin-right: var(--s2);
+button.part-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  vertical-align: baseline;
   text-decoration: underline;
 }
 
@@ -1136,12 +1383,11 @@ button.item {
   padding: 0 var(--s3);
   background: var(--surface);
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--text);
   color: var(--muted);
 }
 
 .status button {
-  height: 22px;
   padding: 0 var(--s2);
   min-width: 0;
   overflow: hidden;
@@ -1182,14 +1428,14 @@ button.item {
   padding: var(--s2) var(--s3);
   background: var(--surface);
   border: 1px solid var(--error);
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .report {
   max-height: 50vh;
   overflow: auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .backdrop {
@@ -1210,8 +1456,8 @@ button.item {
   padding: var(--s4);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 12px 40px var(--shade);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow-dialog);
 }
 
 .modal.wide {
@@ -1234,7 +1480,7 @@ button.item {
 
 .menu-card {
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-surface);
   padding: var(--s3);
   text-align: center;
 }
@@ -1268,7 +1514,7 @@ button.link {
   height: 220px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-surface);
   background: var(--bg);
 }
 
@@ -1276,7 +1522,7 @@ button.link {
   width: 100%;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius);
   padding: var(--s1) var(--s2);
 }
 
@@ -1291,30 +1537,14 @@ button.link {
 
 .segmented {
   display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  background: var(--code-bg);
-  border-radius: var(--radius);
-}
-
-.segmented button {
-  background: transparent;
-  border-color: transparent;
-}
-
-.segmented button[aria-checked="true"],
-.segmented button[aria-selected="true"] {
-  background: var(--surface);
-  border-color: var(--line);
-  font-weight: 600;
+  gap: var(--s0);
 }
 
 .run-fields {
   align-items: start;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--s4);
-  margin: var(--s3) 0;
+  gap: var(--s3) var(--s4);
 }
 
 /* What is said under fields, and a set of boxes, take the whole row. */
@@ -1336,22 +1566,56 @@ button.link {
 }
 
 progress {
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%;
-  accent-color: var(--accent);
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--line);
+}
+
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+/* A run that knows no share yet: a band that moves. */
+progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, transparent 35%, var(--accent) 35% 65%, transparent 65%) var(--line);
+  background-size: 200% 100%;
+  animation: band 1.2s linear infinite;
+}
+
+@keyframes band {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }
 
 .note {
   padding: var(--s2) var(--s3);
-  border-radius: 6px;
+  border-radius: var(--radius-surface);
   background: var(--accent-soft);
   color: var(--warn);
+}
+
+.note .link {
+  color: inherit;
 }
 
 .readings {
   width: 100%;
   border-collapse: collapse;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text);
   user-select: text;
 }
 
@@ -1368,6 +1632,23 @@ progress {
 
 .readings th:last-child {
   text-align: right;
+}
+
+/* A table of an analysis is as wide as what it holds, at the left; what takes it out stands at the right above it. */
+.readings.analysis {
+  width: max-content;
+  max-width: 100%;
+}
+
+.readings.analysis th,
+.readings.analysis td {
+  padding-right: var(--s4);
+}
+
+.table-out {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--s0) var(--s2);
 }
 
 .canvas.cursor-slide {
@@ -1397,15 +1678,15 @@ progress {
 
 .menu {
   position: absolute;
-  z-index: 5;
+  z-index: 20;
   list-style: none;
   margin: 0;
   padding: var(--s1);
   width: 244px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 6px 20px var(--shade);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow);
 }
 
 .menu button {
@@ -1416,12 +1697,24 @@ progress {
   border-color: transparent;
 }
 
+.menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu li.ruled {
+  margin-top: var(--s1);
+  padding-top: var(--s1);
+  border-top: 1px solid var(--line);
+}
+
 .menu button:hover:not(:disabled) {
   background: var(--accent-soft);
 }
 
 .menu kbd {
-  font: 11px var(--font-mono);
+  font: var(--text-small) var(--font-mono);
   color: var(--muted);
 }
 
@@ -1444,7 +1737,6 @@ progress {
   flex: none;
   justify-content: center;
   width: 22px;
-  height: 22px;
   padding: 0;
 }
 
@@ -1462,6 +1754,11 @@ progress {
   max-height: calc(100vh - 226px);
   background: var(--surface);
   border-top: 1px solid var(--line);
+}
+
+/* Behind it nothing takes the keys. */
+.app.full :is(.palette, .properties, .tabs) {
+  visibility: hidden;
 }
 
 .app.full .results {
@@ -1499,9 +1796,6 @@ progress {
 }
 
 .results-head button {
-  min-height: 0;
-  height: 24px;
-  padding-block: 0;
   white-space: nowrap;
 }
 
@@ -1509,33 +1803,30 @@ progress {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: var(--s0);
   height: var(--tools-row);
   padding: 0 var(--s2);
   border-bottom: 1px solid var(--line);
 }
 
 .tool-row button {
-  min-height: 0;
-  height: 22px;
-  padding-block: 0;
   white-space: nowrap;
 }
 
 .tool-row button b {
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .tool-row .rule {
   align-self: stretch;
-  margin: 4px var(--s1);
+  margin: var(--s1) var(--s1);
   border-left: 1px solid var(--line);
 }
 
 /* In a narrow window, or with large text, the whole row still shows. */
 @container results (max-width: 800px) {
   .tool-row button {
-    padding-inline: 5px;
+    padding-inline: var(--s1);
   }
 }
 
@@ -1544,6 +1835,8 @@ progress {
 }
 
 .results-about {
+  flex-shrink: 4;
+  min-width: 12ch;
   color: var(--muted);
   overflow: hidden;
   white-space: nowrap;
@@ -1552,7 +1845,7 @@ progress {
 
 .results-head .run-state {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text);
   white-space: nowrap;
 }
 
@@ -1577,7 +1870,7 @@ progress {
   min-width: 14px;
   margin: 0;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--text);
   color: var(--muted);
 }
 
@@ -1616,12 +1909,17 @@ progress {
   }
 }
 
+.run-faults.whole {
+  flex: 1;
+  max-height: none;
+}
+
 .run-faults {
   flex: none;
   max-height: 120px;
   padding: 0 var(--s3);
   overflow: auto;
-  font-size: 12px;
+  font-size: var(--text);
   user-select: text;
 }
 
@@ -1645,7 +1943,7 @@ progress {
 
 .signals h3 {
   margin: var(--s2) 0 var(--s1);
-  font-size: 11px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--muted);
   text-transform: uppercase;
@@ -1655,7 +1953,6 @@ progress {
   width: 100%;
   background: transparent;
   border-color: transparent;
-  padding: 2px var(--s1);
 }
 
 .signal .name {
@@ -1669,16 +1966,11 @@ progress {
   color: var(--muted);
 }
 
-.signal[aria-pressed="true"] {
-  font-weight: 600;
-}
-
 .swatch {
   display: inline-block;
   flex: none;
   width: 10px;
   height: 10px;
-  border-radius: 3px;
   background: currentColor;
 }
 
@@ -1750,21 +2042,19 @@ progress {
 .legend .side {
   display: inline-flex;
   align-items: center;
-  padding: 0 3px;
+  padding: 0 var(--s1);
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius);
   color: var(--muted);
-  font: 10px/14px var(--font-mono);
+  font: var(--text-small) / 1.3 var(--font-mono);
 }
 
 .legend em {
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .legend .tool {
-  min-height: 0;
-  height: 18px;
-  padding: 2px;
+  padding: var(--s0);
 }
 
 .plot-row {
@@ -1822,7 +2112,7 @@ progress {
 
 .mark text {
   fill: var(--fg);
-  font: 600 11px var(--font-mono);
+  font: 600 var(--text-small) var(--font-mono);
 }
 
 .mark circle {
@@ -1844,21 +2134,15 @@ progress {
   transform: translate(14px, -50%);
   padding: var(--s1) var(--s2);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-surface);
   background: var(--surface);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   pointer-events: none;
 }
 
 .plot-tip.leftward {
   transform: translate(calc(-100% - 14px), -50%);
-}
-
-.plot-head.drawn button {
-  min-height: 0;
-  height: 20px;
-  padding-block: 0;
 }
 
 .plot-head {
@@ -1873,13 +2157,13 @@ progress {
   align-items: center;
   gap: var(--s2);
   margin: 0 var(--s3) 0 auto;
-  font-size: 12px;
+  font-size: var(--text);
   color: var(--muted);
 }
 
 .peaks-note button {
   padding: 0 var(--s2);
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .plot-stack {
@@ -1896,7 +2180,7 @@ progress {
   position: absolute;
   z-index: 2;
   display: flex;
-  gap: 1px;
+  gap: var(--s0);
   opacity: 0;
   transition: opacity 120ms;
 }
@@ -1927,7 +2211,7 @@ progress {
   display: flex;
   /* The bar stands clear of the numbers of the scale over it and of the line under the plot. */
   align-items: flex-end;
-  padding-bottom: 5px;
+  padding-bottom: var(--s1);
   box-sizing: border-box;
   height: var(--bar-row);
   flex: none;
@@ -2012,7 +2296,7 @@ progress {
 }
 
 .edge-mark text {
-  font: 600 9px var(--font-mono);
+  font: 600 var(--text-small) var(--font-mono);
   text-anchor: middle;
 }
 
@@ -2027,7 +2311,7 @@ progress {
   gap: var(--s2);
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text);
   pointer-events: none;
 }
 
@@ -2042,7 +2326,7 @@ progress {
   padding: var(--s2);
   border-left: 1px solid var(--line);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text);
   user-select: text;
 }
 
@@ -2072,18 +2356,13 @@ progress {
 
 .readout header select {
   /* As wide as its own words: the list it opens is as wide as its longest line. */
-  width: calc(12ch + 2 * var(--s1) + 2px);
+  width: calc(12ch + 2 * var(--s1) + var(--arrow) + 2px);
   flex: none;
 }
 
 .readout h3 {
   margin: 0;
-  font: 600 12px var(--font-ui, inherit);
-}
-
-.readout .fold {
-  min-height: 0;
-  padding: 2px;
+  font: 600 var(--text) var(--font-ui, inherit);
 }
 
 .readout table {
@@ -2101,7 +2380,7 @@ progress {
 
 .readout th,
 .readout td {
-  padding: 1px var(--s1);
+  padding: var(--s0) var(--s1);
   text-align: right;
   font-weight: 400;
   white-space: nowrap;
@@ -2177,16 +2456,15 @@ progress {
 }
 
 .axis-editor {
-  position: absolute;
-  z-index: 4;
-  top: var(--s2);
-  left: 62px;
+  /* Placed by the page, where the window holds it whole. */
+  position: fixed;
+  z-index: 20;
   width: 220px;
   padding: var(--s2) var(--s3);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 6px 20px var(--shade);
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow);
 }
 
 .axis-editor > .check,
@@ -2246,9 +2524,9 @@ tr[aria-selected="true"] td {
   margin: 0 var(--s3);
 }
 
-details.more summary {
-  cursor: pointer;
-  color: var(--muted);
+/* The words of a head that sorts stand over those of its column. */
+.op-view th .tool {
+  margin: 0 calc(-1 * var(--button-pad));
 }
 
 /* The heading keeps one height, so that the lines under it stay where they are while the model is read and after. */
@@ -2285,7 +2563,7 @@ span.held {
 .device h4 {
   margin: var(--s2) 0 var(--s1);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -2304,9 +2582,15 @@ button.link {
 /* The run dialog: the analyses with their ticks beside the values of the one in view. */
 .run-settings {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   gap: var(--s4);
   align-items: start;
+}
+
+.analyses-hint {
+  margin: 0 0 var(--s2);
+  color: var(--muted);
+  font-size: var(--text);
 }
 
 .analyses {
@@ -2328,20 +2612,30 @@ button.link {
   border-color: transparent;
 }
 
-.analyses button[aria-checked="true"] {
-  background: var(--code-bg);
-  border-color: var(--line);
-  font-weight: 600;
-}
-
+/* One height for every analysis, so that the dialog and the row of Run stay where they are. */
 .run-values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
   min-width: 0;
-  max-height: 60vh;
+  height: 320px;
   overflow: auto;
 }
 
-.run-values > .hint {
-  margin-top: 0;
+.run-values > * {
+  flex: none;
+}
+
+.run-values :is(p, .run-fields, .sources-line) {
+  margin: 0;
+}
+
+.run-values .field {
+  margin: 0;
+}
+
+.run-values .more > .run-fields {
+  margin-top: var(--s3);
 }
 
 .ticks {
@@ -2387,7 +2681,7 @@ button.link {
 }
 
 .root-map text {
-  font-size: 13px;
+  font-size: var(--text-body);
   fill: var(--muted);
 }
 
@@ -2476,7 +2770,7 @@ button.link {
   margin: var(--s1) 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: var(--text);
   font-weight: 600;
 }
 
@@ -2486,7 +2780,7 @@ button.link {
 
 .reflection-chart figcaption {
   min-height: 3.6em;
-  font-size: 12px;
+  font-size: var(--text);
   text-align: center;
   user-select: text;
 }
@@ -2549,6 +2843,7 @@ rect.mark.terminal {
 }
 
 /* A number and its unit are one word in a table of an analysis; the table scrolls sideways when it must. */
+.table-view .readings th,
 .table-view .readings td {
   white-space: nowrap;
 }
@@ -2616,12 +2911,12 @@ rect.mark.terminal {
   gap: var(--s1);
   padding: var(--s1) var(--s1) var(--s1) var(--s2);
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--text);
   font-weight: 600;
   color: var(--accent);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-surface);
 }
 
 .offer-bar.below {
@@ -2648,7 +2943,7 @@ rect.mark.terminal {
 .joins button {
   display: flex;
   margin-left: auto;
-  padding: 2px;
+  padding: var(--s0);
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -2731,7 +3026,7 @@ rect.mark.terminal {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
-  padding: 2px 0;
+  padding: var(--s0) 0;
 }
 
 /* One line, "name value": the name takes what the value and the two buttons leave. */
@@ -2765,14 +3060,12 @@ rect.mark.terminal {
 }
 
 .export {
-  position: relative;
   margin-left: auto;
 }
 
 .popover {
-  position: absolute;
-  right: 0;
-  top: 100%;
+  /* Placed by the page, where the window holds it whole. */
+  position: fixed;
   z-index: 20;
   display: flex;
   flex-direction: column;
@@ -2780,7 +3073,7 @@ rect.mark.terminal {
   padding: var(--s2);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-surface);
   white-space: nowrap;
 }
 
@@ -2816,11 +3109,6 @@ rect.mark.terminal {
 }
 
 /* The head of a plot takes a line and no more: the plot has the room. */
-.card-head button.tool {
-  min-height: 0;
-  padding-block: 0;
-  height: 20px;
-}
 
 .card-name {
   display: flex;
@@ -2871,8 +3159,6 @@ rect.mark.terminal {
   justify-content: center;
   width: 18px;
   min-width: 0;
-  height: 18px;
-  min-height: 0;
   padding: 0;
   cursor: nwse-resize;
   touch-action: none;
@@ -2903,11 +3189,11 @@ rect.mark.terminal {
 
 .card:has(.plot-head.drawn) .plot-head {
   /* As wide as the name and the three buttons of the card, which stand over this line. */
-  padding: 0 138px 0 118px;
+  padding: 0 var(--card-tools-room) 0 var(--card-name-room);
 }
 
 .card:has(.card-name.unnamed) .card-body .plot-head.drawn {
-  padding-left: 58px;
+  padding-left: var(--card-grip-room);
 }
 
 .card-body {
@@ -2920,7 +3206,7 @@ rect.mark.terminal {
 
 /* The corner that sizes a plot lies over none of the buttons that end a line of its readings. */
 .card .readout {
-  padding-right: calc(var(--s2) + 18px);
+  padding-right: calc(var(--s2) + var(--card-corner));
 }
 
 .card .readout.folded {
@@ -2950,6 +3236,10 @@ rect.mark.terminal {
     text-align: right;
   }
 
+  .card .readout.folded {
+    padding-right: var(--card-corner);
+  }
+
   .readout {
     width: auto;
     max-height: 40%;
@@ -2965,7 +3255,7 @@ rect.mark.terminal {
   min-height: 0;
   margin: 0;
   padding: var(--s1) var(--s2);
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .statistics svg {
@@ -3025,12 +3315,6 @@ rect.mark.terminal {
   gap: var(--s1);
 }
 
-.fast-badge .badge {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  white-space: nowrap;
-}
-
 .fast-panel {
   /* Placed by the page, where the window holds it whole. */
   position: fixed;
@@ -3041,13 +3325,25 @@ rect.mark.terminal {
   padding: var(--s2);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-surface);
   box-shadow: var(--shadow);
 }
 
-.fast-panel ul {
+.fast-panel :is(h3, h4, p, ul) {
   margin: 0 0 var(--s2);
-  padding-left: var(--s3);
+}
+
+.fast-panel :is(h3, h4) {
+  font-size: var(--text);
+}
+
+.fast-panel h4 {
+  margin-bottom: var(--s0);
+  color: var(--muted);
+}
+
+.fast-panel ul {
+  padding-left: var(--s4);
 }
 
 .run-row .follow {
@@ -3083,7 +3379,7 @@ rect.mark.terminal {
   padding-right: var(--s2);
   overflow: hidden;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .scope-holder {
@@ -3097,7 +3393,7 @@ rect.mark.terminal {
   position: absolute;
   width: 100%;
   height: 100%;
-  border: 1px solid currentcolor;
+  border: 1px solid var(--line);
   touch-action: none;
 }
 
@@ -3112,7 +3408,8 @@ rect.mark.terminal {
   display: flex;
   grid-column: 2;
   justify-content: space-between;
-  font-size: 11px;
+  color: var(--muted);
+  font-size: var(--text-small);
 }
 
 .scope-lane {
@@ -3123,7 +3420,7 @@ rect.mark.terminal {
 .scope-lane span {
   width: 64px;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .scope-lane svg {
@@ -3134,27 +3431,41 @@ rect.mark.terminal {
 .scope-panel {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: 300px;
+  gap: var(--s1);
+  width: 260px;
   overflow-y: auto;
-  font-size: 12px;
+  font-size: var(--text);
 }
 
 .scope-panel button {
-  min-height: 0;
-  padding: 1px 6px;
+  padding: 0 var(--s1);
 }
 
 .scope-row,
 .scope-steps,
 .scope-channel {
   display: flex;
-  gap: 4px;
+  gap: var(--s1);
   align-items: center;
 }
 
 .scope-row {
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.scope-line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+}
+
+.scope-label {
+  color: var(--muted);
+}
+
+.scope-add {
+  align-self: flex-start;
 }
 
 .scope-row select {
@@ -3163,7 +3474,7 @@ rect.mark.terminal {
 
 .scope-channel {
   border-left: 3px solid;
-  padding-left: 4px;
+  padding-left: var(--s1);
   white-space: nowrap;
 }
 
@@ -3183,8 +3494,7 @@ rect.mark.terminal {
 }
 
 .scope-screen .grid {
-  stroke: currentcolor;
-  opacity: 0.2;
+  stroke: var(--line);
 }
 
 .scope-screen .trace,
@@ -3193,22 +3503,16 @@ rect.mark.terminal {
 }
 
 .scope-screen .level {
-  stroke: currentcolor;
+  stroke: var(--muted);
   stroke-dasharray: 4 4;
-  stroke-width: 6px;
-  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* What the level is taken by: wider than its line, and unseen. */
+.scope-screen .level-grip {
+  stroke: transparent;
+  stroke-width: 7px;
   cursor: ns-resize;
-}
-
-.pace {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  align-items: center;
-}
-
-.pace select {
-  width: auto;
 }
 
 /* The row of the tabs of the results: it scrolls when they do not fit. */
@@ -3219,6 +3523,7 @@ rect.mark.terminal {
   min-width: 0;
 }
 
+/* One row: the tabs give up letters down to nine before the row scrolls, by the wheel and with no bar. */
 .result-tabs {
   display: flex;
   gap: var(--s1);
@@ -3226,17 +3531,21 @@ rect.mark.terminal {
   overflow-x: auto;
 }
 
+.result-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.result-tabs > button {
+  flex: none;
+}
+
 .result-tab {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: calc(9ch + 2 * var(--s2) + var(--control-compact));
   align-items: center;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-}
-
-.result-tab.front {
-  background: var(--accent-soft);
-  border-color: var(--accent);
 }
 
 .results-head .result-tab button {
@@ -3244,23 +3553,26 @@ rect.mark.terminal {
   border: 0;
 }
 
+.result-tab [role="tab"] {
+  min-width: 0;
+}
+
+.result-tab [role="tab"] {
+  gap: 0;
+}
+
+.result-tab .name {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
 .results-head .result-tab .result-close {
-  padding: 0 var(--s1);
   color: var(--muted);
 }
 
 .result-tab input {
   width: 14ch;
-}
-
-.result-total {
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.result-menu {
-  position: fixed;
 }
 
 .closed-line {
@@ -3270,5 +3582,5 @@ rect.mark.terminal {
   gap: var(--s2);
   margin: 0;
   padding: 0 var(--s2);
-  font-size: 12px;
+  font-size: var(--text);
 }

@@ -1,3 +1,5 @@
+import { Download } from "lucide-react";
+
 import { useStudio } from "../../hooks/useStudio";
 import { ResultCells } from "../../model/ResultCells";
 import type { ResultTable } from "../../model/ResultAnswers";
@@ -5,23 +7,27 @@ import type { ResultTable } from "../../model/ResultAnswers";
 /** The table of an analysis: the noise of each part, poles and zeros, a transfer function or a sensitivity. */
 export function TablePanel(props: { table: ResultTable; name: string }) {
   const studio = useStudio();
-  const { columns, rows } = props.table;
+  const { heads, rows } = ResultCells.read(props.table);
   return (
     <div className="table-view">
-      <button
-        type="button"
-        className="tool"
-        onClick={() => {
-          void studio.exporting.table(props.name, props.table);
-        }}
-      >
-        Export CSV
-      </button>
-      <table className="readings">
+      <div className="table-out">
+        <button
+          type="button"
+          className="tool"
+          title={`Export the ${props.name} table`}
+          onClick={() => {
+            void studio.exporting.table(props.name, props.table);
+          }}
+        >
+          <Download size={14} />
+          Export
+        </button>
+      </div>
+      <table className="readings analysis">
         <thead>
           <tr>
-            {columns.map((column, place) => (
-              <th key={place}>{column.unit === "" ? column.title : `${column.title} (${column.unit})`}</th>
+            {heads.map((head, place) => (
+              <th key={place}>{head}</th>
             ))}
           </tr>
         </thead>
@@ -29,7 +35,7 @@ export function TablePanel(props: { table: ResultTable; name: string }) {
           {rows.map((row, place) => (
             <tr key={place} className={row.includes("unstable") ? "fault-item" : undefined}>
               {row.map((value, each) => (
-                <td key={each}>{ResultCells.written(value, columns[each]?.unit ?? "")}</td>
+                <td key={each}>{value}</td>
               ))}
             </tr>
           ))}

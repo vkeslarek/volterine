@@ -83,9 +83,8 @@ class Sight {
   public static async taken(button: string): Promise<string> {
     const coming = bench.page.waitForEvent("download");
     await bench.results.getByRole("button", { name: "Export" }).click();
-    await bench.results.getByRole("button", { name: button }).click();
+    await bench.results.getByRole("menuitem", { name: button }).click();
     const file = await (await coming).path();
-    await bench.results.getByRole("button", { name: "Export" }).click();
     return readFileSync(file, "utf8");
   }
 }
@@ -150,7 +149,7 @@ describe("logic tracks", () => {
     await expect.poll(() => Sight.names()).toContain("U1.q");
     await bench.page.keyboard.press("F4");
     await bench.results.getByRole("button", { name: "Add plot" }).click();
-    await bench.results.getByRole("button", { name: "Curves", exact: true }).click();
+    await bench.results.getByRole("menuitem", { name: "Curves", exact: true }).click();
     const [from, to] = [bench.results.locator(".card").first(), bench.results.locator(".card").nth(1)];
     const held = await from.locator(".legend li").count();
     await from.locator(".legend li").filter({ hasText: "U3.q" }).dragTo(to.locator(".card-body"));

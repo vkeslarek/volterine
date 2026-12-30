@@ -12,6 +12,7 @@ import { ExpressionField } from "./ExpressionField";
 import { useCard, useChange } from "../../hooks/useCard";
 import { useStudio } from "../../hooks/useStudio";
 import { LevelTools } from "./LevelTools";
+import { Said } from "../Said";
 
 /** One curve of the legend: its name, a button that writes it anew and one that takes it out. */
 export function LegendEntryView(props: {
@@ -59,12 +60,16 @@ export function LegendEntryView(props: {
           {props.side === "right" ? <ArrowRight size={10} /> : null}
         </i>
       )}
-      {entry.missing === undefined ? null : <em>{entry.missing}</em>}
+      {entry.missing === undefined ? null : (
+        <em>
+          <Said words={entry.missing} />
+        </em>
+      )}
       {entry.signal?.bits === undefined ? null : <LevelTools curve={curve} name={name} signal={entry.signal} />}
       {curve.subject.kind === "expression" ? (
         <button
           type="button"
-          className="tool"
+          className="tool icon"
           aria-label={`Edit ${name}`}
           onClick={() => {
             setEditing(!editing);
@@ -91,7 +96,7 @@ export function LegendEntryView(props: {
       ) : null}
       <button
         type="button"
-        className="tool"
+        className="tool icon"
         aria-label={`Remove ${name}`}
         onClick={() => {
           change((current) =>

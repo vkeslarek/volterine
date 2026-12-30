@@ -21,7 +21,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
     return (
       <div className="run-fields">
         <TextField
-          label="simulate for: stop time (s)"
+          label="Stop time (s)"
           value={transient.stop}
           fault={faulted("stop").fault}
           taking={faulted("stop").taking ?? opened}
@@ -37,7 +37,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
     return (
       <div className="run-fields">
         <TextField
-          label="from (Hz)"
+          label="From (Hz)"
           {...faulted("from")}
           value={ac.from}
           commit={(from) => {
@@ -45,7 +45,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
           }}
         />
         <TextField
-          label="to (Hz)"
+          label="To (Hz)"
           {...faulted("to")}
           value={ac.to}
           commit={(to) => {
@@ -53,7 +53,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
           }}
         />
         <TextField
-          label="points / decade"
+          label="Points per decade"
           {...faulted("per_decade")}
           value={ac.per_decade}
           commit={(per_decade) => {
@@ -69,7 +69,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
   return (
     <div className="run-fields">
       <TextField
-        label="sweep"
+        label="Sweep"
         value={dc.sweep}
         placeholder="first source, e.g. V1.dc"
         commit={(sweep) => {
@@ -77,7 +77,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         }}
       />
       <TextField
-        label="from"
+        label="From"
         {...faulted("from")}
         value={dc.from}
         commit={(from) => {
@@ -85,7 +85,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         }}
       />
       <TextField
-        label="to"
+        label="To"
         {...faulted("to")}
         value={dc.to}
         commit={(to) => {
@@ -93,7 +93,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         }}
       />
       <TextField
-        label="step"
+        label="Step size"
         {...faulted("step")}
         value={dc.step}
         commit={(step) => {

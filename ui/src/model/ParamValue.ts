@@ -41,6 +41,25 @@ export class ParamValue {
     }
   }
 
+  /** The entry of a choice that leaves the param at its default: "Linear (default)". */
+  public static defaultEntry(param: Pick<ParamSpec, "default">): string {
+    return param.default === undefined ? "default" : `${ParamValue.named(param.default)} (default)`;
+  }
+
+  /** What an empty field of the param shows: its default as it is read, else what stands in for one. */
+  public static placeholder(param: Pick<ParamSpec, "default" | "unit" | "required">): string {
+    if (param.default === undefined) {
+      return param.required ? "required" : "model default";
+    }
+    const number = Quantity.bare(param.default);
+    return number === undefined ? ParamValue.named(param.default) : Quantity.written(number, param.unit);
+  }
+
+  /** A written default without the type it is a variant of: the language's `Type::Variant` is never shown. */
+  private static named(written: string): string {
+    return (written.split("::").at(-1) ?? written).replaceAll('"', "");
+  }
+
   /** Whether `text` is numbers set apart by blanks or commas. */
   private static isNumbers(text: string): boolean {
     const words = text.split(/[\s,]+/).filter((word) => word !== "");

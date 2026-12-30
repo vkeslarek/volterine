@@ -6,8 +6,8 @@ import { Results } from "./Results";
 import { States, type State } from "./State";
 import type { Studio } from "./Studio";
 
-/** The pixels of the menu: its width, the height of a line and of the frame; the theme draws it to these. */
-const MENU = { width: 244, line: 30, padding: 12 } as const;
+/** The pixels of the menu: its width, the height of a line, of a rule and of the frame; the theme draws it to these. */
+const MENU = { width: 244, line: 28, rule: 9, padding: 10 } as const;
 
 /** One action on what is held or selected. */
 export interface Action {
@@ -24,6 +24,8 @@ export interface MenuEntry {
   readonly label: string;
   readonly key: string;
   readonly act: () => void;
+  /** Whether a rule parts it from the entry above. */
+  readonly ruled?: boolean;
 }
 
 /** Building the menu and the bar. */
@@ -67,8 +69,9 @@ export class Menu {
   }
 
   /** Where the menu opens: at the press, moved left or up as far as it must to stay inside the sheet. */
-  public static place(press: Point, area: Point, entries: number): Point {
-    const [width, height] = [MENU.width, entries * MENU.line + MENU.padding];
+  public static place(press: Point, area: Point, entries: readonly MenuEntry[]): Point {
+    const rules = entries.filter((entry) => entry.ruled === true).length;
+    const [width, height] = [MENU.width, entries.length * MENU.line + rules * MENU.rule + MENU.padding];
     return [Math.max(0, Math.min(press[0], area[0] - width)), Math.max(0, Math.min(press[1], area[1] - height))];
   }
 
@@ -103,8 +106,20 @@ export class Menu {
         studio.results.plotSelected();
       },
     };
-    const known = actions.some((action) => action.id === "duplicate") ? [...actions, copy] : actions;
-    return Results.plottable(state) === undefined ? known : [plot, ...known];
+    // What copies it, what turns it, and what takes it away, a rule between.
+    const taking = actions.filter((action) => action.id === "duplicate");
+    const turning = actions.filter((action) => action.id !== "duplicate" && action.id !== "remove");
+    const removing = actions.filter((action) => action.id === "remove");
+    const kept = taking.length === 0 ? [] : [copy, ...taking];
+    const first = Results.plottable(state) === undefined ? [] : [plot];
+    return Menu.ruled([first, kept, turning, removing]);
+  }
+
+  /** The entries of `groups` in turn, each group after the first that has any under a rule. */
+  private static ruled(groups: readonly (readonly MenuEntry[])[]): MenuEntry[] {
+    return groups
+      .filter((group) => group.length > 0)
+      .flatMap((group, at) => group.map((entry, place) => ({ ...entry, ruled: at > 0 && place === 0 })));
   }
 
   /** The entries over the empty sheet. */

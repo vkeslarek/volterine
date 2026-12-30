@@ -1,7 +1,8 @@
+import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useInks, useSize } from "../../hooks/usePlot";
-import { useAutoSet, useScope, useScreen } from "../../hooks/useScope";
+import { useAutoSet, useKeeping, useScope, useScreen } from "../../hooks/useScope";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Scope, type ChannelScale } from "../../model/Scope";
 import { States, type Drawn } from "../../model/State";
@@ -23,6 +24,7 @@ export function LiveScope(props: { tab: Drawn }) {
   const settled = useView((state) => (States.run(state, tab.directory)?.status?.elapsed ?? 0) >= SETTLED);
   const view = useScope(tab);
   const { summary, settings, channels, per, most, held } = view;
+  useKeeping(tab.directory, per);
   const holder = useRef<HTMLDivElement>(null);
   const [width] = useSize(holder);
   const inks = useInks(holder);
@@ -97,6 +99,7 @@ export function LiveScope(props: { tab: Drawn }) {
       </div>
       <div className="scope-panel">
         <ScopeControls view={view} screen={picture?.screen} still={still} auto={auto} retime={retime} pan={pan} />
+        <span className="scope-label">Channels</span>
         {channels.map((channel) => (
           <ScopeChannelRow
             key={channel.key}
@@ -117,12 +120,14 @@ export function LiveScope(props: { tab: Drawn }) {
         ))}
         <button
           type="button"
+          className="scope-add"
           aria-pressed={picking}
           onClick={() => {
             setArmed(armed === channels.length ? undefined : channels.length);
           }}
         >
-          {picking ? "Click a wire..." : "+ channel"}
+          {picking ? null : <Plus size={12} />}
+          {picking ? "Click a wire..." : "Channel"}
         </button>
       </div>
     </div>
