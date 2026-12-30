@@ -456,12 +456,17 @@ describe("the faults of a form", () => {
 class Jobs {
   public readonly studio: Studio;
   private readonly states: string[] = [];
+  /** Whether the next run asked for is told as made already. */
+  public unchanged = false;
 
   public constructor() {
     const design = Circuit.make();
     this.studio = new Studio({
       call: (name, given) => {
         const job = Number(given.job);
+        if (name === "start_run" && this.unchanged) {
+          return Promise.resolve(new Json({ job: null, analysis: "transient", same: "1" }));
+        }
         if (name === "start_run") {
           this.states.push("running");
           return Promise.resolve(new Json({ job: this.states.length - 1, analysis: "transient" }));
@@ -487,6 +492,24 @@ class Jobs {
 }
 
 describe("the runs of two projects", () => {
+  it("leave a live run going when Run makes none, and stop it for one that is made", async () => {
+    const jobs = new Jobs();
+    const { runner, store } = jobs.studio;
+    void runner.live();
+    await vi.waitFor(() => {
+      expect(jobs.at[0]).toBe("running");
+    });
+    jobs.unchanged = true;
+    await runner.start("start_run");
+    expect(jobs.at[0]).toBe("running");
+    jobs.unchanged = false;
+    void runner.start("start_run");
+    await vi.waitFor(() => {
+      expect(store.get().runs["/a"]?.live).toBe(false);
+    });
+    await runner.stop();
+  });
+
   it("go each on their own, but only one of them live", async () => {
     const jobs = new Jobs();
     const { runner, projects, store } = jobs.studio;
