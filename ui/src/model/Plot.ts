@@ -27,6 +27,11 @@ export interface PlotState {
   readonly curves: readonly Curve[];
   /** The range of the scale; all of it when absent. */
   readonly x: Range | undefined;
+  /**
+   * The range of the scale from which the plot follows the run that goes. It follows while `x` is this very range, so
+   * that any zoom or pan, which makes another, ends it.
+   */
+  readonly follow?: Range | undefined;
   /** The range of each vertical axis by its unit; fitted to what shows when absent. */
   readonly y: Readonly<Partial<Record<string, Range>>>;
   /** The axes whose peaks are left out, by unit: their ranges are worked out from the data there is. */

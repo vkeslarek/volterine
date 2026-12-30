@@ -2,10 +2,12 @@
 
 use crate::support::{Bench, Drawing};
 use serde_json::json;
+use std::path::PathBuf;
 use volterine_core::design::Design;
 use volterine_core::design_file::DesignFile;
 use volterine_core::library::Library;
 use volterine_core::project_folder::ProjectFolder;
+use volterine_core::results::ResultFolder;
 
 #[test]
 fn a_new_project_holds_four_files() {
@@ -23,7 +25,7 @@ fn a_new_project_holds_four_files() {
     );
     assert_eq!(
         std::fs::read_to_string(directory.join(".gitignore")).expect("the ignore file"),
-        "target\n"
+        "target\ndesign.json.recovery\n"
     );
     assert!(directory.join("design.json").is_file());
     assert!(directory.join("src/lib.msl").is_file());
@@ -251,4 +253,45 @@ fn a_project_may_be_called_a_word_of_the_language() {
     let packages = [named("loop"), named("Module"), named("low pass")];
     let expected = ["loop_project", "module_project", "low_pass"].map(|each| Some(each.to_string()));
     assert_eq!(packages, expected);
+}
+
+#[test]
+fn a_drawing_not_saved_is_offered_while_it_is_newer_and_a_save_removes_it() {
+    let parent = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let catalog = Bench::catalog();
+    let design = Design::empty();
+    let directory = Bench::project(application, parent.path(), "kept", &design);
+    let folder = ProjectFolder::at(PathBuf::from(&directory));
+    assert!(folder.recovery().expect("read").is_none());
+    let changed = Drawing::new().part("R1", "resistor", [0, 0]).design;
+    folder.keep_recovery(&changed, catalog).expect("kept");
+    let (offered, _) = folder.recovery().expect("read").expect("offered");
+    assert_eq!(offered.components.len(), 1);
+    // What a crash leaves of the results goes as the project opens, and the copy stays to be taken, also beside a
+    // result of the old folder of an analysis.
+    let results = ResultFolder::root(&folder.directory);
+    for left in ["closed", "live", "transient"] {
+        std::fs::create_dir_all(results.join(left)).expect("a folder");
+    }
+    let opened = Bench::call(application, "open_project", json!({ "directory": directory }));
+    assert_eq!(opened["recovery"]["design"]["components"][0]["name"], "R1", "{opened}");
+    let there = ["closed", "live", "transient"].map(|each| results.join(each).exists());
+    assert_eq!(there, [false, false, true]);
+    assert!(folder.recovery().expect("read").is_some());
+
+    // One older than the drawing saved is not offered.
+    let file = std::fs::File::options()
+        .write(true)
+        .open(folder.directory.join("design.json.recovery"))
+        .expect("opened");
+    file.set_modified(std::time::UNIX_EPOCH).expect("made old");
+    assert!(folder.recovery().expect("read").is_none());
+    folder.keep_recovery(&changed, catalog).expect("kept");
+    Bench::call(
+        application,
+        "save_project",
+        json!({ "directory": directory, "design": changed }),
+    );
+    assert!(!folder.directory.join("design.json.recovery").exists());
 }

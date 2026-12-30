@@ -232,8 +232,8 @@ class Said {
   /** Marks the stored transient of the project `name` as one that failed. */
   public static failed(name: string): void {
     const root = join(bench.folder, name);
-    const [file] = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((each) =>
-      each.endsWith("result.json"),
+    const [file] = readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
+      (each) => each.endsWith("result.json") && readFileSync(join(root, each), "utf8").includes('"stopped"'),
     );
     const path = join(root, file ?? "");
     writeFileSync(path, readFileSync(path, "utf8").replace('"stopped"', '"failed"'));
@@ -382,8 +382,8 @@ describe("the scale of a plot", () => {
     await expect
       .poll(() => bench.results.locator(".results-about").innerText())
       .toMatch(/^(([2-9]|[1-9]\d+)(\.\d+)? ms|[\d.]+ s), [1-9][\d,]* points/);
-    await bench.results.getByRole("button", { name: "Cancel" }).click();
-    await expect.poll(() => bench.results.innerText(), { timeout: 30_000 }).toContain("Cancelled");
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect.poll(() => bench.results.innerText(), { timeout: 30_000 }).toContain("Stopped");
     await bench.click(0, 3);
     await bench.enter(bench.page.locator(".properties").getByLabel(/^Initial value/), "2");
     await bench.page.keyboard.press("Escape");

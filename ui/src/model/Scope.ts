@@ -1,0 +1,213 @@
+/**
+ * A scope: ten divisions of time across and eight up, and a trigger that holds a repeating signal still. It keeps no
+ * rows: it says what stretch of the run is on its screen, and holding keeps that stretch. What is on the vertical scale
+ * and the time a division changes by the person or by auto-set alone.
+ */
+
+import type { Range } from "../plot/AxisScale";
+import type { CurveName } from "./Curve";
+import { Quantity } from "./Quantity";
+
+/** By how much of itself a measured period may be off. */
+const MEASURED = 1e-3;
+
+/** The divisions across and up. */
+export const DIVISIONS = { across: 10, up: 8 } as const;
+
+/** Which crossing fires the trigger. */
+export const SLOPES = ["rising", "falling", "either"] as const;
+
+/** The most channels on the screen; digital ones, in lanes under it, are not counted. */
+export const CHANNELS = 8;
+
+/** One channel: its units a division and the value at the middle of the screen. */
+export interface ChannelScale {
+  readonly per: number;
+  readonly at: number;
+}
+
+/** What a scope is set to, kept with the project. */
+export interface ScopeSettings {
+  /** Seconds a division; absent until it is chosen. */
+  readonly per?: number | undefined;
+  /** The scale of each channel, by the key of its curve. */
+  readonly channels: Readonly<Record<string, ChannelScale>>;
+  /** The channel the trigger watches, by the key of its curve; absent is the first. */
+  readonly source?: string | undefined;
+  readonly slope: (typeof SLOPES)[number];
+  readonly level: number;
+  /** Whether it holds at the next trigger. */
+  readonly single: boolean;
+  /** The channels asked for beside the probes, and the keys of those taken off. */
+  readonly added: readonly CurveName[];
+  readonly removed: readonly string[];
+}
+
+/** What is on the screen. */
+export interface Screen {
+  readonly from: number;
+  readonly to: number;
+  /** The instant the trigger fired; absent when none did. */
+  readonly fired?: number | undefined;
+}
+
+/** What is known of the last rows: see the core's auto-set. */
+export interface Measured {
+  readonly spans: readonly (readonly [number, number] | undefined)[];
+  readonly period: number | undefined;
+}
+
+/** The rules of a scope. */
+export class Scope {
+  /** A scope just opened. */
+  public static readonly NEW: ScopeSettings = {
+    channels: {},
+    slope: "rising",
+    level: 0,
+    single: false,
+    added: [],
+    removed: [],
+  };
+
+  /** The first of 1, 2, 5 and their tens that is `value` or more. */
+  public static step(value: number): number {
+    const ten = 10 ** Math.floor(Math.log10(value));
+    const found = [1, 2, 5, 10].find((each) => each * ten >= value * (1 - 1e-9)) ?? 10;
+    return Number((found * ten).toPrecision(1));
+  }
+
+  /** The step next to `value`, up or down. */
+  public static next(value: number, direction: 1 | -1): number {
+    return direction > 0 ? Scope.step(value * 1.5) : Scope.step(value / 2.6);
+  }
+
+  /**
+   * The slowest time a division offered of a run that goes `stretch` seconds at a time: the run keeps ten stretches,
+   * which leaves a screen and one to look back.
+   */
+  public static slowest(stretch: number): number {
+    const half = Scope.step(stretch / 2);
+    return half > stretch / 2 ? Scope.next(half, -1) : half;
+  }
+
+  /** Seconds a division: what is set, else a tenth of a stretch across one division, and never past the slowest. */
+  public static per(settings: ScopeSettings, stretch: number): number {
+    return Math.min(settings.per ?? Scope.step(stretch / DIVISIONS.across), Scope.slowest(stretch));
+  }
+
+  /**
+   * The earliest rows auto-set measures of a run that reached `reach` and goes `stretch` seconds at a time: the later
+   * half of what came, and at most four stretches, so that what the run started with is left out.
+   */
+  public static since(reach: readonly [number, number] | undefined, stretch: number): number {
+    const [first = 0, last = 0] = reach ?? [];
+    return Math.max((first + last) / 2, last - 4 * stretch);
+  }
+
+  /** Where the trigger is looked for: the latest that leaves the screen full, back over a hundred divisions. */
+  public static search(per: number, last: number): { before: number; since: number } {
+    return { before: last - (per * DIVISIONS.across) / 2, since: last - per * 100 };
+  }
+
+  /** The screen around the trigger, or the last ten divisions when none fired. */
+  public static screen(per: number, last: number, fired: number | undefined): Screen {
+    const half = (per * DIVISIONS.across) / 2;
+    return fired === undefined ? { from: last - 2 * half, to: last } : { from: fired - half, to: fired + half, fired };
+  }
+
+  /** A held screen moved by `by` seconds, staying within what is kept. */
+  public static moved(screen: Screen, by: number, kept: Range): Screen {
+    const wide = screen.to - screen.from;
+    const from = Math.max(kept.from, Math.min(screen.from + by, kept.to - wide));
+    return { from, to: from + wide, fired: screen.fired };
+  }
+
+  /** A held screen at `per` seconds a division, its middle where it was. */
+  public static retimed(screen: Screen, per: number): Screen {
+    const middle = (screen.from + screen.to) / 2;
+    const half = (per * DIVISIONS.across) / 2;
+    return { from: middle - half, to: middle + half, fired: screen.fired };
+  }
+
+  /**
+   * Each channel of `keys` filling six divisions about its middle. With `whole`, also two to five periods across and
+   * the trigger at the middle of its own channel; without, only the channels that have no scale yet are given one.
+   */
+  public static auto(
+    settings: ScopeSettings,
+    keys: readonly string[],
+    measured: Measured,
+    most: number,
+    whole: boolean,
+  ): ScopeSettings {
+    const channels: Record<string, ChannelScale> = { ...settings.channels };
+    keys.forEach((key, place) => {
+      if (whole || channels[key] === undefined) {
+        const [least, greatest] = measured.spans[place] ?? [0, 0];
+        const size = greatest - least || Math.abs(greatest) || 1;
+        const per = Scope.step(size / 6);
+        // The middle on a whole part of a division, so that the lines of the screen stand for round values.
+        const at = Number((Math.round((least + greatest) / 2 / per) * per).toPrecision(12));
+        channels[key] = { per, at };
+      }
+    });
+    if (!whole) {
+      return { ...settings, channels };
+    }
+    const span = measured.spans[Math.max(0, keys.indexOf(settings.source ?? ""))];
+    // A period is measured from rows, a little off either way: one a hair over a step's is not given the next step.
+    const two = measured.period === undefined ? undefined : 2 * measured.period * (1 - MEASURED);
+    const fitted = two === undefined ? settings.per : Scope.step(two / DIVISIONS.across);
+    const per = fitted === undefined ? undefined : Math.min(fitted, most);
+    const level = span === undefined ? settings.level : (span[0] + span[1]) / 2;
+    return { ...settings, per, channels, level };
+  }
+
+  /** The first scale of a scope: everything set by itself but the time a division, when the person chose one before. */
+  public static first(settings: ScopeSettings, keys: readonly string[], measured: Measured, most: number) {
+    const set = Scope.auto(settings, keys, measured, most, true);
+    return { ...set, per: settings.per ?? set.per };
+  }
+
+  /** What a screen says of its trigger and of rows the run no longer has. */
+  public static said(screen: Screen, keptFrom: number | undefined): string {
+    if (keptFrom !== undefined && screen.from < keptFrom) {
+      return `These rows are no longer kept: the run keeps from ${Quantity.written(keptFrom, "s")}.`;
+    }
+    return screen.fired === undefined ? "no trigger" : "triggered";
+  }
+
+  /** The labels of an axis, `values` a `step` apart, each written with as many digits as tell it from its neighbours. */
+  public static labels(values: readonly number[], step: number, unit: string): string[] {
+    const largest = Math.max(...values.map(Math.abs));
+    const places = largest > step ? Math.floor(Math.log10(largest)) - Math.floor(Math.log10(step) + 1e-9) + 1 : 3;
+    const digits = Math.min(12, Math.max(3, places));
+    return values.map((value) => Quantity.written(value, unit, digits));
+  }
+
+  /** The labels under `screen`, at every other line, from where it fired or else from its right edge. */
+  public static times(screen: Screen): string[] {
+    const wide = screen.to - screen.from;
+    const every = (wide * 2) / DIVISIONS.across;
+    const times = Array.from({ length: DIVISIONS.across / 2 + 1 }, (_, place) => {
+      const from = screen.from + every * place - (screen.fired ?? screen.to);
+      return Math.abs(from) < wide / 1000 ? 0 : from;
+    });
+    return Scope.labels(times, every, "s");
+  }
+
+  /** Where `value` of a channel stands, in divisions under the top of the screen. */
+  public static down(scale: ChannelScale, value: number): number {
+    return DIVISIONS.up / 2 - (value - scale.at) / scale.per;
+  }
+
+  /** The value of a channel at `down` divisions under the top. */
+  public static value(scale: ChannelScale, down: number): number {
+    return scale.at + (DIVISIONS.up / 2 - down) * scale.per;
+  }
+
+  /** The place of `at` across the screen, in divisions. */
+  public static across(screen: Range, at: number): number {
+    return ((at - screen.from) / (screen.to - screen.from)) * DIVISIONS.across;
+  }
+}

@@ -15,6 +15,12 @@ pub struct SavedBoard {
     /// Pixels from the top.
     #[serde(default)]
     pub scroll: f64,
+    /// What the scope of a live run is set to, as the page wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Value>,
+    /// Which result of each analysis the plots that have no number of their own are of, as the page wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front: Option<Value>,
 }
 
 /// Why a board could not be read.
@@ -37,7 +43,7 @@ impl PlotsFile {
     const FORMAT: &'static str = "volterine-board";
 
     /// The version this Volterine writes and the newest it reads.
-    const VERSION: u64 = 1;
+    const VERSION: u64 = 2;
 
     /// The board that the text of a file holds, refusing what is not a board of this version.
     pub fn read(text: &str) -> Result<SavedBoard, BoardFault> {
@@ -64,6 +70,8 @@ impl PlotsFile {
             Some(plots) if plots.iter().all(PlotsFile::is_plot) => Ok(SavedBoard {
                 plots: plots.clone(),
                 scroll,
+                scope: value.get("scope").cloned(),
+                front: value.get("front").cloned(),
             }),
             _ => Err(refused(
                 "`plots.json` is not valid: `plots` is a list of plots with their `curves`".to_string(),
@@ -80,10 +88,20 @@ impl PlotsFile {
             .map(PlotsFile::plot)
             .collect::<Result<Vec<_>, Refusal>>()?;
         Ok(format!(
-            "{{\n\"format\": {},\n\"version\": {},\n\"scroll\": {},\n\"plots\": [{}\n]\n}}\n",
+            "{{\n\"format\": {},\n\"version\": {},\n\"scroll\": {},{}{}\n\"plots\": [{}\n]\n}}\n",
             json!(PlotsFile::FORMAT),
             PlotsFile::VERSION,
             json!(board.scroll),
+            board
+                .scope
+                .as_ref()
+                .map(|scope| format!("\n\"scope\": {scope},"))
+                .unwrap_or_default(),
+            board
+                .front
+                .as_ref()
+                .map(|front| format!("\n\"front\": {front},"))
+                .unwrap_or_default(),
             written.join(",")
         ))
     }

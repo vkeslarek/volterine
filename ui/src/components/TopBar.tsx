@@ -2,20 +2,25 @@ import {
   CircleDot,
   FilePlus,
   FolderOpen,
+  Info,
   Monitor,
   Moon,
   Play,
+  Radio,
   Redo2,
   Save,
+  Settings,
   Slash,
+  Square,
   Sun,
   Tag,
   Undo2,
 } from "lucide-react";
 
+import logo from "../../../assets/icon-small.svg";
 import { useStudio, useView } from "../hooks/useStudio";
 import { useTab } from "../hooks/useTab";
-import { THEMES } from "../model/State";
+import { States, THEMES } from "../model/State";
 import { TOOLS } from "../model/Tool";
 import { BarButton } from "./BarButton";
 import { ValuesSwitch } from "./ValuesSwitch";
@@ -30,13 +35,12 @@ export function TopBar() {
   const tool = useView((state) => state.tool.kind);
   const theme = useView((state) => state.theme);
   const closed = tab === undefined;
+  const live = useView((state) => States.living(States.run(state)));
   const ThemeIcon = THEME_ICONS[theme];
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? "system";
   return (
     <header className="bar">
-      <span className="brand">
-        Volt<b>erine</b>
-      </span>
+      <img className="brand-mark" src={logo} alt="Volterine" width={24} height={24} />
       <BarButton
         icon={FilePlus}
         label="New"
@@ -102,6 +106,16 @@ export function TopBar() {
       />
       <span className="divider" />
       <BarButton icon={Play} label="Run" primary off={closed} act={() => void studio.runner.open()} />
+      <BarButton
+        icon={live ? Square : Radio}
+        label={live ? "Stop" : "Live"}
+        hint={
+          live ? "Stop the live run" : "Run the transient until Stop, on a scope; precise or fast as its setup says"
+        }
+        on={live}
+        off={closed}
+        act={() => void studio.runner.live()}
+      />
       <span className="divider" />
       <ValuesSwitch off={closed} />
       <span className="spring" />
@@ -110,6 +124,20 @@ export function TopBar() {
         hint={`Colours: ${theme}`}
         act={() => {
           studio.store.set({ theme: next });
+        }}
+      />
+      <BarButton
+        icon={Settings}
+        hint="Settings"
+        act={() => {
+          studio.store.set({ dialog: { kind: "settings" } });
+        }}
+      />
+      <BarButton
+        icon={Info}
+        hint="About Volterine"
+        act={() => {
+          studio.store.set({ dialog: { kind: "about" } });
         }}
       />
     </header>

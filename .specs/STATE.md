@@ -323,6 +323,14 @@ The user's first.
 - **Date**: 2026-12-28
 - **Status**: active
 
+### AD-038
+- **Decision**: A packaged program names the carried `rustc` and `PIPERINE_LINKER=own` to every run, whichever compiler Settings chooses; the machine's can be chosen only when it carries `rust-lld`. A program built from source leaves both to Piperine. The painted layer of the sheet is off in 0.1.0.
+- **Reason**: A package never fetches a compiler and never asks a person to install one (RL-02, RL-04, RL-06); with `own` set, a machine's compiler with no linker would be refused at the run, so it is refused in Settings. The layer: the user, 2026-12-30.
+- **Trade-off**: A distribution's `rustc` without `rust-lld` cannot be chosen.
+- **Scope**: `compiler.rs`, `toolchain.rs`, `release.yml`, `ui/src/model/SheetLayer.ts`
+- **Date**: 2026-12-30
+- **Status**: active
+
 ## Handoff
 
 - **Feature**: `.specs/features/schematic-editor`

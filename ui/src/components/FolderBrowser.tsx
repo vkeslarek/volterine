@@ -27,7 +27,7 @@ export function FolderBrowser(props: { path: string; change: (path: string) => v
     <>
       <div className="row">
         <input
-          className="path-input"
+          className="words"
           aria-label="Folder"
           spellCheck={false}
           value={props.path}

@@ -1,5 +1,6 @@
 /** The panel of the readings at the side of a plot: when it is folded, and the line of each measurement. */
 
+import { FastWords, type FastMark } from "./FastWords";
 import type { Answered, FunctionEntry } from "./Computed";
 import { Measures, type Measure } from "./Measures";
 import type { PlotState } from "./Plot";
@@ -46,6 +47,7 @@ export class ReadingsPanel {
     answer: Answered | undefined,
     subjects: Subjects,
     functions: readonly FunctionEntry[],
+    fast?: FastMark,
   ): PanelLine {
     const title = Measures.text(measure, subjects);
     const { asked } = measure;
@@ -57,7 +59,9 @@ export class ReadingsPanel {
             asked.curves.map((curve) => subjects.name(curve)).join(", "),
           ].join(" ");
     const known = answer?.kind === "number";
-    const value = known ? CursorFacts.written(answer.value, answer.unit) : CursorFacts.lack(answer);
+    const value = known
+      ? FastWords.about(CursorFacts.written(answer.value, answer.unit), fast)
+      : CursorFacts.lack(answer);
     return { name, title, value, mark: "", known, note: known ? answer.note : undefined };
   }
 }

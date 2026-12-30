@@ -1,11 +1,15 @@
 /** Everything the window shows. Each change makes a new state. */
 
+import type { FastDetail } from "./Fast";
+import type { Recovered } from "./Answers";
+import { SHEET_LAYERED } from "./SheetLayer";
 import type { PlotTool } from "./PlotTool";
 import { Board, type BoardState } from "./Board";
 import type { Held, Told } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
+import type { Screen } from "./Scope";
 import type { AnalysisForm, Stimulus, LargestStep } from "./Forms";
 import type { Design } from "./Design";
 import type { Point } from "./Geometry";
@@ -28,12 +32,20 @@ export interface Found {
 export interface ResultsView {
   readonly list: readonly ResultSummary[];
   readonly shown: ResultAnalysis | undefined;
+  /** The live run, which is none of the results; and whether the area shows its scope, held on a stretch or not. */
+  readonly live: ResultSummary | undefined;
+  readonly instrument: boolean;
+  readonly held: Screen | undefined;
   /** The plots of the project, of every analysis. */
   readonly board: BoardState;
   /** The tool held over the plots of each result. */
   readonly tools: Partial<Record<ResultAnalysis, PlotTool>>;
   /** The parts of the operating point, of the run they were read from. */
   readonly operating: OperatingData | undefined;
+  /** What is said of the results closed last, while the closing can be taken back. */
+  readonly closed?: string | undefined;
+  /** The result that a run asked for would have made again, so that none was made. */
+  readonly same?: string | undefined;
 }
 
 /** The results area of the window. */
@@ -65,6 +77,8 @@ export interface Tab {
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
+  /** A drawing kept before the program ended, offered once. */
+  readonly recovery: Recovered | undefined;
 }
 
 /** The dialog that is open. */
@@ -72,7 +86,10 @@ export type Dialog =
   | { readonly kind: "none" }
   | { readonly kind: "new" }
   | { readonly kind: "open" }
-  | { readonly kind: "run" }
+  /** The setup of a run; opened on the field at `fault` when a run could not start for it. */
+  | { readonly kind: "run"; readonly fault?: Issue | undefined }
+  | { readonly kind: "settings" }
+  | { readonly kind: "about" }
   | { readonly kind: "close"; readonly directory: string }
   | { readonly kind: "replace-board"; readonly directory: string };
 
@@ -87,12 +104,19 @@ export interface Run {
   readonly status: JobStatus | undefined;
   /** The first share it told and when, from which what is left is worked out. */
   readonly since?: { readonly elapsed: number; readonly share: number } | undefined;
+  /** The pace asked of a transient, in simulated seconds a second; none goes as fast as it can. */
+  readonly pace?: number | undefined;
+  /** Whether it is a transient that goes until it is stopped. */
+  readonly live?: boolean;
   /** The analyses asked for with a cancelled one and not run. */
   readonly left?: readonly ResultAnalysis[];
 }
 
 /** The colours asked for. */
 export const THEMES = ["system", "light", "dark"] as const;
+
+/** The compiler that builds circuits: the one of the package, or the machine's. */
+export type CompilerChoice = "carried" | "machine";
 
 /** One choice of colours. */
 export type Theme = (typeof THEMES)[number];
@@ -116,7 +140,8 @@ export interface State {
   readonly menu: Point | undefined;
   readonly clipboard: Fragment | undefined;
   readonly dialog: Dialog;
-  readonly run: Run | undefined;
+  /** The run of each project that has one, by its folder. */
+  readonly runs: Readonly<Record<string, Run>>;
   readonly results: Area;
   readonly advice: readonly string[];
   /** The forms of the analyses of the catalog, of the drawing whose run dialog is open. */
@@ -125,7 +150,11 @@ export interface State {
   readonly stimulus: Stimulus | undefined;
   /** The largest step of its transient while none is set. */
   readonly step: LargestStep | undefined;
+  /** The smallest detail a fast run of it would get. */
+  readonly fast: FastDetail | undefined;
   readonly theme: Theme;
+  /** The compiler chosen, which a package that carries one keeps. */
+  readonly compiler: CompilerChoice;
   /** What the switch puts of the operating point on the sheet. */
   readonly values: ValuesShown;
   /** The favourites and the parts last placed. */
@@ -136,10 +165,14 @@ export interface State {
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
   readonly naming: { readonly key: string } | undefined;
+  /** The report of a crash the person was not yet told of. */
+  readonly report: { readonly path: string; readonly text: string } | undefined;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
   readonly area: Point;
+  /** Whether the sheet moves as a painted layer while its view turns; the measure of gestures tries both ways. */
+  readonly layered: boolean;
 }
 
 /** A tab but for where its sheet is looked at. */
@@ -163,19 +196,23 @@ export class States {
       menu: undefined,
       clipboard: undefined,
       dialog: { kind: "none" },
-      run: undefined,
+      runs: {},
       results: { open: false, full: false, height: 320 },
       advice: [],
       forms: [],
       stimulus: undefined,
       step: undefined,
+      fast: undefined,
       theme,
+      compiler: "carried",
       values: "off",
       parent,
       shelf,
       notice: undefined,
+      report: undefined,
       naming: undefined,
       area: [900, 600],
+      layered: SHEET_LAYERED,
     };
   }
 
@@ -194,13 +231,51 @@ export class States {
       told: {},
       judged: false,
       found: undefined,
-      results: { list: [], shown: undefined, board, tools: {}, operating: undefined },
+      recovery: undefined,
+      results: {
+        list: [],
+        shown: undefined,
+        live: undefined,
+        instrument: false,
+        held: undefined,
+        board,
+        tools: {},
+        operating: undefined,
+      },
     };
+  }
+
+  /** Whether a job in this state has not ended. */
+  public static live(state: JobStatus["state"]): boolean {
+    return state === "running" || state === "paused";
+  }
+
+  /** The run of the project of `directory`, by default of the one in view. */
+  public static run(state: Pick<State, "runs" | "active">, directory = state.active): Run | undefined {
+    return state.runs[directory];
+  }
+
+  /** The runs with that of the project of `directory` set to `run`, or taken away. */
+  public static put(runs: State["runs"], directory: string, run: Run | undefined): State["runs"] {
+    const others = Object.entries(runs).filter(([each]) => each !== directory);
+    return Object.fromEntries(run === undefined ? others : [...others, [directory, run]]);
+  }
+
+  /** The run that the results of the project in view say: a live one on its scope, any other on the results. */
+  public static told(state: State): Run | undefined {
+    const run = States.run(state);
+    const scope = States.active(state)?.results.instrument === true;
+    return run !== undefined && (run.live === true) === scope ? run : undefined;
+  }
+
+  /** Whether `run` is a live one under way. */
+  public static living(run: Run | undefined): boolean {
+    return run?.live === true && States.busy(run);
   }
 
   /** Whether a run is under way. */
   public static busy(run: Run | undefined): boolean {
-    return run !== undefined && (run.status === undefined || run.status.state === "running");
+    return run !== undefined && (run.status === undefined || States.live(run.status.state));
   }
 
   /** What the list of problems shows: what stood in the way of the save, what is not read, the faults of the drawing. */

@@ -7,7 +7,7 @@ use std::ops::ControlFlow;
 use serde_json::{Value, json};
 use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design, Measures, Probe};
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 
 use crate::support::{Bench, Drawing};
 
@@ -488,7 +488,7 @@ fn a_period_is_filled_in_as_a_person_writes_it() {
 fn a_value_that_is_no_number_is_marked_on_its_field() {
     let design = Trial::asked(Circuits::rectifier(), "R1.p", Analysis::Noise, &[("from", "1x")]);
     let noise = Trial::form(&design, "noise");
-    assert_eq!(Trial::field(&noise, "from")["fault"], "`From`: `1x` is not a number");
+    assert_eq!(Trial::field(&noise, "from")["fault"], "From: “1x” is not a number");
     assert_eq!(Trial::field(&noise, "to")["fault"], serde_json::Value::Null);
 }
 
@@ -925,7 +925,14 @@ fn a_periodic_rectifier_agrees_with_a_long_transient() {
         ..RunOrder::default()
     };
     let mut long = Rows(vec![Vec::new(), Vec::new()]);
-    Piperine::run(std::path::Path::new(&trial.directory), &order, &mut |_| {}, &mut long).expect("a transient");
+    Piperine::run(
+        std::path::Path::new(&trial.directory),
+        &order,
+        &mut |_| {},
+        &mut long,
+        &RunControl::default(),
+    )
+    .expect("a transient");
     let settled = Trial::reach(&long.0, 99e-3);
     let found = Trial::reach(&periodic, 0.0);
     Near::relative(found.0, settled.0, 2e-3, "the least");
@@ -1011,7 +1018,7 @@ fn a_form_names_what_stops_the_run() {
         Analysis::Noise,
         &[("from", "1x"), ("to", "1G")],
     );
-    assert_eq!(Trial::problems(&design, "noise"), ["`From`: `1x` is not a number"]);
+    assert_eq!(Trial::problems(&design, "noise"), ["From: “1x” is not a number"]);
     let design = Trial::asked(
         Circuits::low_pass(),
         "C1.p",

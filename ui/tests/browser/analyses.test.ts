@@ -98,7 +98,9 @@ describe("the analyses of the catalog", () => {
     // The periodic one has no source that repeats: it fails by itself.
     await expect.poll(() => bench.results.getByRole("tab").count(), LONG).toBe(3);
     await expect.poll(() => bench.results.locator(".run-state.failed").count(), LONG).toBe(1);
-    await expect.poll(() => bench.results.getByRole("tab").allInnerTexts()).toEqual(["AC", "Noise", "Sensitivity"]);
+    await expect
+      .poll(() => bench.results.getByRole("tab").allInnerTexts())
+      .toEqual(["AC 1", "Noise 1", "Sensitivity 1"]);
     expect(await bench.results.innerText()).toContain("No source of the drawing repeats");
     await bench.results.getByRole("tab", { name: "Noise" }).click();
     await expect.poll(() => bench.results.locator(".readings").innerText()).toContain("Total at the output");

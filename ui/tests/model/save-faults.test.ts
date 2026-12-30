@@ -69,7 +69,7 @@ describe("faults of a save", () => {
     asked.length = 0;
     await studio.runner.start("start_run");
     expect(asked).not.toContain("start_run");
-    expect(studio.store.get().run?.status?.issues.map((issue) => issue.message)).toEqual([said]);
+    expect(States.run(studio.store.get())?.status?.issues.map((issue) => issue.message)).toEqual([said]);
     await studio.projects.saveAndClose("/p");
     expect(studio.store.get().tabs).toHaveLength(1);
     studio.editing.undo();

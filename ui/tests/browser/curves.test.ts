@@ -35,9 +35,16 @@ class Area {
     }
   }
 
-  /** Stands cursor `key` at a share of the plot. */
+  /**
+   * Stands cursor `key` at a share of the plot. The readings that open beside it make the plot narrower, so the hand goes
+   * again when the plot changed under it; once it rests on the plot, the page keeps its place.
+   */
   public static async cursor(key: "a" | "b" | "m", across: number): Promise<void> {
-    await bench.page.mouse.move(...(await Area.point(across, 0.4)));
+    let went: [number, number];
+    do {
+      went = await Area.point(across, 0.4);
+      await bench.page.mouse.move(...went);
+    } while (String(await Area.point(across, 0.4)) !== String(went));
     await bench.page.keyboard.press(key);
   }
 
@@ -78,10 +85,13 @@ class Area {
     await bench.click(25, -4);
   }
 
-  /** Runs again with the last settings and waits for the end. */
-  public static async again(): Promise<void> {
+  /** Runs again with the last settings and waits for the end; `anyway` where a result already is what it makes. */
+  public static async again(anyway = false): Promise<void> {
     const before = await bench.results.locator(".results-about").innerText();
     await bench.page.keyboard.press("Control+Enter");
+    if (anyway) {
+      await bench.results.getByRole("button", { name: "Run anyway" }).click();
+    }
     await expect.poll(() => bench.results.locator(".results-about").innerText()).not.toBe(before);
     await bench.ended();
   }
@@ -94,6 +104,7 @@ class Area {
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), stop);
+    await bench.more();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), step);
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     if (wait) {
@@ -158,7 +169,7 @@ describe("the curves of the results", () => {
     const mark = bench.results.locator(".result-notes.stale");
     await bench.results.getByRole("button", { name: "Run again" }).click();
     await mark.waitFor({ state: "detached" });
-    expect(await bench.results.getByRole("tab", { name: "AC" }).getAttribute("aria-selected")).toBe("true");
+    expect(await bench.results.getByRole("tab", { name: "AC 2" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("leaves the view to the person while a run goes, in its project and in another", async () => {
@@ -186,17 +197,22 @@ describe("the curves of the results", () => {
     await Area.looked();
     expect(await Area.legend()).toEqual(["probe1"]);
     expect(await bench.results.locator(".results-empty").count()).toBe(0);
-    // A run started from here ends the other, which keeps what came.
+    // A run started here leaves the other project's going, which is stopped there and keeps what came.
+    await bench.click(8, 0);
+    await bench.enter(bench.field("Resistance (Ω)"), "2k");
     await bench.page.keyboard.press("Control+Enter");
     await bench.results.locator(".run-state.done").waitFor();
     await bench.page.getByRole("tab", { name: "busy" }).click();
     await bench.results.getByRole("tab", { name: "Transient" }).click();
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
   });
 
   it("says no value where a shorter or a cancelled run has no data", async () => {
     await Area.ran("shorter");
     await Area.cursor("a", 0.2);
+    // The first cursor opens the panel and narrows the plot: the next place is measured after that.
+    await expect.poll(() => Area.readout()).toContain("probe1");
     await Area.cursor("b", 0.9);
     await expect.poll(() => Area.readout()).toMatch(/Δy -?[\d.]+/);
     await Area.cursor("m", 0.9);
@@ -219,7 +235,7 @@ describe("the curves of the results", () => {
     await expect
       .poll(() => bench.results.locator(".results-about").innerText(), { timeout: 200_000 })
       .toMatch(/^[\d.]+ s, [1-9]/);
-    await bench.results.getByRole("button", { name: "Cancel" }).click();
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
     expect(await Area.legend()).toEqual(["probe1"]);
     await expect.poll(() => Area.readout()).toMatch(/probe1 -?[\d.]+ \S?V/);
@@ -272,7 +288,7 @@ describe("the curves of the results", () => {
       await route.continue();
     });
     for (let run = 0; run < 2; run += 1) {
-      await Area.again();
+      await Area.again(true);
     }
     await expect.poll(() => bench.results.locator(".measures strong").count()).toBe(1);
     expect(await bench.page.locator(".status").innerText()).not.toMatch(/replaced|gone/);
@@ -281,8 +297,9 @@ describe("the curves of the results", () => {
   it("says in the area that a damaged result is gone, at a reopen and under an open plot", async () => {
     await Area.ran("damaged");
     await bench.saved("damaged");
-    const results = join(bench.folder, "damaged", "target", "results", "transient");
-    unlinkSync(join(results, "s0.f64"));
+    const results = (number: number) =>
+      join(bench.folder, "damaged", "target", "results", `transient-${String(number)}`);
+    unlinkSync(join(results(1), "s0.f64"));
     await bench.page.mouse.move(...(await Area.point(0.5, 0.5)));
     await bench.page.mouse.wheel(0, -200);
     const note = bench.results.getByRole("alert");
@@ -292,7 +309,9 @@ describe("the curves of the results", () => {
     await bench.results.getByRole("button", { name: "Run again" }).click();
     await bench.results.locator(".legend li").first().waitFor();
     await bench.ended();
-    truncateSync(join(results, "x.index.f64"), 16);
+    // The new result is the one in front, which the project keeps.
+    await bench.saved("damaged");
+    truncateSync(join(results(2), "x.index.f64"), 16);
     await bench.open();
     await Area.open(`${bench.folder}/damaged`);
     const reopened = bench.results.getByRole("alert");

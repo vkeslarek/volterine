@@ -51,6 +51,12 @@ describe("a newcomer's first circuit", () => {
     const tabs = bench.page.getByRole("tab");
     await expect.poll(() => tabs.allInnerTexts()).toEqual(["first", "moved"]);
     for (const name of ["moved", "first"]) {
+      // The drawing of `first` was not saved: when its tab shows, what the page handed over as it left is offered.
+      // A browser may drop that last request, so the offer is answered when it is there.
+      const offered = bench.page.getByRole("dialog").getByRole("button", { name: "Leave it" });
+      if ((await offered.count()) > 0) {
+        await offered.click();
+      }
       await bench.page.getByRole("button", { name: `Close ${name}` }).click();
       const unsaved = bench.page.getByRole("dialog").getByRole("button", { name: /Discard|without saving/i });
       if ((await unsaved.count()) > 0) {

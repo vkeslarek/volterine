@@ -124,7 +124,7 @@ impl Sheet {
             .part(
                 "RP",
                 "signal-ramp",
-                &[("slope", "2k"), ("initial", "-1")],
+                &[("slope", "2k"), ("initial", "-1"), ("final_value", "")],
                 &[("y", "ramp")],
             )
             .number("zero", "0")

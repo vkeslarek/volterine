@@ -5,6 +5,7 @@
 
 import type { PlotState } from "../model/Plot";
 import type { Studio } from "../model/Studio";
+import { SHEET_LAYERED } from "../model/SheetLayer";
 import { Wheel } from "../model/WheelTurn";
 import { AxisScale } from "./AxisScale";
 
@@ -35,13 +36,26 @@ export class GestureRun {
     await GestureRun.wait(2_000);
     const lines = [...GestureRun.machine(), GestureRun.said("at rest", await this.timed(() => undefined))];
     this.studio.editing.fit();
-    await GestureRun.wait(500);
-    lines.push(GestureRun.said("sheet, wheel", await this.timed(GestureRun.turning(".sheet svg.canvas"))));
-    lines.push(GestureRun.said("sheet, drag", await this.timed(this.sheetDrag())));
+    // Both ways of the sheet, so that one run on a person's machine tells which to keep.
+    for (const layered of [false, true]) {
+      this.studio.store.set({ layered });
+      await GestureRun.wait(1_000);
+      const way = layered ? "moved as a layer" : "painted anew";
+      lines.push(GestureRun.said(`sheet ${way}, wheel`, await this.timed(GestureRun.turning(".sheet"))));
+      lines.push(GestureRun.said(`sheet ${way}, drag`, await this.timed(this.sheetDrag())));
+      this.studio.pointing.up([300, 300]);
+    }
+    this.studio.store.set({ layered: SHEET_LAYERED });
     this.studio.results.area({ open: true, full: true });
     await GestureRun.wait(2_000);
-    lines.push(GestureRun.said("plot, wheel", await this.timed(GestureRun.turning(".plot-surface"))));
-    lines.push(GestureRun.said("plot, range moved", await this.timed(this.plotMove())));
+    const all = this.studio.store.tab()?.results.board.cards[0]?.curves ?? [];
+    for (const curves of [all.slice(0, 1), all]) {
+      this.studio.results.change((plot: PlotState) => ({ ...plot, curves }));
+      await GestureRun.wait(1_000);
+      const many = `plot of ${String(curves.length)}`;
+      lines.push(GestureRun.said(`${many}, wheel`, await this.timed(GestureRun.turning(".plot-surface"))));
+      lines.push(GestureRun.said(`${many}, range moved`, await this.timed(this.plotMove())));
+    }
     this.studio.results.area({ open: true, full: false });
     await GestureRun.wait(1_000);
     lines.push(...(await GestureRun.hand()));
@@ -92,7 +106,6 @@ export class GestureRun {
 
   /** Moves a tenth of the run across the plot. */
   private plotMove(): Step {
-    this.studio.pointing.up([300, 300]);
     const [from, to] = this.studio.store.tab()?.results.list[0]?.reach ?? [0, 1];
     const whole = new AxisScale({ from, to });
     return (place) => {

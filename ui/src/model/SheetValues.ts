@@ -1,5 +1,6 @@
 /** What the switch of values puts on the sheet: each value's text, and its place when it has one. */
 
+import { FastWords } from "./FastWords";
 import { Connectivity } from "./Connectivity";
 import type { Component, Design } from "./Design";
 import { Operating, type OperatingResult } from "./Operating";
@@ -30,6 +31,8 @@ export interface SheetValue {
   /** Of a meter, whether the drawing changed since its run; the other values are stale all together. */
   readonly stale?: boolean;
   readonly text: string;
+  /** What it says when it is pointed at. */
+  readonly told?: string | undefined;
   /** Absent when the sheet has no free place for it. */
   readonly at: Spot | undefined;
 }
@@ -58,6 +61,8 @@ export class SheetValues {
       data?.run,
       ended?.run,
       ended?.stale,
+      ended?.rows,
+      ended?.state,
     ]);
     let found = SheetValues.laid.get(sheet.design);
     if (found?.result !== key) {
@@ -131,9 +136,14 @@ export class SheetValues {
       if (reading?.value === undefined || net === undefined) {
         return [];
       }
-      const text = SheetValues.metered(sheet, net, reading.value, shows.unit);
+      const written = SheetValues.metered(sheet, net, reading.value, shows.unit);
+      const about = FastWords.about(written, ended.fast);
+      // A meter of a run that goes says what time it reads.
+      const [, last] = ended.reach ?? [0, 0];
+      const text = ended.state === "running" ? `${about} at ${Quantity.written(last, "s")}` : about;
       const at = placement.current(component, text);
-      return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, at }];
+      const told = ended.fast === undefined ? undefined : FastWords.from(ended.fast);
+      return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, told, at }];
     });
   }
 

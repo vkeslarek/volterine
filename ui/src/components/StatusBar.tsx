@@ -1,6 +1,7 @@
 import { HintLine } from "./HintLine";
+import { RunClock } from "./results/RunClock";
 import { ZoomControl } from "./ZoomControl";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck, PanelBottom } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
 import { useTab } from "../hooks/useTab";
@@ -15,7 +16,10 @@ export function StatusBar() {
   const zoom = useView((state) => States.active(state)?.viewport.zoom);
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
-  const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
+  // The run in view when it goes, else any other that does.
+  const running = useView(
+    (state) => [States.run(state), ...Object.values(state.runs)].find((run) => States.busy(run))?.directory,
+  );
   const open = useView((state) => state.results.open);
   const problems = tab === undefined ? [] : States.problems(tab);
   const [first] = problems;
@@ -38,7 +42,7 @@ export function StatusBar() {
       {tab === undefined || notice !== undefined ? null : (
         <button
           type="button"
-          className={first === undefined || quiet ? "problems" : "problems some"}
+          className={first === undefined ? "problems none" : quiet ? "problems" : "problems some"}
           title={first === undefined ? undefined : "Show the list"}
           onClick={() => {
             if (first !== undefined) {
@@ -56,6 +60,7 @@ export function StatusBar() {
       )}
       <HintLine />
       <span className="spring" />
+      {open ? null : <RunClock status />}
       {running === undefined ? null : (
         <button
           type="button"
@@ -69,14 +74,16 @@ export function StatusBar() {
           Running {States.title(running)}…
         </button>
       )}
-      {tab === undefined || open || tab.results.list.length === 0 ? null : (
+      {tab === undefined || tab.results.list.length === 0 ? null : (
         <button
           type="button"
-          title="Show the results (Shift+F4)"
+          title={open ? "Close the results (Shift+F4)" : "Show the results (Shift+F4)"}
+          aria-pressed={open}
           onClick={() => {
-            studio.results.area({ open: true });
+            studio.results.toggleOpen();
           }}
         >
+          <PanelBottom size={14} />
           Results
         </button>
       )}

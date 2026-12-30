@@ -655,6 +655,11 @@ pub struct ResultStore {
 }
 
 impl ResultStore {
+    /// Whether it reads the files in `folder`.
+    pub(crate) fn is_at(&self, folder: &Path) -> bool {
+        self.folder == folder
+    }
+
     /// The store of the result in `folder`.
     pub fn open(folder: &Path, manifest: Manifest) -> Result<ResultStore, Refusal> {
         ResultStore::counted(folder, manifest, &Read::default())

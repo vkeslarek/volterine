@@ -1,6 +1,9 @@
 //! The operating point on a drawing: which net and part each value belongs to, when there is none, and that no value is
 //! written over anything.
 
+import type { BoardState } from "../../src/model/Board";
+import { Results } from "../../src/model/Results";
+import { Board } from "../../src/model/Board";
 import { describe, expect, it, vi } from "vitest";
 
 import { Connectivity } from "../../src/model/Connectivity";
@@ -411,6 +414,38 @@ describe("the sources at t = 0", () => {
     };
     expect(under("2.5")).toBe("2.5 V + 1 V 1 kHz");
     expect(under("0")).toBe("1 V 1 kHz");
+  });
+});
+
+describe("the meters and the values of the sheet", () => {
+  it("read the result in front of each kind, the newest until another is chosen, and the one in view first", () => {
+    const made = (analysis: "op" | "transient", run: string, number: number): ResultSummary => ({
+      analysis,
+      run,
+      number,
+      state: "done",
+      rows: 1,
+      reach: undefined,
+      scale: undefined,
+      signals: [],
+      readings: [],
+      notes: [],
+      elapsed: 0,
+      stale: false,
+      gone: undefined,
+      superseded: false,
+      table: undefined,
+      references: [],
+    });
+    const list = [made("op", "1", 1), made("transient", "2", 1), made("op", "3", 2), made("transient", "4", 2)];
+    const read = (front: BoardState["front"], shown: "op" | "transient") => {
+      const view = { list, shown, board: { ...Board.of([], "read"), front }, operating: undefined };
+      const results = { ...view, live: undefined, instrument: false, held: undefined, tools: {} };
+      const { summary, ended } = Results.operatingOf(results);
+      return [summary?.run, ended?.run];
+    };
+    expect(read({}, "op")).toEqual(["3", "4"]);
+    expect(read({ op: 1, transient: 1 }, "op")).toEqual(["1", "2"]);
   });
 });
 

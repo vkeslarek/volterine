@@ -3,6 +3,7 @@
 import { DesignReader, type Design, type Params } from "./Design";
 import type { Point } from "./Geometry";
 import type { Json } from "./Json";
+import { ANALYSES, type Analysis } from "./Design";
 import { RESULT_ANALYSES, type ResultAnalysis } from "./ResultAnswers";
 
 /** One fault, and where it is shown. */
@@ -17,6 +18,8 @@ export interface Issue {
   readonly detail: string | undefined;
   /** A part that would mend the fault. */
   readonly offer: Offer | undefined;
+  /** The field of the setup of a run that mends the fault. */
+  readonly setting?: { readonly analysis: Analysis; readonly field: string } | undefined;
 }
 
 /** A part a fault offers: placed, its output joins the terminal. */
@@ -34,7 +37,7 @@ export interface Project {
 }
 
 /** Where a job is. */
-export const JOB_STATES = ["running", "done", "failed", "cancelled"] as const;
+export const JOB_STATES = ["running", "paused", "done", "failed", "cancelled"] as const;
 
 /** What is known of a job. */
 export interface JobStatus {
@@ -42,7 +45,17 @@ export interface JobStatus {
   readonly stage: string;
   readonly elapsed: number;
   readonly share: number | undefined;
+  /** The time a paused transient holds at, in seconds. */
+  readonly pausedAt?: number | undefined;
+  /** The simulated seconds a transient goes in a second, as last told. */
+  readonly reached?: number | undefined;
   readonly issues: readonly Issue[];
+}
+
+/** A drawing that was changed and not saved, and when it was kept, in milliseconds since 1970. */
+export interface Recovered {
+  readonly design: Design;
+  readonly at: number;
 }
 
 /** The folders of a folder. */
@@ -57,6 +70,14 @@ export class Answers {
   /** A project. */
   public static project(json: Json): Project {
     return { directory: json.field("directory").text(), design: DesignReader.read(json.field("design")) };
+  }
+
+  /** The copy of a project just opened, when there is one that was not saved. */
+  public static recovered(json: Json): Recovered | undefined {
+    return json.field("recovery").optional((found) => ({
+      design: DesignReader.read(found.field("design")),
+      at: found.field("at").number(),
+    }));
   }
 
   /** A list of faults. */
@@ -75,9 +96,15 @@ export class Answers {
   }
 
   /** A job just started: its number, and the analysis it runs when it is a run. */
-  public static job(json: Json): { readonly job: number; readonly analysis: ResultAnalysis | undefined } {
+  public static job(json: Json): {
+    readonly job: number | undefined;
+    readonly analysis: ResultAnalysis | undefined;
+    /** The result there is that the run would make, so that none was made. */
+    readonly same: string | undefined;
+  } {
     const analysis = json.field("analysis").optional((name) => name.choice(RESULT_ANALYSES));
-    return { job: json.field("job").number(), analysis };
+    const job = json.field("job").optional((number) => number.number());
+    return { job, analysis, same: json.field("same").optional((run) => run.text()) };
   }
 
   /** Where a job is. */
@@ -87,6 +114,8 @@ export class Answers {
       stage: json.field("stage").text(),
       elapsed: json.field("elapsed").number(),
       share: json.field("share").optional((share) => share.number()),
+      pausedAt: json.field("paused_at").optional((at) => at.number()),
+      reached: json.field("reached").optional((reached) => reached.number()),
       issues: Answers.issues(json),
     };
   }
@@ -123,6 +152,10 @@ export class Answers {
       parts: json.field("parts").optional((parts) => parts.list((part) => part.text())) ?? [],
       wires: json.field("wires").optional((wires) => wires.list((wire) => wire.number())) ?? [],
       detail: json.field("detail").optional((detail) => detail.text()),
+      setting: json.field("setting").optional((setting) => ({
+        analysis: setting.field("analysis").choice(ANALYSES),
+        field: setting.field("field").text(),
+      })),
       offer: json.field("offer").optional((offer) => ({
         part: offer.field("part").text(),
         terminal: offer.field("terminal").text(),

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useCard } from "../../hooks/useCard";
+import { useCard, useChange } from "../../hooks/useCard";
 import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
-import { useInks, useSize, useTraces, useValues } from "../../hooks/usePlot";
+import { useInks, useRatio, useSize, useTraces, useValues } from "../../hooks/usePlot";
 import { useLimits, useOffers } from "../../hooks/usePlotData";
 import { Peaks } from "../../model/Peaks";
 import { PlotViews } from "../../model/PlotViews";
@@ -18,6 +18,7 @@ import { PeaksNote } from "./PeaksNote";
 import { PlotCanvas } from "./PlotCanvas";
 import { useMeasured } from "../../hooks/useComputed";
 import { Legend } from "../../model/Legend";
+import { FastWords } from "../../model/FastWords";
 import { OverlayMarks } from "../../model/Overlay";
 import { Scenes } from "../../model/Scenes";
 import { Theme } from "../../plot/Inks";
@@ -39,20 +40,23 @@ export function PlotView(props: {
 }) {
   const studio = useStudio();
   const card = useCard();
+  const change = useChange();
   const { summary, plot } = props;
   const { curves, wrapped } = plot;
   const holder = useRef<HTMLDivElement>(null);
   const subjects = useSubjects();
   const [width, height] = useSize(holder);
   const inks = useInks(holder);
-  const ratio = window.devicePixelRatio;
+  const ratio = useRatio();
   const frames = useMemo(
     () => PlotLayout.frames({ curves, wrapped }, summary, width, height, subjects),
     [curves, wrapped, summary, width, height, subjects],
   );
   const offered = useOffers(summary, plot, frames);
   const { units, drawn } = offered;
-  const { x: range, logarithmicX } = drawn;
+  const { logarithmicX } = drawn;
+  const followed = useMemo(() => PlotLayout.followed(plot, summary), [plot, summary]);
+  const range = followed ?? drawn.x;
   const x = useMemo(() => PlotLayout.across({ x: range, logarithmicX }, summary), [range, logarithmicX, summary]);
   const traces = useTraces(summary, frames, x, ratio);
   const { y, logarithmicY } = drawn;
@@ -61,8 +65,8 @@ export function PlotView(props: {
     return PlotLayout.panes(ranges, summary, frames, traces, inks?.colours ?? [], inks?.level);
   }, [range, logarithmicX, y, logarithmicY, summary, frames, traces, inks]);
   const picture = useMemo(
-    () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink)),
-    [panes, width, height, ratio, inks],
+    () => (inks === undefined ? undefined : PlotLayout.picture(panes, [width, height], ratio, inks.ink, summary.fast)),
+    [panes, width, height, ratio, inks, summary.fast],
   );
   const whole = useMemo(() => PlotLayout.across({ x: undefined, logarithmicX }, summary), [logarithmicX, summary]);
   const small = useTraces(summary, frames, whole, ratio);
@@ -85,20 +89,26 @@ export function PlotView(props: {
       return undefined;
     }
     const { ink, colours, surface, level } = Theme.inks(element, light);
-    const drawing = PlotLayout.panes(drawn, summary, frames, traces, colours, level);
+    const drawing = PlotLayout.panes({ ...drawn, x: range }, summary, frames, traces, colours, level);
     return Scenes.of({
-      picture: PlotLayout.picture(drawing, [width, height], ratio, ink),
+      picture: PlotLayout.picture(drawing, [width, height], ratio, ink, summary.fast),
       surface,
       colours,
       legend: Legend.entries(plot.curves, summary.signals, subjects, props.lacking),
       sides,
       marks: OverlayMarks.of(plot, frames, drawing, atA, atB),
-      notes: Scenes.notes(plot, measured, subjects),
+      notes: Scenes.notes(plot, measured, subjects, summary.fast),
     });
   };
   useEffect(() => {
     studio.hover.seeing(card, { frames, panes, data, analysis: summary.analysis, plot });
   }, [studio, card, frames, panes, data, summary.analysis, plot]);
+  useEffect(
+    () => () => {
+      studio.hover.gone(card);
+    },
+    [studio, card],
+  );
   return (
     <div className="plot-column">
       <div className="plot-head drawn">
@@ -106,7 +116,15 @@ export function PlotView(props: {
         <ExpressionAdder summary={summary} />
         <LetGoNote plot={plot} />
         <PeaksNote hiding={Peaks.hiding(plot, panes, units)} />
-        <ExportOfView summary={summary} plot={plot} directory={props.directory} scene={scene} />
+        <ExportOfView
+          summary={summary}
+          plot={followed === undefined ? plot : { ...plot, x: followed }}
+          directory={props.directory}
+          scene={scene}
+        />
+        {summary.fast !== undefined && picture?.panes.some((pane) => pane.curves.some((curve) => curve.marked)) ? (
+          <span className="hint fast-past">{FastWords.past(summary.fast)}</span>
+        ) : null}
       </div>
       <div className="plot-row">
         <div className="plot-stack">
@@ -139,6 +157,18 @@ export function PlotView(props: {
             <div className="run-row">
               <AxisTools view={last} side="x" name={summary.scale?.name ?? "x"} data={data} place={{ left: 2 }} />
               <RunBar left={box.left} width={box.width} x={x} whole={whole} curves={curvesInSmall} data={data} />
+              {summary.state === "running" && plot.x !== undefined && followed === undefined ? (
+                <button
+                  type="button"
+                  className="tool follow"
+                  title="Keep the width of the window and let its end go with the run"
+                  onClick={() => {
+                    change((current) => ({ ...current, follow: current.x }));
+                  }}
+                >
+                  Follow
+                </button>
+              ) : null}
             </div>
           )}
         </div>

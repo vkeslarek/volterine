@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { Bench } from "./Bench";
 
 const bench = new Bench();
+const LONG = { timeout: 60_000 };
 
 /** What these tests do on the results. */
 class Area {
@@ -229,7 +230,7 @@ describe("the results area", () => {
     expect(await Area.legend()).toEqual(["probe1"]);
   });
 
-  it("cancels a run half way and keeps what came", async () => {
+  it("stops a run half way and keeps what came", async () => {
     await bench.newProject("long");
     await bench.lowPass("Sine voltage");
     await bench.page.keyboard.press("p");
@@ -238,12 +239,13 @@ describe("the results area", () => {
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
     // The simulator's own step: the app's, from the sine, is refused over so long a time.
+    await bench.more();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), "10");
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });
     await expect.poll(() => bench.results.locator(".results-about").innerText()).toMatch(/[1-9]\d* points/);
-    await bench.results.getByRole("button", { name: "Cancel" }).click();
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
     expect(await bench.results.locator(".results-about").innerText()).toContain("points");
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-cancelled.png") });
@@ -286,5 +288,43 @@ describe("the results area", () => {
       await expect.poll(() => bench.results.locator(".readout").innerText()).toContain("dB");
       await bench.page.screenshot({ path: join(tmpdir(), `volterine-small-${scheme}.png`) });
     }
+  });
+
+  it("keeps a tab for each run, closes and brings back one, and makes none that is there already", async () => {
+    await Area.ran("rowed");
+    const tabs = bench.results.getByRole("tablist", { name: "Results" }).getByRole("tab");
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1"]);
+    // The same circuit and settings: no second result, unless it is asked for.
+    await bench.page.keyboard.press("Control+Enter");
+    await bench.results.getByRole("status").filter({ hasText: "Same circuit and settings" }).waitFor();
+    await bench.results.getByRole("button", { name: "Run anyway" }).click();
+    await expect.poll(() => tabs.allInnerTexts(), LONG).toEqual(["Transient 1", "Transient 2"]);
+    // In a row too narrow for them the one in front is in sight.
+    const row = bench.results.getByRole("tablist", { name: "Results" });
+    await row.evaluate((element) => {
+      element.style.setProperty("width", "150px");
+    });
+    for (const tab of [tabs.first(), tabs.last()]) {
+      await tab.evaluate((element) => {
+        element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      await expect.poll(() => tab.evaluate((element) => element.getBoundingClientRect().right)).toBeLessThan(170);
+      await expect
+        .poll(() => tab.evaluate((element) => element.getBoundingClientRect().left))
+        .toBeGreaterThanOrEqual(0);
+    }
+    await row.evaluate((element) => element.style.removeProperty("width"));
+    await tabs.first().click();
+    await bench.results.getByRole("button", { name: "Close Transient 1" }).click();
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
+    await bench.results.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 1", "Transient 2"]);
+    await tabs.first().dblclick();
+    await bench.results.getByLabel("Name of the result").fill("first try");
+    await bench.page.keyboard.press("Enter");
+    await expect.poll(() => tabs.first().innerText()).toBe("first try");
+    await tabs.last().click({ button: "right" });
+    await bench.results.getByRole("menuitem", { name: "Close the others" }).click();
+    await expect.poll(() => tabs.allInnerTexts()).toEqual(["Transient 2"]);
   });
 });

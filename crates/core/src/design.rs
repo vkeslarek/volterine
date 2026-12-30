@@ -260,6 +260,12 @@ impl RunSettings {
             transient: TransientSettings {
                 stop: text("1m"),
                 max_step: String::new(),
+                fast: false,
+                live: false,
+                screen_pixel: None,
+                endless: serde::de::IgnoredAny,
+                keep: serde::de::IgnoredAny,
+                fast_step: String::new(),
             },
             ac: AcSettings {
                 from: text("10"),
@@ -288,6 +294,25 @@ pub struct TransientSettings {
     /// The largest step in seconds; empty leaves it to the simulator.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub max_step: String,
+    /// Whether the run keeps only what is longer than the smallest detail.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fast: bool,
+    /// The smallest detail typed, in seconds; empty takes it from the plot.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fast_step: String,
+    /// Whether this run goes until the person stops it, the stop time being the stretch it goes at a time: set by the
+    /// command that asks for a live run, never written.
+    #[serde(skip)]
+    pub live: bool,
+    /// The seconds of one pixel of the screen of a live run, as its command says them; never written.
+    #[serde(skip)]
+    pub screen_pixel: Option<f64>,
+    /// What an earlier build wrote of such a run: read and forgotten.
+    #[serde(default, skip_serializing)]
+    pub endless: serde::de::IgnoredAny,
+    /// As `endless`.
+    #[serde(default, skip_serializing)]
+    pub keep: serde::de::IgnoredAny,
 }
 
 /// Settings of an AC sweep.

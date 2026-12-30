@@ -24,6 +24,8 @@ export interface CurvePicture {
   readonly side: Side;
   /** A CSS colour as the browser computes it, such as `rgb(1, 2, 3)`. */
   readonly colour: string;
+  /** Whether its points are drawn as marks, so that a straight piece between two is seen for what it is. */
+  readonly marked?: boolean | undefined;
 }
 
 /** One vertical axis of a pane. */
@@ -67,6 +69,25 @@ export interface Picture {
   readonly ratio: number;
   readonly panes: readonly PanePicture[];
   readonly ink: Ink;
+  /** What is written in the corner of each pane, such as that the run was fast. */
+  readonly mark?: string | undefined;
+}
+
+/** Where the mark of a picture is written. */
+export class Corners {
+  /**
+   * The right end and the top of the mark in each pane of curves, inside its frame; of a picture of logic tracks alone,
+   * over the first of them.
+   */
+  public static of({ mark, panes }: Picture): readonly (readonly [number, number])[] {
+    if (mark === undefined) {
+      return [];
+    }
+    const curved = panes.filter((pane) => pane.track === undefined);
+    return curved.length > 0
+      ? curved.map(({ box }) => [box.left + box.width - 4, box.top + 3])
+      : panes.slice(0, 1).map(({ box }) => [box.left + box.width - 4, box.top - 14]);
+  }
 }
 
 /** Puts pictures on the screen. */

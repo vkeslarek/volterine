@@ -204,7 +204,7 @@ describe("identities taken twice", () => {
     await Parallel.made("gone");
     await Parallel.open("gone");
     expect(await bench.run("Transient")).toContain("Done");
-    truncateSync(join(bench.folder, "gone", "target", "results", "transient", "x.index.f64"), 0);
+    truncateSync(join(bench.folder, "gone", "target", "results", "transient-1", "x.index.f64"), 0);
     await Parallel.open("gone");
     await bench.results.getByRole("alert").waitFor();
     expect(await bench.results.locator(".results-about").innerText()).not.toContain("points");

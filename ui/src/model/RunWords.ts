@@ -3,6 +3,7 @@
 import { Quantity } from "./Quantity";
 import type { ResultAnalysis, ResultSummary } from "./ResultAnswers";
 import type { Run } from "./State";
+import { States } from "./State";
 
 /** The name of each analysis. */
 export const ANALYSIS_TITLES: Readonly<Record<ResultAnalysis, string>> = {
@@ -29,15 +30,22 @@ export class RunWords {
     const seconds = `${status.elapsed.toFixed(1)} s`;
     switch (status.state) {
       case "running":
-        return `${status.stage || "starting"}… ${seconds}`;
+        return status.stage === "preparing"
+          ? `Preparing the simulator, once (about 20 s)… ${seconds}`
+          : `${status.stage || "starting"}… ${seconds}`;
+      case "paused":
+        return `paused at ${Quantity.written(status.pausedAt ?? 0, "s")}`;
       case "done":
         return `${run.checking ? "Checked, no problems" : "Done"} in ${seconds}`;
       case "failed":
         return "Failed";
-      case "cancelled":
+      case "cancelled": {
+        // A run stopped once it goes keeps what came; one ended before has nothing to keep.
+        const ended = status.stage === "running" ? "Stopped" : "Cancelled";
         return run.left === undefined
-          ? "Cancelled"
-          : `Cancelled; not run: ${run.left.map((analysis) => ANALYSIS_TITLES[analysis]).join(", ")}`;
+          ? ended
+          : `${ended}; not run: ${run.left.map((analysis) => ANALYSIS_TITLES[analysis]).join(", ")}`;
+      }
     }
   }
 
@@ -60,9 +68,59 @@ export class RunWords {
     return `${done}, ${said} left`;
   }
 
+  /** What the strip of a run under way offers: to hold a transient that goes, to let it go on, and to end it. */
+  public static offers(run: Run): readonly ("pause" | "continue" | "stop" | "cancel")[] {
+    const { status, analysis } = run;
+    if (status?.state === "paused") {
+      return ["continue", "stop"];
+    }
+    if (status?.stage !== "running") {
+      return ["cancel"];
+    }
+    return analysis === "transient" ? ["pause", "stop"] : ["stop"];
+  }
+
+  /** The clock of the simulated time of a run in time: where it is, and from where a run with no stop still keeps it. */
+  public static clock(summary: Pick<ResultSummary, "reach" | "keptFrom">, pausedAt?: number): string | undefined {
+    const at = pausedAt ?? summary.reach?.[1];
+    if (at === undefined) {
+      return undefined;
+    }
+    const kept = summary.keptFrom === undefined ? "" : `, kept from ${Quantity.written(summary.keptFrom, "s")}`;
+    return `t = ${Quantity.written(at, "s")}${kept}`;
+  }
+
+  /** Whether `run`, when there is one, is quiet. */
+  public static quietly(run: Run | undefined): boolean {
+    return run !== undefined && RunWords.quiet(run);
+  }
+
+  /** Whether `run` is one under way that compiles its parts. */
+  public static compilingNow(run: Run | undefined): boolean {
+    return run !== undefined && States.busy(run) && RunWords.compiling(run);
+  }
+
+  /** The paces offered, in simulated seconds a second: 1, 2, 5 from a microsecond to a second. */
+  public static readonly PACES: readonly number[] = [-6, -5, -4, -3, -2, -1]
+    .flatMap((ten) => [1, 2, 5].map((each) => Number(`${String(each)}e${String(ten)}`)))
+    .concat(1);
+
+  /** A pace as it is said. */
+  public static paceOf(pace: number): string {
+    return `${Quantity.written(pace, "s", 3)}/s`;
+  }
+
+  /** The pace reached, and that it is all the machine does when it is well under the one asked. */
+  public static reached(reached: number, asked: number | undefined): string {
+    const said = RunWords.paceOf(reached);
+    return asked !== undefined && reached < 0.9 * asked
+      ? `as fast as it can: ${said} of ${RunWords.paceOf(asked)} asked`
+      : said;
+  }
+
   /** Whether the parts of a run are being compiled now. */
   public static compiling(run: Run): boolean {
-    return run.status?.stage.startsWith("compiling") === true;
+    return run.status?.stage === "preparing" || run.status?.stage.startsWith("compiling") === true;
   }
 
   /**

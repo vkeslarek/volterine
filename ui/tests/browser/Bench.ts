@@ -46,7 +46,9 @@ export class Bench {
     execFileSync("cargo", build, { cwd: ROOT, stdio: "inherit" });
     const target = resolve(ROOT, process.env["CARGO_TARGET_DIR"] ?? "target");
     const program = join(target, release ? "release" : "debug", "volterine-browser");
-    const server = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"] });
+    // The person's own settings are neither read nor written.
+    const own = { XDG_CONFIG_HOME: join(this.folder, "config"), XDG_STATE_HOME: join(this.folder, "state") };
+    const server = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...own } });
     this.server = server;
     this.address = await new Promise<string>((found, failed) => {
       server.stdout.on("data", (chunk: Buffer) => {
@@ -72,6 +74,8 @@ export class Bench {
   /** A fresh page with the catalog read. */
   public async open(colorScheme: "light" | "dark" = "light", width = 1360, height = 820): Promise<Page> {
     await this.opened?.context().close();
+    // A fresh page has nothing open from the one before it.
+    rmSync(join(this.folder, "config"), { recursive: true, force: true });
     const context = await this.browser?.newContext({ viewport: { width, height }, colorScheme });
     this.opened = await context?.newPage();
     await this.page.goto(this.address);
@@ -112,6 +116,8 @@ export class Bench {
 
   /** The page point of a grid point, in the view the sheet has now. */
   public async at(x: number, y: number): Promise<[number, number]> {
+    // A sheet shown moved is painted for another view: at rest the two are one.
+    await this.page.waitForFunction(() => !document.querySelector<SVGElement>("svg.canvas")?.style.transform);
     const box = await this.page.locator("svg.canvas").boundingBox();
     const view = (await this.page.locator("svg.canvas > g").first().getAttribute("transform")) ?? "";
     const [across = 0, down = 0, step = 1] = (view.match(/-?[\d.]+/g) ?? []).map(Number);
@@ -151,6 +157,17 @@ export class Bench {
   public async enter(field: Locator, value: string): Promise<void> {
     await field.fill(value);
     await field.press("Enter");
+  }
+
+  /** Opens the fields of the run dialog that are seldom used, when they are closed. */
+  public async more(): Promise<void> {
+    // Looked at and pressed at one instant: they open by themselves for a fault, and a press after that closes them.
+    const summary = this.page.getByRole("dialog").getByText("More", { exact: true });
+    await summary.evaluate((element) => {
+      if (element instanceof HTMLElement && element.closest("details")?.open !== true) {
+        element.click();
+      }
+    });
   }
 
   /** Saves and reads `design.json` of a project. */

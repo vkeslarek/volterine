@@ -3,6 +3,8 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
+# The one place the version is written (crates/guards holds the others to it).
+version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
@@ -30,15 +32,12 @@ opt-level = 1
 debug = false
 
 # Every run reads Piperine's library again, and every test of the core makes runs: unoptimised, the reading is most of
-# the tests' time.
+# the tests' time. Only crates that are never edited here: optimising the core made each edit of it cost four times more.
 [profile.dev.package.piperine-language]
 opt-level = 3
 
 [profile.dev.package.chumsky]
 opt-level = 3
-
-[profile.dev.package.volterine-core]
-opt-level = 2
 
 [profile.release]
 lto = "off"

@@ -1,0 +1,94 @@
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+
+import { useStudio } from "../../hooks/useStudio";
+import type { ScopeView } from "../../hooks/useScope";
+import { Quantity } from "../../model/Quantity";
+import { SLOPES, Scope, type Screen } from "../../model/Scope";
+import { PaceChoice } from "./PaceChoice";
+import { ScopeSteps } from "./ScopeSteps";
+
+/** Time, auto-set, hold and the trigger. */
+export function ScopeControls(props: {
+  view: ScopeView;
+  screen: Screen | undefined;
+  running: boolean;
+  auto: () => Promise<void>;
+  retime: (direction: 1 | -1) => void;
+  pan: (divisions: number) => void;
+}) {
+  const { view, screen, running, auto, retime, pan } = props;
+  const studio = useStudio();
+  const { instrument } = studio.results;
+  const { settings, per, held, summary } = view;
+  return (
+    <>
+      <div className="scope-row">
+        <ScopeSteps name="time per division" said={`${Quantity.written(per, "s")}/div`} step={retime} />
+        <button type="button" onClick={() => void auto()}>
+          Auto-set
+        </button>
+        <button
+          type="button"
+          aria-pressed={held !== undefined}
+          onClick={() => {
+            instrument.hold(held === undefined ? screen : undefined);
+          }}
+        >
+          {held === undefined ? <Pause size={13} /> : <Play size={13} />} {held === undefined ? "Hold" : "Follow"}
+        </button>
+        <button
+          type="button"
+          aria-pressed={settings.single}
+          onClick={() => {
+            instrument.hold(undefined);
+            instrument.set((old) => ({ ...old, single: !old.single }));
+          }}
+        >
+          Single
+        </button>
+        {held === undefined && running ? null : (
+          <>
+            <button
+              type="button"
+              aria-label="Earlier"
+              onClick={() => {
+                pan(-5);
+              }}
+            >
+              <ChevronLeft size={13} />
+            </button>
+            <button
+              type="button"
+              aria-label="Later"
+              onClick={() => {
+                pan(5);
+              }}
+            >
+              <ChevronRight size={13} />
+            </button>
+          </>
+        )}
+      </div>
+      <div className="scope-row">
+        <select
+          aria-label="Trigger slope"
+          value={settings.slope}
+          onChange={(event) => {
+            const slope = SLOPES.find((each) => each === event.target.value) ?? "rising";
+            instrument.set((old) => ({ ...old, slope }));
+          }}
+        >
+          {SLOPES.map((each) => (
+            <option key={each} value={each}>
+              {each}
+            </option>
+          ))}
+        </select>
+        <span className="scope-said mono" role="status">
+          {screen === undefined ? "" : Scope.said(screen, summary?.keptFrom)}
+        </span>
+        <PaceChoice />
+      </div>
+    </>
+  );
+}

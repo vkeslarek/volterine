@@ -108,6 +108,27 @@ describe("the board", () => {
     expect(BoardDocument.read(new Json(written))).toEqual(JSON.parse(JSON.stringify(board.cards)));
   });
 
+  it("belongs to one result: a second starts with the first's plots, and each is changed by itself", () => {
+    const first = Board.brought(Made.started("u"), "transient", 1);
+    const second = Board.brought(first, "transient", 2);
+    expect(second.cards).toEqual(first.cards);
+    // Going from one result to another is a look, kept without a word: it leaves nothing to save.
+    expect([Board.dirty(second), second.looked]).toEqual([Board.dirty(first), true]);
+    expect(Board.cleared(second, new Set(["transient-2"])).aside).toEqual({});
+    const changed = Board.titled(second, second.cards[0]?.id ?? 0, "second");
+    const back = Board.brought(changed, "transient", 1);
+    expect(back.cards.map((card) => card.title)).toEqual([""]);
+    expect(Board.undone(back).cards.map((card) => card.title)).toEqual([""]);
+    const written: unknown = JSON.parse(JSON.stringify(BoardDocument.whole(back)));
+    const { board: read } = BoardDocument.opened(new Json({ board: written, boardFault: null }));
+    expect(Board.brought(read, "transient", 2).cards[0]?.title).toBe("second");
+    // A file of the version before holds one arrangement, which is that of the result in front.
+    const old = { board: { plots: BoardDocument.written(first.cards), scroll: 0 }, boardFault: null };
+    const given: unknown = JSON.parse(JSON.stringify(old));
+    const opened = BoardDocument.opened(new Json(given)).board;
+    expect([opened.cards.length, opened.aside]).toEqual([1, {}]);
+  });
+
   it("no plot ever covers another, and an arrow passes the neighbour or does nothing", () => {
     // Random boards, the same at each run: whatever is done, with runs in between, undone and done again.
     let seed = 11;

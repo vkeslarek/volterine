@@ -4,7 +4,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use crate::loop_start::LoopStart;
-use crate::piperine::{OutputColumn, Piperine, RowSink, RunOrder, SimulationFault};
+use crate::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder, SimulationFault};
 
 /// What is read at the start.
 #[derive(Default)]
@@ -51,7 +51,7 @@ impl StartProbe {
         probed.print = start.signals();
         probed.keep_emitted = false;
         let mut probe = StartProbe::default();
-        let output = Piperine::run(directory, &probed, &mut |_| {}, &mut probe)?;
+        let output = Piperine::run(directory, &probed, &mut |_| {}, &mut probe, &RunControl::default())?;
         let count = probed.print.len();
         let values: Vec<f64> = match probe.first {
             Some(first) => first,

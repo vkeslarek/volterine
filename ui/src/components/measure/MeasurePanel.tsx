@@ -1,4 +1,4 @@
-import { useMeasured } from "../../hooks/useComputed";
+import { useGoing, useMeasured } from "../../hooks/useComputed";
 import type { PlotState } from "../../model/Plot";
 import type { ResultSummary } from "../../model/ResultAnswers";
 import { MeasureRow } from "./MeasureRow";
@@ -7,11 +7,19 @@ import { MeasureRow } from "./MeasureRow";
 export function MeasurePanel(props: { summary: ResultSummary; plot: PlotState }) {
   const { summary, plot } = props;
   const answers = useMeasured(summary, plot);
+  const going = useGoing(summary);
   return (
     <section className="measures" aria-label="Measurements">
       <ul>
         {plot.measures.map((measure) => (
-          <MeasureRow key={measure.id} plot={plot} measure={measure} answer={answers.get(measure.id)} />
+          <MeasureRow
+            key={measure.id}
+            plot={plot}
+            measure={measure}
+            answer={answers.get(measure.id)}
+            fast={summary.fast}
+            soFar={going}
+          />
         ))}
       </ul>
     </section>

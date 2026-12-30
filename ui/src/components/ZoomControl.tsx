@@ -22,7 +22,7 @@ export function ZoomControl(props: { zoom: number }) {
           zoom(1 / STEP);
         }}
       >
-        <Minus size={12} />
+        <Minus size={14} />
       </button>
       <span className="mono">{Math.round(props.zoom * 100)} %</span>
       <button
@@ -33,7 +33,7 @@ export function ZoomControl(props: { zoom: number }) {
           zoom(STEP);
         }}
       >
-        <Plus size={12} />
+        <Plus size={14} />
       </button>
       <button
         type="button"
@@ -43,7 +43,7 @@ export function ZoomControl(props: { zoom: number }) {
           studio.editing.fit();
         }}
       >
-        <Maximize size={12} />
+        <Maximize size={14} />
       </button>
     </span>
   );

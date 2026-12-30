@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::catalog::Catalog;
 use crate::design::{Analysis, Design};
 use crate::generator::GeneratedSource;
 use crate::issue::Issue;
@@ -29,6 +30,9 @@ const UNSOLVED: &[&str] = &["E0503", "E0505"];
 /// The code of values that each give the next at once, through parts that have no delay of their own.
 const UNDELAYED: &str = "E0339";
 
+/// The code of a param's value that its `where` condition does not allow.
+const CONDITION: &str = "E0317";
+
 /// The plain sentence of each code of a join or a drive: the drawing is checked for these before a run, so one that
 /// comes from a run is said whole, on the element of its line.
 const WIRING: &[(&str, &str)] = &[
@@ -46,7 +50,7 @@ const WIRING: &[(&str, &str)] = &[
 ];
 
 /// What the message of a periodic steady state that failed has from the simulator.
-const PERIODIC: &str = "PSS:";
+const PERIODIC: &str = "the pss analysis failed:";
 
 /// The faults of a run of one drawing.
 pub(crate) struct Diagnosis<'a> {
@@ -60,6 +64,8 @@ pub(crate) struct Diagnosis<'a> {
     loops: Loops,
     /// The parts that switch by themselves, each with its model.
     switching: Vec<(String, String)>,
+    /// What the params of each part are called and mean.
+    catalog: Option<&'a Catalog>,
 }
 
 /// What a text names on the drawing.
@@ -80,6 +86,7 @@ impl<'a> Diagnosis<'a> {
             source,
             loops: Loops::default(),
             switching: Vec::new(),
+            catalog: None,
         }
     }
 
@@ -91,6 +98,30 @@ impl<'a> Diagnosis<'a> {
     /// The same, told which parts switch by themselves, each with its model.
     pub(crate) fn with_switching(self, switching: Vec<(String, String)>) -> Diagnosis<'a> {
         Diagnosis { switching, ..self }
+    }
+
+    /// The same, told the params of its parts by `catalog`.
+    pub(crate) fn with_catalog(self, catalog: &'a Catalog) -> Diagnosis<'a> {
+        Diagnosis {
+            catalog: Some(catalog),
+            ..self
+        }
+    }
+
+    /// What is said of `fault` when a value is outside what its param allows: the part, the field and what the field
+    /// takes.
+    fn outside(&self, fault: &SimulationFault) -> Option<String> {
+        if fault.code.as_deref() != Some(CONDITION) && !fault.message.contains(CONDITION) {
+            return None;
+        }
+        let (_, path) = fault.message.split_once(&format!("`{TOP}"))?;
+        let (name, param) = path.split_once('`')?.0.split_once('.')?;
+        let model = &self.design.component(name)?.model;
+        let spec = self.catalog?.module(model)?.param(param)?;
+        Some(format!(
+            "{name}: {} does not take this value. {}",
+            spec.title, spec.description
+        ))
     }
 
     /// What is said of a periodic run that failed with parts that switch by themselves on the sheet.
@@ -137,7 +168,9 @@ impl<'a> Diagnosis<'a> {
         let restless = Diagnosis::is_restless(fault);
         let undelayed = fault.code.as_deref() == Some(UNDELAYED) || fault.message.contains(UNDELAYED);
         let unsolved = self.unsolved(fault, &named);
+        let outside = self.outside(fault);
         let (message, detail) = match (sentence, wiring) {
+            _ if outside.is_some() => (outside.unwrap_or_default(), Some(own)),
             _ if unsolved.is_some() => (unsolved.unwrap_or_default(), Some(own)),
             _ if periodic => (self.unsettled(), Some(own)),
             _ if undelayed && !named.parts.is_empty() => (Diagnosis::undelayed(named.parts.clone()), Some(own)),
@@ -396,7 +429,8 @@ impl<'a> Diagnosis<'a> {
         })
     }
 
-    /// `text` without the net names made up here: a node is left with its pins, any other mention says a terminal.
+    /// `text` as the drawing names things: without the top before a name, and without the net names made up here, so that
+    /// a node is left with its pins and any other mention says a terminal.
     fn unnamed(&self, text: &str) -> String {
         let mut said = String::new();
         let mut rest = text;
@@ -419,10 +453,7 @@ impl<'a> Diagnosis<'a> {
                     said.push_str("the net of ");
                     said.push_str(&net.called());
                 }
-                None => {
-                    said.push_str(TOP);
-                    said.push_str(&after[..end]);
-                }
+                None => said.push_str(name),
             }
         }
         said.push_str(rest);

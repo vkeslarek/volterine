@@ -1,17 +1,20 @@
 //! Checks and runs as jobs of the application: each in a child process of its own group, so that cancel ends the compiler
 //! too and a crash of generated code leaves the drawing alone.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use crate::crash_report::CrashReports;
 use crate::piperine::SimulationFault;
+use crate::places::Places;
 use crate::refusal::Refusal;
-use crate::simulation_worker::{Answer, Job, MARK};
+use crate::simulation_worker::{Answer, Command as Ask, Job, MARK};
 use crate::toolchain::Toolchain;
 
 /// Where a job is.
@@ -20,6 +23,8 @@ use crate::toolchain::Toolchain;
 pub enum JobState {
     /// Not ended.
     Running,
+    /// A transient that holds until it is told to go on or to stop.
+    Paused,
     /// Ended well.
     Done,
     /// Ended with faults.
@@ -27,6 +32,16 @@ pub enum JobState {
     /// Ended by the user.
     Cancelled,
 }
+
+impl JobState {
+    /// Whether the job has not ended.
+    pub fn is_live(self) -> bool {
+        matches!(self, JobState::Running | JobState::Paused)
+    }
+}
+
+/// How long a run is given to end itself before it is ended.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 /// What is known of a job.
 #[derive(Debug, Clone)]
@@ -41,12 +56,18 @@ pub struct JobStatus {
     pub share: Option<f64>,
     /// What a failed job found.
     pub faults: Vec<SimulationFault>,
+    /// The time a paused transient holds at, in seconds.
+    pub paused_at: Option<f64>,
+    /// The simulated seconds a transient goes in a second, as last told.
+    pub reached: Option<f64>,
 }
 
 /// One job and its process.
 struct Running {
     /// The process group, the process id of the child.
     group: u32,
+    /// Whether it was asked to stop, so that its end is told as cancelled.
+    stopping: AtomicBool,
     /// Kept open while the job runs: the child ends when it closes.
     input: Mutex<Option<ChildStdin>>,
     /// What is known.
@@ -70,17 +91,35 @@ impl Running {
         drop(told.wait_timeout_while(gone, patience, |gone| !*gone));
     }
 
+    /// Writes a line to the child; one that is gone takes none.
+    fn say(&self, asked: Ask) {
+        let mut input = self.input.lock().unwrap_or_else(PoisonError::into_inner);
+        if let (Some(input), Ok(line)) = (input.as_mut(), serde_json::to_string(&asked)) {
+            let _written = writeln!(input, "{line}").and_then(|()| input.flush());
+        }
+    }
+
     /// Takes an answer of the child.
     fn take(&self, answer: Answer) {
         let mut status = self.status();
-        if status.state != JobState::Running {
+        if !status.state.is_live() {
             return;
         }
         match answer {
+            Answer::Paused { at } => {
+                status.state = JobState::Paused;
+                status.paused_at = Some(at);
+            }
+            Answer::Pace { reached } => status.reached = Some(reached),
+            Answer::Going => {
+                status.state = JobState::Running;
+                status.paused_at = None;
+            }
             Answer::Stage { stage } => status.stage = stage,
             Answer::Share { share } => status.share = Some(share),
             Answer::Done => {
-                status.state = JobState::Done;
+                let stopped = self.stopping.load(Ordering::Relaxed);
+                status.state = if stopped { JobState::Cancelled } else { JobState::Done };
                 status.elapsed = self.started.elapsed().as_secs_f64();
             }
             Answer::Failed { faults } => {
@@ -116,11 +155,14 @@ impl Running {
         let complaints = complaints.and_then(|reader| reader.join().ok()).unwrap_or_default();
         let lines: Vec<&str> = complaints.lines().rev().take(8).collect();
         let tail: Vec<&str> = lines.into_iter().rev().collect();
+        let started = SystemTime::now().checked_sub(self.started.elapsed());
+        let report = started.and_then(|started| CrashReports::of(&Places::here()).written_since(started));
+        let report = report.map_or_else(String::new, |path| format!("\nA report is in `{}`.", path.display()));
         self.take(Answer::Failed {
             faults: vec![SimulationFault::new(
                 "simulator",
                 format!(
-                    "The simulator stopped without an answer ({ended}).\n{}",
+                    "The simulator stopped without an answer ({ended}).\n{}{report}",
                     tail.join("\n")
                 ),
             )],
@@ -135,7 +177,7 @@ pub struct Simulation {
     /// Its arguments.
     arguments: Vec<String>,
     /// Variables of its environment besides ours.
-    environment: Vec<(String, String)>,
+    environment: Mutex<BTreeMap<String, String>>,
     /// The jobs by number.
     jobs: Mutex<HashMap<u64, Arc<Running>>>,
 }
@@ -146,14 +188,19 @@ impl Simulation {
         Simulation {
             program,
             arguments,
-            environment: Vec::new(),
+            environment: Mutex::default(),
             jobs: Mutex::new(HashMap::new()),
         }
     }
 
     /// Sets a variable of the environment of every job started from now.
-    pub fn set_variable(&mut self, name: impl Into<String>, value: impl Into<String>) {
-        self.environment.push((name.into(), value.into()));
+    pub fn set_variable(&self, name: impl Into<String>, value: impl Into<String>) {
+        self.environment().insert(name.into(), value.into());
+    }
+
+    /// The variables of the jobs' environment.
+    fn environment(&self) -> MutexGuard<'_, BTreeMap<String, String>> {
+        self.environment.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The jobs by number.
@@ -168,7 +215,7 @@ impl Simulation {
         let mut child = Command::new(&self.program)
             .args(&self.arguments)
             .env("PATH", Toolchain::search_path())
-            .envs(self.environment.iter().map(|(name, value)| (name, value)))
+            .envs(self.environment().iter())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -188,7 +235,10 @@ impl Simulation {
                 elapsed: 0.0,
                 share: None,
                 faults: Vec::new(),
+                paused_at: None,
+                reached: None,
             }),
+            stopping: AtomicBool::new(false),
             started: Instant::now(),
             gone: (Mutex::new(false), Condvar::new()),
         });
@@ -201,7 +251,7 @@ impl Simulation {
     pub fn status(&self, number: u64) -> Option<JobStatus> {
         let running = self.jobs().get(&number).cloned()?;
         let mut status = running.status().clone();
-        if status.state == JobState::Running {
+        if status.state.is_live() {
             status.elapsed = running.started.elapsed().as_secs_f64();
         }
         Some(status)
@@ -212,6 +262,31 @@ impl Simulation {
         self.jobs().get(&number).map(|running| running.group)
     }
 
+    /// Tells the job `number` to hold or to go on.
+    pub fn say(&self, number: u64, asked: Ask) {
+        if let Some(running) = self.jobs().get(&number).cloned() {
+            running.say(asked);
+        }
+    }
+
+    /// Ends the job `number` with what it has made: a run is asked to end itself, and one that does not in time, or is not
+    /// yet running, is ended as [`Simulation::cancel`] ends it. Returns once its process writes no more.
+    pub fn stop(&self, number: u64) {
+        let Some(running) = self.jobs().get(&number).cloned() else {
+            return;
+        };
+        let asked = {
+            let status = running.status();
+            status.state.is_live() && status.stage == "running"
+        };
+        if asked {
+            running.stopping.store(true, Ordering::Relaxed);
+            running.say(Ask::Stop);
+            running.wait_gone(PATIENCE);
+        }
+        self.cancel(number);
+    }
+
     /// Ends the job `number` and everything it started; returns once its process writes no more.
     pub fn cancel(&self, number: u64) {
         let Some(running) = self.jobs().get(&number).cloned() else {
@@ -219,7 +294,7 @@ impl Simulation {
         };
         {
             let mut status = running.status();
-            if status.state != JobState::Running {
+            if !status.state.is_live() {
                 return;
             }
             status.state = JobState::Cancelled;
@@ -240,7 +315,7 @@ impl Drop for Simulation {
     fn drop(&mut self) {
         let numbers: Vec<u64> = self.jobs().keys().copied().collect();
         for number in numbers {
-            self.cancel(number);
+            self.stop(number);
         }
     }
 }

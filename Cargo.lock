@@ -1809,9 +1809,9 @@ dependencies = [
 
 [[package]]
 name = "hyper-util"
-version = "0.1.22"
+version = "0.1.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
+checksum = "3ed6bc133d1596e01ed1c7cffec4c4e3cf6de9ff0e22bd3e805c89977614a2a7"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2796,9 +2796,9 @@ dependencies = [
 
 [[package]]
 name = "num_enum"
-version = "0.7.6"
+version = "0.7.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26"
+checksum = "3366ff2f9d8e9a371fafcbf03e1b747312f1f0cbdb188bfab2dd17e97f825a24"
 dependencies = [
  "num_enum_derive",
  "rustversion",
@@ -2806,9 +2806,9 @@ dependencies = [
 
 [[package]]
 name = "num_enum_derive"
-version = "0.7.6"
+version = "0.7.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8"
+checksum = "b91242475ccaa0ffebbaf838d3d463cb942504f3300d4db21288b8b9adefea68"
 dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
@@ -3214,20 +3214,19 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piperine-abi"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 
 [[package]]
 name = "piperine-analog-solver"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "bimap",
  "faer",
  "ndarray",
  "num-complex",
  "num-traits",
- "num_cpus",
  "piperine-abi",
  "rayon",
  "thiserror 2.0.18",
@@ -3236,8 +3235,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-api"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "corosensei",
  "piperine-abi",
@@ -3254,16 +3253,16 @@ dependencies = [
 
 [[package]]
 name = "piperine-digital-solver"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "piperine-abi",
 ]
 
 [[package]]
 name = "piperine-ir"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "serde",
  "stacker",
@@ -3271,8 +3270,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-language"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "chumsky",
  "logos",
@@ -3286,13 +3285,13 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 
 [[package]]
 name = "piperine-plan"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "piperine-abi",
  "piperine-ir",
@@ -3302,8 +3301,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-project"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "git2",
  "piperine-language",
@@ -3313,8 +3312,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-solver"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "bimap",
  "bitflags 2.10.0",
@@ -3333,8 +3332,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-transpile"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=8b5e8bcb1b020942d56017ab962b1c237520deb1#8b5e8bcb1b020942d56017ab962b1c237520deb1"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "flate2",
  "libloading 0.8.9",
@@ -3342,6 +3341,7 @@ dependencies = [
  "piperine-ir",
  "piperine-plan",
  "piperine-solver",
+ "serde_json",
  "sha2 0.10.9",
  "tar",
  "ureq",
@@ -3355,9 +3355,9 @@ checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
 
 [[package]]
 name = "plist"
-version = "1.11.0"
+version = "1.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24b7d8d5181a0c291c2d97c98490da4bc3bd8968c4826523d80f6f5b04e60a0e"
+checksum = "ee9ed0a8a14bf6932f200f29e14f7cd3e63d6a446d21af7429a9058c8d52376c"
 dependencies = [
  "base64 0.23.1",
  "indexmap 2.14.0",
@@ -3553,9 +3553,9 @@ dependencies = [
 
 [[package]]
 name = "quick-xml"
-version = "0.42.0"
+version = "0.43.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -3752,9 +3752,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reqwest"
-version = "0.13.5"
+version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
+checksum = "0e0653e9e1f72c9407e6ce9b60f1b71b1a8a1d73ad6ba82a8060205ac785ebe6"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -5091,15 +5091,16 @@ dependencies = [
 
 [[package]]
 name = "tower-http"
-version = "0.6.11"
+version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
+checksum = "08a05a66a4fdd61cbbe0a1d755ffe0ca6aba159dd4820936a0ff8a8278245b9c"
 dependencies = [
  "bitflags 2.10.0",
  "bytes",
  "futures-util",
  "http",
  "http-body",
+ "percent-encoding",
  "pin-project-lite",
  "tower",
  "tower-layer",
@@ -5376,6 +5377,7 @@ dependencies = [
  "piperine-api",
  "piperine-language",
  "piperine-solver",
+ "piperine-transpile",
  "rustix",
  "serde",
  "serde_json",
@@ -5391,6 +5393,20 @@ dependencies = [
  "serde_json",
  "syn 2.0.118",
 ]
+
+[[package]]
+name = "volterine-package"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "volterine-core",
+]
+
+[[package]]
+name = "volterine-starter"
+version = "0.1.0"
 
 [[package]]
 name = "vswhom"

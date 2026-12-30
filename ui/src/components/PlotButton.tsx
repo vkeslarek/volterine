@@ -8,14 +8,16 @@ export function PlotButton() {
   const studio = useStudio();
   const offered = useView((state) => Results.plottable(state) !== undefined);
   return offered ? (
-    <button
-      type="button"
-      title="Ctrl+click on a net or terminal does the same"
-      onClick={() => {
-        studio.results.plotSelected();
-      }}
-    >
-      <ChartSpline size={14} /> Plot
-    </button>
+    <>
+      <button
+        type="button"
+        title="Ctrl+click on a net or terminal does the same"
+        onClick={() => {
+          studio.results.plotSelected();
+        }}
+      >
+        <ChartSpline size={14} /> Plot
+      </button>
+    </>
   ) : null;
 }

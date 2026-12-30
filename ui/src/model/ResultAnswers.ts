@@ -1,5 +1,6 @@
 /** The results of a project as the core tells them, typed and read. */
 
+import { FastWords, type FastMark } from "./FastWords";
 import { ANALYSES } from "./Design";
 import type { Json } from "./Json";
 
@@ -71,6 +72,14 @@ export interface ResultSummary {
   readonly references: readonly number[];
   readonly analysis: ResultAnalysis;
   readonly run: string;
+  /** Which run of its analysis it is, never used twice in a project. */
+  readonly number?: number | undefined;
+  /** The name the person gave it. */
+  readonly name?: string | undefined;
+  /** When it was run, in seconds since 1970; 0 where that was not kept. */
+  readonly time?: number | undefined;
+  /** The bytes its files take on the disk. */
+  readonly bytes?: number | undefined;
   /** Absent when the result cannot be read. */
   readonly state: (typeof RESULT_STATES)[number] | undefined;
   readonly rows: number;
@@ -79,6 +88,16 @@ export interface ResultSummary {
   readonly signals: readonly Signal[];
   readonly readings: readonly Reading[];
   readonly notes: readonly string[];
+  /** The ends of the scale of the whole run asked for, while it goes. */
+  readonly span?: readonly [number, number] | undefined;
+  /** Whether the run goes, or went, until it was stopped. */
+  readonly endless?: boolean | undefined;
+  /** The seconds such a run goes at a time: it keeps the last ten. */
+  readonly stretch?: number | undefined;
+  /** The time of the first row such a run keeps, once it dropped the ones before. */
+  readonly keptFrom?: number | undefined;
+  /** What a result of a fast run says of itself; absent for a precise one. */
+  readonly fast?: FastMark | undefined;
   readonly elapsed: number;
   readonly stale: boolean;
   /** Why the result cannot be read. */
@@ -146,6 +165,11 @@ export class ResultAnswers {
     return json.field("results").list((each) => ResultAnswers.summary(each));
   }
 
+  /** The live run of a project, when there is one. */
+  public static live(json: Json): ResultSummary | undefined {
+    return json.field("live").optional((each) => ResultAnswers.summary(each));
+  }
+
   /** The parts of an operating point. */
   public static operating(json: Json): OperatingParts {
     const currents = json.field("parts").list((part) => {
@@ -200,10 +224,21 @@ export class ResultAnswers {
     return {
       analysis: json.field("analysis").choice(RESULT_ANALYSES),
       run: json.field("run").text(),
+      number: json.field("number").optional((number) => number.number()),
+      name: json.field("name").optional((name) => name.text()),
+      time: json.field("time").optional((time) => time.number()),
+      bytes: json.field("bytes").optional((bytes) => bytes.number()),
       state: json.field("state").optional((state) => state.choice(RESULT_STATES)),
       rows: json.field("rows").number(),
       reach: json.field("reach").optional((reach) => {
         const [from = 0, to = 0] = reach.list((end) => end.number());
+        return [from, to] as const;
+      }),
+      endless: json.field("endless").boolean(),
+      stretch: json.field("stretch").optional((stretch) => stretch.number()),
+      keptFrom: json.field("kept_from").optional((from) => from.number()),
+      span: json.field("span").optional((span) => {
+        const [from = 0, to = 0] = span.list((end) => end.number());
         return [from, to] as const;
       }),
       scale: json.field("scale").optional((scale) => ({
@@ -220,6 +255,7 @@ export class ResultAnswers {
       notes: json.field("notes").list((note) => note.text()),
       table: json.field("table").optional((table) => ResultAnswers.table(table)),
       references: json.field("references").list((each) => each.number()),
+      fast: json.field("fast").optional((fast) => FastWords.mark(fast)),
       elapsed: json.field("elapsed").number(),
       stale: json.field("stale").boolean(),
       gone: json.field("gone").optional((gone) => gone.text()),

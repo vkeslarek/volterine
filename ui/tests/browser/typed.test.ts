@@ -202,7 +202,7 @@ describe("typed wires", () => {
     const state = await bench.run("Transient");
     expect(state).not.toContain("failed");
     await Sight.picture("ran");
-    await bench.results.getByRole("button", { name: "Close" }).click();
+    await bench.results.getByRole("button", { name: /^Close the results/ }).click();
     await Sight.fromFar("light");
     // The marks take their least size once the zoom stands still.
     await expect.poll(() => Sight.smallestSquare()).toBeGreaterThanOrEqual(4.5);

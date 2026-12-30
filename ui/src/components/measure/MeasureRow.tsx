@@ -1,3 +1,4 @@
+import { FastWords, type FastMark } from "../../model/FastWords";
 import { Ruler, X } from "lucide-react";
 
 import { useFunctions } from "../../hooks/useComputed";
@@ -9,12 +10,19 @@ import type { PlotState } from "../../model/Plot";
 import { useChange } from "../../hooks/useCard";
 
 /** One measurement: what it asks, its value or why there is none, and its range. */
-export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: Answered | undefined }) {
+export function MeasureRow(props: {
+  plot: PlotState;
+  measure: Measure;
+  answer: Answered | undefined;
+  fast?: FastMark | undefined;
+  /** Whether the value is over the rows of a run that still goes. */
+  soFar?: boolean;
+}) {
   const change = useChange();
   const subjects = useSubjects();
   const functions = useFunctions();
   const { measure, answer, plot } = props;
-  const line = ReadingsPanel.line(measure, answer, subjects, functions);
+  const line = ReadingsPanel.line(measure, answer, subjects, functions, props.fast);
   const text = line.title;
   const cursors = plot.a !== undefined && plot.b !== undefined;
   return (
@@ -23,9 +31,10 @@ export function MeasureRow(props: { plot: PlotState; measure: Measure; answer: A
         {line.name}
       </span>
       {line.known ? (
-        <strong>
+        <strong title={props.fast === undefined ? undefined : FastWords.from(props.fast)}>
           {line.mark}
           {line.value}
+          {props.soFar === true ? " so far" : ""}
         </strong>
       ) : (
         <em>{line.value}</em>

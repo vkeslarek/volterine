@@ -1,7 +1,9 @@
 /** Where the panes, axes and curves of a plot are: what is drawn, computed from what was fetched. */
 
+import { Fast } from "./Fast";
+import { FastWords, type FastMark } from "./FastWords";
 import { Family } from "./Family";
-import { AxisScale } from "../plot/AxisScale";
+import { AxisScale, type Range } from "../plot/AxisScale";
 import type { Box, CurvePicture, Ink, PanePicture, Picture, Side, SidePicture } from "../plot/Picture";
 import { Traces, type Trace } from "../plot/Trace";
 import { Curves, type Curve } from "./Curve";
@@ -196,11 +198,24 @@ export class PlotLayout {
     if (plot.x !== undefined) {
       return new AxisScale(plot.x, logarithmic);
     }
-    const [from, to] = summary.reach ?? [0, 1];
+    // While a run goes the axis is the whole run asked for, and the curve grows into it.
+    const [from, to] = summary.span ?? summary.reach ?? [0, 1];
     if (to > from) {
       return new AxisScale({ from, to }, logarithmic);
     }
     return AxisScale.around(from, to);
+  }
+
+  /** The window of a plot that follows its run: the width it had, its right end at the last row; none for another. */
+  public static followed(
+    plot: Pick<PlotState, "x" | "follow">,
+    summary: Pick<ResultSummary, "reach">,
+  ): Range | undefined {
+    const { x, follow } = plot;
+    const [, last] = summary.reach ?? [];
+    return x === undefined || x !== follow || last === undefined
+      ? undefined
+      : { from: last - (x.to - x.from), to: last };
   }
 
   /** The columns the panes read, once each. */
@@ -340,9 +355,19 @@ export class PlotLayout {
     size: readonly [number, number],
     ratio: number,
     ink: Ink,
+    fast?: FastMark,
   ): Picture {
     const [width, height] = size;
-    return { width, height, ratio, panes, ink };
+    const plain = { width, height, ratio, panes, ink };
+    if (fast === undefined) {
+      return plain;
+    }
+    // Past the detail the points are shown as they are.
+    const marked = panes.map((pane) => {
+      const past = Fast.magnified(fast.step, pane.x.to - pane.x.from, pane.box.width * ratio);
+      return past ? { ...pane, curves: pane.curves.map((curve) => ({ ...curve, marked: true })) } : pane;
+    });
+    return { ...plain, panes: marked, mark: FastWords.badge(fast) };
   }
 
   /** The vertical range of the unit `unit`: the person's, else around what shows. */

@@ -7,7 +7,7 @@ import { States } from "../../model/State";
 /** The button that runs the analysis of a result again; its word goes where the line is narrow. */
 export function RunAgain(props: { analysis: ResultAnalysis }) {
   const studio = useStudio();
-  const busy = useView((state) => States.busy(state.run));
+  const busy = useView((state) => States.busy(States.run(state)));
   const label = "Run again";
   return (
     <button

@@ -3,13 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
-    Advanced, CancelToken, Failure, HostValue, Progress, Project, Record, RecordField, RequestOverrides, RunSink,
-    Session, Settings, Shown, Table, TableCell,
+    Advanced, CancelToken, CircuitFaultKind, CircuitFaultText, Failure, FastReport, HostValue, Progress, Project,
+    Record, RecordField, RequestOverrides, RunSink, Session, SessionState, Settings, Shown, StopReason, Table,
+    TableCell,
 };
 use piperine_language::pom::{
     Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedExpression,
@@ -18,10 +21,13 @@ use piperine_language::pom::{
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
 };
+use piperine_transpile::BuildStep;
 
+use crate::compiler::Compilers;
 use crate::expression::waveform::{COARSE_NOISE, Points};
 use crate::generator::{GUARDED, WATCHED};
 use crate::library::Library;
+use crate::pacer::Pacer;
 use crate::quantity::Quantity;
 use crate::refusal::Refusal;
 use crate::results::table::ResultTable;
@@ -264,6 +270,13 @@ pub struct RunOrder {
     /// The largest step of a transient or of a periodic steady state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_step: Option<f64>,
+    /// The fast step of a fast transient: the smallest detail it keeps. None for a precise run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_step: Option<f64>,
+    /// A transient that goes until it is stopped: the simulated seconds it keeps, `stop` being the stretch it goes at
+    /// a time. None for a run that ends at its stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endless: Option<f64>,
     /// The param of a DC sweep, such as `V1.dc`.
     pub sweep: Option<String>,
     /// Start of a sweep.
@@ -318,11 +331,14 @@ pub struct RunOrder {
 }
 
 impl RunOrder {
-    /// Whether `other` asks the same analysis with the same settings, whatever signals each prints.
+    /// Whether `other` asks the same analysis with the same settings, whatever signals each prints and however fast
+    /// each runs: a fast result says so by itself.
     pub fn same_settings(&self, other: &RunOrder) -> bool {
         let bare = |order: &RunOrder| RunOrder {
             print: Vec::new(),
             keep_emitted: false,
+            fast_step: None,
+            endless: None,
             ..order.clone()
         };
         bare(self) == bare(other)
@@ -347,10 +363,18 @@ pub struct ModelVariable {
 pub enum RunEvent {
     /// `rustc` is building the design.
     Compiling,
+    /// What every circuit shares is being built, the first time on this machine.
+    Preparing,
     /// The analysis runs.
     Running,
+    /// A transient goes this many simulated seconds in a second.
+    Pace(f64),
     /// A transient reached `share` of its stop time.
     Share(f64),
+    /// A transient holds at this time, in seconds, until it is told to go on.
+    Paused(f64),
+    /// A transient that held goes on.
+    Going,
 }
 
 /// What a column of a result shows.
@@ -404,6 +428,9 @@ pub trait RowSink {
     /// A value that changed at `time`, which may fall between two rows, told before the rows after it. `stream` is
     /// the name the source gave the change; `Break` ends the run.
     fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()>;
+
+    /// Makes everything given so far readable: the run holds.
+    fn held(&mut self) {}
 }
 
 /// What a run gave besides the rows handed to its sink.
@@ -423,6 +450,62 @@ pub struct RunOutput {
     /// What the run has to tell: the words of a part that ended it.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// Whether a transient was ended before its stop because it was asked to.
+    #[serde(default)]
+    pub stopped: bool,
+    /// What a fast run did not check, as Piperine counted it; none for a precise run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<FastCounts>,
+}
+
+/// What a fast run accepted without testing it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FastCounts {
+    /// Steps accepted without the test of their error.
+    pub untested_steps: usize,
+    /// Steps accepted in all.
+    pub steps: usize,
+    /// The share of the run's time the untested steps cover, from 0 to 1.
+    pub untested_time: f64,
+    /// Steps taken under a bound that was raised to the fast step.
+    pub raised_bounds: usize,
+    /// Steps shorter than the fast step: instants closer together than it.
+    pub close_points: usize,
+    /// The shortest of those distances in seconds; 0 when there is none.
+    pub closest: f64,
+    /// Pulses shorter than the fast step; 0 does not say that the run is right.
+    pub pulses: usize,
+    /// The first of them.
+    pub first_pulse: Option<FirstPulse>,
+}
+
+/// The first pulse shorter than the fast step.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FirstPulse {
+    /// When, in seconds.
+    pub time: f64,
+    /// The path of its node, the top left out.
+    pub path: String,
+}
+
+impl FastCounts {
+    /// Our copy of a report of Piperine.
+    fn of(report: &FastReport) -> FastCounts {
+        let first_pulse = report.first_pulse.as_ref().map(|(time, path)| FirstPulse {
+            time: *time,
+            path: path.strip_prefix("Top.").unwrap_or(path).to_string(),
+        });
+        FastCounts {
+            untested_steps: report.untested_steps,
+            steps: report.steps,
+            untested_time: report.untested_time,
+            raised_bounds: report.raised_bounds,
+            close_points: report.close_points,
+            closest: report.closest,
+            pulses: report.pulses,
+            first_pulse,
+        }
+    }
 }
 
 impl OutputCell {
@@ -471,7 +554,109 @@ impl RunOutput {
             emitted,
             table: None,
             notes: Vec::new(),
+            stopped: false,
+            fast: None,
         }
+    }
+}
+
+/// What is wanted of the run under way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Wanted {
+    /// That it go to its end.
+    #[default]
+    Go,
+    /// That it hold where it is.
+    Hold,
+    /// That it end where it is.
+    End,
+}
+
+/// How a run under way is spoken to from another thread: it holds, goes on or ends at its next accepted step.
+#[derive(Debug, Default)]
+pub struct RunControl {
+    /// What is wanted, and the token of the attempt under way.
+    asked: Mutex<(Wanted, CancelToken)>,
+    /// Told when what is wanted changes.
+    told: Condvar,
+    /// The simulated seconds a transient goes in a second; none goes as fast as it can.
+    pace: Mutex<Option<f64>>,
+}
+
+impl RunControl {
+    /// Asks a transient to hold.
+    pub fn hold(&self) {
+        self.ask(Wanted::Hold);
+    }
+
+    /// Asks a held transient to go on.
+    pub fn go(&self) {
+        self.ask(Wanted::Go);
+    }
+
+    /// Asks the run to end with what it has made; nothing takes this back.
+    pub fn end(&self) {
+        self.ask(Wanted::End);
+    }
+
+    /// Holds a transient to `rate` simulated seconds in a second, or lets it go as fast as it can.
+    pub fn pace(&self, rate: Option<f64>) {
+        *self.pace.lock().unwrap_or_else(PoisonError::into_inner) = rate.filter(|rate| *rate > 0.0);
+    }
+
+    /// The pace asked now.
+    fn rate(&self) -> Option<f64> {
+        *self.pace.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the run is wanted to go.
+    pub(crate) fn goes(&self) -> bool {
+        self.wanted() == Wanted::Go
+    }
+
+    /// What is asked, also after a panic of another thread.
+    fn asked(&self) -> MutexGuard<'_, (Wanted, CancelToken)> {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes what is wanted now.
+    fn ask(&self, wanted: Wanted) {
+        let mut asked = self.asked();
+        if asked.0 != Wanted::End {
+            asked.0 = wanted;
+        }
+        if asked.0 != Wanted::Go {
+            asked.1.cancel();
+        }
+        self.told.notify_all();
+    }
+
+    /// What is wanted now.
+    fn wanted(&self) -> Wanted {
+        self.asked().0
+    }
+
+    /// The token of a new attempt, already cancelled when the run is not wanted to go.
+    fn attempt(&self) -> CancelToken {
+        let mut asked = self.asked();
+        asked.1 = CancelToken::new();
+        if asked.0 != Wanted::Go {
+            asked.1.cancel();
+        }
+        asked.1.clone()
+    }
+
+    /// Waits while the run is to hold; a run that goes on has its token reset.
+    fn wait(&self) -> Wanted {
+        let held = |asked: &mut (Wanted, CancelToken)| asked.0 == Wanted::Hold;
+        let asked = self
+            .told
+            .wait_while(self.asked(), held)
+            .unwrap_or_else(PoisonError::into_inner);
+        if asked.0 == Wanted::Go {
+            asked.1.reset();
+        }
+        asked.0
     }
 }
 
@@ -483,8 +668,22 @@ struct Watch<'events, 'rows> {
     rows: &'rows mut dyn RowSink,
     /// The row being handed over.
     row: Vec<f64>,
+    /// Whether the run is a transient, whose columns the sink already has.
+    transient: bool,
+    /// Whether the run goes until it is stopped, so that no share of it is done.
+    endless: bool,
+    /// Whether the run is a sweep whose rows are handed over as they are made.
+    sweep: Option<&'rows RunOrder>,
+    /// The columns told to the sink for a sweep.
+    told: Vec<OutputColumn>,
     /// Asks the run to stop.
     cancel: CancelToken,
+    /// What holds a transient and its pace.
+    control: &'rows RunControl,
+    /// The pace of a transient.
+    pacer: Pacer,
+    /// Whether the sink took no more, so that the run cannot go on.
+    broken: bool,
     /// The records kept.
     emitted: Vec<Vec<(String, f64)>>,
     /// Whether records are kept.
@@ -520,21 +719,53 @@ impl RunSink for Watch<'_, '_> {
     }
 
     fn row(&mut self, cells: &[TableCell]) {
+        // The rows of the other analyses are read from their finished table, which names what each column shows.
+        if !self.transient && self.sweep.is_none() {
+            return;
+        }
         self.row.clear();
         self.row.extend(cells.iter().map(Piperine::number));
         if self.rows.row(&self.row).is_break() {
+            self.broken = true;
             self.cancel.cancel();
+        }
+        if self.transient
+            && let Some(at) = self.row.first().copied()
+        {
+            self.paced(at);
+        }
+    }
+
+    fn columns(&mut self, names: &[String]) {
+        if let Some(order) = self.sweep {
+            self.told = Piperine::sweep_columns(order, names);
+            self.rows.columns(&self.told);
         }
     }
 
     fn progress(&mut self, progress: &Progress) {
-        if progress.stop > 0.0 {
+        if progress.stop > 0.0 && !self.endless {
             (self.events)(RunEvent::Share((progress.at.time / progress.stop).clamp(0.0, 1.0)));
         }
     }
 }
 
 impl Watch<'_, '_> {
+    /// Holds the run at the row of time `at` to its pace, and tells the pace reached.
+    fn paced(&mut self, at: f64) {
+        let paced = self.pacer.row(at, self.control.rate());
+        if let Some(reached) = paced.reached {
+            (self.events)(RunEvent::Pace(reached));
+        }
+        if let Some(wait) = paced.wait {
+            // What came is written out before a wait a watcher would see.
+            if wait > Duration::from_millis(50) {
+                self.rows.held();
+            }
+            self.control.idle(wait);
+        }
+    }
+
     /// The instance and the words of a model that ended the run as failed, when `record` is of that.
     fn stopped_by(record: &Record) -> Option<(String, String)> {
         let field = |wanted: &str| {
@@ -614,6 +845,7 @@ impl Watch<'_, '_> {
             }
         };
         if name == "value" && self.rows.change(time, &record.stream, level).is_break() {
+            self.broken = true;
             self.cancel.cancel();
         }
     }
@@ -622,6 +854,9 @@ impl Watch<'_, '_> {
 /// The steps a transient may take. Piperine's own limit is 2 000 000, which a person cannot raise from here; this one
 /// leaves the room on the disk and Cancel as what ends a long run.
 const MOST_STEPS: u32 = 100_000_000;
+
+/// The steps of a transient that goes until it is stopped: all that Piperine counts, a day of running and more.
+const ENDLESS_STEPS: u32 = 4_000_000_000;
 const _: () = assert!(
     MOST_STEPS > 2_000_000,
     "a run goes past the limit Piperine has by itself"
@@ -630,8 +865,9 @@ const _: () = assert!(
 /// The steps of the finest an edge of a source asks for, to a run or a period.
 const FINEST_EDGE_PARTS: f64 = 1e6;
 
-/// The analyses whose rows are curves over a scale, which go to the sink as they are.
-const CURVES: [&str; 4] = ["dc", "ac", "sp", "pss"];
+/// The sweeps, whose points reach the sink as they are made. A periodic steady state, whose orbit is whole once found,
+/// hands its rows at its end.
+const SWEPT: [&str; 3] = ["dc", "ac", "sp"];
 
 /// How many steps of a period a periodic steady state takes at first, and at the second try.
 const PSS_STEPS: [f64; 2] = [500.0, 2000.0];
@@ -686,6 +922,18 @@ impl NoisyPart {
 }
 
 impl Piperine {
+    /// The archives of the compiler Piperine pins for Linux x86-64, each a file of the Rust distribution and its
+    /// SHA-256.
+    pub fn compiler_archives() -> Option<Vec<(String, String)>> {
+        let toolchain = piperine_transpile::Toolchain::pinned("x86_64-unknown-linux-gnu")?;
+        let components = toolchain.components().iter();
+        Some(
+            components
+                .map(|each| (each.file.clone(), each.sha256.clone()))
+                .collect(),
+        )
+    }
+
     /// Reflects the modules `wanted`, each as `(namespace under std::spice, name)`.
     pub fn reflect(wanted: &[(String, String)]) -> Result<Reflection, Refusal> {
         let source: String = wanted
@@ -974,11 +1222,12 @@ impl Piperine {
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
         rows: &mut dyn RowSink,
+        control: &RunControl,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         if order.analysis == "pss" {
-            return Piperine::periodic(directory, order, events, rows);
+            return Piperine::periodic(directory, order, events, rows, control);
         }
-        Piperine::once(directory, order, events, rows)
+        Piperine::once(directory, order, events, rows, control)
     }
 
     /// The largest steps a periodic steady state is tried with, in order: the one asked for, or a part of the period,
@@ -998,6 +1247,7 @@ impl Piperine {
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
         rows: &mut dyn RowSink,
+        control: &RunControl,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let period = order.period.unwrap_or_default();
         let steps = Piperine::periodic_steps(period, order.max_step);
@@ -1007,7 +1257,7 @@ impl Piperine {
                 max_step: Some(step),
                 ..order.clone()
             };
-            match Piperine::once(directory, &tried, events, rows) {
+            match Piperine::once(directory, &tried, events, rows, control) {
                 Ok(output) => return Ok(output),
                 Err(faults) => failed = faults,
             }
@@ -1024,17 +1274,24 @@ impl Piperine {
         order: &RunOrder,
         events: &mut dyn FnMut(RunEvent),
         rows: &mut dyn RowSink,
+        control: &RunControl,
     ) -> Result<RunOutput, Vec<SimulationFault>> {
         let failed = |failure: Failure| Piperine::faults(&failure);
         let project = Project::at(directory).map_err(failed)?;
         let transient = order.analysis == "transient";
         let overrides = Piperine::overrides(order);
         let mut request = project.request(Some("main"), &overrides).map_err(failed)?;
-        let cancel = CancelToken::new();
+        let cancel = control.attempt();
         request.options.cancel = Some(cancel.clone());
         let settings =
             Settings::from_environment().map_err(|error| vec![SimulationFault::new("host", error.to_string())])?;
-        let mut compiling = |_: &str| events(RunEvent::Compiling);
+        let mut compiling = |_: &str, step| {
+            // The libraries every circuit shares are built once for a compiler.
+            events(match step {
+                BuildStep::Runtime => RunEvent::Preparing,
+                BuildStep::Started | BuildStep::Design => RunEvent::Compiling,
+            })
+        };
         let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
         events(RunEvent::Running);
         if order.analysis == "noise" {
@@ -1048,20 +1305,37 @@ impl Piperine {
             events,
             rows,
             row: Vec::new(),
+            transient,
+            endless: order.endless.is_some(),
+            sweep: SWEPT.contains(&order.analysis.as_str()).then_some(order),
+            told: Vec::new(),
+            control,
+            pacer: Pacer::NEW,
             cancel,
+            broken: false,
             emitted: Vec::new(),
             keep: order.keep_emitted,
             fatal: None,
             said: Vec::new(),
             logged: BTreeSet::new(),
         };
-        let ran = session.run(&mut watch);
+        // A transient gives its rows as it makes them; any other analysis gives a table at its end.
+        let ran = if transient {
+            let stretch = order.endless.and(order.stop);
+            Piperine::go_through(&mut session, &mut watch, control, stretch)
+                .map(|()| None)
+                .map_err(|failure| *failure)
+        } else {
+            session.run(&mut watch).map(Some)
+        };
+        let fast = session.outcome().fast.as_ref().map(FastCounts::of);
         let Watch {
             rows,
             cancel,
             emitted,
             fatal,
             said,
+            told,
             ..
         } = watch;
         if let Some((instance, said)) = fatal {
@@ -1071,24 +1345,122 @@ impl Piperine {
                 ..SimulationFault::new("solver", format!("{name}: {said}"))
             }]);
         }
+        let stopped = control.wanted() == Wanted::End;
         let table = match ran {
             Ok(table) => table,
-            Err(_) if cancel.is_cancelled() => return Ok(RunOutput::without_rows(emitted)),
+            Err(_) if cancel.is_cancelled() => None,
             Err(failure) => return Err(failed(failure)),
         };
-        if transient {
+        let Some(table) = table else {
             let mut output = RunOutput::without_rows(emitted);
             output.notes = said;
+            output.fast = fast;
+            output.stopped = stopped;
             return Ok(output);
-        }
+        };
         let mut output = Piperine::output(&table, emitted);
         output.notes = said;
         if order.analysis == "sp" {
             Piperine::number_the_ports(&mut output, &order.port_numbers);
         }
-        if CURVES.contains(&order.analysis.as_str()) {
+        if SWEPT.contains(&order.analysis.as_str()) {
+            return Piperine::handed(output, &told);
+        }
+        if order.analysis == "pss" {
             return Ok(Piperine::sent(output, rows));
         }
+        Ok(output)
+    }
+
+    /// Runs a transient to its end, holding and going on as it is told; one told to end is ended where it is. With a
+    /// `stretch` it has no end: at each stop the stop is moved that much on.
+    fn go_through(
+        session: &mut Session,
+        watch: &mut Watch<'_, '_>,
+        control: &RunControl,
+        stretch: Option<f64>,
+    ) -> Result<(), Box<Failure>> {
+        let mut until = stretch.unwrap_or(0.0);
+        loop {
+            let stop = session.run_until(&[], None, watch)?;
+            if let Some(stretch) = stretch
+                && stop.reason == StopReason::StopTime
+            {
+                until += stretch;
+                session.continue_to(until)?;
+                continue;
+            }
+            if stop.reason != StopReason::Cancelled || watch.broken || control.wanted() == Wanted::End {
+                break;
+            }
+            if control.wanted() == Wanted::Hold {
+                // A run held before its first step is at 0.
+                let at = match session.state() {
+                    SessionState::Suspended(at) => at.time,
+                    SessionState::Ready | SessionState::Finished(_) | SessionState::Failed => 0.0,
+                };
+                watch.rows.held();
+                (watch.events)(RunEvent::Paused(at));
+            }
+            if control.wait() != Wanted::Go {
+                break;
+            }
+            (watch.events)(RunEvent::Going);
+        }
+        if control.wanted() == Wanted::End && matches!(session.state(), SessionState::Suspended(_)) {
+            session.end_here(watch)?;
+        }
+        Ok(())
+    }
+
+    /// The columns of a sweep, from the names Piperine tells before its first point: the scale, then each printed signal,
+    /// for `ac` as its magnitude and phase, and for `sp` the entries of the matrix by the numbers of the ports. The
+    /// finished table says the same, and is held to it.
+    fn sweep_columns(order: &RunOrder, names: &[String]) -> Vec<OutputColumn> {
+        let matrix = order.analysis == "sp";
+        let mut printed = 0;
+        let column = |(place, name): (usize, &String)| {
+            let phasor = name.strip_suffix(')').and_then(|name| {
+                let magnitude = name.strip_prefix("mag(").map(|signal| (ColumnRole::Magnitude, signal));
+                magnitude.or_else(|| name.strip_prefix("phase(").map(|signal| (ColumnRole::Phase, signal)))
+            });
+            let role = match phasor {
+                _ if place == 0 => ColumnRole::Scale,
+                Some((role, _)) => role,
+                None => ColumnRole::Value,
+            };
+            let print = (!matrix && place > 0).then(|| {
+                // A phase is of the probe of the magnitude before it.
+                printed += usize::from(role != ColumnRole::Phase);
+                printed - 1
+            });
+            let named = phasor.filter(|_| matrix).map(|(_, signal)| {
+                let numbered = Piperine::numbered(signal, &order.port_numbers);
+                (numbered.unwrap_or_else(|| signal.to_string()), String::new())
+            });
+            OutputColumn {
+                name: name.clone(),
+                role,
+                print,
+                named,
+            }
+        };
+        names.iter().enumerate().map(column).collect()
+    }
+
+    /// What is left of the table of a sweep whose rows the sink has as `told`; a table that shows something else is a
+    /// fault, for the rows were then read wrong.
+    fn handed(mut output: RunOutput, told: &[OutputColumn]) -> Result<RunOutput, Vec<SimulationFault>> {
+        let shows = |column: &OutputColumn| (column.role, column.print, column.named.clone());
+        if !output.columns.iter().map(shows).eq(told.iter().map(shows)) {
+            let message = format!(
+                "the points of the sweep were told as {told:?}, its table as {:?}",
+                output.columns
+            );
+            return Err(vec![SimulationFault::new("host", message)]);
+        }
+        output.rows.clear();
+        output.row_prints.clear();
         Ok(output)
     }
 
@@ -1220,6 +1592,8 @@ impl Piperine {
             emitted: Vec::new(),
             table: Some(table),
             notes: Vec::new(),
+            stopped: false,
+            fast: None,
         }
     }
 
@@ -1243,6 +1617,7 @@ impl Piperine {
             temp: order.temperature,
             stop: order.stop,
             max_step: order.max_step,
+            fast_step: order.fast_step,
             sweep: order.sweep.clone().filter(|_| !at_rest),
             from: order.from.filter(|_| !at_rest),
             to: order.to.filter(|_| !at_rest),
@@ -1259,7 +1634,11 @@ impl Piperine {
             simparam: ports.into_iter().chain(edges).collect(),
             params: held.chain(levels).chain(from).collect(),
             table_file: transient.then(Piperine::nowhere),
-            max_steps: Some(order.max_steps.unwrap_or(MOST_STEPS)),
+            max_steps: Some(order.max_steps.unwrap_or(if order.endless.is_some() {
+                ENDLESS_STEPS
+            } else {
+                MOST_STEPS
+            })),
             ..RequestOverrides::default()
         }
     }
@@ -1351,6 +1730,8 @@ impl Piperine {
             emitted,
             table: None,
             notes: Vec::new(),
+            stopped: false,
+            fast: None,
         }
     }
 
@@ -1392,12 +1773,36 @@ impl Piperine {
     /// The faults of one failure.
     fn faults(failure: &Failure) -> Vec<SimulationFault> {
         let stage = failure.stage().to_string();
+        if let Failure::Structure { cause, .. } = failure
+            && let Failure::Circuit { .. } = cause.as_ref()
+        {
+            return Piperine::faults(cause);
+        }
+        if let Failure::Circuit { faults } = failure {
+            // A circuit no value can cure comes with its parts and nodes and no run error: each is one fault, naming the
+            // current of each part of a loop or the voltage of each node of an island.
+            return faults
+                .iter()
+                .map(|fault| {
+                    let names = if fault.kind == CircuitFaultKind::NoPathToGround {
+                        fault.nets.iter().map(|net| format!("node {net}")).collect()
+                    } else {
+                        fault.instances.iter().map(|part| format!("flow of {part}")).collect()
+                    };
+                    SimulationFault {
+                        code: Some("E0503".to_string()),
+                        names,
+                        ..SimulationFault::new(stage.clone(), format!("E0503: {}", CircuitFaultText(fault)))
+                    }
+                })
+                .collect();
+        }
         let Failure::Diagnostics { design, found, .. } = failure else {
             let found = Piperine::run_error(failure);
             return vec![SimulationFault {
                 code: found.map(|error| error.code.as_str().to_string()),
                 names: found.map(|error| error.names.clone()).unwrap_or_default(),
-                ..SimulationFault::new(stage, failure.to_string())
+                ..SimulationFault::new(stage, Compilers::here().told(failure.to_string()))
             }];
         };
         found
@@ -1422,7 +1827,7 @@ impl Piperine {
 mod tests {
     use std::ops::ControlFlow;
 
-    use super::{OutputColumn, Piperine, RowSink, RunOrder};
+    use super::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 
     /// What keeps the changes a run tells.
     #[derive(Default)]
@@ -1472,7 +1877,7 @@ mod tests {
             ..RunOrder::default()
         };
         let mut told = Told::default();
-        Piperine::run(folder.path(), &order, &mut |_| {}, &mut told).expect("it runs");
+        Piperine::run(folder.path(), &order, &mut |_| {}, &mut told, &RunControl::default()).expect("it runs");
         for stream in ["level_n", "level_w"] {
             assert!(told.0.contains(&(stream.to_string(), 1.0)), "{stream}: {:?}", told.0);
         }

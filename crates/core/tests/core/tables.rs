@@ -55,7 +55,7 @@ impl Sheet {
             .part(
                 "S1",
                 "signal-ramp",
-                &[("slope", "1k"), ("initial", "-2")],
+                &[("slope", "1k"), ("initial", "-2"), ("final_value", "")],
                 &[("y", "rmp")],
             )
             .part("S2", "signal-constant", &[("value", "0.5")], &[("y", "half")])

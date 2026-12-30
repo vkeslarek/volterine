@@ -6,7 +6,7 @@ import { WindowSpan } from "../../src/model/WindowSpan";
 import { AxisScale } from "../../src/plot/AxisScale";
 
 describe("the window a plot asks for", () => {
-  it("is asked once for a move within a view's width, and anew for another width or detail", () => {
+  it("is asked once for a move within a view's width, and anew for another width or a zoom out", () => {
     for (const logarithmic of [false, true]) {
       let view = new AxisScale({ from: 10, to: 20 }, logarithmic);
       let held = WindowSpan.next(undefined, view, 100);
@@ -23,6 +23,9 @@ describe("the window a plot asks for", () => {
       expect(WindowSpan.next(held, view.panned(0.5), 100).pixels).toBe(300);
       expect(WindowSpan.next(held, view.panned(5), 100).pixels).toBe(100);
       expect(WindowSpan.next(held, view.zoomedAt(0.5, 2), 100).pixels).toBe(100);
+      // A zoom in by less than twice is drawn from what is held; a zoom out asks at once.
+      expect(WindowSpan.next(held, view.zoomedAt(0.5, 1.25), 100)).toBe(held);
+      expect(WindowSpan.next(held, view.zoomedAt(0.5, 0.8), 100).pixels).toBe(100);
       expect(WindowSpan.next(held, view, 120).pixels).toBe(120);
       // At rest the view alone, and no more columns than the core gives.
       expect([held.only(view), WindowSpan.alone(view, 100).only(view)]).toEqual([false, true]);

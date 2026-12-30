@@ -10,7 +10,7 @@ use volterine_core::sample_result::SampleResult;
 use serde_json::{Value, json};
 use volterine_core::design::{Analysis, Design, RecordChoice};
 use volterine_core::design_file::DesignFile;
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::column_writer::{ColumnSource, ColumnWriter};
 use volterine_core::results::manifest::{Manifest, ResultState, SignalEntry, SignalKind};
@@ -368,7 +368,7 @@ impl LowPass {
 }
 
 #[test]
-fn a_result_is_marked_when_the_circuit_or_its_settings_change_and_not_for_a_probe() {
+fn a_result_is_marked_when_the_circuit_changes_and_not_for_a_probe_or_a_setting() {
     let project = LowPass::of(&LowPass::design());
     Bench::result(project.application, &project.directory);
     let design = LowPass::design();
@@ -392,8 +392,7 @@ fn a_result_is_marked_when_the_circuit_or_its_settings_change_and_not_for_a_prob
     assert_eq!(project.told(&changed)["stale"], true, "a param changed");
     let mut longer = design.clone();
     longer.run.transient.stop = "1m".to_string();
-    assert_eq!(project.told(&longer)["stale"], true, "a setting changed");
-    assert_eq!(project.told(&design)["stale"], false, "and undone");
+    assert_eq!(project.told(&longer)["stale"], false, "a setting is not the circuit");
 }
 
 #[test]
@@ -421,6 +420,124 @@ fn a_project_reopened_has_its_results_and_an_old_one_none() {
     assert!(
         listed["results"][0]["gone"].as_str().expect("why").contains("x.f64"),
         "{listed}"
+    );
+}
+
+#[test]
+fn the_results_of_one_analysis_are_listed_by_their_numbers_and_an_old_folder_is_the_first() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let directory = folder.path();
+    let make = |base: &Path, number: u32| {
+        std::fs::create_dir_all(base).expect("a folder");
+        let mut writer = ColumnWriter::new(base, &[ColumnSource::Value(0)]).expect("a writer");
+        writer.row(0.0, &[1.0]).expect("a row");
+        writer.flush().expect("written");
+        let mut manifest = Manifest::new("transient", RunOrder::default(), String::new());
+        (manifest.state, manifest.rows, manifest.signals) = (ResultState::Done, 1, Written::signals());
+        manifest.number = number;
+        manifest.write(base).expect("a manifest");
+    };
+    make(&ResultFolder::root(directory).join("transient"), 1);
+    for _ in 0..2 {
+        let (number, base) = ResultFolder::next(directory, "transient").expect("a number");
+        make(&base, number);
+    }
+    let arguments = json!({ "directory": directory, "design": LowPass::design() });
+    let listed = Bench::call(Bench::application(), "results", arguments.clone());
+    let numbers: Vec<Option<u64>> = listed["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|result| result["number"].as_u64())
+        .collect();
+    assert_eq!(numbers, [Some(1), Some(2), Some(3)], "{listed}");
+    // A list alone keeps no file open: a project may hold hundreds of results.
+    let open = std::fs::read_dir("/proc/self/fd").expect("the open files").flatten();
+    let held = open.filter_map(|each| std::fs::read_link(each.path()).ok());
+    assert_eq!(held.filter(|path| path.starts_with(directory)).count(), 0);
+    // One that cannot be read hides no other, and is closed as any.
+    std::fs::write(ResultFolder::root(directory).join("transient-3/result.json"), "{").expect("damaged");
+    let listed = Bench::call(Bench::application(), "results", arguments.clone());
+    let [first, .., damaged] = listed["results"].as_array().expect("results").as_slice() else {
+        panic!("{listed}");
+    };
+    assert!(damaged["gone"].is_string(), "{listed}");
+    let run = &first["run"];
+    let export = json!({ "directory": directory, "analysis": "transient", "run": run, "scale": "t", "columns": [] });
+    assert_eq!(
+        Bench::call(Bench::application(), "export_csv", export)["text"],
+        "t\n0\n"
+    );
+    // A number is never given twice, also when its result is gone: not that of the old folder either.
+    let runs: Vec<&Value> = listed["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|each| &each["run"])
+        .collect();
+    Bench::call(
+        Bench::application(),
+        "close_results",
+        json!({ "directory": directory, "runs": runs }),
+    );
+    assert_eq!(
+        Bench::call(Bench::application(), "results", arguments)["results"],
+        json!([])
+    );
+    let (number, _) = ResultFolder::next(directory, "transient").expect("a number");
+    assert_eq!(number, 4);
+    let old = ResultFolder::root(directory).join("ac");
+    std::fs::create_dir_all(&old).expect("a folder");
+    Bench::call(
+        Bench::application(),
+        "close_results",
+        json!({ "directory": directory, "runs": ["ac"] }),
+    );
+    assert_eq!(ResultFolder::next(directory, "ac").expect("a number").0, 2);
+}
+
+#[test]
+fn a_closed_result_can_be_brought_back_until_the_next_is_closed_and_the_same_run_is_not_made_twice() {
+    let project = LowPass::of(&LowPass::design());
+    let directory = project.directory.clone();
+    let call = |command: &str, arguments: Value| Bench::call(project.application, command, arguments);
+    let listed = || {
+        let asked = json!({ "directory": directory, "design": LowPass::design() });
+        call("results", asked)["results"].as_array().expect("results").clone()
+    };
+    Bench::result(project.application, &directory);
+    let first = listed()[0].clone();
+    assert!(first["bytes"].as_u64() > Some(0), "{first}");
+    // The same circuit and settings: the result there is stands.
+    let again = call("start_run", json!({ "directory": directory, "unlessSame": true }));
+    assert_eq!(
+        again,
+        json!({ "job": null, "analysis": "transient", "same": first["run"] })
+    );
+    let named = json!({ "directory": directory, "analysis": "transient", "run": first["run"], "name": "light load" });
+    call("rename_result", named);
+    assert_eq!(listed()[0]["name"], "light load");
+    let close = json!({ "directory": directory, "runs": [first["run"]] });
+    call("close_results", close.clone());
+    assert_eq!(listed(), Vec::<Value>::new());
+    call("restore_results", json!({ "directory": directory }));
+    assert_eq!(listed()[0]["run"], first["run"]);
+    // One that lost a file stands for no run: a new one is made.
+    std::fs::remove_file(ResultFolder::column(
+        &ResultFolder::of(Path::new(&directory), "transient"),
+        0,
+    ))
+    .expect("removed");
+    assert!(listed()[0]["gone"].is_string());
+    let made = call("start_run", json!({ "directory": directory, "unlessSame": true }));
+    assert!(made["job"].is_u64(), "{made}");
+    call("close_project", json!({ "directory": directory }));
+    call("close_results", close);
+    call("close_results", json!({ "directory": directory, "runs": [] }));
+    call("restore_results", json!({ "directory": directory }));
+    assert!(
+        listed().iter().all(|each| each["run"] != first["run"]),
+        "gone at the next closing"
     );
 }
 
@@ -699,7 +816,13 @@ fn a_transient_stops_at_the_steps_the_application_allows_and_not_before() {
             ..RunOrder::default()
         };
         let mut rows = Counted::default();
-        let ran = Piperine::run(Path::new(&project.directory), &order, &mut |_| {}, &mut rows);
+        let ran = Piperine::run(
+            Path::new(&project.directory),
+            &order,
+            &mut |_| {},
+            &mut rows,
+            &RunControl::default(),
+        );
         (ran.map(|_| ()).map_err(|faults| faults[0].message.clone()), rows.0)
     };
     // 200 periods of the pulse: thousands of steps.

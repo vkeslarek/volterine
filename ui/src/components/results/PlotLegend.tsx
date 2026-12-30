@@ -35,7 +35,7 @@ export function PlotLegend(props: {
       ))}
       {phased ? (
         <li>
-          <label>
+          <label className="check">
             <input
               type="checkbox"
               checked={plot.wrapped}

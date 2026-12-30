@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::piperine::FastCounts;
 use crate::piperine::RunOrder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
@@ -102,6 +103,17 @@ pub struct ScaleEntry {
     pub logarithmic: bool,
 }
 
+/// What a result of a fast run says of itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FastMark {
+    /// The smallest detail in seconds: the fast step the run was given.
+    pub step: f64,
+    /// Piperine's counts; none for a run that did not get to its end.
+    pub report: Option<FastCounts>,
+    /// The recorded logic signals that kept a level for less than the step, each with the shortest such time.
+    pub short_levels: Vec<(String, f64)>,
+}
+
 /// What `result.json` holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -113,12 +125,24 @@ pub struct Manifest {
     pub run: String,
     /// `op`, `dc`, `ac` or `transient`.
     pub analysis: String,
+    /// Which run of that analysis in the project it is.
+    #[serde(default = "Manifest::first")]
+    pub number: u32,
+    /// The name it was given, when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// When it was run, in seconds since 1970; 0 where that was not kept.
+    #[serde(default)]
+    pub time: u64,
     /// Where the run is.
     pub state: ResultState,
     /// What the run was asked, signals left out.
     pub order: RunOrder,
     /// The source of the circuit that ran, probes left out: a drawing that gives another one has changed.
     pub circuit: String,
+    /// The time of the first row kept, once a run that goes until it is stopped has dropped the ones before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_from: Option<f64>,
     /// The rows of each column; 0 while they are still coming.
     pub rows: usize,
     /// The scale; none for an operating point.
@@ -132,6 +156,9 @@ pub struct Manifest {
     /// The table of an analysis that gives one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<ResultTable>,
+    /// What a result of a fast run says of itself; none for a precise one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<FastMark>,
     /// Seconds the run took.
     pub elapsed: f64,
     /// Whether a later run of this analysis failed and gave nothing in its place.
@@ -140,25 +167,35 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// The number of the only result a version before this one kept of an analysis.
+    fn first() -> u32 {
+        1
+    }
+
     /// A manifest of a run that just began.
     pub fn new(analysis: &str, order: RunOrder, circuit: String) -> Manifest {
-        let run = std::time::SystemTime::now()
+        let since = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos());
+            .unwrap_or_default();
         Manifest {
             format: FORMAT.to_string(),
             version: VERSION,
-            run: format!("{run:x}"),
+            run: format!("{:x}", since.as_nanos()),
             analysis: analysis.to_string(),
+            number: Manifest::first(),
+            name: None,
+            time: since.as_secs(),
             state: ResultState::Running,
             order,
             circuit,
+            kept_from: None,
             rows: 0,
             scale: None,
             signals: Vec::new(),
             readings: Vec::new(),
             notes: Vec::new(),
             table: None,
+            fast: None,
             elapsed: 0.0,
             superseded: false,
         }

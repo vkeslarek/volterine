@@ -4,7 +4,7 @@
  */
 
 import type { AxisScale } from "./AxisScale";
-import type { Box, PanePicture, Picture, Renderer, SidePicture } from "./Picture";
+import { Corners, type Box, type PanePicture, type Picture, type Renderer, type SidePicture } from "./Picture";
 import { Polyline, type Dot } from "./Polyline";
 import { Raster } from "./Raster";
 import type { Samples } from "./Trace";
@@ -54,7 +54,19 @@ export class CanvasRenderer implements Renderer {
       this.stroked(over, pane);
       this.track(over, picture, pane);
     }
+    this.corners(over, picture);
     this.tell(picture);
+  }
+
+  /** The mark of the picture, in its corners. */
+  private corners(context: CanvasRenderingContext2D, picture: Picture): void {
+    context.font = picture.ink.font;
+    context.fillStyle = picture.ink.text;
+    context.textAlign = "right";
+    context.textBaseline = "top";
+    for (const [right, top] of Corners.of(picture)) {
+      context.fillText(picture.mark ?? "", right, top);
+    }
   }
 
   /** The name of a track and what is drawn of it beside the line of a bit. */
@@ -247,14 +259,20 @@ export class CanvasRenderer implements Renderer {
     for (const curve of pane.curves) {
       if (curve.trace.kind === "samples") {
         context.strokeStyle = curve.colour;
-        this.line(context, pane, curve.trace, this.axisOf(pane, curve.side));
+        this.line(context, pane, curve.trace, this.axisOf(pane, curve.side), curve.marked === true);
       }
     }
     context.restore();
   }
 
   /** One sparse curve; a value that is no number breaks the line, and a lone row is a dot. */
-  private line(context: CanvasRenderingContext2D, pane: PanePicture, trace: Samples, y: AxisScale): void {
+  private line(
+    context: CanvasRenderingContext2D,
+    pane: PanePicture,
+    trace: Samples,
+    y: AxisScale,
+    marked: boolean,
+  ): void {
     const { box, x } = pane;
     const points = Array.from(trace.y, (value, place): Dot => {
       const across = box.left + x.share(trace.x[place] ?? Number.NaN) * box.width;
@@ -273,7 +291,8 @@ export class CanvasRenderer implements Renderer {
       }
     }
     context.stroke();
-    this.dots(context, runs);
+    // Marked curves show every row as a dot; others only the rows that stand alone.
+    this.dots(context, marked ? runs.flatMap((run) => run.map((point) => [point])) : runs);
   }
 
   /** The rows that stand alone: a line needs two, so each is a dot. */

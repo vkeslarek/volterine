@@ -9,7 +9,7 @@ use volterine_core::application::Application;
 use volterine_core::design::{Analysis, Design};
 use volterine_core::design_file::DesignFile;
 use volterine_core::generator::Generator;
-use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::toolchain::Toolchain;
 
 use crate::support::{Bench, Drawing};
@@ -166,7 +166,14 @@ fn the_emitted_probes_equal_the_shown_ones() {
         ..RunOrder::default()
     };
     let mut kept = Kept::default();
-    let output = Piperine::run(directory.as_ref(), &order, &mut |_| {}, &mut kept).expect("the run");
+    let output = Piperine::run(
+        directory.as_ref(),
+        &order,
+        &mut |_| {},
+        &mut kept,
+        &RunControl::default(),
+    )
+    .expect("the run");
     assert!(kept.rows.len() > 20);
     assert_eq!(output.emitted.len(), kept.rows.len());
     for (row, fields) in kept.rows.iter().zip(&output.emitted) {
@@ -184,7 +191,10 @@ fn a_fault_found_by_piperine_is_on_its_element() {
     assert_eq!(answer["state"], "failed", "{answer}");
     assert_eq!(answer["issues"][0]["element"], "X1", "{answer}");
     let message = answer["issues"][0]["message"].as_str().expect("a message");
-    assert!(message.contains("where"), "{message}");
+    assert!(
+        message.starts_with("X1: Series resistance does not take this value."),
+        "{message}"
+    );
 
     let floating = Drawing::new()
         .part("V1", "voltage-dc", [0, 0])

@@ -42,6 +42,8 @@ export interface AnalysisForm {
 
 /** The largest step a transient gets while the person sets none. */
 export interface LargestStep {
+  /** The time the run simulates, as it is said; empty without one. */
+  readonly span: string;
   /** What the empty field shows: the step and where it comes from. */
   readonly shown: string;
   /** What the person has to know before the run. */
@@ -72,6 +74,7 @@ export class Forms {
   public static step(json: Json): LargestStep {
     const step = json.field("step");
     return {
+      span: step.field("span").text(),
       shown: step.field("shown").text(),
       hint: step.field("hint").text(),
       problem: step.field("problem").optional((value) => value.text()),

@@ -1,6 +1,6 @@
 /** The pointer and the keys on the model: drags, clicks, what is hit, what is joined and what one step undoes. */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
@@ -371,15 +371,15 @@ describe("runs", () => {
   it("are one at a time: a second, or the closing of the tab, ends the first", async () => {
     const desk = new Desk(Circuit.make());
     desk.studio.store.set({
-      run: { directory: "/p", checking: false, analysis: undefined, job: 7, status: undefined },
+      runs: { "/p": { directory: "/p", checking: false, analysis: undefined, job: 7, status: undefined } },
     });
-    await desk.studio.runner.cancel();
-    // A cancelled run is followed by asking what results it left.
-    expect(desk.calls).toEqual(["cancel_job", "results"]);
+    await desk.studio.runner.stop();
+    // A stopped run is followed by asking what results it left.
+    expect(desk.calls).toEqual(["stop_job", "results"]);
     desk.studio.projects.close("/p", true);
     // The closing of a project also ends what still reads its models' values.
-    expect(desk.calls).toEqual(["cancel_job", "results", "cancel_job", "close_project"]);
-    expect(desk.studio.store.get().run).toBeUndefined();
+    expect(desk.calls).toEqual(["stop_job", "results", "stop_job", "close_project"]);
+    expect(States.run(desk.studio.store.get(), "/p")).toBeUndefined();
   });
 });
 
@@ -415,13 +415,18 @@ describe("one analysis of several that is cancelled", () => {
     const queue = new Queue("ac");
     await queue.studio.runner.start("start_run");
     expect(queue.ran).toEqual(["op", "ac"]);
-    const run = queue.studio.store.get().run;
+    const run = States.run(queue.studio.store.get());
     expect(run?.left).toEqual(["noise"]);
     expect(run === undefined ? "" : RunWords.state(run)).toBe("Cancelled; not run: Noise");
+    const first = run?.status === undefined ? undefined : { ...run, status: { ...run.status, stage: "preparing" } };
+    const building = first === undefined ? undefined : { ...first.status, state: "running" as const, elapsed: 3 };
+    expect(first === undefined || building === undefined ? "" : RunWords.state({ ...first, status: building })).toBe(
+      "Preparing the simulator, once (about 20 s)… 3.0 s",
+    );
     expect(run !== undefined && RunWords.quiet(run)).toBe(false);
     await queue.studio.runner.start("start_run", run?.left);
     expect(queue.ran).toEqual(["op", "ac", "noise"]);
-    expect(queue.studio.store.get().run?.left).toBeUndefined();
+    expect(States.run(queue.studio.store.get())?.left).toBeUndefined();
   });
 });
 
@@ -449,5 +454,88 @@ describe("the faults of a form", () => {
     expect(Forms.under(form).map((problem) => problem.message)).toEqual(["Another"]);
     expect(Forms.hidden(form)).toBe(true);
     expect(Forms.hidden({ ...form, fields: [] })).toBe(false);
+  });
+});
+
+/** A core whose jobs go, or are held, until they are stopped. */
+class Jobs {
+  public readonly studio: Studio;
+  private readonly states: string[] = [];
+  /** Whether the next run asked for is told as made already. */
+  public unchanged = false;
+
+  public constructor() {
+    const design = Circuit.make();
+    this.studio = new Studio({
+      call: (name, given) => {
+        const job = Number(given.job);
+        if (name === "start_run" && this.unchanged) {
+          return Promise.resolve(new Json({ job: null, analysis: "transient", same: "1" }));
+        }
+        if (name === "start_run") {
+          this.states.push("running");
+          return Promise.resolve(new Json({ job: this.states.length - 1, analysis: "transient" }));
+        }
+        if (name === "pause_job" || name === "stop_job") {
+          this.states[job] = name === "pause_job" ? "paused" : "cancelled";
+        }
+        const status = { state: this.states[job], stage: "", elapsed: 1, share: null, issues: [] };
+        return Promise.resolve(new Json(name === "poll_job" ? status : { issues: [], inTheWay: [], results: [] }));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const tabs = ["/a", "/b"].map((each) => States.tab(each, design, new Viewport(1, 0, 0)));
+    this.studio.store.set({ catalog: Bench.catalog(), tabs, active: "/a" });
+  }
+
+  /** What the run of each project is at. */
+  public get at(): (string | undefined)[] {
+    return ["/a", "/b"].map((each) => States.run(this.studio.store.get(), each)?.status?.state);
+  }
+}
+
+describe("the runs of two projects", () => {
+  it("leave a live run going when Run makes none, and stop it for one that is made", async () => {
+    const jobs = new Jobs();
+    const { runner, store } = jobs.studio;
+    void runner.live();
+    await vi.waitFor(() => {
+      expect(jobs.at[0]).toBe("running");
+    });
+    jobs.unchanged = true;
+    await runner.start("start_run");
+    expect(jobs.at[0]).toBe("running");
+    jobs.unchanged = false;
+    void runner.start("start_run");
+    await vi.waitFor(() => {
+      expect(store.get().runs["/a"]?.live).toBe(false);
+    });
+    await runner.stop();
+  });
+
+  it("go each on their own, but only one of them live", async () => {
+    const jobs = new Jobs();
+    const { runner, projects, store } = jobs.studio;
+    void runner.live();
+    await vi.waitFor(() => {
+      expect(jobs.at[0]).toBe("running");
+    });
+    await runner.pause();
+    await vi.waitFor(() => {
+      expect(jobs.at[0]).toBe("paused");
+    });
+    projects.activate("/b");
+    void runner.start("start_run", ["transient"]);
+    await vi.waitFor(() => {
+      expect(jobs.at).toEqual(["paused", "running"]);
+    });
+    void runner.live();
+    await vi.waitFor(() => {
+      expect(jobs.at).toEqual(["cancelled", "running"]);
+    });
+    expect(store.get().notice).toBe("The live run of a was stopped.");
+    await runner.stop();
   });
 });

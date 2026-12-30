@@ -150,6 +150,7 @@ describe("the board", () => {
     await Desk.plots().first().locator(".readout table").waitFor();
     // Run again: the same board on the new result.
     await bench.page.keyboard.press("Control+Enter");
+    await bench.results.getByRole("button", { name: "Run anyway" }).click();
     expect(await bench.ended()).toContain("Done");
     await expect.poll(() => Desk.shown()).toEqual(made);
     // Another project and back: the board is scrolled as it was left, not moved to a plot of it.

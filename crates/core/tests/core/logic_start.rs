@@ -5,7 +5,7 @@
 use std::ops::ControlFlow;
 
 use volterine_core::design::{Analysis, Design};
-use volterine_core::piperine::{OutputColumn, Piperine, PortDirection, RowSink, RunOrder};
+use volterine_core::piperine::{OutputColumn, Piperine, PortDirection, RowSink, RunControl, RunOrder};
 
 use crate::logic::Curves;
 use crate::support::{Bench, Drawing};
@@ -428,7 +428,7 @@ fn a_largest_step_above_a_hundredth_of_the_run_is_told() {
         .part("K", "clock", [0, 0])
         .net("a", &["K.q"])
         .voltage("Q", "K.q");
-    for (step, told) in [("10", true), ("51u", true), ("50u", false), ("", false)] {
+    for (step, told) in [("4m", true), ("51u", true), ("50u", false), ("", false)] {
         let mut design = drawing.design.clone();
         design.run.analysis = Analysis::Transient;
         design.run.transient.stop = "5m".to_string();
@@ -481,7 +481,13 @@ impl Alone {
             ..RunOrder::default()
         };
         let mut found = Alone::default();
-        match Piperine::run(directory.as_ref(), &order, &mut |_| {}, &mut found) {
+        match Piperine::run(
+            directory.as_ref(),
+            &order,
+            &mut |_| {},
+            &mut found,
+            &RunControl::default(),
+        ) {
             Ok(_) => {
                 let of_net = found.changes.into_iter().filter(|change| change.0.ends_with(net));
                 Ok(of_net.map(|(_, time, rises)| (time, rises)).collect())

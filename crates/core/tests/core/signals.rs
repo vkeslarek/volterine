@@ -10,7 +10,8 @@ use volterine_core::generator::Generator;
 use volterine_core::netlist::Netlist;
 
 use crate::logic::Curves;
-use crate::support::{Bench, Drawing, Phasor};
+use crate::phasor::Phasor;
+use crate::support::{Bench, Drawing};
 
 /// Time between the two samples of the discrete blocks of these tests.
 const SAMPLE: f64 = 0.5e-3;
@@ -68,7 +69,7 @@ impl Blocks {
             .part(
                 "S2",
                 "signal-ramp",
-                &[("slope", "1k"), ("initial", "-2")],
+                &[("slope", "1k"), ("initial", "-2"), ("final_value", "")],
                 &[("y", "rmp")],
             )
             .part("S3", "signal-sine", &[("frequency", "500")], &[("y", "sin")])
@@ -208,6 +209,26 @@ impl Forms {
             .read("Tp", "Tp.c")
             .part("Tm", "signal-time", &[], &[("y", "tim")])
             .read("Tm", "Tm.y")
+            // Ramps that stop: one rising to 2 and one falling to -1, both from 1 ms to 3 ms.
+            .part(
+                "Ru",
+                "signal-ramp",
+                &[("slope", "1k"), ("start", "1m"), ("final_value", "2")],
+                &[("y", "upto")],
+            )
+            .read("Ru", "Ru.y")
+            .part(
+                "Rd2",
+                "signal-ramp",
+                &[
+                    ("slope", "-1k"),
+                    ("start", "1m"),
+                    ("initial", "1"),
+                    ("final_value", "-1"),
+                ],
+                &[("y", "downto")],
+            )
+            .read("Rd2", "Rd2.y")
             .part("Su", "sum", &[], &[("u[0]", "rmp"), ("u[1]", "two"), ("y", "suy")])
             .read("Su", "Su.y")
             .block("Gn", "signal-gain", &[("gain", "3")], "rmp")
@@ -508,6 +529,15 @@ fn every_block_keeps_its_closed_form_in_time_and_frequency() {
     let r = Forms::ramp;
     let s = Forms::sine;
     let steady = [0.4e-3, 1.4e-3, 2.6e-3, 3.4e-3];
+    let cornered = [0.4e-3, 2e-3, 3e-3, 3.4e-3];
+    read.holds(
+        &cornered,
+        1e-6,
+        &[
+            ("Ru", &|t| (1e3 * (t - 1e-3)).clamp(0.0, 2.0)),
+            ("Rd2", &|t| 1.0 - (1e3 * (t - 1e-3)).clamp(0.0, 2.0)),
+        ],
+    );
     read.holds(
         &steady,
         2e-3,
@@ -854,7 +884,7 @@ impl Forms {
 fn a_chain_of_sampled_blocks_is_on_time_after_a_thousand_samples_late_in_a_run() {
     let period = ("period", "9");
     let drawing = Blocks::new()
-        .part("S1", "signal-ramp", &[], &[("y", "rmp")])
+        .part("S1", "signal-ramp", &[("final_value", "")], &[("y", "rmp")])
         .part("S4", "signal-constant", &[], &[("y", "one")])
         .block("Ua", "unit-delay", &[period], "rmp")
         .block("Ub", "unit-delay", &[period], "Uay")
@@ -957,4 +987,13 @@ fn what_a_drawing_or_a_run_of_signals_cannot_be_is_refused_by_name() {
             .drawing,
     );
     assert!(divided.contains("Dv: the divisor is 0"), "{divided}");
+    // A slope that leads away from the final value, and no slope at all towards another one.
+    for slope in ["-1", "0"] {
+        let ramp = Blocks::new().part("Rw", "signal-ramp", &[("slope", slope)], &[("y", "far")]);
+        let refused = Forms::refused(ramp.read("Rw", "Rw.y").drawing);
+        assert!(
+            refused.contains("Rw: Final value does not take this value"),
+            "{slope}: {refused}"
+        );
+    }
 }

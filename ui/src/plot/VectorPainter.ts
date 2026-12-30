@@ -5,7 +5,15 @@
  */
 
 import type { AxisScale } from "./AxisScale";
-import type { Box, CurvePicture, PanePicture, Picture, Side, SidePicture } from "./Picture";
+import {
+  Corners,
+  type Box,
+  type CurvePicture,
+  type PanePicture,
+  type Picture,
+  type Side,
+  type SidePicture,
+} from "./Picture";
 import { Polyline, type Dot } from "./Polyline";
 import type { Columns } from "./Trace";
 import { Tracks } from "./Track";
@@ -75,6 +83,9 @@ export class VectorPainter {
     const { width, height } = VectorPainter.size(scene);
     const { text, font } = picture.ink;
     const panes = picture.panes.map((pane, place) => VectorPainter.pane(picture, pane, place));
+    const corners = Corners.of(picture).map(([right, top]) =>
+      VectorPainter.text(picture.mark ?? "", right, top + 10, "end", text),
+    );
     const head = LINE * VectorPainter.rows(scene);
     const notes = scene.notes.map((note, place) =>
       VectorPainter.text(note, 8, head + picture.height + LINE * (place + 1), "start", text),
@@ -86,6 +97,7 @@ export class VectorPainter {
       `<rect width="100%" height="100%" fill="${background}"/>`,
       `<g transform="translate(0 ${String(head)})">`,
       ...panes,
+      ...corners,
       ...VectorPainter.marks(scene),
       `</g>`,
       ...VectorPainter.legend(scene),
@@ -199,7 +211,7 @@ export class VectorPainter {
   }
 
   /** One curve as a path. */
-  private static curve(pane: PanePicture, { trace, side, colour }: CurvePicture): string {
+  private static curve(pane: PanePicture, { trace, side, colour, marked }: CurvePicture): string {
     const scale = (side === "right" ? (pane.right ?? pane.left) : pane.left).scale;
     const dots =
       trace.kind === "samples"
@@ -211,8 +223,8 @@ export class VectorPainter {
       .join("");
     // A lone row is a dot: a path of one point draws nothing.
     const lone = runs
-      .filter((run) => run.length === 1)
-      .map((run) => `<circle cx="${String(run[0]?.[0])}" cy="${String(run[0]?.[1])}" r="2.5" fill="${colour}"/>`);
+      .flatMap((run) => (marked === true ? run : run.length === 1 ? run : []))
+      .map(([x, y]) => `<circle cx="${String(x)}" cy="${String(y)}" r="2.5" fill="${colour}"/>`);
     return `<path d="${path}" stroke="${colour}"/>${lone.join("")}`;
   }
 
@@ -222,14 +234,20 @@ export class VectorPainter {
     return [box.left + x.share(at) * box.width, box.top + (1 - y.share(value)) * box.height];
   }
 
-  /** The least and the greatest of each column of a dense curve, one after the other. */
+  /**
+   * The least and the greatest of each column of a dense curve, one after the other. As on the screen, what is zero or
+   * below lies under the foot of a logarithmic axis.
+   */
   private static columns(pane: PanePicture, y: AxisScale, trace: Columns): Dot[] {
     const { from, to, logarithmic } = trace.span;
     const count = trace.least.length;
+    // One length of the axis under its foot: out of the frame, which cuts it.
+    const placed = (value: number): number => (y.logarithmic && value <= 0 ? y.value(-1) : value);
     return Array.from(trace.least, (least, place) => {
       const share = (place + 0.5) / count;
       const at = logarithmic ? from * (to / from) ** share : from + (to - from) * share;
-      return [VectorPainter.dot(pane, y, at, least), VectorPainter.dot(pane, y, at, trace.greatest[place] ?? NaN)];
+      const greatest = placed(trace.greatest[place] ?? NaN);
+      return [VectorPainter.dot(pane, y, at, placed(least)), VectorPainter.dot(pane, y, at, greatest)];
     }).flat();
   }
 

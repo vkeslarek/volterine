@@ -239,7 +239,8 @@ export class Projects {
     // A board that could not be read is left on disk until the person makes one of their own.
     const changed = Board.dirty(board);
     const unread = board.file === "broken" || board.file === "newer";
-    const written = changed || (!unread && (board.file !== "none" || board.cards.length > 0));
+    const written =
+      changed || (!unread && (board.file !== "none" || board.cards.length > 0 || board.scope !== undefined));
     const replaceBoard = this.replacing.delete(directory);
     const plots = written ? { board: BoardDocument.whole(board), boardChanged: changed, replaceBoard } : {};
     const answer = await this.backend.call("save_project", { directory, design, ...plots });
@@ -256,7 +257,8 @@ export class Projects {
       return;
     }
     const now = results.board;
-    const looked = now.looked && (now.cards !== board.cards || now.scroll !== board.scroll);
+    const looked =
+      now.looked && (now.cards !== board.cards || now.scroll !== board.scroll || now.scope !== board.scope);
     const saved = { ...now, saved: board.revision, looked, file: "read" as const };
     this.store.update({ results: { ...results, board: saved } }, directory);
   }
@@ -270,7 +272,7 @@ export class Projects {
       });
       return;
     }
-    const { tabs, active, run } = this.store.get();
+    const { tabs, active, runs } = this.store.get();
     const tab = tabs.find((candidate) => candidate.directory === directory);
     if (tab === undefined) {
       return;
@@ -279,10 +281,17 @@ export class Projects {
       this.store.set({ dialog: { kind: "close", directory } });
       return;
     }
-    if (run?.directory === directory && run.job !== undefined && States.busy(run)) {
+    if (discard && States.changed(tab)) {
+      // What the person chose not to keep is not offered again.
+      void this.attempt(async () => {
+        await this.backend.call("drop_recovery", { directory });
+      });
+    }
+    const run = States.run(this.store.get(), directory);
+    if (run?.job !== undefined && States.busy(run)) {
       const { job } = run;
       void this.attempt(async () => {
-        await this.backend.call("cancel_job", { job });
+        await this.backend.call("stop_job", { job });
       });
     }
     if (!States.changed(tab)) {
@@ -297,8 +306,8 @@ export class Projects {
     }
     const rest = tabs.filter((candidate) => candidate !== tab);
     const next = active === directory ? (rest.at(-1)?.directory ?? "") : active;
-    const kept = run?.directory === directory ? undefined : run;
-    this.store.set({ tabs: rest, active: next, run: kept, dialog: { kind: "none" } });
+    const kept = States.put(runs, directory, undefined);
+    this.store.set({ tabs: rest, active: next, runs: kept, dialog: { kind: "none" } });
   }
 
   /** Saves and closes; one that something stood in the way of, or that left an entry out, keeps the tab. */
@@ -337,10 +346,18 @@ export class Projects {
     const { tabs } = this.store.get();
     const present = tabs.some((tab) => tab.directory === project.directory);
     const { board, fault } = BoardDocument.opened(answer);
-    const added = present ? tabs : [...tabs, States.tab(project.directory, project.design, undefined, board)];
+    const opened = {
+      ...States.tab(project.directory, project.design, undefined, board),
+      recovery: Answers.recovered(answer),
+    };
+    const added = present ? tabs : [...tabs, opened];
     const recent = Sessions.latest(this.store.get().recent, project.directory);
     this.store.set({ tabs: added, recent, dialog: { kind: "none" } });
     this.activate(project.directory);
+    const unread = answer.field("recoveryFault").optional((said) => said.text());
+    if (!present && unread !== undefined) {
+      this.store.set({ notice: unread });
+    }
     if (!present && fault !== undefined) {
       this.store.set({ notice: fault });
     }

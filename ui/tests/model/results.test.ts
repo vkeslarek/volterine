@@ -9,6 +9,8 @@ import { Curves, type CurveName } from "../../src/model/Curve";
 import { DesignReader, type Design } from "../../src/model/Design";
 import { Fields } from "../../src/model/Fields";
 import { Subjects } from "../../src/model/Subjects";
+import { Instrument } from "../../src/model/Instrument";
+import { Scope } from "../../src/model/Scope";
 import { Plot } from "../../src/model/Plot";
 import { Measures } from "../../src/model/Measures";
 import { OverlayMarks } from "../../src/model/Overlay";
@@ -16,6 +18,7 @@ import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
 import { PlotLimits } from "../../src/model/PlotLimits";
+import { ResultRow } from "../../src/model/ResultRow";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
 import { CursorFacts } from "../../src/model/Readings";
 import type { ResultSummary, Signal } from "../../src/model/ResultAnswers";
@@ -61,6 +64,31 @@ class Results {
     };
   }
 }
+
+describe("the row of tabs of the results", () => {
+  const made = (run: string, number: number, analysis: ResultSummary["analysis"] = "transient"): ResultSummary => ({
+    ...Results.of([]),
+    analysis,
+    run,
+    number,
+    bytes: 1024 ** 3,
+  });
+
+  it("stands in run order, names each result, and brings the right neighbour of a closed front one, else the left", () => {
+    const list = [made("3", 2), made("2", 1, "ac"), made("10", 3)];
+    expect(ResultRow.ordered(list).map((each) => ResultRow.title(each))).toEqual([
+      "AC 1",
+      "Transient 2",
+      "Transient 3",
+    ]);
+    expect(ResultRow.title({ ...made("1", 1), name: "no load" })).toBe("no load");
+    expect(ResultRow.neighbour(list, ["3"], "3")?.run).toBe("10");
+    expect(ResultRow.neighbour(list, ["10"], "10")?.run).toBe("3");
+    expect(ResultRow.neighbour(list, ["2"], "3")).toBeUndefined();
+    expect(ResultRow.older(list)).toEqual(["3"]);
+    expect(ResultRow.total(list)).toEqual({ words: "3 results · 3 GB", much: true });
+  });
+});
 
 describe("an axis", () => {
   it("puts ticks a round step apart, in the prefix of its size", () => {
@@ -257,6 +285,17 @@ describe("a curve", () => {
     expect(Drawn.subjects(relabelled).name(out)).toBe(`${Drawn.design.components[0]?.name ?? ""}.n`);
   });
 
+  it("of each probe is a channel of the scope by itself, until it is taken off", () => {
+    const summary = Results.of(signals);
+    const channels = (removed: string[]) => Instrument.channels(summary, { ...Scope.NEW, removed }, subjects);
+    const all = channels([]);
+    expect(all.map((each) => [each.name, each.digital])).toEqual([
+      ["vout", false],
+      ["iout", false],
+    ]);
+    expect(channels([all[0]?.key ?? ""]).map((each) => each.name)).toEqual(["iout"]);
+  });
+
   it("of a current probe goes on when its part is renamed", () => {
     const [part] = Drawn.design.components;
     if (part === undefined) {
@@ -379,6 +418,17 @@ describe("a curve", () => {
     // A probe renamed and then deleted is said by the name it had last.
     const renamed = Plot.named(Plot.of([{ ...vout, called: "old", colour: 0 }]), subjects);
     expect(renamed.curves[0]?.called).toBe("vout");
+  });
+
+  it("goes from the plots at a new result, which shows the probes when nothing else lives", () => {
+    const gone = { subject: { kind: "probe" as const, id: "gone" }, called: "old", colour: 3 };
+    const board = Board.started(Board.of([], "read"), "transient", Plot.of([gone]));
+    const probes = [{ ...vout, colour: 0 }];
+    const revived = (from: typeof board) => Board.revived(from, "transient", (curve) => subjects.has(curve), probes);
+    expect(revived(board).cards[0]?.curves).toEqual(probes);
+    const both = Board.started(Board.of([], "read"), "transient", Plot.of([gone, { ...vout, colour: 1 }]));
+    expect(revived(both).cards[0]?.curves).toEqual([{ ...vout, colour: 1 }]);
+    expect(revived(revived(both))).toEqual(revived(both));
   });
 
   it("stays in the legend, said to be missing, when the result lacks it", () => {

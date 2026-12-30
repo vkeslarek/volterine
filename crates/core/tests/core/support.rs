@@ -35,47 +35,6 @@ impl Drop for Lease {
     }
 }
 
-/// A complex number.
-#[derive(Debug, Clone, Copy)]
-pub struct Phasor {
-    /// The real part.
-    pub real: f64,
-    /// The imaginary part.
-    pub imaginary: f64,
-}
-
-impl Phasor {
-    /// A number of the two parts.
-    pub fn new(real: f64, imaginary: f64) -> Phasor {
-        Phasor { real, imaginary }
-    }
-
-    /// The sum.
-    pub fn plus(self, other: Phasor) -> Phasor {
-        Phasor::new(self.real + other.real, self.imaginary + other.imaginary)
-    }
-
-    /// The product.
-    pub fn times(self, other: Phasor) -> Phasor {
-        Phasor::new(
-            self.real * other.real - self.imaginary * other.imaginary,
-            self.real * other.imaginary + self.imaginary * other.real,
-        )
-    }
-
-    /// The quotient.
-    pub fn over(self, other: Phasor) -> Phasor {
-        let square = other.real * other.real + other.imaginary * other.imaginary;
-        let turned = self.times(Phasor::new(other.real, -other.imaginary));
-        Phasor::new(turned.real / square, turned.imaginary / square)
-    }
-
-    /// The magnitude.
-    pub fn magnitude(self) -> f64 {
-        self.real.hypot(self.imaginary)
-    }
-}
-
 /// The things every test uses.
 pub struct Bench;
 
@@ -175,7 +134,7 @@ impl Bench {
         let arguments = json!({ "directory": directory, "design": design });
         let listed = Bench::call(application, "results", arguments);
         let results = listed["results"].as_array().expect("results");
-        let found = results.iter().find(|result| result["analysis"] == analysis);
+        let found = results.iter().rfind(|result| result["analysis"] == analysis);
         found.unwrap_or_else(|| panic!("no {analysis} in {listed}")).clone()
     }
 
@@ -317,10 +276,13 @@ impl Drawing {
             .components
             .iter_mut()
             .find(|placed| placed.name == component);
-        found
-            .expect("the component is placed")
-            .params
-            .insert(param.to_string(), value.to_string());
+        let params = &mut found.expect("the component is placed").params;
+        // As the field does: an emptied one is left out.
+        if value.is_empty() {
+            params.shift_remove(param);
+        } else {
+            params.insert(param.to_string(), value.to_string());
+        }
         self
     }
 

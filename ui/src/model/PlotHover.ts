@@ -1,5 +1,6 @@
 /** The pointer over the plot, and the keys that act where it is: fit, the two cursors and a marker. */
 
+import { Fronts } from "./Fronts";
 import type { PanePicture } from "../plot/Picture";
 import type { Point } from "./Geometry";
 import { Plot, type PlotState } from "./Plot";
@@ -72,6 +73,16 @@ export class PlotHover {
     return this.hand !== undefined && this.hand[0] === across && this.hand[1] === down;
   }
 
+  /** What each plot on the board shows now. */
+  public seen(): Iterable<PlotSight> {
+    return this.sights.values();
+  }
+
+  /** Takes that the plot `card` is on the board no more. */
+  public gone(card: number): void {
+    this.sights.delete(card);
+  }
+
   /**
    * Takes what the plot `card` shows. When it takes another size under the pointer, as when the readings open beside
    * it, the pointer keeps its share of the frame: the next key acts on what was pointed at.
@@ -133,7 +144,7 @@ export class PlotHover {
   public async step(card: number, which: "a" | "b", toward: Toward, within = 0): Promise<void> {
     const { plot, frames, analysis } = this.sight(card);
     const tab = this.store.tab();
-    const summary = tab?.results.list.find((each) => each.analysis === analysis);
+    const summary = tab === undefined ? undefined : Fronts.of(tab.results, analysis);
     if (tab === undefined || summary === undefined) {
       return;
     }
@@ -188,7 +199,7 @@ export class PlotHover {
   private async cursorAt(card: number, at: Point) {
     const tab = this.store.tab();
     const sight = this.sight(card);
-    const summary = tab?.results.list.find((each) => each.analysis === sight.analysis);
+    const summary = tab === undefined ? undefined : Fronts.of(tab.results, sight.analysis);
     const spot = PlotGestures.spot(sight.panes, at);
     const view = spot === undefined ? undefined : sight.panes[spot.pane];
     const frame = spot === undefined ? undefined : sight.frames[spot.pane];

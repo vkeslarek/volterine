@@ -1,3 +1,4 @@
+import { FastWords } from "../../model/FastWords";
 import { X } from "lucide-react";
 
 import { useValues } from "../../hooks/usePlot";
@@ -16,6 +17,7 @@ export function MarkerRow(props: { summary: ResultSummary; frames: readonly Fram
   return (
     <div className="marker-row">
       <input
+        className="words"
         aria-label={`Name of ${marker.name}`}
         defaultValue={marker.name}
         onBlur={(event) => {
@@ -31,7 +33,9 @@ export function MarkerRow(props: { summary: ResultSummary; frames: readonly Fram
         }}
       />
       <span className="mono">{CursorFacts.written(marker.at, summary.scale?.unit ?? "")}</span>
-      <span className="mono">{Readouts.marked(marker, frames, values)}</span>
+      <span className="mono" title={summary.fast === undefined ? undefined : FastWords.from(summary.fast)}>
+        {Readouts.marked(marker, frames, values, summary.fast)}
+      </span>
       <button
         type="button"
         className="tool"

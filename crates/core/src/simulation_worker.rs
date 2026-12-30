@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -11,13 +12,14 @@ use serde::{Deserialize, Serialize};
 use crate::diagnosis::Diagnosis;
 use crate::loop_start::LoopStart;
 use crate::loops::Loops;
-use crate::piperine::{OutputColumn, Piperine, RowSink, RunEvent, RunOrder, SimulationFault};
+use crate::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunEvent, RunOrder, SimulationFault};
 use crate::refusal::Refusal;
 use crate::rest_search::RestSearch;
 use crate::results::ResultFolder;
 use crate::results::device_plan::ValuePlan;
 use crate::results::manifest::Manifest;
 use crate::results::operating::{OperatingFile, ValuesFile};
+use crate::results::reader::ResultReader;
 use crate::results::recording::{Recording, ResultRecorder};
 use crate::start_probe::StartProbe;
 
@@ -74,12 +76,41 @@ pub enum Answer {
         /// The share.
         share: f64,
     },
+    /// A transient holds at `at` seconds.
+    Paused {
+        /// The time it holds at.
+        at: f64,
+    },
+    /// A transient that held goes on.
+    Going,
+    /// The pace a transient reaches.
+    Pace {
+        /// Simulated seconds in a second.
+        reached: f64,
+    },
     /// The job ended well; a run has written its result into the project.
     Done,
     /// The job failed.
     Failed {
         /// What Piperine found.
         faults: Vec<SimulationFault>,
+    },
+}
+
+/// A line the application writes to a run under way.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "command", rename_all = "lowercase")]
+pub enum Command {
+    /// Hold a transient where it is.
+    Pause,
+    /// Let a held transient go on.
+    Continue,
+    /// End the run with what it has made.
+    Stop,
+    /// Hold a transient to a pace.
+    Pace {
+        /// Simulated seconds in a second; none goes as fast as it can.
+        rate: Option<f64>,
     },
 }
 
@@ -108,14 +139,24 @@ impl SimulationWorker {
                 return;
             }
         };
-        std::thread::spawn(SimulationWorker::end_with_the_application);
-        SimulationWorker::answer(&SimulationWorker::work(&job));
+        let control = Arc::new(RunControl::default());
+        let heard = Arc::clone(&control);
+        std::thread::spawn(move || SimulationWorker::listen(&heard));
+        SimulationWorker::answer(&SimulationWorker::work(&job, &control));
     }
 
-    /// Waits for the input to close, then ends this process and what it started.
-    fn end_with_the_application() {
-        let mut rest = Vec::new();
-        let _closed = std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut rest);
+    /// Takes what the application says to the run; once the input closes, ends this process and what it started.
+    fn listen(control: &RunControl) {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            match serde_json::from_str::<Command>(&line) {
+                Ok(Command::Pause) => control.hold(),
+                Ok(Command::Continue) => control.go(),
+                Ok(Command::Stop) => control.end(),
+                Ok(Command::Pace { rate }) => control.pace(rate),
+                // A line that is no command is from another version of the application: it asks nothing.
+                Err(_) => {}
+            }
+        }
         let group = rustix::process::getpgrp();
         if group == rustix::process::getpid() {
             let _killed = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
@@ -133,10 +174,10 @@ impl SimulationWorker {
     }
 
     /// Does the job.
-    fn work(job: &Job) -> Answer {
+    fn work(job: &Job, control: &RunControl) -> Answer {
         let done = match &job.values_of {
             Some(run) => SimulationWorker::values(job, run).map(|()| Answer::Done),
-            None => SimulationWorker::run(job),
+            None => SimulationWorker::run(job, control),
         };
         done.unwrap_or_else(|faults| Answer::Failed { faults })
     }
@@ -149,7 +190,7 @@ impl SimulationWorker {
     }
 
     /// Checks the project and does its run.
-    fn run(job: &Job) -> Result<Answer, Vec<SimulationFault>> {
+    fn run(job: &Job, control: &RunControl) -> Result<Answer, Vec<SimulationFault>> {
         SimulationWorker::stage("checking");
         let directory = match &job.circuit {
             Some(source) => {
@@ -166,7 +207,11 @@ impl SimulationWorker {
         let mut told = Instant::now();
         let mut events = |event: RunEvent| match event {
             RunEvent::Compiling => SimulationWorker::stage("compiling"),
+            RunEvent::Preparing => SimulationWorker::stage("preparing"),
             RunEvent::Running => SimulationWorker::stage("running"),
+            RunEvent::Paused(at) => SimulationWorker::answer(&Answer::Paused { at }),
+            RunEvent::Going => SimulationWorker::answer(&Answer::Going),
+            RunEvent::Pace(reached) => SimulationWorker::answer(&Answer::Pace { reached }),
             RunEvent::Share(share) => {
                 if told.elapsed() > Duration::from_millis(100) {
                     told = Instant::now();
@@ -180,6 +225,7 @@ impl SimulationWorker {
             order,
             recording,
             &mut events,
+            control,
         ))
     }
 
@@ -191,8 +237,9 @@ impl SimulationWorker {
         order: &RunOrder,
         recording: &Recording,
         events: &mut dyn FnMut(RunEvent),
+        control: &RunControl,
     ) -> Answer {
-        let (ran, answer) = SimulationWorker::record(job, directory, order, recording.clone(), events);
+        let (ran, answer) = SimulationWorker::record(job, directory, order, recording.clone(), events, control);
         let Some(faults) = ran else {
             return answer;
         };
@@ -212,7 +259,8 @@ impl SimulationWorker {
         };
         let mut told = recording.clone();
         told.notes.extend(start.note());
-        SimulationWorker::record(job, directory, &StartProbe::order(order, &start), told, events).1
+        let order = StartProbe::order(order, &start);
+        SimulationWorker::record(job, directory, &order, told, events, control).1
     }
 
     /// Runs the order once and records it: the answer, and apart the faults of a start that did not settle.
@@ -222,10 +270,11 @@ impl SimulationWorker {
         order: &RunOrder,
         recording: Recording,
         events: &mut dyn FnMut(RunEvent),
+        control: &RunControl,
     ) -> (Option<Vec<SimulationFault>>, Answer) {
         let mut recorder = ResultRecorder::new(&job.directory, order, recording);
         let since = Instant::now();
-        let ran = Piperine::run(directory, order, events, &mut recorder);
+        let ran = Piperine::run(directory, order, events, &mut recorder, control);
         let restless = ran.as_ref().err().filter(|faults| {
             let restless = faults.iter().any(Diagnosis::is_restless);
             restless && !recorder.has_rows()
@@ -260,7 +309,7 @@ impl SimulationWorker {
     fn values(job: &Job, run: &str) -> Result<(), Vec<SimulationFault>> {
         SimulationWorker::stage("preparing");
         let refused = |refusal: Refusal| vec![SimulationFault::new("host", refusal.message)];
-        let folder = ResultFolder::of(&job.directory, ANALYSIS);
+        let folder = ResultReader::named(&job.directory, ANALYSIS, run).map_err(refused)?.0;
         let operating = OperatingFile::read(&folder, run).map_err(refused)?;
         let manifest = Manifest::read(&folder).map_err(refused)?;
         let manifest = manifest.ok_or_else(|| refused(Refusal::new("the operating point is gone")))?;
@@ -275,10 +324,11 @@ impl SimulationWorker {
         } else {
             let mut events = |event: RunEvent| match event {
                 RunEvent::Compiling => SimulationWorker::stage("compiling the models"),
+                RunEvent::Preparing => SimulationWorker::stage("preparing"),
                 RunEvent::Running => SimulationWorker::stage("solving"),
-                RunEvent::Share(_) => {}
+                RunEvent::Share(_) | RunEvent::Paused(_) | RunEvent::Going | RunEvent::Pace(_) => {}
             };
-            Piperine::run(&circuit, &order, &mut events, &mut NoRows)?.numbers()
+            Piperine::run(&circuit, &order, &mut events, &mut NoRows, &RunControl::default())?.numbers()
         };
         let values = ValuesFile {
             run: run.to_string(),

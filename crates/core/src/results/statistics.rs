@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
-use crate::results::manifest::{Manifest, ResultState};
+use crate::results::manifest::ResultState;
 use crate::results::reader::ResultReader;
 use crate::results::rows::Rows;
 use crate::results::store::Counts;
@@ -386,11 +386,7 @@ impl Scatter {
 impl ResultReader {
     /// The histogram of the one column of `query`, or the scatter of its two.
     pub fn statistics(&self, query: &StatisticsQuery) -> Result<Statistics, Refusal> {
-        let folder = ResultFolder::of(&query.directory, &query.analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != query.run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
+        let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
         if manifest.state == ResultState::Running {
             return Ok(Statistics::Reason("Counted when the run ends.".to_string()));
         }

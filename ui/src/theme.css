@@ -34,6 +34,9 @@
   --s3: 12px;
   --s4: 16px;
   --radius: 8px;
+  /* The height of a field, and of one in a head, a row of tools or a cell. */
+  --field: 27px;
+  --field-compact: 20px;
 }
 
 :root[data-theme="light"] {
@@ -86,6 +89,10 @@ button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
+button:active:not(:disabled, .primary) {
+  background: var(--accent-soft);
+}
+
 button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -113,21 +120,68 @@ button.close {
   border-color: transparent;
 }
 
-button.tool[aria-pressed="true"] {
+button.tool[aria-pressed="true"],
+.status button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent);
 }
 
+/* The fields. A value, a number or SI text, is in the mono face; words, a name or a search, and choices in the other. */
 input,
 select {
   width: 100%;
   min-width: 0;
-  padding: var(--s1) var(--s2);
+  height: var(--field);
+  padding: 0 var(--s2);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+select,
+input[type="search"],
+input.words {
+  font-family: var(--font-ui);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+/* In a head, a row of tools or a cell a field takes a line and no more. */
+:is(
+    .grid-field td,
+    .card-head,
+    .legend,
+    .plot-head.drawn,
+    .readout header,
+    .scope-panel,
+    .pace,
+    .measure-new,
+    .expression
+  )
+  :is(input:not([type="checkbox"]), select) {
+  height: var(--field-compact);
+  padding: 0 var(--s1);
+}
+
+/* A label, a box with its words, a hint under a field and an error under it. */
+label,
+legend,
+summary {
+  font-size: 12px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
 }
 
 input.bad {
@@ -163,7 +217,8 @@ b {
   font-size: 12px;
 }
 
-.hint {
+.hint,
+.field small {
   color: var(--muted);
   font-size: 12px;
   margin: var(--s2) 0;
@@ -199,14 +254,17 @@ b {
   overflow: hidden;
 }
 
-.brand,
+.brand-mark {
+  flex: none;
+  margin-right: var(--s3);
+}
+
 .welcome h1 {
   font: 700 18px var(--font-title);
   letter-spacing: -0.01em;
   margin-right: var(--s3);
 }
 
-.brand b,
 .welcome h1 b {
   color: var(--accent);
   font-weight: 700;
@@ -443,6 +501,14 @@ button.part[aria-pressed="true"] {
   touch-action: none;
 }
 
+/* A layer of its own, painted a quarter past each edge (MARGIN of SheetLayer), that moves without being painted. */
+.canvas.layered {
+  overflow: visible;
+  clip-path: inset(-25%);
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
 .canvas.cursor-place,
 .canvas.cursor-paste,
 .canvas.cursor-ground,
@@ -677,6 +743,11 @@ button.part[aria-pressed="true"] {
   text-rendering: geometricPrecision;
 }
 
+/* It has something to say when it is pointed at. */
+.sheet-value.told {
+  pointer-events: auto;
+}
+
 .sheet-value.voltage {
   fill: var(--ana);
 }
@@ -903,7 +974,6 @@ button.part[aria-pressed="true"] {
   justify-content: space-between;
   align-items: baseline;
   column-gap: var(--s2);
-  font-size: 12px;
 }
 
 .field > span code {
@@ -913,14 +983,14 @@ button.part[aria-pressed="true"] {
 }
 
 .field small {
-  color: var(--muted);
-  font-size: 11px;
   overflow-wrap: anywhere;
 }
 
-.field em {
+.field em,
+.expression-fault,
+.axis-editor p {
   color: var(--error);
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
 }
 
@@ -969,9 +1039,7 @@ button.part[aria-pressed="true"] {
 }
 
 .grid-field td input {
-  width: 100%;
   min-width: 2.6em;
-  padding: 1px var(--s1);
 }
 
 .grid-field .drop-row {
@@ -1006,6 +1074,7 @@ button.part[aria-pressed="true"] {
 .file-button input {
   position: absolute;
   inset: 0;
+  height: 100%;
   opacity: 0;
   cursor: pointer;
 }
@@ -1072,12 +1141,19 @@ button.item {
 }
 
 .status button {
-  background: transparent;
-  border: 0;
-  padding: 0;
+  height: 22px;
+  padding: 0 var(--s2);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* With nothing to list it is a sentence, not a button. */
+.status .problems.none {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
 }
 
 .status .problems.some {
@@ -1092,6 +1168,28 @@ button.item {
 .status .notice {
   color: var(--error);
   font-weight: 600;
+}
+
+/* The line of a crash, over the right end of the status bar's side. */
+.crash {
+  position: fixed;
+  right: var(--s3);
+  bottom: 36px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--error);
+  font-size: 12px;
+}
+
+.report {
+  max-height: 50vh;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .backdrop {
@@ -1132,6 +1230,35 @@ button.item {
 .modal footer {
   justify-content: flex-end;
   margin: var(--s4) 0 0;
+}
+
+.menu-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s3);
+  text-align: center;
+}
+
+.facts > div {
+  margin-bottom: var(--s2);
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .folders {
@@ -1183,14 +1310,16 @@ button.item {
 }
 
 .run-fields {
+  align-items: start;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 var(--s4);
   margin: var(--s3) 0;
 }
 
-.run-fields .field {
-  grid-template-columns: minmax(0, 1fr);
+/* What is said under fields, and a set of boxes, take the whole row. */
+.run-fields > :is(p, fieldset) {
+  grid-column: 1 / -1;
 }
 
 .run-state {
@@ -1306,8 +1435,17 @@ progress {
 .status .zoom {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s1);
   white-space: nowrap;
+}
+
+.status .zoom button,
+.scope-panel .scope-steps button {
+  flex: none;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
 }
 
 /* The results area. */
@@ -1623,13 +1761,6 @@ progress {
   font-size: 12px;
 }
 
-.legend label {
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-}
-
 .legend .tool {
   min-height: 0;
   height: 18px;
@@ -1724,8 +1855,7 @@ progress {
   transform: translate(calc(-100% - 14px), -50%);
 }
 
-.plot-head.drawn button,
-.plot-head.drawn select {
+.plot-head.drawn button {
   min-height: 0;
   height: 20px;
   padding-block: 0;
@@ -1775,8 +1905,8 @@ progress {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 17px;
-  height: 14px;
+  width: 19px;
+  height: 17px;
   min-height: 0;
   padding: 0;
 }
@@ -1942,13 +2072,8 @@ progress {
 
 .readout header select {
   /* As wide as its own words: the list it opens is as wide as its longest line. */
-  width: 12ch;
+  width: calc(12ch + 2 * var(--s1) + 2px);
   flex: none;
-  box-sizing: content-box;
-  min-height: 0;
-  height: 20px;
-  padding-block: 0;
-  font-size: 12px;
 }
 
 .readout h3 {
@@ -2064,21 +2189,8 @@ progress {
   box-shadow: 0 6px 20px var(--shade);
 }
 
-.axis-editor label {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  margin: var(--s1) 0;
-}
-
-.axis-editor input:not([type="checkbox"]) {
-  flex: 1;
-  min-width: 0;
-}
-
+.axis-editor > .check,
 .axis-editor p {
-  color: var(--error);
-  font-size: 12px;
   margin: var(--s1) 0;
 }
 
@@ -2232,23 +2344,12 @@ button.link {
   margin-top: 0;
 }
 
-.run-values select {
-  width: 100%;
-}
-
 .ticks {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1) var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-}
-
-.ticks label {
-  display: inline-flex;
-  gap: var(--s1);
-  align-items: center;
 }
 
 /* Beside curves, the table of an analysis takes what it needs and no more. */
@@ -2392,12 +2493,6 @@ button.link {
 
 tr.fault-item td {
   color: var(--error);
-}
-
-/* A tick is as wide as its box, not as a field. */
-.analyses input,
-.ticks input {
-  width: auto;
 }
 
 /* The part a fault offers, under its sentence. */
@@ -2597,7 +2692,6 @@ rect.mark.terminal {
 
 .expression input {
   width: 180px;
-  font-family: var(--font-mono);
 }
 
 .expression select {
@@ -2606,8 +2700,6 @@ rect.mark.terminal {
 
 .expression-fault {
   flex-basis: 100%;
-  font-size: 12px;
-  color: var(--error);
   white-space: pre-wrap;
 }
 
@@ -2724,8 +2816,7 @@ rect.mark.terminal {
 }
 
 /* The head of a plot takes a line and no more: the plot has the room. */
-.card-head button.tool,
-.card-head input {
+.card-head button.tool {
   min-height: 0;
   padding-block: 0;
   height: 20px;
@@ -2927,7 +3018,257 @@ rect.mark.terminal {
   background: linear-gradient(90deg, var(--ana), var(--accent));
 }
 
-/* A box beside its words is as wide as the box. */
-.popover input[type="checkbox"] {
+.fast-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.fast-badge .badge {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  white-space: nowrap;
+}
+
+.fast-panel {
+  /* Placed by the page, where the window holds it whole. */
+  position: fixed;
+  max-height: 100vh;
+  overflow: auto;
+  z-index: 20;
+  width: 26rem;
+  padding: var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.fast-panel ul {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s3);
+}
+
+.run-row .follow {
+  margin-left: var(--s2);
+}
+
+.run-clock {
+  white-space: nowrap;
+}
+
+.scope {
+  display: flex;
+  flex: 1;
+  gap: var(--s2);
+  min-height: 0;
+  padding: var(--s2);
+}
+
+.scope-display {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: minmax(60px, 1fr) auto;
+  grid-auto-rows: 24px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scope-values {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-right: var(--s2);
+  overflow: hidden;
+  text-align: right;
+  font-size: 11px;
+}
+
+.scope-holder {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 80px;
+}
+
+.scope-screen {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 1px solid currentcolor;
+  touch-action: none;
+}
+
+.scope-empty {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  pointer-events: none;
+}
+
+.scope-times {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.scope-lane {
+  display: flex;
+  grid-column: 1 / -1;
+}
+
+.scope-lane span {
+  width: 64px;
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.scope-lane svg {
+  flex: 1;
+  height: 100%;
+}
+
+.scope-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 300px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.scope-panel button {
+  min-height: 0;
+  padding: 1px 6px;
+}
+
+.scope-row,
+.scope-steps,
+.scope-channel {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.scope-row {
+  flex-wrap: wrap;
+}
+
+.scope-row select {
   width: auto;
+}
+
+.scope-channel {
+  border-left: 3px solid;
+  padding-left: 4px;
+  white-space: nowrap;
+}
+
+.scope-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.scope-screen line,
+.scope-screen path,
+.scope-lane path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.scope-screen .grid {
+  stroke: currentcolor;
+  opacity: 0.2;
+}
+
+.scope-screen .trace,
+.scope-lane .trace {
+  stroke-width: 1.5px;
+}
+
+.scope-screen .level {
+  stroke: currentcolor;
+  stroke-dasharray: 4 4;
+  stroke-width: 6px;
+  opacity: 0.35;
+  cursor: ns-resize;
+}
+
+.pace {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.pace select {
+  width: auto;
+}
+
+/* The row of the tabs of the results: it scrolls when they do not fit. */
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.result-tabs {
+  display: flex;
+  gap: var(--s1);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.result-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.result-tab.front {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.results-head .result-tab button {
+  background: transparent;
+  border: 0;
+}
+
+.results-head .result-tab .result-close {
+  padding: 0 var(--s1);
+  color: var(--muted);
+}
+
+.result-tab input {
+  width: 14ch;
+}
+
+.result-total {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.result-menu {
+  position: fixed;
+}
+
+.closed-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0 var(--s2);
+  font-size: 12px;
 }

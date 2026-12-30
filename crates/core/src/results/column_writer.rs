@@ -2,7 +2,7 @@
 //! row is kept in memory, and a reader may take the rows already written at any moment.
 
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -106,6 +106,8 @@ pub struct ColumnWriter {
     columns: Vec<Column>,
     /// Rows written.
     rows: usize,
+    /// Every sixteenth value of the scale, as the index file has them.
+    marks: Vec<f64>,
     /// When the buffers were last written out.
     flushed: Instant,
 }
@@ -132,6 +134,7 @@ impl ColumnWriter {
             index: buffered(ResultFolder::index(folder))?,
             columns,
             rows: 0,
+            marks: Vec::new(),
             flushed: Instant::now(),
         })
     }
@@ -201,6 +204,7 @@ impl ColumnWriter {
     /// Writes the row at `at` of the scale.
     pub fn row(&mut self, at: f64, row: &[f64]) -> std::io::Result<()> {
         if self.rows.is_multiple_of(BLOCK) {
+            self.marks.push(at);
             self.index.write_all(&at.to_le_bytes())?;
         }
         self.scale.write_all(&at.to_le_bytes())?;
@@ -213,6 +217,59 @@ impl ColumnWriter {
             self.flush()?;
         }
         Ok(())
+    }
+
+    /// The first value of the scale.
+    pub fn first(&self) -> Option<f64> {
+        self.marks.first().copied()
+    }
+
+    /// The first row of the block that holds the value `at` of a growing scale, and no earlier than leaves `most` rows.
+    pub fn row_of(&self, at: f64, most: usize) -> usize {
+        let block = self.marks.partition_point(|mark| *mark <= at).saturating_sub(1);
+        block.max(self.rows.saturating_sub(most).div_ceil(BLOCK)) * BLOCK
+    }
+
+    /// Writes the rows from `from`, the first of a block, out of `old` into the folder `new`, and goes on there.
+    pub fn moved(
+        mut self,
+        old: &Path,
+        new: &Path,
+        sources: &[ColumnSource],
+        from: usize,
+    ) -> std::io::Result<ColumnWriter> {
+        self.flush()?;
+        let mut next = ColumnWriter::new(new, sources)?;
+        let kept = self.rows.saturating_sub(from);
+        let samples = |path: PathBuf| -> std::io::Result<BufReader<File>> {
+            let mut file = File::open(path)?;
+            file.seek(SeekFrom::Start(from as u64 * 8))?;
+            Ok(BufReader::new(file))
+        };
+        let number = |file: &mut BufReader<File>| -> std::io::Result<f64> {
+            let mut bytes = [0; 8];
+            file.read_exact(&mut bytes)?;
+            Ok(f64::from_le_bytes(bytes))
+        };
+        let mut scale = samples(ResultFolder::scale(old))?;
+        for place in 0..kept {
+            let at = number(&mut scale)?;
+            if place.is_multiple_of(BLOCK) {
+                next.marks.push(at);
+                next.index.write_all(&at.to_le_bytes())?;
+            }
+            next.scale.write_all(&at.to_le_bytes())?;
+        }
+        for (place, (column, before)) in next.columns.iter_mut().zip(&self.columns).enumerate() {
+            let mut values = samples(ResultFolder::column(old, place))?;
+            for count in 1..=kept {
+                column.push(number(&mut values)?, count)?;
+            }
+            column.last = before.last;
+        }
+        next.rows = kept;
+        next.flush()?;
+        Ok(next)
     }
 
     /// Rows written.

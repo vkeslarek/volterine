@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
-use crate::results::manifest::Manifest;
+use crate::results::reader::ResultReader;
 use crate::wire_types::State;
 
 /// Rows read at once.
@@ -68,11 +68,7 @@ pub struct Export;
 impl Export {
     /// Writes the CSV of `query` to `target`; answers the rows written.
     pub fn csv(query: &ExportQuery, target: &mut impl Write) -> Result<usize, Refusal> {
-        let folder = ResultFolder::of(&query.directory, &query.analysis);
-        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
-        if manifest.run != query.run {
-            return Err(Refusal::new("the result was replaced by another run"));
-        }
+        let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
         let failed = |error: std::io::Error| Refusal::new(format!("the file cannot be written: {error}"));
         // What has states is written from the column of what its wires hold, asked for by that column or by the other.
         let taken: Vec<(usize, &[String], u32)> = query
@@ -96,7 +92,12 @@ impl Export {
             .iter()
             .map(|path| Export::open(path))
             .collect::<Result<Vec<_>, Refusal>>()?;
-        let heads = std::iter::once(&query.scale).chain(query.columns.iter().map(|each| &each.title));
+        // A file taken of a fast run says so where its times are named.
+        let scale = manifest.fast.as_ref().map_or_else(
+            || query.scale.clone(),
+            |mark| format!("{} (fast run, smallest detail {:e} s)", query.scale, mark.step),
+        );
+        let heads = std::iter::once(&scale).chain(query.columns.iter().map(|each| &each.title));
         let heads: Vec<String> = heads.map(|head| Export::quoted(head)).collect();
         writeln!(target, "{}", heads.join(",")).map_err(failed)?;
         let [from, to] = [

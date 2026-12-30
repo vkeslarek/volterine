@@ -74,16 +74,38 @@ describe("the speed of the results area", () => {
     await running.page.keyboard.press("F5");
     await running.enter(running.page.getByRole("dialog").getByLabel("stop time (s)"), "1000");
     // The simulator's own step: the app's, from the sine, is refused over so long a time.
+    await running.more();
     await running.enter(running.page.getByRole("dialog").getByLabel("largest step (s)"), "10");
     await running.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     const about = running.results.locator(".results-about");
     const samples: string[] = [];
     for (let sample = 0; sample < 5; sample += 1) {
-      await running.page.waitForTimeout(8000);
+      const gaps = await running.page.evaluate(
+        (span) =>
+          new Promise<number[]>((done) => {
+            const taken: number[] = [];
+            const start = performance.now();
+            let last = start;
+            const frame = (now: number): void => {
+              taken.push(now - last);
+              last = now;
+              if (now - start < span) {
+                requestAnimationFrame(frame);
+              } else {
+                done(taken);
+              }
+            };
+            requestAnimationFrame(frame);
+          }),
+        8000,
+      );
+      gaps.sort((one, other) => one - other);
+      const late = gaps[Math.floor(gaps.length * 0.95)] ?? 0;
+      console.log(`AR-42 frame time as rows come: 95th percentile ${late.toFixed(1)} ms (target 33 ms)`);
       const memory = Processes.children(running.process);
       samples.push(`${memory.toFixed(0)} MB at ${await about.innerText()}`);
     }
-    await running.results.getByRole("button", { name: "Cancel" }).click();
+    await running.results.getByRole("button", { name: "Stop", exact: true }).click();
     console.log(`AR-44 memory of the simulating process as rows come:\n  ${samples.join("\n  ")}`);
   });
 });

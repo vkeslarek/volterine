@@ -1,0 +1,55 @@
+//! The rules of the scope: its steps of 1, 2 and 5, what auto-set chooses, the screen about a trigger and what is said
+//! of rows that are gone.
+
+import { describe, expect, it } from "vitest";
+
+import { Scope } from "../../src/model/Scope";
+
+describe("a scope", () => {
+  it("goes a step of 1, 2, 5 at a time", () => {
+    expect([1.2e-6, 3, 7, 1e-3].map((value) => Scope.step(value))).toEqual([2e-6, 5, 10, 1e-3]);
+    expect([Scope.next(2e-3, 1), Scope.next(2e-3, -1), Scope.next(5, 1), Scope.next(1, -1)]).toEqual([
+      5e-3, 1e-3, 10, 0.5,
+    ]);
+  });
+
+  it("is set by itself to a few periods, and gives a later channel a scale of its own alone", () => {
+    const measured = { spans: [[-1, 3], undefined], period: 1e-3 } as const;
+    const set = Scope.auto(Scope.NEW, ["a", "b"], measured, 1, true);
+    expect([set.per, set.level, set.channels["a"]]).toEqual([2e-4, 1, { per: 1, at: 1 }]);
+    // A period measured a hair over gives the same.
+    expect(Scope.auto(Scope.NEW, ["a"], { ...measured, period: 1.00003e-3 }, 1, true).per).toBe(2e-4);
+    // A time a division chosen before the first auto-set stays.
+    expect(Scope.first({ ...Scope.NEW, per: 5e-4 }, ["a"], measured, 1)).toEqual({
+      ...Scope.auto(Scope.NEW, ["a"], measured, 1, true),
+      per: 5e-4,
+    });
+    const later = {
+      spans: [
+        [0, 1],
+        [0, 60],
+      ],
+      period: 7,
+    } as const;
+    const added = Scope.auto(set, ["a", "c"], later, 1, false);
+    expect([added.per, added.channels["a"], added.channels["c"]?.per]).toEqual([2e-4, { per: 1, at: 1 }, 10]);
+    // The slowest time a division leaves a screen and one to look back of the ten stretches a live run keeps.
+    expect([Scope.slowest(1e-3), Scope.per(Scope.NEW, 1e-3), Scope.per(set, 1e-4)]).toEqual([5e-4, 1e-4, 5e-5]);
+    expect(Scope.auto(Scope.NEW, ["a"], later, 0.5, true).per).toBe(0.5);
+  });
+
+  it("shows ten divisions about its trigger, the last ten with none, and says what is gone", () => {
+    expect(Scope.search(1, 100)).toEqual({ before: 95, since: 0 });
+    expect(Scope.screen(1, 100, 90)).toEqual({ from: 85, to: 95, fired: 90 });
+    expect(Scope.screen(1, 100, undefined)).toEqual({ from: 90, to: 100 });
+    expect(Scope.said({ from: 90, to: 100 }, undefined)).toBe("no trigger");
+    expect(Scope.said({ from: 1, to: 2, fired: 1.5 }, 1.2)).toContain("no longer kept");
+    expect(Scope.moved({ from: 4, to: 6 }, -10, { from: 1, to: 9 })).toEqual({ from: 1, to: 3 });
+  });
+
+  it("writes each label of an axis with the digits that tell it from the next", () => {
+    const volts = Scope.labels([3.572, 3.57, 3.568, 3.566], 0.002, "V");
+    expect(volts).toEqual(["3.572 V", "3.57 V", "3.568 V", "3.566 V"]);
+    expect(Scope.labels([1, 0.5, 0], 0.5, "V")).toEqual(["1 V", "500 mV", "0 V"]);
+  });
+});

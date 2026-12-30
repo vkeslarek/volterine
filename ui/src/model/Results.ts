@@ -1,9 +1,13 @@
 /** The results of the projects: asking for them, the plot of each analysis, and the drawing's way to a curve. */
 
+import { Fronts } from "./Fronts";
 import { PlotTools, type PlotTool } from "./PlotTool";
 import type { Toward } from "./Stepping";
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
+import { Instrument } from "./Instrument";
+import type { Measured } from "./Scope";
+import type { Range } from "../plot/AxisScale";
 import { Board, type BoardState, type Card, type PlotKind } from "./Board";
 import type { Answered } from "./Computed";
 import { Connectivity } from "./Connectivity";
@@ -28,6 +32,7 @@ import {
 import { Scattering } from "./Scattering";
 import { Sheet } from "./Sheet";
 import { Statistical, type Statistics } from "./Statistics";
+import { FastWords } from "./FastWords";
 import { States, type Area, type ResultsView, type State, type Drawn } from "./State";
 import type { Store } from "./Store";
 import { Table, type TableColumn } from "./Table";
@@ -61,24 +66,33 @@ export class Results {
   /** The statistics, counted one at a time. */
   private readonly counting = new Turns();
 
+  /** The scope of the live run. */
+  public readonly instrument: Instrument;
+
   /** The results over the state in `store`. */
   public constructor(store: Store, backend: Backend, projects: Projects) {
     this.store = store;
     this.backend = backend;
     this.projects = projects;
+    this.instrument = new Instrument(store);
   }
 
   /** Whether the area shows: opened, and with something of the project in view to say, or asked for whole. */
   public static visible(state: State): boolean {
     const tab = States.active(state);
     const { open, full } = state.results;
-    const running = state.run?.directory === state.active;
-    return open && tab !== undefined && (full || running || tab.results.list.length > 0);
+    const running = States.run(state) !== undefined;
+    return open && tab !== undefined && (full || running || Results.some(tab));
+  }
+
+  /** Whether the project of `tab` has anything to show. */
+  private static some(tab: Drawn): boolean {
+    return tab.results.list.length > 0 || tab.results.live !== undefined;
   }
 
   /** The result in view of a tab. */
   public static shown(tab: Drawn | undefined): ResultSummary | undefined {
-    return tab?.results.list.find((each) => each.analysis === tab.results.shown);
+    return tab === undefined ? undefined : Fronts.of(tab.results, tab.results.shown);
   }
 
   /**
@@ -173,8 +187,39 @@ export class Results {
    * Shows the result of `analysis` in the project of `directory`: what the person chose, or what the run they started
    * gives, once.
    */
-  public show(analysis: ResultAnalysis, directory = this.store.get().active): void {
-    this.view({ shown: analysis }, directory);
+  public show(analysis: ResultAnalysis, directory = this.store.get().active, number?: number): void {
+    const board = this.store.get().tabs.find((each) => each.directory === directory)?.results.board;
+    const brought = board === undefined || number === undefined ? board : Board.brought(board, analysis, number);
+    const moved = brought === undefined || brought === board ? {} : { board: brought };
+    this.view({ shown: analysis, instrument: false, ...moved }, directory);
+    // The parts of an operating point are those of the one in front.
+    if (analysis === "op" && number !== undefined) {
+      void this.refresh(directory);
+    }
+  }
+
+  /** Says what was closed, or no more. */
+  public closed(said: string | undefined, directory = this.store.get().active): void {
+    this.view({ closed: said }, directory);
+  }
+
+  /** Lets go of the plots of the results that were closed for good. */
+  public forget(directory: string): void {
+    const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
+    if (results !== undefined) {
+      const held = results.list.map((each) => Board.keyOf(each.analysis, each.number ?? 1));
+      this.view({ board: Board.cleared(results.board, new Set(held)) }, directory);
+    }
+  }
+
+  /** Marks the result of `run` as the one a run would make again, or none. */
+  public same(run: string | undefined, directory = this.store.get().active): void {
+    this.view({ same: run }, directory);
+  }
+
+  /** Shows the scope of the live run of the project of `directory`, following the run. */
+  public watch(directory = this.store.get().active): void {
+    this.view({ instrument: true, held: undefined }, directory);
   }
 
   /** Takes `tool` in hand over the plots of the result in view. */
@@ -195,6 +240,22 @@ export class Results {
     }
     this.hold(PlotTools.START);
     return true;
+  }
+
+  /** Brings every plot of the transient to forty details of `step` seconds around the instant `at`, and marks it. */
+  public around(at: number, step: number): void {
+    const x = { from: at - 20 * step, to: at + 20 * step };
+    this.arrange((board) =>
+      Board.throughout(board, (card) => {
+        const [curve] = card.curves;
+        if (card.analysis !== "transient" || curve === undefined) {
+          return card;
+        }
+        const shown = { ...card, x };
+        const marked = card.markers.some((marker) => marker.at === at);
+        return marked ? shown : { ...shown, ...Plot.marked(shown, { at, curve }) };
+      }),
+    );
   }
 
   /** Changes what the plot `id` shows, as the person asked; without `id`, the plot in view. */
@@ -311,6 +372,12 @@ export class Results {
       return false;
     }
     const terminal = sheet.terminalNear(world, Reach.connector(viewport));
+    if (this.store.tab()?.results.instrument === true) {
+      const hit = sheet.elementAt(world, Reach.wire(viewport));
+      return terminal === undefined
+        ? hit !== undefined && this.instrument.pick(hit)
+        : this.instrument.terminals([terminal.id]);
+    }
     if (terminal !== undefined) {
       this.plotTerminals([terminal.id], `the terminal ${terminal.id}`);
       return true;
@@ -442,6 +509,49 @@ export class Results {
     return this.counting.take(plot, () => this.read(directory, summary, ["statistics", request], ask));
   }
 
+  /** The traces of the columns of a scope's screen, in `pixels` columns of pixels. */
+  public async traces(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    span: Range,
+    pixels: number,
+  ): Promise<Trace[]> {
+    const linear = { from: span.from, to: span.to, logarithmic: false };
+    const asked = { directory, analysis: summary.analysis, run: summary.run, columns, ...linear, pixels };
+    return Traces.read(await this.backend.bytes("window", asked), columns.length, linear);
+  }
+
+  /** The last instant of the crossing `asked` for; none when there is none. */
+  public async trigger(
+    directory: string,
+    summary: ResultSummary,
+    asked: { column: number; level: number; slope: string; before: number; since: number },
+  ): Promise<number | undefined> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, ...asked };
+    const answer = await this.backend.call("scope_trigger", request);
+    return answer.isEmpty() ? undefined : answer.number();
+  }
+
+  /** What the last rows of `columns` hold, the first being the trigger's. */
+  public async auto(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    since: number,
+  ): Promise<Measured> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, since };
+    const answer = await this.backend.call("scope_auto", request);
+    const span = (each: Json): [number, number] => {
+      const [least = 0, greatest = 0] = each.list((end) => end.number());
+      return [least, greatest];
+    };
+    return {
+      spans: answer.field("spans").list((each) => (each.isEmpty() ? undefined : span(each))),
+      period: answer.field("period").optional((period) => period.number()),
+    };
+  }
+
   /** The values of `columns` at `at`. */
   public async values(
     directory: string,
@@ -530,7 +640,7 @@ export class Results {
       const asked = columns.map((column) => column.column);
       const rows = await this.rows(this.store.get().active, summary, asked, first, count);
       const scale = `${summary.scale?.name ?? "x"} (${summary.scale?.unit ?? ""})`;
-      await navigator.clipboard.writeText(Table.copied(scale, columns, rows));
+      await navigator.clipboard.writeText(Table.copied(FastWords.scale(scale, summary.fast), columns, rows));
       const copied = rows[0]?.length ?? 0;
       this.tell(
         copied < count
@@ -561,7 +671,7 @@ export class Results {
       this.refused.set(key, error);
       await this.refresh(directory);
       const tab = this.store.get().tabs.find((each) => each.directory === directory);
-      const now = tab?.results.list.find((each) => each.analysis === summary.analysis);
+      const now = tab === undefined ? undefined : Fronts.of(tab.results, summary.analysis);
       if (now?.run !== summary.run || now.gone !== undefined) {
         return undefined;
       }
@@ -619,17 +729,22 @@ export class Results {
     await this.projects.attempt(async () => {
       const answer = await this.backend.call("results", { directory, design: tab.design });
       const list = ResultAnswers.list(answer);
-      this.take(directory, list, await this.operating(directory, list, tab.results.operating));
+      this.take(directory, list, tab.results.operating);
+      this.view({ live: ResultAnswers.live(answer) }, directory);
+      const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
+      if (results !== undefined) {
+        const front = Fronts.of(results, "op");
+        this.view({ operating: await this.operating(directory, front, results.operating) }, directory);
+      }
     });
   }
 
   /** The parts of the operating point of `list`, read once for each run. */
   private async operating(
     directory: string,
-    list: readonly ResultSummary[],
+    summary: ResultSummary | undefined,
     held: OperatingData | undefined,
   ): Promise<OperatingData | undefined> {
-    const summary = list.find((each) => each.analysis === "op");
     if (summary?.state !== "done" || summary.gone !== undefined || summary.superseded) {
       return undefined;
     }
@@ -648,7 +763,8 @@ export class Results {
   /** What the operating point says of the part of identity `part`, in the project in view. */
   public async device(part: string): Promise<DeviceReadout | undefined> {
     const directory = this.store.get().active;
-    const summary = this.store.tab()?.results.list.find((each) => each.analysis === "op");
+    const tab = this.store.tab();
+    const summary = tab === undefined ? undefined : Fronts.of(tab.results, "op");
     if (summary?.state !== "done" || summary.superseded || summary.gone !== undefined) {
       return undefined;
     }
@@ -670,7 +786,8 @@ export class Results {
   /** Says `command` of the reading of the models' values of the operating point in view. */
   private async reading(command: "stop_values" | "read_values_again"): Promise<void> {
     const directory = this.store.get().active;
-    const summary = this.store.tab()?.results.list.find((each) => each.analysis === "op");
+    const tab = this.store.tab();
+    const summary = tab === undefined ? undefined : Fronts.of(tab.results, "op");
     if (summary !== undefined) {
       await this.projects.attempt(async () => {
         await this.backend.call(command, { directory, run: summary.run });
@@ -680,21 +797,30 @@ export class Results {
 
   /** The operating point of a tab, as its values are read from it. */
   public static operatingOf(results: ResultsView | undefined): OperatingResult {
-    const summary = results?.list.find((each) => each.analysis === "op");
-    return { summary, data: results?.operating, ended: Results.ended(results?.list ?? []) };
+    const summary = results === undefined ? undefined : Fronts.of(results, "op");
+    return { summary, data: results?.operating, ended: Results.ended(results) };
   }
 
-  /** The run in time or sweep that was done last: a run is named by the time it began. */
-  private static ended(list: readonly ResultSummary[]): ResultSummary | undefined {
-    const done = list.filter(
+  /**
+   * The run in time or sweep whose ends the meters read: the one in view when it has them, else the last run of those in
+   * front that is done, or goes or was stopped in time. A run is named by the time it began.
+   */
+  private static ended(results: ResultsView | undefined): ResultSummary | undefined {
+    const fronts = (["transient", "dc"] as const).flatMap((analysis) => {
+      const front = results === undefined ? undefined : Fronts.of(results, analysis);
+      return front === undefined ? [] : [front];
+    });
+    const done = fronts.filter(
       (each) =>
         (each.analysis === "transient" || each.analysis === "dc") &&
-        each.state === "done" &&
+        (each.state === "done" ||
+          (each.analysis === "transient" && (each.state === "running" || each.state === "stopped"))) &&
         each.gone === undefined &&
         !each.superseded,
     );
     const began = (each: ResultSummary): string => each.run.padStart(32, "0");
-    return done.sort((left, right) => began(left).localeCompare(began(right))).at(-1);
+    const viewed = done.find((each) => each.analysis === results?.shown);
+    return viewed ?? done.sort((left, right) => began(left).localeCompare(began(right))).at(-1);
   }
 
   /** Takes in the results of a project: each one without a plot gets one, and one is put in view. */
@@ -705,14 +831,28 @@ export class Results {
     }
     const subjects = new Subjects(this.store.sheet(directory));
     let board = Results.named(tab.results.board, subjects);
-    for (const summary of list) {
-      const { analysis } = summary;
-      const known = tab.results.list.find((each) => each.analysis === analysis)?.run;
+    for (const newest of Fronts.newest(list)) {
+      const { analysis } = newest;
+      const known = Fronts.of(tab.results, analysis)?.run;
+      // A result that is new comes to the front, and so does the newest when the one in front is gone.
+      const news = !tab.results.list.some((each) => each.run === newest.run);
+      const wantedFront = news && (tab.results.list.length > 0 || board.expected.includes(analysis));
+      const gone = !list.some((each) => each.analysis === analysis && each.number === board.front[analysis]);
+      if (newest.number !== undefined && (wantedFront || gone)) {
+        board = Board.brought(board, analysis, newest.number);
+      }
+      const summary = Fronts.of({ list, board }, analysis) ?? newest;
       const held = board.cards.some((card) => card.analysis === analysis);
       if (held && known !== summary.run) {
         board = Board.throughout(board, (card) =>
           card.analysis === analysis ? Results.kept(card, Plot.followed(card, subjects)) : card,
         );
+      }
+      // A new result is not left with plots of what is no longer on the drawing.
+      const fresh = board.expected.includes(analysis) || (known !== undefined && known !== summary.run);
+      if (fresh && summary.signals.length > 0) {
+        const { curves } = this.starting(summary, subjects);
+        board = Board.revived(board, analysis, (curve) => subjects.has(curve), curves);
       }
       // A plot is made for a run the person started, and for a result of a project that has no board yet.
       const wanted = board.expected.includes(analysis) || (known === undefined && board.file !== "read");

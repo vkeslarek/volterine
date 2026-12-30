@@ -42,8 +42,8 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
         props.close();
       }}
     >
-      <label>
-        from
+      <label className="field">
+        <span>from</span>
         <input
           autoFocus
           value={from}
@@ -52,8 +52,8 @@ export function AxisEditor(props: { edited: EditedAxis; panes: readonly PanePict
           }}
         />
       </label>
-      <label>
-        to
+      <label className="field">
+        <span>to</span>
         <input
           value={to}
           onChange={(event) => {

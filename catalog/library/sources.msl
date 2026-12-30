@@ -60,7 +60,7 @@ analog for Step {
     }
 }
 
-/// A value that stays, then grows at a constant rate.
+/// A value that stays, then grows at a constant rate, for ever or until it reaches a final value.
 pub module Ramp(y: VSignal) {
     /// Growth [1/s].
     slope: f64 = 1.0;
@@ -68,18 +68,29 @@ pub module Ramp(y: VSignal) {
     start: f64 = 0.0 where start >= 0.0;
     /// Value before the start.
     initial: f64 = 0.0;
+    /// Value it stops at; without one it grows for ever. The slope goes from the initial value towards it.
+    final_value: Option<f64> where final_value.is_none() || final_value.unwrap_or(0.0) == initial || slope * (final_value.unwrap_or(0.0) - initial) > 0.0;
     signal going: Bit = false;
+    signal stopped: Bit = false;
+    let rise = final_value.unwrap_or(initial) - initial;
+    let lasts = if rise == 0.0 { 0.0 } else { rise / slope };
     let begins = at(start + 1p);
+    let ends = at(start + lasts + 1p);
 }
 
 digital for Ramp {
     on begins {
         going <- true;
     }
+    on ends && final_value.is_some() {
+        stopped <- true;
+    }
 }
 
 analog for Ramp {
-    potential(y) +> initial + if going { slope * (now() - start) } else { 0.0 };
+    let grown = slope * (now() - start);
+    let within = if final_value.is_some() { grown.clamp(rise.min(0.0), rise.max(0.0)) } else { grown };
+    potential(y) +> if stopped { final_value.unwrap_or(initial) } else if going { initial + within } else { initial };
 }
 
 /// A sine wave.

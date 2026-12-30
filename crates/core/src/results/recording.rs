@@ -3,18 +3,21 @@
 
 use std::collections::BTreeMap;
 use std::collections::HashMap;
+use std::fs::File;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunOrder, RunOutput, SimulationFault};
+use crate::project_holds::ProjectHolds;
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
-use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
+use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
 use crate::results::operating::{HeldStart, OperatingFile};
+use crate::results::short_levels::ShortLevels;
 use crate::results::state_notes::StateNotes;
 use crate::results::table::{ResultTable, TableValue};
 use crate::wire_types::State;
@@ -27,6 +30,9 @@ const ROWS_BETWEEN_LOOKS: usize = 1 << 14;
 
 /// The room a run leaves free on the disk of the project.
 pub const DISK_FLOOR: u64 = 2 << 30;
+
+/// The most rows a run that goes until it is stopped keeps, however long a time it was asked to keep.
+const MOST_KEPT: usize = 1_000_000;
 
 /// One signal to record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -96,8 +102,16 @@ pub struct Recording {
 
 /// The sink that writes one result.
 pub struct ResultRecorder {
-    /// Where it goes.
+    /// The project it is a result of.
+    project: PathBuf,
+    /// The folder of the result.
+    base: PathBuf,
+    /// Where it goes: the base, or a folder in it once rows were dropped.
     folder: PathBuf,
+    /// The folder of the results of the project while a live run writes there: it is held until the process ends.
+    held: Option<File>,
+    /// How often rows were dropped.
+    moves: usize,
     /// What it records.
     recording: Recording,
     /// What the run holds at its start.
@@ -112,6 +126,8 @@ pub struct ResultRecorder {
     scale: usize,
     /// The changes between rows.
     levels: LevelChanges,
+    /// The levels a fast run held for less than its step.
+    short: ShortLevels,
     /// What the nets that hold one of a few things held.
     told: StateNotes,
     /// The last row written: what a run in time or a sweep ends at.
@@ -132,8 +148,18 @@ impl ResultRecorder {
         let mut manifest = Manifest::new(&order.analysis, manifest_order, recording.circuit.clone());
         manifest.scale.clone_from(&recording.scale);
         manifest.notes.clone_from(&recording.notes);
+        manifest.fast = order.fast_step.map(|step| FastMark {
+            step,
+            report: None,
+            short_levels: Vec::new(),
+        });
+        let short = ShortLevels::of(order.fast_step, &recording.signals);
         ResultRecorder {
-            folder: ResultFolder::of(project, &order.analysis),
+            project: project.to_path_buf(),
+            base: ResultFolder::base(project, ResultFolder::name_of(order)),
+            folder: ResultFolder::base(project, ResultFolder::name_of(order)),
+            held: None,
+            moves: 0,
             recording,
             start: HeldStart {
                 held: order.held.clone(),
@@ -144,6 +170,7 @@ impl ResultRecorder {
             sources: Vec::new(),
             scale: 0,
             levels: LevelChanges::default(),
+            short,
             told: StateNotes::default(),
             last: Vec::new(),
             fault: None,
@@ -161,15 +188,38 @@ impl ResultRecorder {
         SimulationFault::new("host", message)
     }
 
-    /// Puts the last result of this analysis away and makes an empty folder. The folder of results keeps itself out of
-    /// git, whatever the project ignores.
-    fn clear(&self) -> Result<(), SimulationFault> {
-        if self.folder.exists() {
-            std::fs::remove_dir_all(&self.folder).map_err(|error| self.disk_fault(error))?;
+    /// Makes the folder of the result: a new one, or for a live run the one of its kind emptied. The folder of results
+    /// keeps itself out of git, whatever the project ignores.
+    fn clear(&mut self) -> Result<(), SimulationFault> {
+        if self.manifest.order.endless.is_some() {
+            self.hold()?;
+            if self.base.exists() {
+                std::fs::remove_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
+            }
+        } else {
+            let analysis = self.manifest.analysis.clone();
+            let next = ResultFolder::next(&self.project, &analysis);
+            let (number, base) = next.map_err(|error| self.disk_fault(error))?;
+            self.manifest.number = number;
+            self.base.clone_from(&base);
+            self.folder = base;
         }
-        std::fs::create_dir_all(&self.folder).map_err(|error| self.disk_fault(error))?;
-        let ignore = self.folder.with_file_name(".gitignore");
+        std::fs::create_dir_all(&self.base).map_err(|error| self.disk_fault(error))?;
+        let ignore = self.base.with_file_name(".gitignore");
         std::fs::write(ignore, "*\n").map_err(|error| self.disk_fault(error))
+    }
+
+    /// Holds the one place of a live run of the project, which the live run of another window may have.
+    fn hold(&mut self) -> Result<(), SimulationFault> {
+        let root = ResultFolder::root(&self.project);
+        std::fs::create_dir_all(&root).map_err(|error| self.disk_fault(error))?;
+        let folder = File::open(&root).map_err(|error| self.disk_fault(error))?;
+        if !ProjectHolds::is_alone(&folder) {
+            let message = "This project runs live in another window of Volterine. Stop it there, then start it here.";
+            return Err(SimulationFault::new("host", message));
+        }
+        self.held = Some(folder);
+        Ok(())
     }
 
     /// Starts the result: its folder, its columns and a manifest that says it is running.
@@ -219,11 +269,60 @@ impl ResultRecorder {
         let written = writer.row(at, values);
         let rows = writer.rows();
         written.map_err(|error| self.disk_fault(error))?;
-        if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) && !self.has_room() {
-            self.manifest.state = ResultState::Disk;
-            return Ok(false);
+        if rows.is_multiple_of(ROWS_BETWEEN_LOOKS) {
+            if !self.has_room() {
+                self.manifest.state = ResultState::Disk;
+                return Ok(false);
+            }
+            self.drop_oldest(at)?;
         }
         Ok(true)
+    }
+
+    /// Of a run that goes until it is stopped, at the time `at`: once it holds twice what it keeps, writes what it
+    /// keeps into a new folder and names that one as the result. The one before stays for a look that began in it.
+    fn drop_oldest(&mut self, at: f64) -> Result<(), SimulationFault> {
+        let Some(keep) = self.manifest.order.endless else {
+            return Ok(());
+        };
+        let Some(writer) = self.writer.as_ref() else {
+            return Ok(());
+        };
+        let long = writer.first().is_some_and(|first| at - first > 2.0 * keep);
+        if !long && writer.rows() <= 2 * MOST_KEPT {
+            return Ok(());
+        }
+        let from = writer.row_of(at - keep, MOST_KEPT);
+        if from == 0 {
+            return Ok(());
+        }
+        let next = self.base.join((self.moves + 1).to_string());
+        std::fs::create_dir_all(&next).map_err(|error| self.disk_fault(error))?;
+        let Some(writer) = self.writer.take() else {
+            return Ok(());
+        };
+        let writer = writer
+            .moved(&self.folder, &next, &self.sources, from)
+            .map_err(|error| self.disk_fault(error))?;
+        self.manifest.kept_from = writer.first();
+        self.writer = Some(writer);
+        self.manifest
+            .write(&next)
+            .map_err(|refusal| SimulationFault::new("host", refusal.message))?;
+        let named = self.base.join("current.next");
+        std::fs::write(&named, (self.moves + 1).to_string())
+            .and_then(|()| std::fs::rename(&named, ResultFolder::current(&self.base)))
+            .map_err(|error| self.disk_fault(error))?;
+        // The folder before the one just left goes; of the base, its columns do.
+        if self.moves > 1 {
+            std::fs::remove_dir_all(self.base.join((self.moves - 1).to_string()))
+                .map_err(|error| self.disk_fault(error))?;
+        } else if self.moves == 1 {
+            ResultFolder::drop_columns(&self.base).map_err(|error| self.disk_fault(error))?;
+        }
+        self.moves += 1;
+        self.folder = next;
+        Ok(())
     }
 
     /// Ends the result of a run that gave `output` after `elapsed` seconds, or `failed`.
@@ -235,8 +334,12 @@ impl ResultRecorder {
             self.write(&row)?;
         }
         let failed = output.is_none();
+        if output.is_some_and(|output| output.stopped) && self.manifest.state == ResultState::Running {
+            self.manifest.state = ResultState::Stopped;
+        }
         if self.writer.is_none() {
-            if failed {
+            // One that failed or was stopped before its first row made nothing: the result before it stays.
+            if failed || output.is_some_and(|output| output.stopped) {
                 return Ok(());
             }
             self.writer = Some(self.start()?);
@@ -252,6 +355,10 @@ impl ResultRecorder {
                 self.watch_at_rest(&numbers);
             }
             self.write_operating(&numbers)?;
+        }
+        if let Some(mark) = &mut self.manifest.fast {
+            mark.report = output.and_then(|output| output.fast.clone());
+            mark.short_levels = self.short.told();
         }
         let time = self.manifest.scale.as_ref().is_some_and(|scale| scale.name == TIME);
         self.manifest.notes.extend(self.told.notes(time));
@@ -495,6 +602,7 @@ impl RowSink for ResultRecorder {
     }
 
     fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()> {
+        self.short.see(time, stream, value);
         let mut written = Ok(true);
         for row in self.levels.take(time, stream, value) {
             written = self.write(&row);
@@ -503,6 +611,15 @@ impl RowSink for ResultRecorder {
             }
         }
         self.go_on(written)
+    }
+
+    fn held(&mut self) {
+        let Some(writer) = self.writer.as_mut() else {
+            return;
+        };
+        if let Err(error) = writer.flush() {
+            self.fault = Some(self.disk_fault(error));
+        }
     }
 }
 
