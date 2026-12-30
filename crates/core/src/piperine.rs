@@ -686,6 +686,18 @@ impl NoisyPart {
 }
 
 impl Piperine {
+    /// The archives of the compiler Piperine pins for Linux x86-64, each a file of the Rust distribution and its
+    /// SHA-256.
+    pub fn compiler_archives() -> Option<Vec<(String, String)>> {
+        let toolchain = piperine_transpile::Toolchain::pinned("x86_64-unknown-linux-gnu")?;
+        let components = toolchain.components().iter();
+        Some(
+            components
+                .map(|each| (each.file.clone(), each.sha256.clone()))
+                .collect(),
+        )
+    }
+
     /// Reflects the modules `wanted`, each as `(namespace under std::spice, name)`.
     pub fn reflect(wanted: &[(String, String)]) -> Result<Reflection, Refusal> {
         let source: String = wanted
