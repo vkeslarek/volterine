@@ -229,7 +229,7 @@ describe("the results area", () => {
     expect(await Area.legend()).toEqual(["probe1"]);
   });
 
-  it("cancels a run half way and keeps what came", async () => {
+  it("stops a run half way and keeps what came", async () => {
     await bench.newProject("long");
     await bench.lowPass("Sine voltage");
     await bench.page.keyboard.press("p");
@@ -244,7 +244,7 @@ describe("the results area", () => {
     // Curves show while it runs.
     await bench.results.locator(".legend li").first().waitFor({ timeout: 200_000 });
     await expect.poll(() => bench.results.locator(".results-about").innerText()).toMatch(/[1-9]\d* points/);
-    await bench.results.getByRole("button", { name: "Cancel" }).click();
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
     await expect.poll(() => bench.results.innerText()).toContain("what came is kept");
     expect(await bench.results.locator(".results-about").innerText()).toContain("points");
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-cancelled.png") });

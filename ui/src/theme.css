@@ -86,6 +86,10 @@ button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
+button:active:not(:disabled, .primary) {
+  background: var(--accent-soft);
+}
+
 button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -113,7 +117,8 @@ button.close {
   border-color: transparent;
 }
 
-button.tool[aria-pressed="true"] {
+button.tool[aria-pressed="true"],
+.status button[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -1080,12 +1085,19 @@ button.item {
 }
 
 .status button {
-  background: transparent;
-  border: 0;
-  padding: 0;
+  height: 22px;
+  padding: 0 var(--s2);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* With nothing to list it is a sentence, not a button. */
+.status .problems.none {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
 }
 
 .status .problems.some {
@@ -1314,8 +1326,15 @@ progress {
 .status .zoom {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s1);
   white-space: nowrap;
+}
+
+.status .zoom button {
+  flex: none;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
 }
 
 /* The results area. */
@@ -1783,8 +1802,8 @@ progress {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 17px;
-  height: 14px;
+  width: 19px;
+  height: 17px;
   min-height: 0;
   padding: 0;
 }
