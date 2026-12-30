@@ -202,9 +202,14 @@ export class States {
     };
   }
 
+  /** Whether a job in this state has not ended. */
+  public static live(state: JobStatus["state"]): boolean {
+    return state === "running" || state === "paused";
+  }
+
   /** Whether a run is under way. */
   public static busy(run: Run | undefined): boolean {
-    return run !== undefined && (run.status === undefined || run.status.state === "running");
+    return run !== undefined && (run.status === undefined || States.live(run.status.state));
   }
 
   /** What the list of problems shows: what stood in the way of the save, what is not read, the faults of the drawing. */

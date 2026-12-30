@@ -30,14 +30,19 @@ export class RunWords {
     switch (status.state) {
       case "running":
         return `${status.stage || "starting"}… ${seconds}`;
+      case "paused":
+        return `paused at ${Quantity.written(status.pausedAt ?? 0, "s")}`;
       case "done":
         return `${run.checking ? "Checked, no problems" : "Done"} in ${seconds}`;
       case "failed":
         return "Failed";
-      case "cancelled":
+      case "cancelled": {
+        // A run stopped once it goes keeps what came; one ended before has nothing to keep.
+        const ended = status.stage === "running" ? "Stopped" : "Cancelled";
         return run.left === undefined
-          ? "Cancelled"
-          : `Cancelled; not run: ${run.left.map((analysis) => ANALYSIS_TITLES[analysis]).join(", ")}`;
+          ? ended
+          : `${ended}; not run: ${run.left.map((analysis) => ANALYSIS_TITLES[analysis]).join(", ")}`;
+      }
     }
   }
 
@@ -58,6 +63,18 @@ export class RunWords {
     const left = ((status.elapsed - since.elapsed) * (1 - status.share)) / gained;
     const said = left < 90 ? `${String(Math.ceil(left))} s` : `${String(Math.ceil(left / 60))} min`;
     return `${done}, ${said} left`;
+  }
+
+  /** What the strip of a run under way offers: to hold a transient that goes, to let it go on, and to end it. */
+  public static offers(run: Run): readonly ("pause" | "continue" | "stop" | "cancel")[] {
+    const { status, analysis } = run;
+    if (status?.state === "paused") {
+      return ["continue", "stop"];
+    }
+    if (status?.stage !== "running") {
+      return ["cancel"];
+    }
+    return analysis === "transient" ? ["pause", "stop"] : ["stop"];
   }
 
   /** Whether the parts of a run are being compiled now. */

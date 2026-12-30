@@ -332,6 +332,16 @@ fn a_paused_run_goes_on_to_the_same_numbers_and_a_stopped_one_keeps_what_came() 
         assert!(some.iter().any(|(_, bytes)| !bytes.is_empty()), "{at}");
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(Held::columns(&directory), some);
+        // Held, the meters read the last row and a measurement is taken over what came.
+        let summary = Sheet::summary(&directory);
+        assert_eq!(summary["span"], json!([0.0, 4e-3]), "{summary}");
+        assert!(summary["readings"][0]["value"].is_number(), "{summary}");
+        let query = json!({
+            "directory": directory, "analysis": "transient", "run": summary["run"], "text": "maximum(v(o))",
+            "design": design,
+        });
+        let measured = Bench::call(application, "measurement", query);
+        assert!(measured["number"]["value"].is_number(), "{measured}");
         Bench::call(application, "continue_job", job.clone());
         Held::until(&job, |answer| answer["state"] == "done");
         assert_eq!(Held::columns(&directory), whole, "fast: {fast}");

@@ -112,6 +112,8 @@ struct Files {
     folder: PathBuf,
     /// The rows of each.
     rows: usize,
+    /// Whether the run goes, so that a file may already hold more.
+    going: bool,
     /// Where what is read is counted.
     counted: Arc<Counts>,
 }
@@ -121,12 +123,14 @@ impl Files {
     fn read(&self, path: &Path) -> Result<Vec<f64>, String> {
         let bytes = std::fs::read(path).map_err(|error| format!("the result cannot be read: {error}"))?;
         let (chunks, rest) = bytes.as_chunks::<8>();
-        if chunks.len() != self.rows || !rest.is_empty() {
+        let whole = chunks.len() == self.rows && rest.is_empty();
+        if !(whole || self.going && chunks.len() >= self.rows) {
             return Err("the result is damaged: run again.".to_string());
         }
         self.counted.numbers.fetch_add(chunks.len() as u64, Ordering::Relaxed);
         Ok(chunks
             .iter()
+            .take(self.rows)
             .map(|chunk| Sample::told(f64::from_le_bytes(*chunk)))
             .collect())
     }
@@ -177,28 +181,36 @@ impl ResultReader {
         Ok(Answered::Signal(ResultReader::entry(query, &found)))
     }
 
-    /// The number that the text of `query` measures. It is asked of the rows once for each text, range and run.
+    /// The number that the text of `query` measures. It is asked of the rows once for each text, range and run; of a run
+    /// that goes it is worked out each time, over the rows that came.
     pub fn measurement(&self, query: &ExpressionQuery, catalog: &Catalog) -> Result<Answered, Refusal> {
-        let Some(manifest) = ResultReader::ended(query)? else {
-            return Ok(Answered::Reason("Measured when the run ends.".to_string()));
-        };
+        let mut manifest = ResultReader::manifest(query)?;
+        let going = manifest.state == ResultState::Running;
+        let columns = ResultReader::columns_of(query);
+        if going {
+            manifest.rows = self.with(&columns, |store| Ok(store.rows))?;
+            if manifest.rows == 0 {
+                return Ok(Answered::Reason("Nothing has come yet.".to_string()));
+            }
+        }
         let range = match (query.from, query.to) {
             (Some(from), Some(to)) => Some([from, to]),
             _ => None,
         };
-        let columns = ResultReader::columns_of(query);
         let key = format!("{} {range:?}", ResultReader::key(query, catalog));
-        if let Some(answered) = self.with(&columns, |store| Ok(store.answered(&key)))? {
+        if !going && let Some(answered) = self.with(&columns, |store| Ok(store.answered(&key)))? {
             return Ok(answered);
         }
         let answered = match self.of_extremes(query, &manifest, catalog, range)? {
             Some(answered) => answered,
             None => self.of_rows(query, &manifest, catalog, range),
         };
-        self.with(&columns, |store| {
-            store.answer(key, answered.clone());
-            Ok(())
-        })?;
+        if !going {
+            self.with(&columns, |store| {
+                store.answer(key, answered.clone());
+                Ok(())
+            })?;
+        }
         Ok(answered)
     }
 
@@ -289,12 +301,18 @@ impl ResultReader {
 
     /// The manifest of the run the query names; none while it is still running.
     fn ended(query: &ExpressionQuery) -> Result<Option<Manifest>, Refusal> {
+        let manifest = ResultReader::manifest(query)?;
+        Ok((manifest.state != ResultState::Running).then_some(manifest))
+    }
+
+    /// The manifest of the run the query names.
+    fn manifest(query: &ExpressionQuery) -> Result<Manifest, Refusal> {
         let folder = ResultFolder::of(&query.directory, &query.analysis);
         let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
         if manifest.run != query.run {
             return Err(Refusal::new("the result was replaced by another run"));
         }
-        Ok((manifest.state != ResultState::Running).then_some(manifest))
+        Ok(manifest)
     }
 
     /// The query of columns of the same result.
@@ -343,6 +361,7 @@ impl ResultReader {
         let files = Files {
             folder: ResultFolder::of(&query.directory, &query.analysis),
             rows: manifest.rows,
+            going: manifest.state == ResultState::Running,
             counted: Arc::clone(counted),
         };
         let names = Names {

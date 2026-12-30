@@ -80,6 +80,8 @@ export interface ResultSummary {
   readonly signals: readonly Signal[];
   readonly readings: readonly Reading[];
   readonly notes: readonly string[];
+  /** The ends of the scale of the whole run asked for, while it goes. */
+  readonly span?: readonly [number, number] | undefined;
   /** What a result of a fast run says of itself; absent for a precise one. */
   readonly fast?: FastMark | undefined;
   readonly elapsed: number;
@@ -207,6 +209,10 @@ export class ResultAnswers {
       rows: json.field("rows").number(),
       reach: json.field("reach").optional((reach) => {
         const [from = 0, to = 0] = reach.list((end) => end.number());
+        return [from, to] as const;
+      }),
+      span: json.field("span").optional((span) => {
+        const [from = 0, to = 0] = span.list((end) => end.number());
         return [from, to] as const;
       }),
       scale: json.field("scale").optional((scale) => ({

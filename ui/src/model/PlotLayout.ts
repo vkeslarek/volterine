@@ -198,7 +198,8 @@ export class PlotLayout {
     if (plot.x !== undefined) {
       return new AxisScale(plot.x, logarithmic);
     }
-    const [from, to] = summary.reach ?? [0, 1];
+    // While a run goes the axis is the whole run asked for, and the curve grows into it.
+    const [from, to] = summary.span ?? summary.reach ?? [0, 1];
     if (to > from) {
       return new AxisScale({ from, to }, logarithmic);
     }

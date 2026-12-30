@@ -700,12 +700,12 @@ export class Results {
     return { summary, data: results?.operating, ended: Results.ended(results?.list ?? []) };
   }
 
-  /** The run in time or sweep that was done last: a run is named by the time it began. */
+  /** The run in time or sweep that was done last or goes now: a run is named by the time it began. */
   private static ended(list: readonly ResultSummary[]): ResultSummary | undefined {
     const done = list.filter(
       (each) =>
         (each.analysis === "transient" || each.analysis === "dc") &&
-        each.state === "done" &&
+        (each.state === "done" || (each.analysis === "transient" && each.state === "running")) &&
         each.gone === undefined &&
         !each.superseded,
     );

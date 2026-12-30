@@ -34,7 +34,7 @@ export interface Project {
 }
 
 /** Where a job is. */
-export const JOB_STATES = ["running", "done", "failed", "cancelled"] as const;
+export const JOB_STATES = ["running", "paused", "done", "failed", "cancelled"] as const;
 
 /** What is known of a job. */
 export interface JobStatus {
@@ -42,6 +42,8 @@ export interface JobStatus {
   readonly stage: string;
   readonly elapsed: number;
   readonly share: number | undefined;
+  /** The time a paused transient holds at, in seconds. */
+  readonly pausedAt?: number | undefined;
   readonly issues: readonly Issue[];
 }
 
@@ -87,6 +89,7 @@ export class Answers {
       stage: json.field("stage").text(),
       elapsed: json.field("elapsed").number(),
       share: json.field("share").optional((share) => share.number()),
+      pausedAt: json.field("paused_at").optional((at) => at.number()),
       issues: Answers.issues(json),
     };
   }

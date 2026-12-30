@@ -281,14 +281,43 @@ export class Runner {
     return ended;
   }
 
-  /** Stops the run. */
+  /** Ends the run before another takes its place. */
   public async cancel(): Promise<void> {
+    await this.end("cancel_job");
+  }
+
+  /** Stops the run, which keeps what came. */
+  public async stop(): Promise<void> {
+    await this.end("stop_job");
+  }
+
+  /** Holds the transient that goes. */
+  public async pause(): Promise<void> {
+    await this.tell("pause_job");
+  }
+
+  /** Lets the held transient go on. */
+  public async resume(): Promise<void> {
+    await this.tell("continue_job");
+  }
+
+  /** Says `command` of the job under way. */
+  private async tell(command: "cancel_job" | "stop_job" | "pause_job" | "continue_job"): Promise<boolean> {
     const { run } = this.store.get();
-    if (run?.job !== undefined && States.busy(run)) {
-      await this.projects.attempt(async () => {
-        await this.backend.call("cancel_job", { job: run.job });
-      });
-      await this.results.refresh(run.directory);
+    if (run?.job === undefined || !States.busy(run)) {
+      return false;
+    }
+    await this.projects.attempt(async () => {
+      await this.backend.call(command, { job: run.job });
+    });
+    return true;
+  }
+
+  /** Ends the job under way and takes in what it left. */
+  private async end(command: "cancel_job" | "stop_job"): Promise<void> {
+    const directory = this.store.get().run?.directory;
+    if (await this.tell(command)) {
+      await this.results.refresh(directory);
     }
   }
 
@@ -306,13 +335,15 @@ export class Runner {
         return undefined;
       }
       const { elapsed, share } = status;
+      const held = status.state === "paused" && run.status?.state === "paused";
       const since = run.since ?? (share === undefined ? undefined : { elapsed, share });
       this.store.set({ run: { ...run, status, since } });
       // A run refused before it began has no analysis, and still marks the operating point as followed by a failure.
-      if (run.analysis !== undefined || status.state === "failed") {
+      // A run that holds makes nothing new: its result is read once when it stops to hold.
+      if (!held && (run.analysis !== undefined || status.state === "failed")) {
         await this.results.refresh(directory);
       }
-    } while (status.state === "running");
+    } while (States.live(status.state));
     const design = this.store.get().tabs.find((tab) => tab.directory === directory)?.design;
     if (status.state === "failed" && design !== undefined) {
       this.store.update({ found: { design, issues: status.issues } }, directory);

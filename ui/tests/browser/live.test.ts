@@ -62,5 +62,21 @@ describe("a fast run", () => {
     expect(await bench.ended()).toContain("Done");
     await bench.page.keyboard.press("F5");
     expect(await fast.getAttribute("aria-checked")).toBe("true");
+    // A long precise run, spoken to while it goes: held, let go on, held again and stopped.
+    await bench.page.getByRole("radio", { name: "Precise", exact: true }).click();
+    await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "20");
+    await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
+    const press = (name: string) => bench.results.getByRole("button", { name, exact: true }).click();
+    const state = bench.results.locator(".run-state");
+    await press("Pause");
+    await state.filter({ hasText: "paused at" }).waitFor();
+    const held = await state.innerText();
+    await press("Continue");
+    await press("Pause");
+    await expect
+      .poll(async () => [await state.innerText(), held])
+      .toSatisfy(([now, before]: string[]) => now?.startsWith("paused at") === true && now !== before);
+    await press("Stop");
+    await bench.results.getByText(/Stopped at .*: what came is kept/).waitFor();
   });
 });

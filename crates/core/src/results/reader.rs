@@ -45,6 +45,8 @@ pub struct ResultSummary {
     pub rows: usize,
     /// The least and the greatest value of the scale.
     pub reach: Option<[f64; 2]>,
+    /// The ends of the scale of the whole run asked for, while it goes.
+    pub span: Option<[f64; 2]>,
     /// The scale.
     pub scale: Option<ScaleEntry>,
     /// The signals.
@@ -190,15 +192,30 @@ impl ResultReader {
         let manifest = &store.manifest;
         let dropped = manifest.state == ResultState::Running && !alive;
         let state = if dropped { ResultState::Stopped } else { manifest.state };
+        let going = state == ResultState::Running;
+        let reach = store.reach()?;
+        // What a run in time ends at is told as it goes, from the last row that came.
+        let readings = match reach {
+            Some([_, last]) if going && analysis == "transient" => ResultReader::at(store, last)?,
+            _ => manifest.readings.clone(),
+        };
+        let order = &manifest.order;
+        let span = going
+            .then(|| match order.stop {
+                Some(stop) => Some([0.0, stop]),
+                None => order.from.zip(order.to).map(|(from, to)| [from.min(to), from.max(to)]),
+            })
+            .flatten();
         Ok(ResultSummary {
+            span,
             analysis: analysis.to_string(),
             run: manifest.run.clone(),
             state: Some(state),
             rows: store.rows,
-            reach: store.reach()?,
+            reach,
             scale: manifest.scale.clone(),
             signals: manifest.signals.clone(),
-            readings: manifest.readings.clone(),
+            readings,
             notes: manifest.notes.clone(),
             table: manifest.table.clone(),
             references: manifest.order.z0.clone(),
@@ -208,6 +225,24 @@ impl ResultReader {
             gone: None,
             superseded: manifest.superseded,
         })
+    }
+
+    /// The value of each signal of `store` at `at`.
+    fn at(store: &ResultStore, at: f64) -> Result<Vec<Reading>, Refusal> {
+        let signals = store.manifest.signals.iter();
+        let value = |column: usize| -> Result<Option<f64>, Refusal> {
+            let values = store.values(&[column], at, false)?;
+            Ok(values.first().copied().filter(|value| value.is_finite()))
+        };
+        signals
+            .map(|signal| {
+                Ok(Reading {
+                    signal: signal.clone(),
+                    value: value(signal.column)?,
+                    coded: signal.coded.map(value).transpose()?.flatten(),
+                })
+            })
+            .collect()
     }
 
     /// The store of the run `manifest` tells of, with every row written so far.
