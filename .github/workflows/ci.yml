@@ -99,7 +99,8 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -109,3 +110,12 @@ jobs:
           restore-keys: ${{ runner.os }}-other-${{ env.RUST_VERSION }}-
       - run: cd ui && npm ci && npm run build
       - run: cargo build -p volterine
+      # Kept from a failed build too: until the build passes, nothing would ever be kept.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
