@@ -459,6 +459,38 @@ fn the_results_of_one_analysis_are_listed_by_their_numbers_and_an_old_folder_is_
 }
 
 #[test]
+fn a_closed_result_can_be_brought_back_until_the_next_is_closed_and_the_same_run_is_not_made_twice() {
+    let project = LowPass::of(&LowPass::design());
+    let directory = project.directory.clone();
+    let call = |command: &str, arguments: Value| Bench::call(project.application, command, arguments);
+    let listed = || {
+        let asked = json!({ "directory": directory, "design": LowPass::design() });
+        call("results", asked)["results"].as_array().expect("results").clone()
+    };
+    Bench::result(project.application, &directory);
+    let first = listed()[0].clone();
+    assert!(first["bytes"].as_u64() > Some(0), "{first}");
+    // The same circuit and settings: the result there is stands.
+    let again = call("start_run", json!({ "directory": directory, "unlessSame": true }));
+    assert_eq!(
+        again,
+        json!({ "job": null, "analysis": "transient", "same": first["run"] })
+    );
+    let named = json!({ "directory": directory, "analysis": "transient", "run": first["run"], "name": "light load" });
+    call("rename_result", named);
+    assert_eq!(listed()[0]["name"], "light load");
+    let close = json!({ "directory": directory, "runs": [first["run"]] });
+    call("close_results", close.clone());
+    assert_eq!(listed(), Vec::<Value>::new());
+    call("restore_results", json!({ "directory": directory }));
+    assert_eq!(listed()[0]["run"], first["run"]);
+    call("close_results", close);
+    call("close_results", json!({ "directory": directory, "runs": [] }));
+    call("restore_results", json!({ "directory": directory }));
+    assert_eq!(listed(), Vec::<Value>::new(), "gone at the next closing");
+}
+
+#[test]
 fn over_thirty_two_nets_only_probes_are_recorded() {
     // A chain of 34 resistors after a source has 35 nets; one is probed.
     let mut drawing = Drawing::new()

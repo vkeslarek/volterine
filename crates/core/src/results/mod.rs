@@ -11,6 +11,7 @@ pub mod device_plan;
 pub mod edge;
 pub mod export;
 pub(crate) mod gathering;
+pub mod kept;
 mod level_changes;
 pub mod manifest;
 pub mod operating;
@@ -29,6 +30,7 @@ pub mod table;
 use std::path::{Path, PathBuf};
 
 use crate::piperine::RunOrder;
+use crate::results::manifest::{Manifest, ResultState};
 
 /// The folder of the results of a project.
 pub struct ResultFolder;
@@ -104,8 +106,9 @@ impl ResultFolder {
         }
     }
 
-    /// The number and the folder of a result of `analysis` that is about to be made. A number is never used twice, also
-    /// when its result is gone: the last one given is written beside the results.
+    /// The number and the folder of a result of `analysis` that is about to be made. One that failed holds nothing to
+    /// keep, and the new one takes its place. Else a number is never used twice, also when its result is gone: the last
+    /// one given is written beside the results.
     pub fn next(project: &Path, analysis: &str) -> std::io::Result<(u32, PathBuf)> {
         let root = ResultFolder::root(project);
         let given = root.join(format!("{analysis}.last"));
@@ -113,6 +116,14 @@ impl ResultFolder {
             .ok()
             .and_then(|text| text.trim().parse().ok());
         let held = ResultFolder::numbers(project, analysis).pop();
+        if let Some(newest) = held {
+            let base = ResultFolder::numbered(project, analysis, newest);
+            let manifest = Manifest::read(&ResultFolder::within(base.clone()));
+            if manifest.is_ok_and(|found| found.is_some_and(|found| found.state == ResultState::Failed)) {
+                std::fs::remove_dir_all(&base)?;
+                return Ok((newest, base));
+            }
+        }
         let number = held.max(last).unwrap_or(0) + 1;
         std::fs::create_dir_all(&root)?;
         std::fs::write(given, number.to_string())?;

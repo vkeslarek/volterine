@@ -30,6 +30,7 @@ use crate::results::column_writer::ColumnWriter;
 use crate::results::derived::ExpressionQuery;
 use crate::results::edge::{EdgeQuery, InstantQuery};
 use crate::results::export::{Export, ExportQuery};
+use crate::results::kept::KeptResults;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
@@ -74,6 +75,8 @@ struct Asked {
     live: bool,
     /// The seconds of one pixel of the screen such a run is watched on.
     screen: Option<f64>,
+    /// Whether no run is made when a result is what it would make.
+    unless_same: bool,
 }
 
 /// The arguments of the commands.
@@ -109,6 +112,12 @@ struct Arguments {
     rate: Option<String>,
     /// The run of a result the page knows.
     run: Option<String>,
+    /// The runs of the results to close.
+    #[serde(default)]
+    runs: Vec<String>,
+    /// Whether no run is made when a result is what it would make.
+    #[serde(default, rename = "unlessSame")]
+    unless_same: bool,
     /// The identity of a part.
     part: Option<String>,
     /// The board, when the save is to write it.
@@ -264,6 +273,9 @@ impl Application {
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
             "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?, arguments.columns),
+            "close_results" | "restore_results" | "drop_closed" | "rename_result" => {
+                Application::kept_results(name, arguments)
+            }
             "settings_faults" => self.settings_faults(
                 Arguments::need(arguments.design, "design")?,
                 &arguments.analyses,
@@ -282,6 +294,7 @@ impl Application {
                     precise: arguments.precise,
                     live: arguments.live,
                     screen: arguments.screen,
+                    unless_same: arguments.unless_same,
                 },
             ),
             "poll_job" => self.poll_job(Arguments::need(arguments.job, "job")?),
@@ -490,6 +503,25 @@ impl Application {
         Ok(json!({ "forms": forms, "step": step, "stimulus": stimulus, "fast": fast }))
     }
 
+    /// Does with the results of a project what `command` says: closes those of `runs`, brings back those closed last,
+    /// removes their files, or names one.
+    fn kept_results(command: &str, arguments: Arguments) -> Result<Value, Refusal> {
+        let directory = Arguments::folder(arguments.directory, "directory")?;
+        let kept = KeptResults::of(&directory);
+        match command {
+            "close_results" => kept.close(&arguments.runs)?,
+            "restore_results" => kept.restore()?,
+            "drop_closed" => kept.let_go()?,
+            _ => {
+                let analysis = Arguments::need(arguments.analysis, "analysis")?;
+                let run = Arguments::need(arguments.run, "run")?;
+                let name = Arguments::need(arguments.name, "name")?;
+                kept.rename(analysis.simulator_name(), &run, &name)?;
+            }
+        }
+        Ok(json!({}))
+    }
+
     /// The faults of the setup of each of `analyses` of `design`, or of what a live run reads of it.
     fn settings_faults(&self, mut design: Design, analyses: &[Analysis], live: bool) -> Result<Value, Refusal> {
         design.run.transient.live = live;
@@ -669,6 +701,7 @@ impl Application {
         let directory = Arguments::folder(arguments.directory, "directory")?;
         self.stop_runs(&directory)?;
         self.end_readings(&mut self.readings(), &directory);
+        KeptResults::of(&directory).let_go()?;
         // A live run is not kept as a result of the project.
         let folder = ResultFolder::base(&directory, ResultFolder::LIVE);
         match std::fs::remove_dir_all(&folder) {
@@ -823,7 +856,7 @@ impl Application {
     /// Starts a job on the saved design: a check, or with `run` the analysis it names or the settings are on.
     fn start(&self, directory: &Path, run: Option<Asked>) -> Result<Value, Refusal> {
         // A run takes the place of the one of the project that goes or is paused.
-        if run.is_some() {
+        if run.is_some_and(|asked| !asked.unless_same) {
             self.stop_runs(directory)?;
         }
         // Held until the job of a run is there, so that no reading starts in between.
@@ -872,6 +905,15 @@ impl Application {
             let generator = Generator::new(catalog).reading(&folder.directory);
             match RunPlan::of(&design, analysis, &source, &generator, columns) {
                 Ok(mut made) => {
+                    let asked_anew = run.is_some_and(|asked| asked.unless_same);
+                    let same = KeptResults::of(directory).same(&made.order, &made.recording.circuit);
+                    if let Some(same) = same.filter(|_| asked_anew && !live) {
+                        return Ok(json!({ "job": null, "analysis": made.order.analysis, "same": same }));
+                    }
+                    // Only now that a run is to be made does it take the place of the one that goes.
+                    if asked_anew {
+                        self.stop_runs(directory)?;
+                    }
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
                     context.live = live;

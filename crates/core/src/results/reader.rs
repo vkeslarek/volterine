@@ -13,6 +13,7 @@ use crate::generator::Generator;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::gathering::Run;
+use crate::results::kept::KeptResults;
 use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
 use crate::results::store::{Counts, ResultStore, Span};
 use crate::results::table::ResultTable;
@@ -79,6 +80,8 @@ pub struct ResultSummary {
     pub gone: Option<String>,
     /// Whether a later run of this analysis failed.
     pub superseded: bool,
+    /// The bytes its files take on the disk.
+    pub bytes: u64,
 }
 
 /// What a request for columns names.
@@ -172,6 +175,7 @@ impl ResultReader {
                     gone: Some(ResultReader::within(directory, &refusal.message)),
                     ..ResultSummary::default()
                 });
+                summary.bytes = KeptResults::bytes(&ResultFolder::numbered(directory, name, number));
                 if summary.gone.is_none() {
                     summary.stale = self.is_stale(&folder, analysis, design, catalog, &circuit);
                 }
@@ -254,6 +258,7 @@ impl ResultReader {
             stale: false,
             gone: None,
             superseded: manifest.superseded,
+            bytes: 0,
         })
     }
 
