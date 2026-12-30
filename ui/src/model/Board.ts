@@ -6,11 +6,12 @@
 
 import { Curves, type CurveName } from "./Curve";
 import { Plot, type Cursor, type PlotState } from "./Plot";
+import type { ScopeSettings } from "./Scope";
 import type { ResultAnalysis } from "./ResultAnswers";
 import { ANALYSIS_TITLES } from "./RunWords";
 
 /** The kinds of plot; logic tracks will be one more. */
-export const PLOT_KINDS = ["curves", "histogram", "scatter", "reflection"] as const;
+export const PLOT_KINDS = ["curves", "histogram", "scatter", "reflection", "scope"] as const;
 
 /** One kind of plot. */
 export type PlotKind = (typeof PLOT_KINDS)[number];
@@ -38,6 +39,8 @@ export interface Card extends PlotState {
   readonly linked: boolean;
   /** How many bins a histogram has. */
   readonly bins: number;
+  /** What a scope is set to; absent for one just opened and for the other kinds. */
+  readonly scope?: ScopeSettings | undefined;
   /** The chart of a reflection. */
   readonly chart: (typeof CHARTS)[number];
 }
@@ -75,7 +78,13 @@ export const LIMITS = { width: 3, height: 4, rows: 24 } as const;
 const ADDED = { width: 6, height: 7 } as const;
 
 /** How many curves each kind of plot holds: a new one beyond takes the place of the oldest. */
-const CAPACITY: Readonly<Record<PlotKind, number>> = { curves: Infinity, histogram: 1, scatter: 2, reflection: 0 };
+const CAPACITY: Readonly<Record<PlotKind, number>> = {
+  curves: Infinity,
+  histogram: 1,
+  scatter: 2,
+  reflection: 0,
+  scope: 8,
+};
 
 /** The fields of a plot that linked plots share. */
 const SHARED = ["x", "logarithmicX", "a", "b"] as const;
@@ -491,7 +500,8 @@ export class Board {
     plot: PlotState,
     width: number,
   ): Card {
-    const place = Board.free(board.cards, width, ADDED.height);
+    // A scope takes the whole width: its controls stand in a line over and under its screen.
+    const place = Board.free(board.cards, kind === "scope" ? COLUMNS : width, ADDED.height);
     const card: Card = { ...plot, id, analysis, kind, title: "", place, linked: true, bins: 40, chart: "smith" };
     const other = board.cards.find((each) => each.linked && each.analysis === analysis);
     return other === undefined ? card : Board.following(card, other);

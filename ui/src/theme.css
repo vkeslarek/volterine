@@ -2983,3 +2983,61 @@ rect.mark.terminal {
 .run-clock {
   white-space: nowrap;
 }
+
+.scope {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: 0;
+  min-width: 0;
+}
+
+.scope-tools,
+.scope-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.scope-steps,
+.scope-channel {
+  display: inline-flex;
+  gap: var(--s1, 4px);
+  align-items: center;
+}
+
+.scope-tools select {
+  width: auto;
+}
+
+.scope-screen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid currentcolor;
+}
+
+.scope-screen line,
+.scope-screen path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.scope-screen .grid {
+  stroke: currentcolor;
+  opacity: 0.2;
+}
+
+.scope-screen .trace {
+  stroke-width: 1.5px;
+}
+
+.scope-screen .level {
+  stroke: currentcolor;
+  stroke-dasharray: 4 4;
+  stroke-width: 6px;
+  opacity: 0.35;
+  cursor: ns-resize;
+}

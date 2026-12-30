@@ -4,6 +4,8 @@ import { PlotTools, type PlotTool } from "./PlotTool";
 import type { Toward } from "./Stepping";
 import { Traces, type Trace } from "../plot/Trace";
 import type { Backend } from "./Backend";
+import type { Measured } from "./Scope";
+import type { Range } from "../plot/AxisScale";
 import { Board, type BoardState, type Card, type PlotKind } from "./Board";
 import type { Answered } from "./Computed";
 import { Connectivity } from "./Connectivity";
@@ -456,6 +458,56 @@ export class Results {
     const request = { directory, analysis: summary.analysis, run: summary.run, columns, bins, ...range };
     const ask = async () => Statistical.read(await this.backend.call("statistics", request));
     return this.counting.take(plot, () => this.read(directory, summary, ["statistics", request], ask));
+  }
+
+  /** The traces of the columns of a scope's screen, in `pixels` columns of pixels. */
+  public async traces(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+    span: Range,
+    pixels: number,
+  ): Promise<Trace[]> {
+    const linear = { from: span.from, to: span.to, logarithmic: false };
+    const asked = { directory, analysis: summary.analysis, run: summary.run, columns, ...linear, pixels };
+    return Traces.read(await this.backend.bytes("window", asked), columns.length, linear);
+  }
+
+  /** The last instant of the crossing `asked` for; none when there is none. */
+  public async trigger(
+    directory: string,
+    summary: ResultSummary,
+    asked: { column: number; level: number; slope: string; before: number; since: number },
+  ): Promise<number | undefined> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, ...asked };
+    const answer = await this.backend.call("scope_trigger", request);
+    return answer.isEmpty() ? undefined : answer.number();
+  }
+
+  /** What the last rows of `columns` hold, the first being the trigger's. */
+  public async auto(directory: string, summary: ResultSummary, columns: readonly number[]): Promise<Measured> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns };
+    const answer = await this.backend.call("scope_auto", request);
+    const span = (each: Json): [number, number] => {
+      const [least = 0, greatest = 0] = each.list((end) => end.number());
+      return [least, greatest];
+    };
+    return {
+      spans: answer.field("spans").list((each) => (each.isEmpty() ? undefined : span(each))),
+      period: answer.field("period").optional((period) => period.number()),
+    };
+  }
+
+  /** Opens a scope on the curve of the selected element, over the transient. */
+  public scopeSelected(): void {
+    const key = Results.plottable(this.store.get());
+    const sheet = this.store.sheet();
+    const summary = Results.shown(this.store.tab());
+    if (key === undefined || sheet === undefined || summary === undefined) {
+      return;
+    }
+    this.arrange((board) => Board.added(board, summary.analysis, "scope", Plot.of([])));
+    this.plotElement(sheet, key);
   }
 
   /** The values of `columns` at `at`. */

@@ -1,6 +1,9 @@
 //! The fast mode with a real pointer: a transient is run precisely, then fast; its result is marked, says what it did
 //! not check, shows its first short pulse, and is run precisely once without moving the switch.
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { Bench } from "./Bench";
@@ -84,5 +87,42 @@ describe("a fast run", () => {
       .toSatisfy(([now, before]: string[]) => now?.startsWith("paused at") === true && now !== before);
     await press("Stop");
     await bench.results.getByText(/Stopped at .*: what came is kept/).waitFor();
+  });
+
+  it("runs until Stop with a scope worked while it goes", async () => {
+    await bench.newProject("endless");
+    await bench.lowPass("Sine voltage");
+    await bench.page.keyboard.press("F5");
+    await bench.page.getByRole("radio", { name: "Transient" }).click();
+    const dialog = bench.page.getByRole("dialog");
+    await dialog.getByLabel("until I press Stop").check();
+    await dialog.getByRole("button", { name: "Run", exact: true }).click();
+    const press = (name: string) => bench.results.getByRole("button", { name, exact: true }).click();
+    const clock = bench.results.getByLabel("Simulated time");
+    await clock.filter({ hasText: "kept from" }).waitFor({ timeout: 60_000 });
+    await press("Add plot");
+    await press("Scope");
+    const screen = bench.results.getByRole("img", { name: "Scope screen" });
+    const said = bench.results.locator(".scope-said");
+    const from = async () => Number(await screen.getAttribute("data-from"));
+    // Set by itself, it triggers and goes with the run.
+    await expect.poll(() => said.innerText()).toContain("trigger at");
+    const before = await from();
+    await expect.poll(from).toBeGreaterThan(before);
+    await press("More time per division");
+    await press("Auto-set");
+    await press("Hold");
+    await expect.poll(() => said.innerText()).toContain("trigger at");
+    const held = await from();
+    const at = await clock.innerText();
+    await expect.poll(() => clock.innerText()).not.toBe(at);
+    expect(await from()).toBe(held);
+    // Held until the run drops its rows, it says so; let go, it is on the run again.
+    await expect.poll(() => said.innerText(), { timeout: 60_000 }).toContain("no longer kept");
+    await press("Run");
+    await expect.poll(from).toBeGreaterThan(held);
+    await press("Stop");
+    await bench.results.getByText(/Stopped at .*: what came is kept/).waitFor();
+    await bench.page.screenshot({ path: join(tmpdir(), "volterine-scope.png") });
   });
 });

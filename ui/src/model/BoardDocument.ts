@@ -5,6 +5,7 @@ import { Board, CHARTS, PLOT_KINDS, type BoardState, type Card } from "./Board";
 import type { Curve, CurveName, Subject } from "./Curve";
 import { Json, ShapeError } from "./Json";
 import { NUMBER_FORMS } from "./Levels";
+import { SLOPES, type ScopeSettings } from "./Scope";
 import type { Asked, Measure } from "./Measures";
 import type { Cursor, Marker } from "./Plot";
 import { RESULT_ANALYSES } from "./ResultAnswers";
@@ -65,6 +66,7 @@ export class BoardDocument {
       linked: json.field("linked").boolean(),
       bins: json.field("bins").number(),
       chart: json.field("chart").choice(CHARTS),
+      scope: json.field("scope").optional((scope) => BoardDocument.scope(scope)),
       curves: json.field("curves").list((curve) => BoardDocument.curve(curve)),
       x: json.field("x").optional((range) => BoardDocument.range(range)),
       y: json.field("y").record((range) => BoardDocument.range(range)),
@@ -81,6 +83,27 @@ export class BoardDocument {
       measures: json.field("measures").list((measure) => BoardDocument.measure(measure)),
       wrapped: json.field("wrapped").boolean(),
       table: json.field("table").boolean(),
+    };
+  }
+
+  /** What a scope is set to. */
+  private static scope(json: Json): ScopeSettings {
+    const number = (value: Json) => value.number();
+    return {
+      per: json.field("per").optional(number),
+      channels: json.field("channels").record((channel) => ({
+        per: channel.field("per").number(),
+        at: channel.field("at").number(),
+      })),
+      source: json.field("source").optional((value) => value.text()),
+      slope: json.field("slope").choice(SLOPES),
+      level: json.field("level").number(),
+      held: json.field("held").optional((held) => ({
+        from: held.field("from").number(),
+        to: held.field("to").number(),
+        fired: held.field("fired").optional(number),
+      })),
+      single: json.field("single").boolean(),
     };
   }
 
