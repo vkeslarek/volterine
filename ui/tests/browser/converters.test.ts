@@ -44,14 +44,14 @@ describe("a buck stage", () => {
     await bench.page.keyboard.press("Enter");
     await bench.page.keyboard.press("Escape");
     await bench.place("Capacitor", 37, 2, 1);
-    await bench.place("Resistor", 43, 2, 1);
-    await Pointer.wire([37, -1], [43, -1]);
+    await bench.place("Resistor", 41, 2, 1);
+    await Pointer.wire([37, -1], [41, -1]);
     await bench.page.keyboard.press("g");
     await bench.click(37, 8);
-    await bench.click(43, 8);
+    await bench.click(41, 8);
     await bench.page.keyboard.press("Escape");
     await Pointer.wire([37, 5], [37, 8]);
-    await Pointer.wire([43, 5], [43, 8]);
+    await Pointer.wire([41, 5], [41, 8]);
 
     await bench.click(0, 0);
     await bench.enter(bench.field("Value"), "0.4");
