@@ -45,11 +45,16 @@ export class Runner {
     if (this.store.tab() === undefined) {
       return;
     }
-    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, notice: undefined });
+    this.store.set({ dialog: { kind: "run" }, forms: [], step: undefined, stimulus: undefined, notice: undefined });
     await this.forms();
     await this.projects.attempt(async () => {
       this.store.set({ advice: Answers.advice(await this.backend.call("toolchain", {})) });
     });
+  }
+
+  /** Fills the forms again, after the dialog changed the drawing itself. */
+  public refill(): void {
+    void this.forms();
   }
 
   /** Changes the settings; they are part of the design and not a step of its history. */
@@ -70,7 +75,7 @@ export class Runner {
       const answer = await this.backend.call("analysis_forms", { design: tab.design });
       // The answer of a drawing that changed since is left to the one asked for it.
       if (this.store.tab()?.design === tab.design) {
-        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer) });
+        this.store.set({ forms: Forms.read(answer), step: Forms.step(answer), stimulus: Forms.stimulus(answer) });
       }
     });
   }
@@ -129,7 +134,7 @@ export class Runner {
     const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
     const failed: Issue[] = [];
     let elapsed = 0;
-    this.store.update({ found: undefined }, directory);
+    this.store.update({ found: undefined, judged: true }, directory);
     for (const [place, analysis] of queue.entries()) {
       const status = await this.one(directory, command, analysis, place === 0);
       // Replaced by another run, or refused as a whole: the rest is not done.
@@ -256,7 +261,9 @@ export class Runner {
       if (run?.job !== job) {
         return undefined;
       }
-      this.store.set({ run: { ...run, status } });
+      const { elapsed, share } = status;
+      const since = run.since ?? (share === undefined ? undefined : { elapsed, share });
+      this.store.set({ run: { ...run, status, since } });
       // A run refused before it began has no analysis, and still marks the operating point as followed by a failure.
       if (run.analysis !== undefined || status.state === "failed") {
         await this.results.refresh(directory);

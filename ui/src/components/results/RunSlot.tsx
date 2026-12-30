@@ -2,6 +2,7 @@ import { Square } from "lucide-react";
 
 import { useStudio, useView } from "../../hooks/useStudio";
 import type { ResultSummary } from "../../model/ResultAnswers";
+import { RunWords } from "../../model/RunWords";
 import { States } from "../../model/State";
 import { RunAgain } from "./RunAgain";
 
@@ -19,6 +20,7 @@ export function RunSlot(props: { summary: ResultSummary | undefined }) {
       {run !== undefined && States.busy(run) ? (
         <>
           <progress value={run.status?.share} aria-label="Progress" />
+          <span className="run-share">{RunWords.progress(run)}</span>
           <button type="button" onClick={() => void studio.runner.cancel()}>
             <Square size={13} /> Cancel
           </button>

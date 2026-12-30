@@ -2,11 +2,11 @@ import { useBoardView } from "../../hooks/useBoardView";
 import { useView } from "../../hooks/useStudio";
 import { Board } from "../../model/Board";
 import { Results } from "../../model/Results";
-import type { Tab } from "../../model/State";
+import type { Drawn } from "../../model/State";
 import { PlotCard } from "./PlotCard";
 
 /** The plots on twelve columns: under the sheet those of the analysis in view, over the whole window all of them. */
-export function BoardGrid(props: { tab: Tab }) {
+export function BoardGrid(props: { tab: Drawn }) {
   const full = useView((state) => state.results.full);
   const { tab } = props;
   const { board, list, shown } = tab.results;

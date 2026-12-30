@@ -1,11 +1,12 @@
+import { memo } from "react";
+
 import { useValues } from "../hooks/useValues";
 import type { Sheet } from "../model/Sheet";
-import { LEAST_ZOOM } from "../model/SheetValues";
 
 /** The values of the operating point written on the sheet. */
-export function ValueMarks(props: { sheet: Sheet; zoom: number }) {
+export const ValueMarks = memo(function ValueMarks(props: { sheet: Sheet; shown: boolean }) {
   const written = useValues(props.sheet);
-  if (props.zoom < LEAST_ZOOM) {
+  if (!props.shown) {
     return null;
   }
   return (
@@ -25,4 +26,4 @@ export function ValueMarks(props: { sheet: Sheet; zoom: number }) {
       )}
     </g>
   );
-}
+});

@@ -2,6 +2,7 @@ import {
   useAnalysis,
   useKeyboard,
   useParentFolder,
+  useSession,
   useShelf,
   usePointerOutside,
   useStartUp,
@@ -28,6 +29,7 @@ export function App() {
   useValuesMemory();
   useParentFolder();
   useShelf();
+  useSession();
   usePointerOutside();
   const full = useView((state) => state.results.full && Results.visible(state));
   return (

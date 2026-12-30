@@ -1,15 +1,15 @@
 import { useStudio, useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { Operating } from "../model/Operating";
 import { Results } from "../model/Results";
 import { Sheet } from "../model/Sheet";
 import { SourcesAtStart } from "../model/SourcesAtStart";
-import { States } from "../model/State";
 
 /** That an operating point takes each source at time 0, and what follows when that is nothing. */
 export function SourcesLine() {
   const studio = useStudio();
   const catalog = useView((state) => state.catalog);
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   if (catalog === undefined || tab === undefined) {
     return null;
   }

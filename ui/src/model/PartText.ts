@@ -130,7 +130,7 @@ export class PartText {
     return 0;
   }
 
-  /** Lays every part's lines, then moves to the left those that a wire runs over. */
+  /** Lays every part's lines, clear of pins, of grounds and labels and of the lines laid before, then moves to the left those that a wire runs over. */
   private static lay(sheet: Sheet): Map<string, Lines> {
     const { catalog, design } = sheet;
     const wires = new Cover();
@@ -140,16 +140,24 @@ export class PartText {
       wires.add(box);
       drawn.add(box);
     }
-    for (const box of [
+    const marks = [
       ...design.grounds.map((ground) => sheet.groundExtent(ground)),
       ...design.labels.map((label) => sheet.labelExtent(label)),
-    ]) {
-      drawn.add(box);
-    }
+    ];
     const pins = PartText.pins(design.components, catalog);
-    const laid = new Map(
-      design.components.map((each) => [each.id, PartText.of(each, catalog, false, undefined, pins)]),
-    );
+    const taken = PartText.pins(design.components, catalog);
+    for (const box of marks) {
+      drawn.add(box);
+      taken.add(box);
+    }
+    const laid = new Map<string, Lines>();
+    for (const component of design.components) {
+      const lines = PartText.of(component, catalog, false, undefined, taken);
+      laid.set(component.id, lines);
+      PartText.boxes(lines).forEach((box) => {
+        taken.add(box);
+      });
+    }
     for (const component of design.components) {
       drawn.add(catalog.bounds(component));
       PartText.boxes(laid.get(component.id)).forEach((box) => {

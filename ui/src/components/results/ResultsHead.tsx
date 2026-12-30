@@ -3,14 +3,14 @@ import { Maximize2, Minimize2, X } from "lucide-react";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { ANALYSIS_TITLES, RunWords } from "../../model/RunWords";
 import { Results } from "../../model/Results";
-import type { Tab } from "../../model/State";
+import type { Drawn } from "../../model/State";
 import { BarButton } from "../BarButton";
 import { ResultNotes } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
 import { RunState } from "./RunState";
 
 /** The top line: the analyses, what the one in view holds, the run and its notes, and the buttons of the area. */
-export function ResultsHead(props: { tab: Tab }) {
+export function ResultsHead(props: { tab: Drawn }) {
   const studio = useStudio();
   const full = useView((state) => state.results.full);
   const quiet = useView((state) => state.run?.directory === state.active && RunWords.quiet(state.run));

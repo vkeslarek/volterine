@@ -11,6 +11,7 @@ import { Fields } from "../../src/model/Fields";
 import { Subjects } from "../../src/model/Subjects";
 import { Plot } from "../../src/model/Plot";
 import { Measures } from "../../src/model/Measures";
+import { OverlayMarks } from "../../src/model/Overlay";
 import { Legend } from "../../src/model/Legend";
 import { PlotGestures } from "../../src/model/PlotGestures";
 import { PlotLayout } from "../../src/model/PlotLayout";
@@ -25,6 +26,7 @@ import { Keys } from "../../src/model/Keys";
 import { States } from "../../src/model/State";
 import { Studio } from "../../src/model/Studio";
 import { Results as Shown } from "../../src/model/Results";
+import { RunWords } from "../../src/model/RunWords";
 import { Raster } from "../../src/plot/Raster";
 import { Traces, type Columns } from "../../src/plot/Trace";
 import { Bench as ModelBench } from "./support";
@@ -121,6 +123,34 @@ describe("the raster", () => {
     raster.fill(spike(4321, 10_000), new AxisScale({ from: 0, to: 1 }), new AxisScale({ from: 0, to: 1 }), 7, 1);
     const tops = Array.from({ length: 100 }, (_, pixel) => (raster.pixels[pixel] === 7 ? pixel : -1));
     expect(tops.filter((pixel) => pixel >= 0)).toEqual([43]);
+    // The pane is kept for the next drawing: what it says it drew is all there is to empty.
+    const [first, rows] = raster.drawn();
+    const inside = raster.pixels.subarray(first * 100, (first + rows) * 100);
+    expect(inside.filter((pixel) => pixel === 7).length).toBe(raster.pixels.filter((pixel) => pixel === 7).length);
+    raster.clear();
+    expect([raster.drawn(), raster.pixels.some((pixel) => pixel !== 0)]).toEqual([[0, 0], false]);
+  });
+
+  it("on a logarithmic axis runs to the foot where a curve goes below zero, and stands on no edge out of view", () => {
+    const level = (low: number, high: number): Columns => ({
+      ...spike(0, 4),
+      least: new Float64Array(4).fill(low),
+      greatest: new Float64Array(4).fill(high),
+    });
+    const across = new AxisScale({ from: 0, to: 1 });
+    const decades = new AxisScale({ from: 1, to: 100 }, true);
+    const raster = new Raster(4, 11);
+    raster.fill(level(-10, 10), across, decades, 7, 1);
+    expect([raster.drawn(), raster.pixels.filter((pixel) => pixel === 7).length]).toEqual([[5, 6], 24]);
+    raster.clear();
+    for (const [low, high] of [
+      [1e3, 1e4],
+      [-2, -1],
+      [0.01, 0.1],
+    ] as const) {
+      raster.fill(level(low, high), across, decades, 7, 1);
+    }
+    expect([raster.drawn(), raster.pixels.some((pixel) => pixel !== 0)]).toEqual([[0, 0], false]);
   });
 
   it("reaches only what is in view", () => {
@@ -506,6 +536,10 @@ describe("a plot under the pointer", () => {
       ["cursor", "cursor", "put"],
       ["box", "box", "box"],
     ]);
+    // Its name goes a line under the cursor's, so that both are read.
+    const marked = { ...held, markers: [{ name: "M1", at: 0.5, curve }] };
+    const names = OverlayMarks.of(marked, frames, panes, new Map(), new Map()).map((mark) => mark.nameAt - mark.top);
+    expect(names).toEqual([12, 25]);
   });
 });
 
@@ -540,5 +574,25 @@ describe("an operating point", () => {
     expect(names("value", false)).toEqual(["n10", "n2"]);
     expect(names("value", true)).toEqual(["n2", "n10"]);
     expect(ReadingsOrder.pressed({ by: "name", falling: false }, "name")).toEqual({ by: "name", falling: true });
+  });
+});
+
+describe("a run under way", () => {
+  it("says its share and the time left, and that it compiles only while it does", () => {
+    const at = (share: number | undefined, elapsed: number, stage = "running") => ({
+      directory: "/p",
+      checking: false,
+      analysis: undefined,
+      job: 1,
+      status: { state: "running" as const, stage, elapsed, share, issues: [] },
+      since: { elapsed: 30, share: 0 },
+    });
+    const runs = [at(undefined, 9, "compiling"), at(0, 30), at(0.1, 40), at(0.9, 120)];
+    expect(runs.map((run) => [RunWords.progress(run), RunWords.compiling(run)])).toEqual([
+      [undefined, true],
+      ["0 %", false],
+      ["10 %, 2 min left", false],
+      ["90 %, 10 s left", false],
+    ]);
   });
 });

@@ -1,19 +1,26 @@
+import { HintLine } from "./HintLine";
+import { ZoomControl } from "./ZoomControl";
 import { CircleAlert, CircleCheck } from "lucide-react";
 
 import { useStudio, useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
+import { Problems } from "../model/Problems";
 import { States } from "../model/State";
+import { PROBLEMS_LIST } from "./Overview";
 
 /** Problems of the drawing, the grid point under the pointer and the zoom. */
 export function StatusBar() {
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
+  const zoom = useView((state) => States.active(state)?.viewport.zoom);
   const pointer = useView((state) => state.pointer);
   const notice = useView((state) => state.notice);
   const running = useView((state) => (States.busy(state.run) ? state.run?.directory : undefined));
   const open = useView((state) => state.results.open);
   const problems = tab === undefined ? [] : States.problems(tab);
   const [first] = problems;
-  const count = problems.length;
+  const count = Problems.places(problems);
+  const quiet = tab === undefined || !Problems.judged(tab);
   return (
     <footer className="status">
       {notice === undefined ? null : (
@@ -31,10 +38,15 @@ export function StatusBar() {
       {tab === undefined || notice !== undefined ? null : (
         <button
           type="button"
-          className={first === undefined ? "problems" : "problems some"}
+          className={first === undefined || quiet ? "problems" : "problems some"}
+          title={first === undefined ? undefined : "Show the list"}
           onClick={() => {
-            if (first?.element !== undefined) {
-              studio.editing.reveal(first.element);
+            if (first !== undefined) {
+              // With nothing chosen the panel at the right lists them all, with what would mend each.
+              studio.editing.select([]);
+              requestAnimationFrame(() => {
+                document.getElementById(PROBLEMS_LIST)?.scrollIntoView({ block: "nearest" });
+              });
             }
           }}
         >
@@ -42,6 +54,7 @@ export function StatusBar() {
           {first === undefined ? "No problems" : `${String(count)} problem${count > 1 ? "s" : ""}: ${first.message}`}
         </button>
       )}
+      <HintLine />
       <span className="spring" />
       {running === undefined ? null : (
         <button
@@ -72,7 +85,7 @@ export function StatusBar() {
           x {pointer[0]} y {pointer[1]}
         </span>
       )}
-      {tab === undefined ? null : <span className="mono">{Math.round(tab.viewport.zoom * 100)} %</span>}
+      {zoom === undefined ? null : <ZoomControl zoom={zoom} />}
     </footer>
   );
 }

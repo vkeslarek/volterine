@@ -26,14 +26,21 @@ struct Settings<'design> {
 }
 
 impl Settings<'_> {
-    /// The number of the setting `name` typed as `text`.
-    fn number(&mut self, text: &str, name: &str) -> Option<f64> {
+    /// The number of the setting `name`, in `unit`, typed as `text`.
+    fn number(&mut self, text: &str, name: &str, unit: &str) -> Option<f64> {
         let value = Quantity::read(text).map(|quantity| quantity.value());
-        if value.is_none() {
-            let message = format!("Run setting `{name}`: `{text}` is not a number");
-            self.issues.push(Issue::sheet(message));
+        let why = match value {
+            None => Some("is not a number".to_string()),
+            Some(_) => Quantity::misfit(text, unit).map(|why| format!("is not taken: {why}")),
+        };
+        match why {
+            Some(why) => {
+                let message = format!("Run setting `{name}`: `{text}` {why}");
+                self.issues.push(Issue::sheet(message));
+                None
+            }
+            None => value,
         }
-        value
     }
 
     /// The order of `analysis`, its signals left out.
@@ -41,7 +48,7 @@ impl Settings<'_> {
         let settings = &self.design.run;
         let mut order = RunOrder {
             analysis: analysis.simulator_name().to_string(),
-            temperature: self.number(&settings.temperature, "temperature"),
+            temperature: self.number(&settings.temperature, "temperature", "°C"),
             ..RunOrder::default()
         };
         match analysis {
@@ -53,9 +60,9 @@ impl Settings<'_> {
             | Analysis::Sens
             | Analysis::Pss => {}
             Analysis::Transient => {
-                order.stop = self.number(&settings.transient.stop, "stop");
+                order.stop = self.number(&settings.transient.stop, "stop", "s");
                 if !settings.transient.max_step.trim().is_empty() {
-                    order.max_step = self.number(&settings.transient.max_step, "largest step");
+                    order.max_step = self.number(&settings.transient.max_step, "largest step", "s");
                 } else if let Some(span) = order.stop {
                     let automatic = TimeStep::of(self.design, catalog, span);
                     order.max_step = automatic.step;
@@ -63,16 +70,16 @@ impl Settings<'_> {
                 }
             }
             Analysis::Ac => {
-                order.from = self.number(&settings.ac.from, "from");
-                order.to = self.number(&settings.ac.to, "to");
+                order.from = self.number(&settings.ac.from, "from", "Hz");
+                order.to = self.number(&settings.ac.to, "to", "Hz");
                 order.per_decade = self
-                    .number(&settings.ac.per_decade, "points per decade")
+                    .number(&settings.ac.per_decade, "points per decade", "")
                     .map(RunPlan::count);
             }
             Analysis::Dc => {
-                order.from = self.number(&settings.dc.from, "from");
-                order.to = self.number(&settings.dc.to, "to");
-                order.step = self.number(&settings.dc.step, "step");
+                order.from = self.number(&settings.dc.from, "from", "V or A");
+                order.to = self.number(&settings.dc.to, "to", "V or A");
+                order.step = self.number(&settings.dc.step, "step", "V or A");
                 order.sweep = RunPlan::sweep(self.design, catalog);
                 if order.sweep.is_none() {
                     self.issues.push(Issue::sheet("A DC sweep needs a source to sweep"));

@@ -6,7 +6,7 @@
 
 import type { Edits } from "./Edits";
 import type { Store } from "./Store";
-import type { Tab } from "./State";
+import type { Tab, Drawn } from "./State";
 import type { Filed, Place, Reading, Rows, TableFiles } from "./TableFiles";
 
 /** A table of one component. */
@@ -72,7 +72,7 @@ export class TableEntry {
   }
 
   /** What is held of the table `owned`, by its key. */
-  public static of(tab: Tab | undefined, owned: Owned): (readonly [string, Held])[] {
+  public static of(tab: Drawn | undefined, owned: Owned): (readonly [string, Held])[] {
     return Object.entries(tab?.held ?? {}).filter(([key]) => key.startsWith(TableEntry.prefix(owned)));
   }
 

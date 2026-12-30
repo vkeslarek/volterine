@@ -263,8 +263,14 @@ describe("the hand on the sheet", () => {
     await bench.open("light", 960, 640);
     await bench.newProject("small");
     await bench.part("Resistor").click();
-    const hint = bench.page.locator(".hint-line");
+    const hint = bench.page.locator(".status .hint-line");
     expect((await hint.boundingBox())?.height).toBeLessThan(30);
+    // Nothing is written over the drawing, and the zoom is pressed in the status bar.
+    expect(await bench.page.locator(".sheet .hint-line").count()).toBe(0);
+    const zoom = bench.page.getByRole("group", { name: "Zoom" });
+    const before = await zoom.innerText();
+    await zoom.getByRole("button", { name: "Zoom in" }).click();
+    expect(await zoom.innerText()).not.toBe(before);
     await bench.page.screenshot({ path: join(tmpdir(), "volterine-small.png") });
   });
 

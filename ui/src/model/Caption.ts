@@ -1,11 +1,9 @@
 /** The text under a component's name: the values that matter most, with their units. */
 
+import { Quantity } from "./Quantity";
 import type { Catalog } from "./Catalog";
 import type { Box, Point } from "./Geometry";
 import type { Component, Params } from "./Design";
-
-/** A value's number and its SPICE suffix. */
-const VALUE = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)([TGMkmunpfa])?$/;
 
 /** Where the name of a component is written, and whether the values under it go below the part. */
 export interface NamePlace {
@@ -64,7 +62,7 @@ export class Caption {
     const holes = /\{(\w+)(\??):([^}]*)\}/g;
     const left = [...phrase.matchAll(holes)].some(([, name = "", needed]) => {
       const text = params[name];
-      return text === undefined || (needed === "?" && Number(VALUE.exec(text)?.[1]) === 0);
+      return text === undefined || (needed === "?" && Quantity.read(text) === 0);
     });
     if (left) {
       return [];
@@ -78,10 +76,13 @@ export class Caption {
 
   /** `1k` in ohms as `1 kΩ`; a value without a unit, or that is no number, stays as written. */
   public static value(text: string, unit: string): string {
-    const [, number, suffix = ""] = VALUE.exec(text) ?? [];
     if (unit === "") {
       return text;
     }
-    return number === undefined ? `${text} ${unit}` : `${number} ${suffix === "u" ? "µ" : suffix}${unit}`;
+    const spelled = Quantity.spelled(text);
+    if (spelled === undefined) {
+      return `${text} ${unit}`;
+    }
+    return `${spelled.number} ${spelled.suffix === "u" ? "µ" : spelled.suffix}${unit}`;
   }
 }

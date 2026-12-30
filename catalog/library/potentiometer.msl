@@ -1,0 +1,16 @@
+//! The potentiometer of Volterine: a track of resistance that the wiper parts in two, each side a SPICE resistor, so
+//! that it has their noise and their temperature.
+
+use std::spice::passive::Resistor;
+
+/// A track from `a` to `b`, parted at the wiper `w`.
+pub module Potentiometer(a: Electrical, w: Electrical, b: Electrical) {
+    /// Resistance of the whole track [ohm].
+    resistance: f64 = 10k where resistance > 0.0;
+    /// Where the wiper stands, from 0 at `a` to 1 at `b`.
+    position: f64 = 0.5 where position >= 0.0 && position <= 1.0;
+    /// The least resistance a side keeps, at an end of the track [ohm].
+    end_resistance: f64 = 0.1 where end_resistance > 0.0;
+    let upper = Resistor(a, w) { r: (resistance * position).max(end_resistance) };
+    let lower = Resistor(w, b) { r: (resistance * (1.0 - position)).max(end_resistance) };
+}

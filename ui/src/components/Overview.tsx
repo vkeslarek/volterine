@@ -1,12 +1,16 @@
-import { useStudio, useView } from "../hooks/useStudio";
+import { useStudio } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { Readout } from "../model/Readout";
 import { States } from "../model/State";
 import { Problem } from "./Problem";
 
+/** The id of the list of problems, which the footer brings into view. */
+export const PROBLEMS_LIST = "problems-list";
+
 /** With nothing selected: the project, its probes, nets and problems. */
 export function Overview() {
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const sheet = studio.store.sheet();
   const kinds = sheet === undefined ? new Map<string, string>() : Readout.probes(sheet);
   if (tab === undefined) {
@@ -34,7 +38,7 @@ export function Overview() {
         </section>
       )}
       {States.problems(tab).length === 0 ? null : (
-        <section>
+        <section id={PROBLEMS_LIST}>
           <h3>Problems</h3>
           {States.problems(tab).map((issue, place) => (
             <Problem key={place} issue={issue} />

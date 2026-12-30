@@ -665,3 +665,24 @@ fn no_name_of_a_carried_module_is_taken_from_the_drawing() {
         assert_eq!(Piperine::check(Path::new(&ran.directory)).err(), None, "{kind}");
     }
 }
+
+#[test]
+fn a_potentiometer_divides_by_where_its_wiper_stands() {
+    for position in [0.0, 0.25, 1.0] {
+        let drawing = Drawing::new()
+            .part("V1", "voltage-ac", [0, 0])
+            .part("R1", "potentiometer", [10, 0])
+            .set("R1", "position", &position.to_string())
+            .part("RL", "resistor", [20, 0])
+            .set("RL", "r", "1k")
+            .net("a", &["V1.p", "R1.a"])
+            .net("w", &["R1.w", "RL.p"])
+            .net("gnd", &["V1.n", "R1.b", "RL.n"])
+            .voltage("wiper", "R1.w");
+        let result = Ran::of(&Circuit::sweep(drawing)).result();
+        // 10 kΩ, of which each side keeps 0.1 Ω at least.
+        let [upper, lower] = [position, 1.0 - position].map(|share: f64| (1e4 * share).max(0.1));
+        let loaded = lower * 1e3 / (lower + 1e3);
+        Ran::follows(&result, "wiper", |_| Phasor::new(loaded / (upper + loaded), 0.0));
+    }
+}

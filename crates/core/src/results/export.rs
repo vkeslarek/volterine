@@ -124,7 +124,7 @@ impl Export {
                     }
                     held = now;
                 }
-                write!(target, "{at:e}").map_err(failed)?;
+                write!(target, "{}", Export::number(at)).map_err(failed)?;
                 for (column, ((_, states, bits), asked)) in chunks[1..].iter().zip(taken.iter().zip(&query.columns)) {
                     target.write_all(b",").map_err(failed)?;
                     let value = column[place];
@@ -139,7 +139,7 @@ impl Export {
                     if asked.whole {
                         write!(target, "{value:.0}").map_err(failed)?;
                     } else {
-                        write!(target, "{value:e}").map_err(failed)?;
+                        write!(target, "{}", Export::number(value)).map_err(failed)?;
                     }
                 }
                 target.write_all(b"\n").map_err(failed)?;
@@ -155,6 +155,15 @@ impl Export {
     pub fn csv_file(query: &ExportQuery, path: &Path) -> Result<usize, Refusal> {
         let file = File::create(path).map_err(|error| Refusal::file(path, &error))?;
         Export::csv(query, &mut BufWriter::new(file))
+    }
+
+    /// `value` in the fewest signs that read back as it: with a power of ten only where that is the shorter way.
+    fn number(value: f64) -> String {
+        let [plain, powered] = [format!("{value}"), format!("{value:e}")];
+        match powered.len() < plain.len() {
+            true => powered,
+            false => plain,
+        }
     }
 
     /// The file at `path` to be read from its start.

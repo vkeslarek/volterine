@@ -106,6 +106,11 @@ fn an_undriven_and_a_doubly_driven_net_are_faults_while_drawing() {
         "an output left open is no fault, and a logic sheet needs no ground"
     );
 
+    let counter = Drawing::new().part("U1", "counter", [0, 0]);
+    let said = Said::of(&counter);
+    let reset = "U1: terminal `R` (`reset`) is not connected: nothing drives it".to_string();
+    assert!(said.contains(&reset), "{said:?}");
+
     let double = Drawing::new()
         .part("H1", "logic-constant", [0, 0])
         .part("H2", "logic-constant", [20, 0])

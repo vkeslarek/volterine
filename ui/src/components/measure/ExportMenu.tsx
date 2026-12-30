@@ -14,6 +14,8 @@ export function ExportMenu(props: {
   summary: ResultSummary;
   plot: PlotState;
   directory: string;
+  /** The plot it takes, as the hint names it. */
+  of: string;
   /** The picture of the plot in light colours or as shown; none for a table. */
   scene?: (light: boolean) => Scene | undefined;
 }) {
@@ -38,7 +40,7 @@ export function ExportMenu(props: {
     const columns = Exporting.columns(plot, summary, subjects);
     const shown = PlotLayout.across(plot, summary);
     const range = visible && plot.x !== undefined ? ([shown.from, shown.to] as const) : undefined;
-    void studio.exporting.curves(props.directory, summary, columns, range);
+    void studio.exporting.curves(props.directory, summary, columns, range, visible);
   };
   return (
     <div className="export">
@@ -46,6 +48,7 @@ export function ExportMenu(props: {
         type="button"
         className="tool"
         aria-expanded={open}
+        title={`Export ${props.of}`}
         onClick={() => {
           setOpen(!open);
         }}

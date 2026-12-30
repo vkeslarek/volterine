@@ -39,19 +39,30 @@ export function Ghost(props: { sheet: Sheet; tool: Tool; at: Point }) {
       </g>
     );
   }
-  if (tool.kind === "ground") {
+  if (tool.kind === "ground" || tool.kind === "supply") {
+    // It stands on the open terminal it takes, ringed, before it is put down.
+    const caught = OpenPins.caught(sheet, at);
     const shape = catalog.symbol("ground");
+    const taken = caught === undefined ? null : <circle className="caught" cx={caught[0]} cy={caught[1]} r={0.45} />;
+    if (tool.kind === "supply") {
+      return (
+        <g className="ghost">
+          {taken}
+          <NetLabel catalog={catalog} label={{ name: tool.supply.label, at: caught ?? at }} state="" />
+        </g>
+      );
+    }
     return shape === undefined ? null : (
       <g className="ghost symbol">
-        <SymbolStrokes shape={shape} orientation={{ turn: 0, mirror: false }} at={at} />
+        {taken}
+        <SymbolStrokes shape={shape} orientation={{ turn: 0, mirror: false }} at={caught ?? at} />
       </g>
     );
   }
-  if (tool.kind === "supply" || tool.kind === "label") {
-    const name = tool.kind === "supply" ? tool.supply.label : sheet.nextLabel();
+  if (tool.kind === "label") {
     return (
       <g className="ghost">
-        <NetLabel catalog={catalog} label={{ name, at }} state="" />
+        <NetLabel catalog={catalog} label={{ name: sheet.nextLabel(), at }} state="" />
       </g>
     );
   }

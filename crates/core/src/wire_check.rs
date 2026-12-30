@@ -366,11 +366,12 @@ impl<'drawing> WireCheck<'drawing> {
         let alone = members.len() == 1 && group.wires.is_empty() && group.labels.is_empty();
         let message = if alone {
             format!(
-                "{}: terminal `{}` is not connected: nothing drives it",
-                first.component, first.port
+                "{}: terminal {} is not connected: nothing drives it",
+                first.component,
+                first.called()
             )
         } else {
-            let names: Vec<String> = members.iter().map(|each| format!("`{}`", each.id)).collect();
+            let names: Vec<String> = members.iter().map(|each| each.whole()).collect();
             format!("Nothing drives this net: {}", names.join(", "))
         };
         let mut issue = self.on_net(group, message);

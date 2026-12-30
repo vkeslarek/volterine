@@ -248,12 +248,24 @@ export class Subjects {
     return sheet?.design.labels.find((each) => Connectivity.of(sheet).netAt(each.at) === net)?.name;
   }
 
-  /** What a net is called: its label, else its first terminal; `gnd` for ground. */
+  /** The terminal of what drives the net of `terminals`, of those the drawing has. */
+  private driver(terminals: readonly string[]): string | undefined {
+    const { sheet } = this;
+    if (sheet === undefined) {
+      return undefined;
+    }
+    const found = sheet.design.components.flatMap((component) =>
+      sheet.catalog.terminals(component).filter((each) => sheet.catalog.gives(component, each)),
+    );
+    return terminals.find((id) => found.some((each) => each.id === (this.names.get(id) ?? id)));
+  }
+
+  /** What a net is called: its label, else the terminal that drives it, else its first one; `gnd` for ground. */
   private netName({ net, terminals }: Found): string | undefined {
     if (this.sheet !== undefined && Connectivity.of(this.sheet).isGround(net)) {
       return "gnd";
     }
-    const [first] = terminals;
+    const first = this.driver(terminals) ?? terminals[0];
     return this.labelOf(net) ?? (first === undefined ? undefined : (this.names.get(first) ?? first));
   }
 

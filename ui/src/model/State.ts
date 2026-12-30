@@ -6,7 +6,7 @@ import type { Held, Told } from "./TableEntry";
 import type { Issue, JobStatus } from "./Answers";
 import type { Catalog } from "./Catalog";
 import type { Fragment } from "./Clipboard";
-import type { AnalysisForm, LargestStep } from "./Forms";
+import type { AnalysisForm, Stimulus, LargestStep } from "./Forms";
 import type { Design } from "./Design";
 import type { Point } from "./Geometry";
 import type { Gesture } from "./Gesture";
@@ -60,6 +60,8 @@ export interface Tab {
   readonly held: Readonly<Record<string, Held>>;
   /** How the last paste into each table was read, which holds while the table is as it left it. */
   readonly told: Readonly<Record<string, Told>>;
+  /** Whether a run or a check was asked for since it was opened. */
+  readonly judged: boolean;
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
@@ -83,6 +85,8 @@ export interface Run {
   readonly analysis: ResultAnalysis | undefined;
   readonly job: number | undefined;
   readonly status: JobStatus | undefined;
+  /** The first share it told and when, from which what is left is worked out. */
+  readonly since?: { readonly elapsed: number; readonly share: number } | undefined;
   /** The analyses asked for with a cancelled one and not run. */
   readonly left?: readonly ResultAnalysis[];
 }
@@ -117,6 +121,8 @@ export interface State {
   readonly advice: readonly string[];
   /** The forms of the analyses of the catalog, of the drawing whose run dialog is open. */
   readonly forms: readonly AnalysisForm[];
+  /** What that drawing lacks for a small-signal analysis. */
+  readonly stimulus: Stimulus | undefined;
   /** The largest step of its transient while none is set. */
   readonly step: LargestStep | undefined;
   readonly theme: Theme;
@@ -124,6 +130,8 @@ export interface State {
   readonly values: ValuesShown;
   /** The favourites and the parts last placed. */
   readonly shelf: Shelf;
+  /** The folders of the projects opened last, the latest first. */
+  readonly recent: readonly string[];
   /** The folder the last project was made in. */
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
@@ -134,6 +142,9 @@ export interface State {
   readonly area: Point;
 }
 
+/** A tab but for where its sheet is looked at. */
+export type Drawn = Omit<Tab, "viewport">;
+
 /** Making and reading states. */
 export class States {
   /** The state at start. */
@@ -141,6 +152,7 @@ export class States {
     return {
       catalog: undefined,
       tabs: [],
+      recent: [],
       active: "",
       tool: TOOLS.select,
       dragging: false,
@@ -155,6 +167,7 @@ export class States {
       results: { open: false, full: false, height: 320 },
       advice: [],
       forms: [],
+      stimulus: undefined,
       step: undefined,
       theme,
       values: "off",
@@ -179,6 +192,7 @@ export class States {
       inTheWay: [],
       held: {},
       told: {},
+      judged: false,
       found: undefined,
       results: { list: [], shown: undefined, board, tools: {}, operating: undefined },
     };
@@ -190,12 +204,12 @@ export class States {
   }
 
   /** What the list of problems shows: what stood in the way of the save, what is not read, the faults of the drawing. */
-  public static problems(tab: Tab): readonly Issue[] {
+  public static problems(tab: Drawn): readonly Issue[] {
     return [...tab.inTheWay, ...States.unread(tab), ...tab.issues];
   }
 
   /** What was entered in the tables of the drawing and is not in it: refused, or waiting for a choice. */
-  public static unread(tab: Tab): readonly Issue[] {
+  public static unread(tab: Drawn): readonly Issue[] {
     return Object.values(tab.held).flatMap((held) => {
       const owner = tab.design.components.find(
         (each) => each.id === held.component && [each.model, each.waveform?.model].includes(held.model),

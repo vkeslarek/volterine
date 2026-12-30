@@ -103,7 +103,11 @@ fn each_fault_is_on_its_element() {
             .net("gnd", &["R1.n", "R2.n"])
     };
     let cases: [(Drawing, &str, &str); 7] = [
-        (base().set("R1", "r", "1meg"), "R1", "R1: `1meg` is not a value for `r`"),
+        (
+            base().set("R1", "r", "10 F"),
+            "R1",
+            "R1: `10 F` is not a value for `r`: a resistance is in Ω, not F",
+        ),
         (base().set("R1", "q", "3"), "R1", "R1: `Resistor` has no param `q`"),
         (
             base().voltage("on", "R1.p"),
@@ -304,4 +308,20 @@ digital for Top {
     );
     assert_eq!(Checked::faults(&chain, "gates"), Vec::<String>::new());
     assert_eq!(Checked::faults(&latch, "gates"), Vec::<String>::new());
+}
+
+#[test]
+fn a_signal_has_the_unit_its_part_declares() {
+    let drawing = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("M1", "dc-motor", [20, 0])
+        .part("K", "signal-constant", [40, 0])
+        .net("a", &["V1.p", "M1.plus"])
+        .net("gnd", &["V1.n", "M1.minus"])
+        .net("load", &["K.y", "M1.load"])
+        .voltage("speed", "M1.speed");
+    let source = Generator::new(Bench::catalog()).generate(&drawing.design, "motor");
+    let units =
+        [&source.probe_signals, &source.net_signals].map(|signals| signals.iter().any(|signal| signal.unit == "rad/s"));
+    assert_eq!(units, [true, true], "{:?}", source.issues);
 }

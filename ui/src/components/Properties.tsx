@@ -1,6 +1,6 @@
 import { useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { Sheet } from "../model/Sheet";
-import { States } from "../model/State";
 import { Overview } from "./Overview";
 import { PlotButton } from "./PlotButton";
 import { QuickBar } from "./QuickBar";
@@ -10,7 +10,7 @@ import { SupplyRow } from "./SupplyRow";
 /** The panel at the right. */
 export function Properties() {
   const catalog = useView((state) => state.catalog);
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const chosen = catalog !== undefined && tab !== undefined && tab.selection.size > 0;
   return (
     <aside className="properties" aria-label="Properties">

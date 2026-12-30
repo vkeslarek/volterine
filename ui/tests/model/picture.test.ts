@@ -22,7 +22,7 @@ describe("a picture taken out", () => {
         { name: "a<b & c", colour: "red" },
         { name: "bit(v(q8), 0)", colour: "blue" },
       ],
-      marks: [{ name: "A", x: 50, top: 0, bottom: 100 }],
+      marks: [{ name: "A", x: 50, top: 0, bottom: 100, nameAt: 12 }],
       notes: ["rms(a) = 1 V"],
       picture: {
         width: 120,

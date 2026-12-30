@@ -99,7 +99,7 @@ impl Evaluation<'_> {
         }
     }
 
-    /// The unit of a sum of `one` and `two`: a typed number takes that of the other.
+    /// The unit of a sum of `one` and `two`: a number that says none takes that of the other.
     fn common(one: &Value, two: &Value) -> Result<Unit, String> {
         if one.bare {
             Ok(two.unit)

@@ -16,6 +16,8 @@ export interface PaintedMark {
   readonly x: number;
   readonly top: number;
   readonly bottom: number;
+  /** The height its name is written at. */
+  readonly nameAt: number;
   /** Whether its name is written here; it is when nothing says otherwise. */
   readonly lettered?: boolean;
 }
@@ -119,10 +121,10 @@ export class VectorPainter {
 
   /** The cursors and markers. */
   private static marks({ marks, picture }: Scene): string[] {
-    return marks.flatMap(({ name, x, top, bottom, lettered }) => [
+    return marks.flatMap(({ name, x, top, bottom, nameAt, lettered }) => [
       `<line x1="${String(x)}" x2="${String(x)}" y1="${String(top)}" y2="${String(bottom)}" `,
       `stroke="${picture.ink.text}" stroke-dasharray="4 3"/>`,
-      ...(lettered === false ? [] : [VectorPainter.text(name, x + 4, top + 12, "start", picture.ink.text)]),
+      ...(lettered === false ? [] : [VectorPainter.text(name, x + 4, nameAt, "start", picture.ink.text)]),
     ]);
   }
 

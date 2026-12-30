@@ -7,6 +7,7 @@ import type { Json } from "../model/Json";
 import type { PlotState } from "../model/Plot";
 import type { Studio } from "../model/Studio";
 import { AxisScale, type Range } from "./AxisScale";
+import { GestureRun } from "./GestureRun";
 
 /** Milliseconds of zooming and panning. */
 const MOVING = 20_000;
@@ -17,6 +18,8 @@ const PATIENCE = 120_000;
 interface Order {
   readonly directory: string;
   readonly signals: number;
+  /** Whether the wheel and the drag are measured, on the sheet and on a plot. */
+  readonly gestures: boolean;
 }
 
 /** One measure. */
@@ -33,7 +36,9 @@ export class SpeedRun {
   public async run(): Promise<void> {
     const order = SpeedRun.order(await this.studio.backend.call("measure", {}));
     if (order !== undefined) {
-      const lines = await this.figures(order);
+      const lines = order.gestures
+        ? await new GestureRun(this.studio).figures(order.directory)
+        : await this.figures(order);
       await this.studio.backend.call("measured", { lines });
     }
   }
@@ -41,7 +46,13 @@ export class SpeedRun {
   /** What the program asks to be measured, when it does. */
   private static order(answer: Json): Order | undefined {
     const directory = answer.field("directory").optional((value) => value.text());
-    return directory === undefined ? undefined : { directory, signals: answer.field("signals").number() };
+    return directory === undefined
+      ? undefined
+      : {
+          directory,
+          signals: answer.field("signals").number(),
+          gestures: answer.field("gestures").optional((value) => value.boolean()) ?? false,
+        };
   }
 
   /** The figures of the sample as lines of text. */

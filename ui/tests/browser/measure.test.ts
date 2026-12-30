@@ -183,6 +183,10 @@ describe("measuring and taking out", () => {
     expect(await bench.results.locator(".results-about").innerText()).toContain(String(rows.length));
     const cells = rows.map((row) => row.split(",").map(Number));
     expect(cells.every(([, one = NaN, two = NaN]) => two === 2 * one)).toBe(true);
+    expect(rows.join("\n")).not.toContain("e0");
+    const viewed = bench.page.waitForEvent("download");
+    await bench.results.getByRole("button", { name: "Numbers in view (CSV)" }).click();
+    expect((await viewed).suggestedFilename()).toBe("transient-view.csv");
     const light = (await Area.take("Drawing (SVG)")).toString();
     expect(light).toContain('fill="rgb(251, 251, 247)"');
     expect(light).toContain(">probe1 * 2</text>");

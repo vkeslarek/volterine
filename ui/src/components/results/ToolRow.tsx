@@ -4,7 +4,7 @@ import { useStudio } from "../../hooks/useStudio";
 import { Plot } from "../../model/Plot";
 import { PlotTools, type PlotTool } from "../../model/PlotTool";
 import { Results } from "../../model/Results";
-import type { Tab } from "../../model/State";
+import type { Drawn } from "../../model/State";
 import { BarButton } from "../BarButton";
 import { BoardTools } from "./BoardTools";
 
@@ -22,7 +22,7 @@ const LETTERS: Partial<Record<PlotTool, string>> = { a: "A", b: "B" };
  * The row of pictures over the plots: what a drag or a click does, the whole run or the height of what shows, then the
  * board's plots, the table and the way out, which the plot in view puts in the place `holds` is given.
  */
-export function ToolRow(props: { tab: Tab; holds: (place: HTMLElement | null) => void }) {
+export function ToolRow(props: { tab: Drawn; holds: (place: HTMLElement | null) => void }) {
   const studio = useStudio();
   const { tab, holds } = props;
   const shown = tab.results.shown;

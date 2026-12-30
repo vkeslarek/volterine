@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 
 import { useStudio, useView } from "../../hooks/useStudio";
-import { useValues, useWheel } from "../../hooks/usePlot";
+import { useValues } from "../../hooks/usePlot";
+import { useZoomWheel } from "../../hooks/useZoomWheel";
 import type { Point } from "../../model/Geometry";
 import { OverlayMarks } from "../../model/Overlay";
 import type { PlotState } from "../../model/Plot";
@@ -71,7 +72,7 @@ export function PlotSurface(props: {
       }
     }
   };
-  useWheel(holder, (where, factor, vertical) => {
+  useZoomWheel(holder, (where, factor, vertical) => {
     change((current) => PlotGestures.wheeled(current, panes, where, { factor, vertical }, data));
   });
   return (
@@ -102,6 +103,10 @@ export function PlotSurface(props: {
             const pane = panes[gesture.pane];
             if (pane !== undefined) {
               change((current) => PlotGestures.boxed(current, pane, gesture.from, to, data));
+            }
+            // One box per press of the tool: Shift and a drag takes another.
+            if (tool === "zoom") {
+              studio.results.hold(PlotTools.START);
             }
           } else if (gesture?.kind === "cursor") {
             void studio.hover.settle(card, gesture.which);

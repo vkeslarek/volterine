@@ -1,3 +1,4 @@
+import { Sessions } from "../../src/model/Session";
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -10,6 +11,7 @@ import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms } from "../../src/model/Moving";
 import { NetValue } from "../../src/model/NetValue";
+import { Caption } from "../../src/model/Caption";
 import { Quantity } from "../../src/model/Quantity";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
 import { Sheet } from "../../src/model/Sheet";
@@ -196,9 +198,23 @@ describe("the model", () => {
     expect(Quantity.read("10k")).toBe(10000);
     expect(Quantity.read("2.2u")).toBeCloseTo(2.2e-6, 12);
     expect(Quantity.read("1e-3")).toBe(0.001);
-    for (const wrong of ["1K", "10 k", "k", "1.2.3", ""]) {
-      expect(Quantity.read(wrong)).toBeUndefined();
+    // The rows of the core's own test of its reader.
+    const spelled = ["1k5", "1meg", "1K", "10 k", "4.7kΩ", "1kohm", "4k7 Ω", "100nF", "5 V", "2.2MHz", "3k\u2126"];
+    const plain = ["1.5k", "1M", "1k", "10k", "4.7k", "1k", "4.7k", "100n", "5", "2.2M", "3k"];
+    expect(spelled.map((text) => Object.values(Quantity.spelled(text) ?? {}).join(""))).toEqual(plain);
+    for (const wrong of ["2,2k", "1.5k3", "1k5k", "10 5", "1e3V", "1kX", "k", "1.2.3", ""]) {
+      expect(Quantity.read(wrong), wrong).toBeUndefined();
     }
+    expect(Quantity.meant("2,2k")).toBe("2.2k");
+    expect(Quantity.misfit("10 ohm", "F")).toBe("a capacitance is in F, not Ω");
+    const fitting = ["10u F", "10uF F", "1f F", "1F F", "5m Ω", "1kV V or A", "230V V RMS", "2V V per unit"].map(
+      (each) => {
+        const [text = "", ...field] = each.split(" ");
+        return Quantity.misfit(text, field.join(" "));
+      },
+    );
+    expect(fitting.filter((why) => why !== undefined)).toEqual([]);
+    expect(Caption.value("4k7Ω", "Ω")).toBe("4.7 kΩ");
     expect(Quantity.written(0.0012, "A")).toBe("1.2 mA");
     expect([0.5, 27.015].map((value) => Quantity.written(value, "°C"))).toEqual(["0.5 °C", "27.015 °C"]);
     const held = [61, 17, 170].map((value) => NetValue.held(["0", "1", "Z", "X"], 4, value));
@@ -218,5 +234,33 @@ describe("the model", () => {
       bits: 4,
     } as const;
     expect(ReadingsOrder.written({ signal: bus, value: undefined, coded: 61 })).toBe("61");
+  });
+});
+
+describe("the last projects", () => {
+  it("are listed latest first, each once, and kept between windows", () => {
+    const recent = ["/a", "/b", "/c", "/a"].reduce(Sessions.latest.bind(Sessions), []);
+    expect(recent).toEqual(["/a", "/c", "/b"]);
+    const session = { recent, open: ["/c"], active: "/c" };
+    expect(Sessions.read(Sessions.written(session))).toEqual(session);
+    expect(Sessions.read("[]")).toEqual(Sessions.empty());
+  });
+
+  it("open again but for one that moved, which is said", async () => {
+    const design: unknown = JSON.parse(JSON.stringify(DesignReader.empty()));
+    const studio = new Studio({
+      call: (_, { directory }) =>
+        directory === "/here" || directory === "/last"
+          ? Promise.resolve(new Json({ directory, design, board: null, boardFault: null, boardNewer: false }))
+          : Promise.reject(new Error("`/moved`: no such file")),
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    studio.projects.recall({ recent: [], open: ["/here", "/moved", "/last"], active: "/here" });
+    await studio.projects.boot();
+    const { tabs, active, notice } = studio.store.get();
+    expect([tabs.map((tab) => tab.directory), active]).toEqual([["/here", "/last"], "/here"]);
+    expect(notice).toBe("`/moved`: no such file");
   });
 });
