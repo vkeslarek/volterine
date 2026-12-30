@@ -1,4 +1,6 @@
-import { useStudio, useView } from "../hooks/useStudio";
+import { useState } from "react";
+
+import { useStudio } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { FastFields } from "./FastFields";
 import { TextField } from "./TextField";
@@ -6,7 +8,8 @@ import { TextField } from "./TextField";
 /** The values of the sweeps and the transient, which have settings of their own in the design. */
 export function BuiltinFields(props: { settings: RunSettings }) {
   const studio = useStudio();
-  const step = useView((state) => state.step);
+  // The keys go to the stop time when the dialog opens on a transient.
+  const [opened] = useState(() => ({}));
   const { settings } = props;
   const change = (changes: Partial<RunSettings>) => {
     studio.runner.settings(changes);
@@ -16,25 +19,14 @@ export function BuiltinFields(props: { settings: RunSettings }) {
     return (
       <div className="run-fields">
         <TextField
-          label="stop time (s)"
+          label="simulate for: stop time (s)"
           value={transient.stop}
+          prominent
+          taking={opened}
           commit={(stop) => {
             change({ transient: { ...transient, stop } });
           }}
         />
-        <TextField
-          label="largest step (s)"
-          value={transient.max_step ?? ""}
-          placeholder={step?.shown}
-          hint="Left empty, it follows the sources and delay lines of the sheet."
-          fault={(transient.max_step ?? "") === "" ? step?.problem : undefined}
-          commit={(max_step) => {
-            change({ transient: { ...transient, max_step } });
-          }}
-        />
-        {(transient.max_step ?? "") === "" && step !== undefined && step.hint !== "" ? (
-          <p className="hint">{step.hint}</p>
-        ) : null}
         <FastFields settings={settings} />
       </div>
     );

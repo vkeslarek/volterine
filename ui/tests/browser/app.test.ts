@@ -187,7 +187,20 @@ describe("the application in a browser", () => {
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), "2m");
-    await bench.enter(bench.page.getByRole("dialog").getByLabel("temperature (°C)"), "50");
+    // Opened on a transient, the stop time has the keys and what is seldom used is closed.
+    await bench.page.keyboard.press("Escape");
+    await bench.page.keyboard.press("F5");
+    const dialog = bench.page.getByRole("dialog");
+    await expect
+      .poll(() => dialog.getByLabel("stop time (s)").evaluate((field) => field === document.activeElement))
+      .toBe(true);
+    expect(await dialog.getByLabel("largest step (s)").isVisible()).toBe(false);
+    await bench.more();
+    await bench.enter(dialog.getByLabel("largest step (s)"), "20");
+    await expect.poll(() => dialog.innerText()).toContain("The largest step, 20 s, is not shorter than the run, 2 ms");
+    await expect.poll(() => dialog.innerText()).toContain("Simulates 2 ms");
+    await bench.enter(dialog.getByLabel("largest step (s)"), "");
+    await bench.enter(dialog.getByLabel("temperature (°C)"), "50");
     expect(await bench.run("Transient")).toContain("Done");
     const design = await bench.saved("settings");
     expect([design.run.analysis, design.run.transient.stop, design.run.temperature]).toEqual(["transient", "2m", "50"]);

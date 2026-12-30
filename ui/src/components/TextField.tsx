@@ -13,6 +13,8 @@ export function TextField(props: {
   placeholder?: string | undefined;
   hint?: string | undefined;
   fault?: string | undefined;
+  /** Whether it is the field the form is about, drawn larger. */
+  prominent?: boolean;
   /** Each new value of it hands the keys to the field, its text chosen. */
   taking?: object | undefined;
 }) {
@@ -35,7 +37,7 @@ export function TextField(props: {
   };
   const fault = refused ?? props.fault;
   return (
-    <label className="field" title={props.hint}>
+    <label className={props.prominent === true ? "field prominent" : "field"} title={props.hint}>
       <FieldLabel label={props.label} code={props.code} />
       <input
         ref={input}

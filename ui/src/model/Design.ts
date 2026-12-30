@@ -45,6 +45,9 @@ export interface Probe {
   readonly at?: Point;
 }
 
+/** The temperature of a run, in °C, while the person writes none. */
+export const TEMPERATURE = "27";
+
 /** The analyses of the run dialog, in the order a run does them. */
 export const ANALYSES = ["op", "dc", "ac", "transient", "noise", "sp", "pz", "tf", "sens", "pss"] as const;
 
@@ -105,7 +108,7 @@ export class DesignReader {
       probes: [],
       run: {
         analysis: "op",
-        temperature: "27",
+        temperature: TEMPERATURE,
         transient: { stop: "1m" },
         ac: { from: "10", to: "10M", per_decade: "10" },
         dc: { sweep: "", from: "0", to: "5", step: "0.1" },

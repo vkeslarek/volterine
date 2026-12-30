@@ -79,6 +79,8 @@ impl Settings<'_> {
                 order.stop = self.number(&settings.transient.stop, "stop", "s");
                 if !settings.transient.max_step.trim().is_empty() {
                     order.max_step = self.number(&settings.transient.max_step, "largest step", "s");
+                    let long = TimeStep::too_long(&settings.transient.max_step, &settings.transient.stop);
+                    self.issues.extend(long.map(Issue::sheet));
                 } else if let Some(span) = order.stop {
                     let automatic = TimeStep::of(self.design, catalog, span);
                     order.max_step = automatic.step;

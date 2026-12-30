@@ -2969,3 +2969,7 @@ rect.mark.terminal {
 .run-row .follow {
   margin-left: var(--s2);
 }
+
+.field.prominent input {
+  font-size: 1.35em;
+}

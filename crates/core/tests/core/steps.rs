@@ -607,3 +607,12 @@ fn a_step_that_asks_for_too_many_points_is_left_to_the_person() {
     chosen.run.transient.max_step = "100m".to_string();
     Timed { design: chosen }.run();
 }
+
+#[test]
+fn a_largest_step_that_is_not_shorter_than_the_run_is_refused_in_words() {
+    let said = TimeStep::too_long("20", "1").expect("refused");
+    assert_eq!(said, "The largest step, 20 s, is not shorter than the run, 1 s");
+    assert!(TimeStep::too_long("1", "1").is_some());
+    assert_eq!(TimeStep::too_long("10", "1000"), None);
+    assert_eq!(TimeStep::too_long("", "1"), None);
+}

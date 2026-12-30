@@ -94,6 +94,7 @@ class Area {
     await bench.page.keyboard.press("F5");
     await bench.page.getByRole("radio", { name: "Transient" }).click();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("stop time (s)"), stop);
+    await bench.more();
     await bench.enter(bench.page.getByRole("dialog").getByLabel("largest step (s)"), step);
     await bench.page.getByRole("dialog").getByRole("button", { name: "Run", exact: true }).click();
     if (wait) {

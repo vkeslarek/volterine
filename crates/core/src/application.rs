@@ -443,7 +443,11 @@ impl Application {
         let catalog = self.catalog()?;
         let forms = Forms::of(design, catalog).every(&analyses);
         let stop = Quantity::read(&design.run.transient.stop).map_or(0.0, |quantity| quantity.value());
-        let step = TimeStep::of(design, catalog, stop);
+        let mut step = TimeStep::of(design, catalog, stop);
+        let transient = &design.run.transient;
+        if !transient.max_step.trim().is_empty() {
+            step.problem = TimeStep::too_long(&transient.max_step, &transient.stop);
+        }
         let stimulus = Stimulus::missing(design, catalog);
         let typed = Quantity::read(&design.run.transient.fast_step).map(|quantity| quantity.value());
         let fast = (stop > 0.0).then(|| {

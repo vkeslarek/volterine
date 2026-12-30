@@ -153,6 +153,14 @@ export class Bench {
     await field.press("Enter");
   }
 
+  /** Opens the fields of the run dialog that are seldom used, when they are closed. */
+  public async more(): Promise<void> {
+    const summary = this.page.getByRole("dialog").getByText("More", { exact: true });
+    if (!(await summary.evaluate((element) => element.closest("details")?.open === true))) {
+      await summary.click();
+    }
+  }
+
   /** Saves and reads `design.json` of a project. */
   public async saved(name: string): Promise<Design> {
     // Waited for by its answer: with nothing to save there is no dot, and the file would be read or written under it.

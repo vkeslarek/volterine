@@ -99,6 +99,8 @@ impl Paced {
 pub struct TimeStep {
     /// The step to give the simulator; none where its own, a hundredth of the run, is as fine.
     pub step: Option<f64>,
+    /// The time the run simulates, as it is said; empty without one.
+    pub span: String,
     /// What the field shows while it is empty.
     pub shown: String,
     /// What the person has to know before the run.
@@ -137,9 +139,29 @@ impl TimeStep {
         });
         TimeStep {
             step: Some(step),
+            span: TimeStep::said(span),
             shown: format!("{written}, from {}", fastest.from),
             hint: String::new(),
             problem,
+        }
+    }
+
+    /// Why a step written as `step` is not taken for a run written as `stop`: it is not shorter than the run.
+    pub fn too_long(step: &str, stop: &str) -> Option<String> {
+        let value = |text: &str| Quantity::read(text).map(|quantity| quantity.value());
+        let (step, stop) = value(step).zip(value(stop))?;
+        (stop > 0.0 && step >= stop).then(|| {
+            let [step, stop] = [step, stop].map(TimeStep::said);
+            format!("The largest step, {step}, is not shorter than the run, {stop}")
+        })
+    }
+
+    /// A time of a run as it is said; empty for no time.
+    fn said(seconds: f64) -> String {
+        if seconds > 0.0 {
+            Quantity::said(seconds, "s")
+        } else {
+            String::new()
         }
     }
 
@@ -161,6 +183,7 @@ impl TimeStep {
         };
         TimeStep {
             step: None,
+            span: TimeStep::said(whole * RUN_PARTS),
             shown,
             hint: hint.to_string(),
             problem: None,
