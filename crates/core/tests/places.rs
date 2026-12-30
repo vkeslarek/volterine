@@ -6,10 +6,12 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use volterine_core::compiler::{CompilerChoice, Compilers};
 use volterine_core::crash_report::{Crash, CrashReports};
 use volterine_core::menu_entry::{MenuEntry, MenuState};
 use volterine_core::places::{Places, System};
 use volterine_core::settings_file::{Settings, SettingsFile};
+use volterine_core::toolchain::Toolchain;
 
 /// The folders of `system` in an environment of `variables`.
 struct Machine;
@@ -191,4 +193,55 @@ fn the_menu_entry_is_offered_written_repaired_and_removed() {
     first.remove().expect("removed");
     assert!(!entry.exists());
     assert_eq!(state(&first), shown(false, false));
+}
+
+#[test]
+fn a_package_builds_with_its_own_compiler_and_linker_and_never_asks_for_one() {
+    let package = tempfile::tempdir().expect("a folder");
+    let carried = package.path().join("toolchain/bin/rustc");
+    let packaged = |machine: Option<PathBuf>| Compilers::of(Some(package.path().into()), "/nowhere".into(), machine);
+    let environment = |compilers: &Compilers, choice| {
+        let set = compilers.environment(choice).into_iter();
+        set.map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>()
+    };
+    let own = [
+        format!("PIPERINE_RUSTC={}", carried.display()),
+        "PIPERINE_LINKER=own".to_string(),
+    ];
+
+    // From source nothing is set, and what Piperine says stands.
+    let source = Compilers::of(None, "/nowhere".into(), None);
+    assert!(environment(&source, CompilerChoice::Carried).is_empty());
+    let advice = "Piperine needs `rustc` and none was found (looked for x); install a Rust toolchain";
+    assert_eq!(source.told(advice.to_string()), advice);
+
+    // A package sets both, also for a machine's compiler that cannot be used.
+    assert_eq!(environment(&packaged(None), CompilerChoice::Carried), own);
+    assert_eq!(environment(&packaged(None), CompilerChoice::Machine), own);
+    assert!(
+        packaged(None)
+            .choosable()
+            .refusal
+            .is_some_and(|why| why.contains("no `rustc`"))
+    );
+    let told = packaged(None).told(advice.to_string());
+    assert!(!told.contains("install") && told.contains("Settings"), "{told}");
+    let refused = "Piperine cannot link: `PIPERINE_LINKER=own`: the compiler's own linker cannot be used: no room";
+    let told = packaged(None).told(refused.to_string());
+    assert!(
+        !told.contains("PIPERINE") && told.ends_with("cannot be used: no room"),
+        "{told}"
+    );
+
+    // A machine's compiler with a linker of its own can be chosen.
+    let machine = package.path().join("machine");
+    std::fs::create_dir_all(machine.join("lib/rustlib/x86_64-unknown-linux-gnu/bin")).expect("made");
+    std::fs::write(machine.join("lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"), "").expect("written");
+    let rustc = machine.join("rustc");
+    std::fs::write(&rustc, format!("#!/bin/sh\necho {}\n", machine.display())).expect("written");
+    std::fs::set_permissions(&rustc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("set");
+    let compilers = packaged(Some(rustc.clone()));
+    assert_eq!(compilers.choosable().refusal, None);
+    assert_eq!(compilers.rustc(CompilerChoice::Machine), Some(rustc));
+    assert!(Toolchain::carried(carried).advice[0].contains("unpack the package again"));
 }

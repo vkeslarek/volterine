@@ -245,7 +245,7 @@ describe("what is installed", () => {
     expect(Installation.aboutLines(new Json(about))).toEqual([
       ["Volterine", "0.1.0"],
       ["Piperine", "8b5e8bcb1b02"],
-      ["Compiler", "none found: Piperine fetches its own at the first run"],
+      ["Compiler", "none found"],
     ]);
     const folders = [
       { name: "Cache", path: "/c", bytes: 21_500_000 },
@@ -306,7 +306,7 @@ describe("the last projects", () => {
 
   it("are written only once what was kept has been taken", async () => {
     const calls: unknown[] = [];
-    const kept = { recent: ["/a"], open: [], active: "", theme: "dark" };
+    const kept = { recent: ["/a"], open: [], active: "", theme: "dark", compiler: "machine" };
     const studio = new Studio({
       call: (name, asked) => {
         calls.push(name === "keep_settings" ? asked["settings"] : name);
@@ -319,14 +319,18 @@ describe("the last projects", () => {
       bytes: () => Promise.resolve(new Float64Array()),
       guardClosing: () => () => undefined,
     });
-    studio.keeping.keep(Sessions.empty(), "system");
+    studio.keeping.keep(Sessions.empty(), "system", "carried");
     await studio.keeping.start();
     const { recent, theme, parent, notice } = studio.store.get();
     expect([recent, theme, parent, notice]).toEqual([["/a"], "dark", "/d/Volterine", "set aside"]);
     expect(studio.store.get().report?.text).toBe("a panic");
-    studio.keeping.keep({ recent, open: ["/a"], active: "/a" }, theme);
+    studio.keeping.keep({ recent, open: ["/a"], active: "/a" }, theme, studio.store.get().compiler);
     await studio.keeping.settled();
-    expect(calls).toEqual(["settings", "catalog", { recent, open: ["/a"], active: "/a", theme: "dark" }]);
+    expect(calls).toEqual([
+      "settings",
+      "catalog",
+      { recent, open: ["/a"], active: "/a", theme: "dark", compiler: "machine" },
+    ]);
   });
 
   it("open again but for one that moved, which is said", async () => {

@@ -115,6 +115,9 @@ export interface Run {
 /** The colours asked for. */
 export const THEMES = ["system", "light", "dark"] as const;
 
+/** The compiler that builds circuits: the one of the package, or the machine's. */
+export type CompilerChoice = "carried" | "machine";
+
 /** One choice of colours. */
 export type Theme = (typeof THEMES)[number];
 
@@ -150,6 +153,8 @@ export interface State {
   /** The smallest detail a fast run of it would get. */
   readonly fast: FastDetail | undefined;
   readonly theme: Theme;
+  /** The compiler chosen, which a package that carries one keeps. */
+  readonly compiler: CompilerChoice;
   /** What the switch puts of the operating point on the sheet. */
   readonly values: ValuesShown;
   /** The favourites and the parts last placed. */
@@ -199,6 +204,7 @@ export class States {
       step: undefined,
       fast: undefined,
       theme,
+      compiler: "carried",
       values: "off",
       parent,
       shelf,

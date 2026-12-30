@@ -1,12 +1,14 @@
 import { useAsked } from "../hooks/useAsked";
-import { useStudio } from "../hooks/useStudio";
+import { useStudio, useView } from "../hooks/useStudio";
 import { Modal } from "./Modal";
 
-/** The folders Volterine writes in, with their sizes. */
+/** The compiler of a package, and the folders Volterine writes in, with their sizes. */
 export function SettingsDialog() {
   const studio = useStudio();
   const [folders, setFolders] = useAsked(() => studio.installation.folders());
   const [menu, setMenu] = useAsked(() => studio.installation.menu());
+  const [compilers] = useAsked(() => studio.installation.compilers());
+  const compiler = useView((state) => state.compiler);
   return (
     <Modal
       title="Settings"
@@ -14,6 +16,23 @@ export function SettingsDialog() {
         studio.store.set({ dialog: { kind: "none" }, notice: undefined });
       }}
     >
+      {compilers?.packaged === true ? (
+        <label>
+          Compiler
+          <select
+            value={compiler}
+            onChange={(event) => {
+              studio.store.set({ compiler: event.target.value === "machine" ? "machine" : "carried" });
+            }}
+          >
+            <option value="carried">The one that came with Volterine</option>
+            <option value="machine" disabled={compilers.refusal !== undefined}>
+              The one on this machine
+            </option>
+          </select>
+          {compilers.refusal === undefined ? null : <span className="hint">{compilers.refusal}</span>}
+        </label>
+      ) : null}
       <dl className="facts">
         {folders?.map((folder) => (
           <div key={folder.name}>

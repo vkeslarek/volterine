@@ -21,7 +21,9 @@ use piperine_language::pom::{
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitBuilder, NoiseAnalysisOptions, NoiseContribution, Solver,
 };
+use piperine_transpile::BuildStep;
 
+use crate::compiler::Compilers;
 use crate::expression::waveform::{COARSE_NOISE, Points};
 use crate::generator::{GUARDED, WATCHED};
 use crate::library::Library;
@@ -361,6 +363,8 @@ pub struct ModelVariable {
 pub enum RunEvent {
     /// `rustc` is building the design.
     Compiling,
+    /// What every circuit shares is being built, the first time on this machine.
+    Preparing,
     /// The analysis runs.
     Running,
     /// A transient goes this many simulated seconds in a second.
@@ -1281,7 +1285,13 @@ impl Piperine {
         request.options.cancel = Some(cancel.clone());
         let settings =
             Settings::from_environment().map_err(|error| vec![SimulationFault::new("host", error.to_string())])?;
-        let mut compiling = |_: &str| events(RunEvent::Compiling);
+        let mut compiling = |_: &str, step| {
+            // The libraries every circuit shares are built once for a compiler.
+            events(match step {
+                BuildStep::Runtime => RunEvent::Preparing,
+                BuildStep::Started | BuildStep::Design => RunEvent::Compiling,
+            })
+        };
         let mut session = Session::open_announced(&project, &request, &settings, &mut compiling).map_err(failed)?;
         events(RunEvent::Running);
         if order.analysis == "noise" {
@@ -1792,7 +1802,7 @@ impl Piperine {
             return vec![SimulationFault {
                 code: found.map(|error| error.code.as_str().to_string()),
                 names: found.map(|error| error.names.clone()).unwrap_or_default(),
-                ..SimulationFault::new(stage, failure.to_string())
+                ..SimulationFault::new(stage, Compilers::here().told(failure.to_string()))
             }];
         };
         found

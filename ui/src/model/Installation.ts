@@ -22,6 +22,12 @@ export interface MenuState {
   readonly present: boolean;
 }
 
+/** Whether the compiler can be chosen, and why the machine's cannot when it cannot. */
+export interface Choosable {
+  readonly packaged: boolean;
+  readonly refusal: string | undefined;
+}
+
 /** The units of a size, each a thousand of the one before. */
 const UNITS = ["B", "kB", "MB", "GB"];
 
@@ -52,7 +58,7 @@ export class Installation {
     return [
       ["Volterine", answer.field("version").text()],
       ["Piperine", answer.field("piperine").text().slice(0, 12)],
-      ["Compiler", compiler ?? "none found: Piperine fetches its own at the first run"],
+      ["Compiler", compiler ?? "none found"],
     ];
   }
 
@@ -75,6 +81,13 @@ export class Installation {
   public async setMenu(command: "add_to_menu" | "decline_menu" | "remove_from_menu"): Promise<MenuState> {
     await this.backend.call(command, {});
     return this.menu();
+  }
+
+  /** Whether this program carries a compiler, and whether the machine's can take its place. */
+  public async compilers(): Promise<Choosable> {
+    const answer = await this.backend.call("compilers", {});
+    const refusal = answer.field("refusal").optional((said) => said.text());
+    return { packaged: answer.field("packaged").boolean(), refusal };
   }
 
   /** What About says. */

@@ -418,6 +418,11 @@ describe("one analysis of several that is cancelled", () => {
     const run = States.run(queue.studio.store.get());
     expect(run?.left).toEqual(["noise"]);
     expect(run === undefined ? "" : RunWords.state(run)).toBe("Cancelled; not run: Noise");
+    const first = run?.status === undefined ? undefined : { ...run, status: { ...run.status, stage: "preparing" } };
+    const building = first === undefined ? undefined : { ...first.status, state: "running" as const, elapsed: 3 };
+    expect(first === undefined || building === undefined ? "" : RunWords.state({ ...first, status: building })).toBe(
+      "Preparing the simulator, once (about 20 s)… 3.0 s",
+    );
     expect(run !== undefined && RunWords.quiet(run)).toBe(false);
     await queue.studio.runner.start("start_run", run?.left);
     expect(queue.ran).toEqual(["op", "ac", "noise"]);

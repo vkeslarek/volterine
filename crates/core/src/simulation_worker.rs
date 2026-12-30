@@ -207,6 +207,7 @@ impl SimulationWorker {
         let mut told = Instant::now();
         let mut events = |event: RunEvent| match event {
             RunEvent::Compiling => SimulationWorker::stage("compiling"),
+            RunEvent::Preparing => SimulationWorker::stage("preparing"),
             RunEvent::Running => SimulationWorker::stage("running"),
             RunEvent::Paused(at) => SimulationWorker::answer(&Answer::Paused { at }),
             RunEvent::Going => SimulationWorker::answer(&Answer::Going),
@@ -323,6 +324,7 @@ impl SimulationWorker {
         } else {
             let mut events = |event: RunEvent| match event {
                 RunEvent::Compiling => SimulationWorker::stage("compiling the models"),
+                RunEvent::Preparing => SimulationWorker::stage("preparing"),
                 RunEvent::Running => SimulationWorker::stage("solving"),
                 RunEvent::Share(_) | RunEvent::Paused(_) | RunEvent::Going | RunEvent::Pace(_) => {}
             };

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use crate::application::Application;
+use crate::compiler::Compilers;
 use crate::refusal::Refusal;
 use crate::toolchain::Toolchain;
 
@@ -24,20 +25,17 @@ pub struct Proven {
     /// The time of the second, the transient.
     pub second: Duration,
     /// The linker that linked.
-    pub linker: Option<PathBuf>,
+    pub linker: String,
 }
 
 impl Proven {
     /// What is printed of it.
     pub fn lines(&self) -> String {
-        let linker = self
-            .linker
-            .as_ref()
-            .map_or_else(|| "none found on PATH".to_string(), |path| path.display().to_string());
         format!(
-            "self-test passed\nfirst run: {:.1} s\nsecond run: {:.1} s\nlinker: {linker}",
+            "self-test passed\nfirst run: {:.1} s\nsecond run: {:.1} s\nlinker: {}",
             self.first.as_secs_f64(),
-            self.second.as_secs_f64()
+            self.second.as_secs_f64(),
+            self.linker
         )
     }
 }
@@ -100,8 +98,19 @@ impl<'a> SelfTest<'a> {
         Ok(Proven {
             first,
             second,
-            linker: Toolchain::look().linker,
+            linker: SelfTest::linker(),
         })
+    }
+
+    /// What linked: a package's runs name the compiler's own linker, which Piperine uses or refuses; from source it is
+    /// the machine's `cc` when there is one.
+    fn linker() -> String {
+        let own = || "the compiler's own (rust-lld)".to_string();
+        if Compilers::here().packaged() {
+            return own();
+        }
+        let cc = Toolchain::look().linker;
+        cc.map_or_else(own, |path| path.display().to_string())
     }
 
     /// Runs `analysis` to its end: how long it took, and what the result says of itself.

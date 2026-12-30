@@ -3214,13 +3214,13 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piperine-abi"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 
 [[package]]
 name = "piperine-analog-solver"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "bimap",
  "faer",
@@ -3235,8 +3235,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-api"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "corosensei",
  "piperine-abi",
@@ -3253,16 +3253,16 @@ dependencies = [
 
 [[package]]
 name = "piperine-digital-solver"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "piperine-abi",
 ]
 
 [[package]]
 name = "piperine-ir"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "serde",
  "stacker",
@@ -3270,8 +3270,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-language"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "chumsky",
  "logos",
@@ -3285,13 +3285,13 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 
 [[package]]
 name = "piperine-plan"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "piperine-abi",
  "piperine-ir",
@@ -3301,8 +3301,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-project"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "git2",
  "piperine-language",
@@ -3312,8 +3312,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-solver"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "bimap",
  "bitflags 2.10.0",
@@ -3332,8 +3332,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-transpile"
-version = "0.4.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=055c3837197f83977bf0fcad1b85769b56c72b04#055c3837197f83977bf0fcad1b85769b56c72b04"
+version = "0.5.0"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=c2a306314e4bd479db3707368c50ec51c7d3e8cd#c2a306314e4bd479db3707368c50ec51c7d3e8cd"
 dependencies = [
  "flate2",
  "libloading 0.8.9",

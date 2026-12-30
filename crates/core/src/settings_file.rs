@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::compiler::CompilerChoice;
 use crate::refusal::Refusal;
 
 /// What is kept between windows, each project by its folder.
@@ -20,6 +21,8 @@ pub struct Settings {
     pub active: String,
     /// The colours chosen, empty when none were.
     pub theme: String,
+    /// The compiler chosen, of a package that carries one.
+    pub compiler: CompilerChoice,
 }
 
 /// The file as it is written: the settings and the version of their shape.

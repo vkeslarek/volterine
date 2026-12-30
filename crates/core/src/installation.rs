@@ -8,7 +8,6 @@ use serde::Serialize;
 
 use crate::places::{Places, System};
 use crate::refusal::Refusal;
-use crate::toolchain::Toolchain;
 
 /// One folder Volterine writes in.
 #[derive(Debug, Clone, Serialize)]
@@ -82,9 +81,9 @@ impl About {
     /// Where new versions are published.
     const RELEASES: &'static str = "https://github.com/vkeslarek/volterine/releases";
 
-    /// This program on this machine.
-    pub fn here() -> About {
-        let compiler = Toolchain::look().rustc.and_then(|rustc| {
+    /// This program on this machine, which builds circuits with `rustc`.
+    pub fn of(rustc: Option<PathBuf>) -> About {
+        let compiler = rustc.and_then(|rustc| {
             let answer = Command::new(rustc).arg("--version").output().ok()?;
             let text = String::from_utf8(answer.stdout).ok()?;
             answer.status.success().then(|| text.trim().to_string())

@@ -1,7 +1,7 @@
 //! Checks and runs as jobs of the application: each in a child process of its own group, so that cancel ends the compiler
 //! too and a crash of generated code leaves the drawing alone.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -177,7 +177,7 @@ pub struct Simulation {
     /// Its arguments.
     arguments: Vec<String>,
     /// Variables of its environment besides ours.
-    environment: Vec<(String, String)>,
+    environment: Mutex<BTreeMap<String, String>>,
     /// The jobs by number.
     jobs: Mutex<HashMap<u64, Arc<Running>>>,
 }
@@ -188,14 +188,19 @@ impl Simulation {
         Simulation {
             program,
             arguments,
-            environment: Vec::new(),
+            environment: Mutex::default(),
             jobs: Mutex::new(HashMap::new()),
         }
     }
 
     /// Sets a variable of the environment of every job started from now.
-    pub fn set_variable(&mut self, name: impl Into<String>, value: impl Into<String>) {
-        self.environment.push((name.into(), value.into()));
+    pub fn set_variable(&self, name: impl Into<String>, value: impl Into<String>) {
+        self.environment().insert(name.into(), value.into());
+    }
+
+    /// The variables of the jobs' environment.
+    fn environment(&self) -> MutexGuard<'_, BTreeMap<String, String>> {
+        self.environment.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The jobs by number.
@@ -210,7 +215,7 @@ impl Simulation {
         let mut child = Command::new(&self.program)
             .args(&self.arguments)
             .env("PATH", Toolchain::search_path())
-            .envs(self.environment.iter().map(|(name, value)| (name, value)))
+            .envs(self.environment().iter())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

@@ -30,7 +30,9 @@ export class RunWords {
     const seconds = `${status.elapsed.toFixed(1)} s`;
     switch (status.state) {
       case "running":
-        return `${status.stage || "starting"}… ${seconds}`;
+        return status.stage === "preparing"
+          ? `Preparing the simulator, once (about 20 s)… ${seconds}`
+          : `${status.stage || "starting"}… ${seconds}`;
       case "paused":
         return `paused at ${Quantity.written(status.pausedAt ?? 0, "s")}`;
       case "done":
@@ -118,7 +120,7 @@ export class RunWords {
 
   /** Whether the parts of a run are being compiled now. */
   public static compiling(run: Run): boolean {
-    return run.status?.stage.startsWith("compiling") === true;
+    return run.status?.stage === "preparing" || run.status?.stage.startsWith("compiling") === true;
   }
 
   /**

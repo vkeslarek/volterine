@@ -121,9 +121,10 @@ export function useSession(): void {
   const open = useView((state) => state.tabs.map((tab) => tab.directory).join("\n"));
   const active = useView((state) => state.active);
   const theme = useView((state) => state.theme);
+  const compiler = useView((state) => state.compiler);
   useEffect(() => {
-    studio.keeping.keep({ recent, open: open === "" ? [] : open.split("\n"), active }, theme);
-  }, [studio, recent, open, active, theme]);
+    studio.keeping.keep({ recent, open: open === "" ? [] : open.split("\n"), active }, theme, compiler);
+  }, [studio, recent, open, active, theme, compiler]);
 }
 
 /** Puts the chosen colours on the page. */

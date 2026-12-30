@@ -13,6 +13,7 @@ use crate::analysis::catalog::AnalysisCatalog;
 use crate::analysis::form::Forms;
 use crate::analysis::stimulus::Stimulus;
 use crate::catalog::Catalog;
+use crate::compiler::{CompilerChoice, Compilers};
 use crate::crash_report::CrashReports;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
@@ -203,6 +204,8 @@ pub struct Application {
     places: Places,
     /// What is kept between windows; one write at a time.
     settings: Mutex<SettingsFile>,
+    /// The compilers a run can be built with.
+    compilers: Compilers,
 }
 
 impl Application {
@@ -214,14 +217,18 @@ impl Application {
             background.get_or_init(Catalog::load);
         });
         let places = Places::here();
-        let mut simulation = Simulation::new(worker, arguments);
+        let simulation = Simulation::new(worker, arguments);
         // The circuits of Volterine are apart from those a `piperine` of the command line compiles.
         if let Some(cache) = places.cache.as_deref().and_then(Path::to_str) {
             simulation.set_variable("PIPERINE_CACHE_DIR", cache);
         }
+        let settings = SettingsFile::in_folder(places.settings.clone());
+        let compilers = Compilers::here();
+        Application::set_compiler(&simulation, &compilers, settings.read().0.compiler);
         Application {
             catalog,
-            settings: Mutex::new(SettingsFile::in_folder(places.settings.clone())),
+            compilers,
+            settings: Mutex::new(settings),
             places,
             simulation,
             contexts: Mutex::default(),
@@ -327,14 +334,15 @@ impl Application {
             "read_values_again" => self.read_values_again(arguments),
             "close_project" => self.close_project(arguments),
             "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
-            "toolchain" => Application::answer(&Toolchain::look()),
+            "toolchain" => Application::answer(&self.toolchain()),
+            "compilers" => Application::answer(&self.compilers.choosable()),
             "list_folders" => self.list_folders(arguments.directory),
             "settings" => self.kept_settings(),
             "menu" => Application::answer(&self.menu()?.state()?),
             "add_to_menu" => self.menu()?.add().map(|()| json!({})),
             "remove_from_menu" => self.menu()?.remove().map(|()| json!({})),
             "decline_menu" => self.menu()?.answer().map(|()| json!({})),
-            "about" => Application::answer(&About::here()),
+            "about" => Application::answer(&About::of(self.toolchain().rustc)),
             "folders" => Application::answer(&Folder::all(&self.places, self.offered_folder())),
             "empty_cache" => self.empty_cache(),
             "open_releases" => About::open_releases().map(|()| json!({})),
@@ -437,7 +445,22 @@ impl Application {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .write(settings)?;
+        Application::set_compiler(&self.simulation, &self.compilers, settings.compiler);
         Ok(json!({}))
+    }
+
+    /// Has the runs started from now build with the compiler of `choice`.
+    fn set_compiler(simulation: &Simulation, compilers: &Compilers, choice: CompilerChoice) {
+        for (name, value) in compilers.environment(choice) {
+            simulation.set_variable(name, value);
+        }
+    }
+
+    /// What runs are built with, as the settings are now.
+    fn toolchain(&self) -> Toolchain {
+        let settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
+        let carried = self.compilers.rustc(settings.read().0.compiler);
+        carried.map_or_else(Toolchain::look, Toolchain::carried)
     }
 
     /// The design of the folder at `directory`.

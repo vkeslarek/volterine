@@ -3,7 +3,7 @@
 import type { Backend } from "./Backend";
 import type { Projects } from "./Projects";
 import { Sessions, type Session } from "./Session";
-import { THEMES, type Theme } from "./State";
+import { THEMES, type CompilerChoice, type Theme } from "./State";
 import type { Store } from "./Store";
 
 /** Reads the settings once, and writes them as they change. */
@@ -43,12 +43,12 @@ export class Keeping {
     }
   }
 
-  /** Writes what is open and the colours, once what was kept has been taken. */
-  public keep(session: Session, theme: Theme): void {
+  /** Writes what is open, the colours and the compiler, once what was kept has been taken. */
+  public keep(session: Session, theme: Theme, compiler: CompilerChoice): void {
     if (!this.taken) {
       return;
     }
-    const settings = { ...session, theme };
+    const settings = { ...session, theme, compiler };
     this.written = this.written.then(() =>
       this.projects.attempt(async () => {
         await this.backend.call("keep_settings", { settings });
@@ -68,6 +68,8 @@ export class Keeping {
     this.projects.recall(Sessions.read(kept));
     const chosen = kept.field("theme").text();
     this.store.set({ theme: THEMES.find((each) => each === chosen) ?? "system" });
+    const compiler = kept.field("compiler").optional((said) => said.text());
+    this.store.set({ compiler: compiler === "machine" ? "machine" : "carried" });
     const offered = answer.field("projects").optional((folder) => folder.text());
     if (offered !== undefined && this.store.get().parent === "~") {
       this.store.set({ parent: offered });
