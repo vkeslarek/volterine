@@ -100,6 +100,9 @@ struct Arguments {
     /// Whether this run is a transient that goes until it is stopped.
     #[serde(default)]
     live: bool,
+    /// The analyses whose setup is to be read before a run.
+    #[serde(default)]
+    analyses: Vec<Analysis>,
     /// The seconds of one pixel of the screen a live run is watched on.
     screen: Option<f64>,
     /// The simulated time a second of a pace, as typed; absent or empty is as fast as it can.
@@ -261,6 +264,11 @@ impl Application {
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
             "analysis_forms" => self.analysis_forms(&Arguments::need(arguments.design, "design")?, arguments.columns),
+            "settings_faults" => self.settings_faults(
+                Arguments::need(arguments.design, "design")?,
+                &arguments.analyses,
+                arguments.live,
+            ),
             "analyze" => self.analyze(
                 &Arguments::need(arguments.design, "design")?,
                 arguments.directory.as_deref(),
@@ -480,6 +488,17 @@ impl Application {
             detail.refusing(&design.run.transient.fast_step)
         });
         Ok(json!({ "forms": forms, "step": step, "stimulus": stimulus, "fast": fast }))
+    }
+
+    /// The faults of the setup of each of `analyses` of `design`, or of what a live run reads of it.
+    fn settings_faults(&self, mut design: Design, analyses: &[Analysis], live: bool) -> Result<Value, Refusal> {
+        design.run.transient.live = live;
+        let catalog = self.catalog()?;
+        let faults = analyses
+            .iter()
+            .flat_map(|analysis| RunPlan::faults(&design, catalog, *analysis));
+        let issues: Vec<Issue> = faults.collect();
+        Ok(json!({ "issues": issues }))
     }
 
     /// The faults and nets of a drawing that is not saved.

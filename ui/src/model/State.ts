@@ -78,7 +78,8 @@ export type Dialog =
   | { readonly kind: "none" }
   | { readonly kind: "new" }
   | { readonly kind: "open" }
-  | { readonly kind: "run" }
+  /** The setup of a run; opened on the field at `fault` when a run could not start for it. */
+  | { readonly kind: "run"; readonly fault?: Issue | undefined }
   | { readonly kind: "close"; readonly directory: string }
   | { readonly kind: "replace-board"; readonly directory: string };
 
@@ -235,6 +236,13 @@ export class States {
   public static put(runs: State["runs"], directory: string, run: Run | undefined): State["runs"] {
     const others = Object.entries(runs).filter(([each]) => each !== directory);
     return Object.fromEntries(run === undefined ? others : [...others, [directory, run]]);
+  }
+
+  /** The run that the results of the project in view say: a live one on its scope, any other on the results. */
+  public static told(state: State): Run | undefined {
+    const run = States.run(state);
+    const scope = States.active(state)?.results.instrument === true;
+    return run !== undefined && (run.live === true) === scope ? run : undefined;
   }
 
   /** Whether `run` is a live one under way. */

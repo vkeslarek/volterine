@@ -3,8 +3,13 @@ import { FieldLabel } from "./FieldLabel";
 import { TextField } from "./TextField";
 
 /** One field of a form: a list to choose from, boxes to tick, or a number to type. */
-export function ChoiceField(props: { field: FormField; commit: (field: FormField, value: string) => void }) {
-  const { field, commit } = props;
+export function ChoiceField(props: {
+  field: FormField;
+  commit: (field: FormField, value: string) => void;
+  /** What kept a run from starting for this field. */
+  faulted: { fault?: string; taking?: object };
+}) {
+  const { field, commit, faulted } = props;
   const label = field.unit === "" ? field.title : `${field.title} (${field.unit})`;
   if (field.kind === "source" || field.kind === "output") {
     return (
@@ -51,7 +56,8 @@ export function ChoiceField(props: { field: FormField; commit: (field: FormField
     <TextField
       label={label}
       value={field.value}
-      fault={field.fault}
+      fault={faulted.fault ?? field.fault}
+      taking={faulted.taking}
       placeholder={field.optional ? "chosen by the simulator" : undefined}
       commit={(value) => {
         commit(field, value);

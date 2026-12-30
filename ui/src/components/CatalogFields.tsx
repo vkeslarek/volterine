@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useSettingFault } from "../hooks/useSettingFault";
 import { useStudio, useView } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { Forms, type AnalysisForm, type FormField } from "../model/Forms";
@@ -12,6 +13,7 @@ export function CatalogFields(props: { settings: RunSettings }) {
   const studio = useStudio();
   const form = useView((state) => state.forms.find((each) => each.analysis === settings.analysis));
   const [opened, setOpened] = useState(false);
+  const faulted = useSettingFault(settings);
   if (form === undefined) {
     return null;
   }
@@ -23,7 +25,7 @@ export function CatalogFields(props: { settings: RunSettings }) {
   const drawn = (of: AnalysisForm, fields: readonly FormField[]) => (
     <div className="run-fields">
       {fields.map((field) => (
-        <ChoiceField key={`${of.analysis} ${field.id}`} field={field} commit={commit} />
+        <ChoiceField key={`${of.analysis} ${field.id}`} field={field} commit={commit} faulted={faulted(field.id)} />
       ))}
     </div>
   );
@@ -35,7 +37,7 @@ export function CatalogFields(props: { settings: RunSettings }) {
       {more.length === 0 ? null : (
         <details
           className="more"
-          open={opened || Forms.hidden(form)}
+          open={opened || Forms.hidden(form) || more.some((field) => faulted(field.id).fault !== undefined)}
           onToggle={(event) => {
             setOpened(event.currentTarget.open);
           }}

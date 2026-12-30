@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useSettingFault } from "../hooks/useSettingFault";
 import { useStudio } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { FastFields } from "./FastFields";
@@ -15,6 +16,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
     studio.runner.settings(changes);
   };
   const { dc, ac, transient } = settings;
+  const faulted = useSettingFault(settings);
   if (settings.analysis === "transient") {
     return (
       <div className="run-fields">
@@ -22,7 +24,8 @@ export function BuiltinFields(props: { settings: RunSettings }) {
           label="simulate for: stop time (s)"
           value={transient.stop}
           prominent
-          taking={opened}
+          fault={faulted("stop").fault}
+          taking={faulted("stop").taking ?? opened}
           commit={(stop) => {
             change({ transient: { ...transient, stop } });
           }}
@@ -36,6 +39,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
       <div className="run-fields">
         <TextField
           label="from (Hz)"
+          {...faulted("from")}
           value={ac.from}
           commit={(from) => {
             change({ ac: { ...ac, from } });
@@ -43,6 +47,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         />
         <TextField
           label="to (Hz)"
+          {...faulted("to")}
           value={ac.to}
           commit={(to) => {
             change({ ac: { ...ac, to } });
@@ -50,6 +55,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         />
         <TextField
           label="points / decade"
+          {...faulted("per_decade")}
           value={ac.per_decade}
           commit={(per_decade) => {
             change({ ac: { ...ac, per_decade } });
@@ -73,6 +79,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
       />
       <TextField
         label="from"
+        {...faulted("from")}
         value={dc.from}
         commit={(from) => {
           change({ dc: { ...dc, from } });
@@ -80,6 +87,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
       />
       <TextField
         label="to"
+        {...faulted("to")}
         value={dc.to}
         commit={(to) => {
           change({ dc: { ...dc, to } });
@@ -87,6 +95,7 @@ export function BuiltinFields(props: { settings: RunSettings }) {
       />
       <TextField
         label="step"
+        {...faulted("step")}
         value={dc.step}
         commit={(step) => {
           change({ dc: { ...dc, step } });

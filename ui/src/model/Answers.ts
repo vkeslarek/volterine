@@ -3,6 +3,7 @@
 import { DesignReader, type Design, type Params } from "./Design";
 import type { Point } from "./Geometry";
 import type { Json } from "./Json";
+import { ANALYSES, type Analysis } from "./Design";
 import { RESULT_ANALYSES, type ResultAnalysis } from "./ResultAnswers";
 
 /** One fault, and where it is shown. */
@@ -17,6 +18,8 @@ export interface Issue {
   readonly detail: string | undefined;
   /** A part that would mend the fault. */
   readonly offer: Offer | undefined;
+  /** The field of the setup of a run that mends the fault. */
+  readonly setting?: { readonly analysis: Analysis; readonly field: string } | undefined;
 }
 
 /** A part a fault offers: placed, its output joins the terminal. */
@@ -129,6 +132,10 @@ export class Answers {
       parts: json.field("parts").optional((parts) => parts.list((part) => part.text())) ?? [],
       wires: json.field("wires").optional((wires) => wires.list((wire) => wire.number())) ?? [],
       detail: json.field("detail").optional((detail) => detail.text()),
+      setting: json.field("setting").optional((setting) => ({
+        analysis: setting.field("analysis").choice(ANALYSES),
+        field: setting.field("field").text(),
+      })),
       offer: json.field("offer").optional((offer) => ({
         part: offer.field("part").text(),
         terminal: offer.field("terminal").text(),

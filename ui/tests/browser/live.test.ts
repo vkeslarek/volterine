@@ -145,4 +145,33 @@ describe("a fast run", () => {
     await top("Stop").click();
     await top("Live").waitFor();
   });
+
+  it("runs live with no stop time, and a run that lacks a field opens the setup there", async () => {
+    await bench.newProject("stopless");
+    await bench.lowPass("Sine voltage");
+    const dialog = bench.page.getByRole("dialog");
+    const stop = dialog.getByLabel("stop time (s)");
+    const top = (name: string) => bench.page.getByRole("banner").getByRole("button", { name, exact: true });
+    // A transient that is fast and has no stop time, under a setup left on the operating point.
+    await bench.page.keyboard.press("F5");
+    await dialog.getByRole("radio", { name: "Transient" }).click();
+    await dialog.getByRole("radio", { name: "Fast", exact: true }).click();
+    await bench.enter(stop, "");
+    await dialog.getByRole("radio", { name: "Operating point" }).click();
+    await bench.page.keyboard.press("Escape");
+    await top("Live").click();
+    await bench.results.getByText("Click a wire of the drawing to see it here.").waitFor();
+    await bench.click(13, 0);
+    const said = bench.results.locator(".scope-said");
+    await expect.poll(() => said.innerText(), { timeout: 60_000 }).toBe("triggered");
+    await top("Stop").click();
+    await top("Live").waitFor();
+    // Run needs the stop time: nothing starts, and the field has the words and the keys.
+    await bench.page.keyboard.press("F5");
+    await dialog.getByRole("radio", { name: "Transient" }).click();
+    await dialog.getByRole("button", { name: "Run", exact: true }).click();
+    await dialog.getByText("Say how long to simulate").waitFor();
+    await expect.poll(() => stop.evaluate((field) => field === field.ownerDocument.activeElement)).toBe(true);
+    expect(await bench.results.getByRole("tab").allInnerTexts()).toEqual(["Live"]);
+  });
 });

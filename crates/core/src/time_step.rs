@@ -64,6 +64,14 @@ impl Fastest {
         fastest
     }
 
+    /// The longest time any waveform or part of `design` says, in seconds; none when nothing says one.
+    pub fn slowest(design: &Design, catalog: &Catalog) -> Option<f64> {
+        let times = design.components.iter();
+        let times = times.flat_map(|component| Fastest::times(component, catalog));
+        let times = times.map(|paced| paced.time).filter(|time| time.is_finite());
+        times.max_by(f64::total_cmp)
+    }
+
     /// The times of one part: those of its waveform, and those of the part itself.
     fn times(component: &Component, catalog: &Catalog) -> Vec<Paced> {
         let Some(part) = catalog.part(&component.part) else {

@@ -130,7 +130,7 @@ impl<'design> Forms<'design> {
             .map(|field| self.field(field, chosen, analyses, &mut problems))
             .collect();
         let mut fields: Vec<FormField> = fields;
-        self.check(&mut fields, &mut problems);
+        self.check(spec.id, &mut fields, &mut problems);
         let ports = if spec.ports {
             self.listed(&mut problems)
         } else {
@@ -237,7 +237,7 @@ impl<'design> Forms<'design> {
     }
 
     /// The faults of the values of `fields`, each naming its field.
-    fn check(&self, fields: &mut [FormField], problems: &mut Vec<Issue>) {
+    fn check(&self, analysis: Analysis, fields: &mut [FormField], problems: &mut Vec<Issue>) {
         for field in fields.iter_mut() {
             let text = field.value.as_str();
             let title = &field.title;
@@ -250,7 +250,13 @@ impl<'design> Forms<'design> {
                     FieldKind::Number | FieldKind::Count | FieldKind::Period => format!("Give a value for `{title}`"),
                 };
                 if !field.optional {
-                    problems.push(Issue::sheet(message));
+                    let number = matches!(field.kind, FieldKind::Number | FieldKind::Count | FieldKind::Period);
+                    let issue = Issue::sheet(message);
+                    problems.push(if number {
+                        issue.set_in(analysis, &field.id)
+                    } else {
+                        issue
+                    });
                 }
                 continue;
             }
@@ -261,7 +267,8 @@ impl<'design> Forms<'design> {
                 continue;
             }
             field.fault = Forms::faulty(field);
-            problems.extend(field.fault.as_deref().map(Issue::sheet));
+            let fault = field.fault.as_deref();
+            problems.extend(fault.map(|fault| Issue::sheet(fault).set_in(analysis, &field.id)));
         }
         let number = |id: &str| {
             let field = fields.iter().find(|field| field.id == id)?;
@@ -270,7 +277,7 @@ impl<'design> Forms<'design> {
         if let (Some(from), Some(to)) = (number("from"), number("to"))
             && to <= from
         {
-            problems.push(Issue::sheet("`To` must be above `From`"));
+            problems.push(Issue::sheet("`To` must be above `From`").set_in(analysis, "to"));
         }
     }
 
@@ -280,7 +287,7 @@ impl<'design> Forms<'design> {
         match Quantity::read(text).map(|quantity| quantity.value()) {
             None => {
                 let meant = Quantity::meant(text).map_or_else(String::new, |meant| format!(": write {meant}"));
-                Some(format!("`{title}`: `{text}` is not a number{meant}"))
+                Some(format!("{title}: “{text}” is not a number{meant}"))
             }
             Some(_) if Quantity::misfit(text, &field.unit).is_some() => {
                 Quantity::misfit(text, &field.unit).map(|why| format!("`{title}`: `{text}`: {why}"))

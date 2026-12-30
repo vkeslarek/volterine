@@ -15,11 +15,56 @@ use crate::quantity::Quantity;
 use crate::results::device_plan::{DevicePlan, PlannedDevice, PlannedTerminal};
 use crate::results::manifest::{ScaleEntry, SignalKind};
 use crate::results::recording::{DISK_FLOOR, PlannedSignal, Recording};
-use crate::time_step::RUN_PARTS;
-use crate::time_step::TimeStep;
+use crate::time_step::{Fastest, RUN_PARTS, TimeStep};
 
 /// The stretches a run that goes until it is stopped keeps, while the person writes no time.
 const STRETCHES_KEPT: f64 = 10.0;
+
+/// The least time a live run goes at a time, in seconds.
+const LIVE_STRETCH: f64 = 1e-3;
+
+/// The times of the slowest thing of a drawing that a live run goes at a time.
+const SLOWEST_STRETCHED: f64 = 5.0;
+
+/// A field of the built-in setup: its id, what it is called, its unit and what is said when it is empty.
+struct Field {
+    /// The id.
+    id: &'static str,
+    /// What it is called.
+    title: &'static str,
+    /// Its unit.
+    unit: &'static str,
+    /// What is asked for when it holds nothing.
+    asks: &'static str,
+}
+
+impl Field {
+    /// The temperature.
+    const TEMPERATURE: Field = Field::new("temperature", "Temperature", "°C", "Say the temperature");
+    /// The end of a transient.
+    const STOP: Field = Field::new("stop", "Stop time", "s", "Say how long to simulate");
+    /// Its largest step.
+    const MAX_STEP: Field = Field::new("max_step", "Largest step", "s", "Say the largest step");
+    /// The smallest detail of a fast one.
+    const DETAIL: Field = Field::new("fast_step", "Smallest detail", "s", "Say the smallest detail");
+    /// The start of an AC sweep.
+    const FROM_HERTZ: Field = Field::new("from", "From", "Hz", "Say where the sweep starts");
+    /// Its end.
+    const TO_HERTZ: Field = Field::new("to", "To", "Hz", "Say where the sweep ends");
+    /// Its points.
+    const PER_DECADE: Field = Field::new("per_decade", "Points per decade", "", "Say how many points a decade");
+    /// The start of a DC sweep.
+    const FROM: Field = Field::new("from", "From", "V or A", "Say where the sweep starts");
+    /// Its end.
+    const TO: Field = Field::new("to", "To", "V or A", "Say where the sweep ends");
+    /// Its step.
+    const STEP: Field = Field::new("step", "Step", "V or A", "Say the step of the sweep");
+
+    /// The field `id`.
+    const fn new(id: &'static str, title: &'static str, unit: &'static str, asks: &'static str) -> Field {
+        Field { id, title, unit, asks }
+    }
+}
 
 /// The settings of one analysis read as numbers, with the faults met.
 struct Settings<'design> {
@@ -32,21 +77,20 @@ struct Settings<'design> {
 }
 
 impl Settings<'_> {
-    /// The number of the setting `name`, in `unit`, typed as `text`.
-    fn number(&mut self, text: &str, name: &str, unit: &str) -> Option<f64> {
+    /// The number typed as `text` in `field` of the setup of `analysis`.
+    fn number(&mut self, analysis: Analysis, field: &Field, text: &str) -> Option<f64> {
         let value = Quantity::read(text).map(|quantity| quantity.value());
-        let why = match value {
-            None => Some("is not a number".to_string()),
-            Some(_) => Quantity::misfit(text, unit).map(|why| format!("is not taken: {why}")),
+        let title = field.title;
+        let message = match value {
+            None if text.trim().is_empty() => field.asks.to_string(),
+            None => format!("{title}: “{text}” is not a number"),
+            Some(_) => match Quantity::misfit(text, field.unit) {
+                Some(why) => format!("{title}: “{text}” is not taken: {why}"),
+                None => return value,
+            },
         };
-        match why {
-            Some(why) => {
-                let message = format!("Run setting `{name}`: `{text}` {why}");
-                self.issues.push(Issue::sheet(message));
-                None
-            }
-            None => value,
-        }
+        self.issues.push(Issue::sheet(message).set_in(analysis, field.id));
+        None
     }
 
     /// Makes `order` a transient that goes until it is stopped. Its largest step is written, since Piperine's own
@@ -61,13 +105,45 @@ impl Settings<'_> {
     fn detail(&mut self, catalog: &Catalog, stop: f64) -> f64 {
         let typed = self.design.run.transient.fast_step.trim();
         let asked = (!typed.is_empty())
-            .then(|| self.number(typed, "smallest detail", "s"))
+            .then(|| self.number(Analysis::Transient, &Field::DETAIL, typed))
             .flatten();
         if asked.is_some_and(|step| step <= 0.0) {
-            let message = format!("Run setting `smallest detail`: `{typed}` must be longer than no time");
-            self.issues.push(Issue::sheet(message));
+            let message = format!("Smallest detail: “{typed}” must be longer than no time");
+            let issue = Issue::sheet(message).set_in(Analysis::Transient, Field::DETAIL.id);
+            self.issues.push(issue);
         }
         FastDetail::of(self.design, catalog, stop, asked, self.columns).step
+    }
+
+    /// Puts into `order` what a transient is asked. A live run reads no stop time: it goes on by stretches that the
+    /// drawing gives.
+    fn transient(&mut self, order: &mut RunOrder, catalog: &Catalog) {
+        let transient = &self.design.run.transient;
+        let analysis = Analysis::Transient;
+        order.stop = if transient.live {
+            let slowest = Fastest::slowest(self.design, catalog).unwrap_or(0.0);
+            Some((SLOWEST_STRETCHED * slowest).max(LIVE_STRETCH))
+        } else {
+            self.number(analysis, &Field::STOP, &transient.stop)
+        };
+        if !transient.max_step.trim().is_empty() {
+            order.max_step = self.number(analysis, &Field::MAX_STEP, &transient.max_step);
+            let long = TimeStep::too_long(&transient.max_step, &transient.stop).filter(|_| !transient.live);
+            let long = long.map(|long| Issue::sheet(long).set_in(analysis, Field::MAX_STEP.id));
+            self.issues.extend(long);
+        } else if let Some(span) = order.stop {
+            let automatic = TimeStep::of(self.design, catalog, span);
+            order.max_step = automatic.step;
+            let problem = automatic.problem.filter(|_| !transient.live);
+            let problem = problem.map(|problem| Issue::sheet(problem).set_in(analysis, Field::MAX_STEP.id));
+            self.issues.extend(problem);
+        }
+        if transient.live {
+            self.endless(order);
+        }
+        if transient.fast {
+            order.fast_step = order.stop.map(|stop| self.detail(catalog, stop));
+        }
     }
 
     /// The order of `analysis`, its signals left out.
@@ -75,7 +151,7 @@ impl Settings<'_> {
         let settings = &self.design.run;
         let mut order = RunOrder {
             analysis: analysis.simulator_name().to_string(),
-            temperature: self.number(&settings.temperature, "temperature", "°C"),
+            temperature: self.number(analysis, &Field::TEMPERATURE, &settings.temperature),
             ..RunOrder::default()
         };
         match analysis {
@@ -86,35 +162,17 @@ impl Settings<'_> {
             | Analysis::Tf
             | Analysis::Sens
             | Analysis::Pss => {}
-            Analysis::Transient => {
-                order.stop = self.number(&settings.transient.stop, "stop", "s");
-                if !settings.transient.max_step.trim().is_empty() {
-                    order.max_step = self.number(&settings.transient.max_step, "largest step", "s");
-                    let long = TimeStep::too_long(&settings.transient.max_step, &settings.transient.stop);
-                    self.issues.extend(long.map(Issue::sheet));
-                } else if let Some(span) = order.stop {
-                    let automatic = TimeStep::of(self.design, catalog, span);
-                    order.max_step = automatic.step;
-                    self.issues.extend(automatic.problem.map(Issue::sheet));
-                }
-                if settings.transient.live {
-                    self.endless(&mut order);
-                }
-                if settings.transient.fast {
-                    order.fast_step = order.stop.map(|stop| self.detail(catalog, stop));
-                }
-            }
+            Analysis::Transient => self.transient(&mut order, catalog),
             Analysis::Ac => {
-                order.from = self.number(&settings.ac.from, "from", "Hz");
-                order.to = self.number(&settings.ac.to, "to", "Hz");
-                order.per_decade = self
-                    .number(&settings.ac.per_decade, "points per decade", "")
-                    .map(RunPlan::count);
+                order.from = self.number(analysis, &Field::FROM_HERTZ, &settings.ac.from);
+                order.to = self.number(analysis, &Field::TO_HERTZ, &settings.ac.to);
+                let per_decade = self.number(analysis, &Field::PER_DECADE, &settings.ac.per_decade);
+                order.per_decade = per_decade.map(RunPlan::count);
             }
             Analysis::Dc => {
-                order.from = self.number(&settings.dc.from, "from", "V or A");
-                order.to = self.number(&settings.dc.to, "to", "V or A");
-                order.step = self.number(&settings.dc.step, "step", "V or A");
+                order.from = self.number(analysis, &Field::FROM, &settings.dc.from);
+                order.to = self.number(analysis, &Field::TO, &settings.dc.to);
+                order.step = self.number(analysis, &Field::STEP, &settings.dc.step);
                 order.sweep = RunPlan::sweep(self.design, catalog);
                 if order.sweep.is_none() {
                     self.issues.push(Issue::sheet("A DC sweep needs a source to sweep"));
@@ -185,6 +243,26 @@ impl RunPlan {
             table: None,
         };
         Ok(RunPlan { order, recording })
+    }
+
+    /// The faults of the fields of the setup of `analysis` of `design`: what keeps a run from starting, found before
+    /// one is made.
+    pub fn faults(design: &Design, catalog: &Catalog, analysis: Analysis) -> Vec<Issue> {
+        let mut settings = Settings {
+            design,
+            issues: Vec::new(),
+            columns: None,
+        };
+        let order = settings.order(analysis, catalog);
+        let mut issues = settings.issues;
+        if issues.is_empty()
+            && AnalysisRequest::serves(analysis)
+            && let Err(more) = AnalysisRequest::of(design, catalog, analysis, order)
+        {
+            issues = more;
+        }
+        issues.retain(|issue| issue.setting.is_some());
+        issues
     }
 
     /// The run of an analysis of the catalog. A periodic steady state records what a transient does; a sweep over
@@ -450,7 +528,7 @@ impl RunPlan {
             .iter()
             .any(|component| component.params.contains_key("acmag"));
         let mut notes = Vec::new();
-        if analysis == Analysis::Transient && RunPlan::is_coarse(design) {
+        if analysis == Analysis::Transient && !design.run.transient.live && RunPlan::is_coarse(design) {
             notes.push(
                 "The largest step is more than a 100th of the run: fast changes are missed between the points."
                     .to_string(),

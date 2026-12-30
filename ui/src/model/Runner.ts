@@ -1,5 +1,6 @@
 /** The run dialog's settings, a run or a check, and following it: its state and result show in the results area. */
 
+import type { Analysis } from "./Design";
 import { Answers, type Issue, type JobStatus } from "./Answers";
 import type { Backend } from "./Backend";
 import type { Design, RecordChoice, RunSettings } from "./Design";
@@ -53,13 +54,13 @@ export class Runner {
     this.projects = projects;
   }
 
-  /** Opens the dialog and asks about the toolchain. */
-  public async open(): Promise<void> {
+  /** Opens the dialog, on the field of `fault` when it is given one, and asks about the toolchain. */
+  public async open(fault?: Issue): Promise<void> {
     if (this.store.tab() === undefined) {
       return;
     }
     const unknown = { forms: [], step: undefined, stimulus: undefined, fast: undefined };
-    this.store.set({ dialog: { kind: "run" }, ...unknown, notice: undefined });
+    this.store.set({ dialog: { kind: "run", fault }, ...unknown, notice: undefined });
     await this.forms();
     await this.projects.attempt(async () => {
       this.store.set({ advice: Answers.advice(await this.backend.call("toolchain", {})) });
@@ -143,13 +144,17 @@ export class Runner {
    * carries them.
    */
   private revise(design: Design): void {
-    const { tool } = this.store.get();
+    const { tool, dialog } = this.store.get();
     const before = this.store.tab()?.design;
     if (tool.kind === "wire" && tool.offer !== undefined && tool.offer.over === before) {
       this.store.set({ tool: { ...tool, offer: Offers.rebased(tool.offer, design) } });
     }
     this.store.update({ design });
-    if (this.store.get().dialog.kind === "run") {
+    // What was at fault has been changed.
+    if (dialog.kind === "run" && dialog.fault !== undefined) {
+      this.store.set({ dialog: { kind: "run" } });
+    }
+    if (dialog.kind === "run") {
       void this.forms();
     }
   }
@@ -159,6 +164,9 @@ export class Runner {
     const state = this.store.get();
     if (States.living(States.run(state))) {
       await this.stop();
+      return;
+    }
+    if (await this.mend(state.active, ["transient"], true)) {
       return;
     }
     // One live run at a time: the one of another project is stopped, and it is said.
@@ -187,12 +195,16 @@ export class Runner {
     if (tab === undefined) {
       return;
     }
-    await this.stop(directory);
     const checking = command === "start_check";
+    const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
+    // A field that is empty or unreadable is found before anything starts, which leaves every result as it is.
+    if (!checking && !live && (await this.mend(directory, queue, false))) {
+      return;
+    }
+    await this.stop(directory);
     if (await this.unread(directory, checking)) {
       return;
     }
-    const queue = checking ? [undefined] : (again ?? Forms.ticked(tab.design.run));
     const failed: Issue[] = [];
     let elapsed = 0;
     this.store.update({ found: undefined, judged: true }, directory);
@@ -212,6 +224,26 @@ export class Runner {
       failed.push(...status.issues.map((issue) => ({ ...issue, message: `${title}${issue.message}` })));
     }
     this.sum(directory, failed, elapsed);
+  }
+
+  /**
+   * Opens the setup at the first field that keeps the analyses of `queue`, or a live run, from starting; answers
+   * whether there is one.
+   */
+  private async mend(directory: string, queue: readonly (Analysis | undefined)[], live: boolean): Promise<boolean> {
+    const tab = this.store.get().tabs.find((each) => each.directory === directory);
+    let fault: Issue | undefined;
+    await this.projects.attempt(async () => {
+      const analyses = queue.filter((analysis) => analysis !== undefined);
+      const answer = await this.backend.call("settings_faults", { design: tab?.design, analyses, live });
+      [fault] = Answers.issues(answer);
+    });
+    if (fault?.setting === undefined || this.store.get().active !== directory) {
+      return false;
+    }
+    this.settings({ analysis: fault.setting.analysis });
+    await this.open(fault);
+    return true;
   }
 
   /** Saves, and ends a run before it begins when a table was given what it has not read; answers whether it did. */
@@ -297,12 +329,11 @@ export class Runner {
         this.results.expect(analysis, directory);
       }
       // The one time the run changes what is in view: in its own project, at its start.
-      if (analysis !== undefined && first) {
-        if (live) {
-          this.results.watch(directory);
-        } else {
-          this.results.show(analysis, directory);
-        }
+      // A live run has its scope also when it cannot start: what stood in the way is said there.
+      if (first && live) {
+        this.results.watch(directory);
+      } else if (first && analysis !== undefined) {
+        this.results.show(analysis, directory);
       }
       ended = await this.follow(directory, job);
     });

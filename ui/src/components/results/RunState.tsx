@@ -5,7 +5,7 @@ import { States } from "../../model/State";
 
 /** How the run of the project in view goes, in the words of the top line. */
 export function RunState() {
-  const run = useView((state) => States.run(state));
+  const run = useView((state) => States.told(state));
   if (run === undefined) {
     return null;
   }
@@ -19,7 +19,7 @@ export function RunState() {
 
 /** What the run found, under the top line. */
 export function RunFaults() {
-  const issues = useView((state) => States.run(state)?.status?.issues);
+  const issues = useView((state) => States.told(state)?.status?.issues);
   if (issues === undefined || issues.length === 0) {
     return null;
   }

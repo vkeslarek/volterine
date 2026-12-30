@@ -1,3 +1,4 @@
+import { useSettingFault } from "../hooks/useSettingFault";
 import { useStudio, useView } from "../hooks/useStudio";
 import type { RunSettings } from "../model/Design";
 import { Fast } from "../model/Fast";
@@ -9,6 +10,7 @@ export function FastFields(props: { settings: RunSettings }) {
   const studio = useStudio();
   const fast = useView((state) => state.fast);
   const { settings } = props;
+  const faulted = useSettingFault(settings)("fast_step");
   return (
     <>
       <FastSwitch settings={settings} />
@@ -19,7 +21,8 @@ export function FastFields(props: { settings: RunSettings }) {
             value={settings.transient.fast_step ?? ""}
             placeholder={fast?.shown}
             hint="Nothing shorter is drawn."
-            fault={fast?.problem}
+            fault={faulted.fault ?? fast?.problem}
+            taking={faulted.taking}
             commit={(fast_step) => {
               studio.runner.settings({ transient: { ...settings.transient, fast_step } });
             }}

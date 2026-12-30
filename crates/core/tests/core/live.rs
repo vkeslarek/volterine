@@ -217,7 +217,7 @@ fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
     let path = mark["report"]["first_pulse"]["path"].as_str().expect("a path");
     assert!(!path.starts_with("Top."), "{mark}");
     // What Piperine refuses, and what is no time, starts nothing.
-    for (typed, said) in [("1e-30", "fast_step"), ("-1u", "smallest detail")] {
+    for (typed, said) in [("1e-30", "fast_step"), ("-1u", "Smallest detail")] {
         design.run.transient.fast_step = typed.to_string();
         let refused = Sheet::run(&directory, &design);
         assert_eq!(refused["state"], "failed", "{refused}");
@@ -447,7 +447,10 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
     let mut design = Held::design(false);
-    design.run.transient.stop = "100u".to_string();
+    // A live run reads no stop time. A slower sine, so that the stretches the drawing gives are few rows.
+    design.run.transient.stop = String::new();
+    let waveform = design.components[0].waveform.as_mut().expect("a waveform");
+    waveform.params.insert("freq".to_string(), "10k".to_string());
     let directory = Bench::project(application, folder.path(), "live", &design);
     let start = Bench::call(
         application,
@@ -468,7 +471,7 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
         // A live run is none of the results of the project.
         assert_eq!(listed["results"], json!([]), "{listed}");
         let found = listed["live"].clone();
-        if found["kept_from"].as_f64() > Some(2e-3) {
+        if found["kept_from"].as_f64() > Some(2e-2) {
             break found;
         }
         assert!(since.elapsed() < Duration::from_secs(120), "{listed} {answer}");
@@ -477,12 +480,12 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     assert_eq!(summary["span"], Value::Null, "{summary}");
     assert_eq!(summary["endless"], json!(true), "{summary}");
     // Held to a pace, it reaches it and no more.
-    let paced = json!({ "job": start["job"], "rate": "200u" });
+    let paced = json!({ "job": start["job"], "rate": "20m" });
     Bench::call(application, "pace_job", paced);
     Held::until(&job, |answer| {
         answer["reached"]
             .as_f64()
-            .is_some_and(|reached| (1e-4..3e-4).contains(&reached))
+            .is_some_and(|reached| (1e-2..3e-2).contains(&reached))
     });
     Bench::call(application, "stop_job", job.clone());
     Held::until(&job, |answer| answer["state"] == "cancelled");
@@ -492,7 +495,7 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     let [first, last] = [0, 1].map(|end| summary["reach"][end].as_f64().expect("a reach"));
     assert_eq!(summary["state"], json!("stopped"), "{summary}");
     assert_eq!(first.to_bits(), from.to_bits(), "{summary}");
-    assert!(last - first >= 1e-3 && last - first < 3e-3, "{summary}");
+    assert!(last - first >= 1e-2 && last - first < 3e-2, "{summary}");
     // What it dropped is gone from the disk, in every folder it wrote.
     let kept = std::path::Path::new(&directory).join("target/results/live");
     let bytes: u64 = Folder::bytes(&kept);
@@ -505,7 +508,7 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     });
     let auto = Bench::call(application, "scope_auto", ask.clone());
     let period = auto["period"].as_f64().expect("a period");
-    assert!((period - 1e-6).abs() < 1e-8, "{auto}");
+    assert!((period - 1e-4).abs() < 1e-6, "{auto}");
     let [low, high] = [0, 1].map(|end| auto["spans"][0][end].as_f64().expect("a span"));
     let crossing = |before: f64, since: f64| {
         let mut query = ask.clone();
@@ -519,12 +522,12 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
         Bench::call(application, "scope_trigger", query).as_f64()
     };
     let at = crossing(last, from).expect("a crossing");
-    let before = crossing(at - 1e-9, from).expect("the one before");
+    let before = crossing(at - 1e-7, from).expect("the one before");
     assert!(
-        last - at < 1.01e-6 && (at - before - 1e-6).abs() < 1e-8,
+        last - at < 1.01e-4 && (at - before - 1e-4).abs() < 1e-6,
         "{at} {before}"
     );
-    assert_eq!(crossing(from - 1e-6, 0.0), None, "what was dropped is not searched");
+    assert_eq!(crossing(from - 1e-4, 0.0), None, "what was dropped is not searched");
 }
 
 /// A folder on disk.

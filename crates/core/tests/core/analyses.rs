@@ -488,7 +488,7 @@ fn a_period_is_filled_in_as_a_person_writes_it() {
 fn a_value_that_is_no_number_is_marked_on_its_field() {
     let design = Trial::asked(Circuits::rectifier(), "R1.p", Analysis::Noise, &[("from", "1x")]);
     let noise = Trial::form(&design, "noise");
-    assert_eq!(Trial::field(&noise, "from")["fault"], "`From`: `1x` is not a number");
+    assert_eq!(Trial::field(&noise, "from")["fault"], "From: “1x” is not a number");
     assert_eq!(Trial::field(&noise, "to")["fault"], serde_json::Value::Null);
 }
 
@@ -1018,7 +1018,7 @@ fn a_form_names_what_stops_the_run() {
         Analysis::Noise,
         &[("from", "1x"), ("to", "1G")],
     );
-    assert_eq!(Trial::problems(&design, "noise"), ["`From`: `1x` is not a number"]);
+    assert_eq!(Trial::problems(&design, "noise"), ["From: “1x” is not a number"]);
     let design = Trial::asked(
         Circuits::low_pass(),
         "C1.p",

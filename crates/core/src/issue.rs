@@ -3,6 +3,8 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::design::Analysis;
+
 /// A part that would repair a fault.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
@@ -13,6 +15,15 @@ pub struct Offer {
     /// What it is placed with so that it fits the terminal.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub params: IndexMap<String, String>,
+}
+
+/// A field of the setup of a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingField {
+    /// The analysis whose setup has it.
+    pub analysis: Analysis,
+    /// The field, by its id.
+    pub field: String,
 }
 
 /// One fault: what is wrong, and where on the sheet it is shown.
@@ -36,6 +47,9 @@ pub struct Issue {
     /// What the simulator itself said, when the message puts it in other words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The field of the setup to mend, for a fault of a setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setting: Option<SettingField>,
 }
 
 impl Issue {
@@ -49,6 +63,7 @@ impl Issue {
             wires: Vec::new(),
             offer: None,
             detail: None,
+            setting: None,
         }
     }
 
@@ -58,6 +73,15 @@ impl Issue {
             element: Some(element.to_string()),
             ..Issue::sheet(message)
         }
+    }
+
+    /// This fault, mended in the field `field` of the setup of `analysis`.
+    pub fn set_in(mut self, analysis: Analysis, field: &str) -> Issue {
+        self.setting = Some(SettingField {
+            analysis,
+            field: field.to_string(),
+        });
+        self
     }
 
     /// This fault, shown at `at`.
