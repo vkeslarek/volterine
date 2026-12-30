@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import type { Picture } from "../../hooks/useScope";
+import { useStepWheel } from "../../hooks/useStepWheel";
 import type { Channel } from "../../model/Instrument";
 import { DIVISIONS, Scope, type ChannelScale } from "../../model/Scope";
 import { Pen } from "./Pen";
@@ -23,6 +24,7 @@ export function ScopeScreen(props: {
   const { picture, channels, scaled, colour, level, source, relevel, retime, pan } = props;
   const box = useRef<SVGSVGElement>(null);
   const from = useRef<number | undefined>(undefined);
+  const wheel = useStepWheel(retime);
   const drag = (clientY: number) => {
     const held = box.current?.getBoundingClientRect();
     if (held !== undefined && source !== undefined) {
@@ -43,9 +45,7 @@ export function ScopeScreen(props: {
       data-fired={picture?.screen.fired}
       viewBox={`0 0 ${String(DIVISIONS.across)} ${String(DIVISIONS.up)}`}
       preserveAspectRatio="none"
-      onWheel={(event) => {
-        retime(event.deltaY > 0 ? 1 : -1);
-      }}
+      onWheel={wheel}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         from.current = event.clientX;
