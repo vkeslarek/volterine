@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useInSight } from "../../hooks/useInSight";
 import { useStudio } from "../../hooks/useStudio";
 import { Results } from "../../model/Results";
 import { ResultRow } from "../../model/ResultRow";
@@ -13,6 +14,7 @@ export function ResultTabs(props: { tab: Drawn }) {
   const [menu, setMenu] = useState<MenuAt>();
   const { tab } = props;
   const { instrument, live, list } = tab.results;
+  const seen = useInSight<HTMLButtonElement>(instrument);
   const front = instrument ? undefined : Results.shown(tab)?.run;
   const total = ResultRow.total(list);
   return (
@@ -23,6 +25,7 @@ export function ResultTabs(props: { tab: Drawn }) {
         ))}
         {live === undefined && !instrument ? null : (
           <button
+            ref={seen}
             type="button"
             role="tab"
             aria-selected={instrument}

@@ -3,8 +3,8 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 /** A ref for an element that the lists around it scroll into sight while `marked`. */
-export function useInSight(marked: boolean): RefObject<HTMLDivElement | null> {
-  const seen = useRef<HTMLDivElement>(null);
+export function useInSight<Shown extends HTMLElement = HTMLDivElement>(marked: boolean): RefObject<Shown | null> {
+  const seen = useRef<Shown>(null);
   useEffect(() => {
     if (marked) {
       seen.current?.scrollIntoView({ block: "nearest" });
