@@ -15,6 +15,7 @@ import { NetValue } from "../../src/model/NetValue";
 import { Caption } from "../../src/model/Caption";
 import { Quantity } from "../../src/model/Quantity";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
+import { Recovery } from "../../src/model/Recovery";
 import { Sheet } from "../../src/model/Sheet";
 import { Studio } from "../../src/model/Studio";
 import { States } from "../../src/model/State";
@@ -251,6 +252,38 @@ describe("what is installed", () => {
       { name: "Settings", path: "/s", bytes: 312 },
     ];
     expect(Installation.folderLines(new Json(folders)).map((each) => each.size)).toEqual(["21.5 MB", "312 B"]);
+  });
+});
+
+describe("a drawing not saved", () => {
+  it("is handed over half a minute after a change, once, and taken back as a change", async () => {
+    const calls: string[] = [];
+    const studio = new Studio({
+      call: (name) => {
+        calls.push(name);
+        return Promise.resolve(new Json({}));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const clock: [() => void, number][] = [];
+    const recovery = new Recovery(studio.store, studio.backend, (work, wait) => void clock.push([work, wait]));
+    recovery.watch();
+    const design = DesignReader.empty();
+    studio.store.set({ tabs: [States.tab("/p", design)], active: "/p" });
+    expect(clock).toEqual([]);
+    const changed = { ...design, grounds: [[0, 0] as const] };
+    studio.store.update({ design: changed });
+    studio.store.update({ design: changed });
+    expect(clock.map(([, wait]) => wait)).toEqual([30_000]);
+    clock[0]?.[0]();
+    await recovery.hand();
+    expect(calls).toEqual(["keep_recovery"]);
+    studio.store.update({ design, recovery: { design: changed, at: 0 } });
+    await recovery.take("/p");
+    expect([studio.store.tab()?.design, studio.store.tab()?.history.canUndo()]).toEqual([changed, true]);
+    expect(calls.at(-1)).toBe("drop_recovery");
   });
 });
 

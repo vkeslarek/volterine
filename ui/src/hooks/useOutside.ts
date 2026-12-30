@@ -91,13 +91,18 @@ export function useStartUp(): void {
   const studio = useStudio();
   useEffect(() => {
     void studio.keeping.start().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
-    return studio.backend.guardClosing(
+    const unwatch = studio.recovery.watch();
+    const unguard = studio.backend.guardClosing(
       () => studio.projects.unsaved(),
-      () => {
+      async () => {
         studio.projects.keepViews();
-        return studio.projects.settled();
+        await Promise.all([studio.projects.settled(), studio.recovery.hand()]);
       },
     );
+    return () => {
+      unwatch();
+      unguard();
+    };
   }, [studio]);
 }
 

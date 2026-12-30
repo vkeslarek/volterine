@@ -1,5 +1,6 @@
 /** Everything the window shows. Each change makes a new state. */
 
+import type { Recovered } from "./Answers";
 import type { PlotTool } from "./PlotTool";
 import { Board, type BoardState } from "./Board";
 import type { Held, Told } from "./TableEntry";
@@ -65,6 +66,8 @@ export interface Tab {
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
+  /** A drawing kept before the program ended, offered once. */
+  readonly recovery: Recovered | undefined;
 }
 
 /** The dialog that is open. */
@@ -199,6 +202,7 @@ export class States {
       told: {},
       judged: false,
       found: undefined,
+      recovery: undefined,
       results: { list: [], shown: undefined, board, tools: {}, operating: undefined },
     };
   }

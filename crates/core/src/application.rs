@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -238,6 +239,8 @@ impl Application {
             "table_file" => self.table_file(arguments),
             "read_numbers" => self.read_numbers(arguments),
             "create_project" => self.create_project(arguments),
+            "keep_recovery" => self.keep_recovery(arguments),
+            "drop_recovery" => Application::drop_recovery(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
@@ -378,13 +381,38 @@ impl Application {
             Ok(board) => (board, None, false),
             Err(fault) => (None, Some(fault.refusal.message), fault.newer),
         };
+        let (recovery, recovery_fault) = match folder.recovery() {
+            Ok(found) => (found.map(Application::recovered), None),
+            Err(refusal) => (None, Some(refusal.message)),
+        };
         Ok(json!({
+            "recovery": recovery,
+            "recoveryFault": recovery_fault,
             "directory": folder.directory,
             "design": design,
             "board": board,
             "boardFault": fault,
             "boardNewer": newer,
         }))
+    }
+
+    /// A copy not saved as the page takes it: the drawing and when it was kept, in milliseconds since 1970.
+    fn recovered((design, kept): (Design, SystemTime)) -> Value {
+        let at = kept.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis());
+        json!({ "design": design, "at": u64::try_from(at).unwrap_or(u64::MAX) })
+    }
+
+    /// Keeps the drawing of a project that is changed and not saved.
+    fn keep_recovery(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
+        folder.keep_recovery(&Arguments::need(arguments.design, "design")?, self.catalog()?)?;
+        Ok(json!({}))
+    }
+
+    /// Removes the copy of a project: the person took it, or would not.
+    fn drop_recovery(arguments: Arguments) -> Result<Value, Refusal> {
+        ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?).drop_recovery()?;
+        Ok(json!({}))
     }
 
     /// Writes the board alone: what a person looked at, kept as the project closes.

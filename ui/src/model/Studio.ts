@@ -12,6 +12,7 @@ import { Keeping } from "./Keeping";
 import { Keyboard } from "./Keyboard";
 import { Pointing } from "./Pointing";
 import { Projects } from "./Projects";
+import { Recovery } from "./Recovery";
 import { Results } from "./Results";
 import { PlotHover } from "./PlotHover";
 import { Runner } from "./Runner";
@@ -37,6 +38,8 @@ export class Studio {
   public readonly keeping: Keeping;
   /** What is installed and kept on the machine. */
   public readonly installation: Installation;
+  /** The copies of drawings not saved. */
+  public readonly recovery: Recovery;
   /** The runs. */
   public readonly runner: Runner;
   /** The results. */
@@ -61,6 +64,7 @@ export class Studio {
     this.projects = new Projects(this.store, backend, this.editing, edits);
     this.keeping = new Keeping(this.store, backend, this.projects);
     this.installation = new Installation(backend);
+    this.recovery = new Recovery(this.store, backend);
     this.results = new Results(this.store, backend, this.projects);
     this.computing = new Computing(backend);
     this.exporting = new Exporting(backend, this.projects);

@@ -2,6 +2,7 @@
 
 use crate::support::{Bench, Drawing};
 use serde_json::json;
+use std::path::PathBuf;
 use volterine_core::design::Design;
 use volterine_core::design_file::DesignFile;
 use volterine_core::library::Library;
@@ -251,4 +252,36 @@ fn a_project_may_be_called_a_word_of_the_language() {
     let packages = [named("loop"), named("Module"), named("low pass")];
     let expected = ["loop_project", "module_project", "low_pass"].map(|each| Some(each.to_string()));
     assert_eq!(packages, expected);
+}
+
+#[test]
+fn a_drawing_not_saved_is_offered_while_it_is_newer_and_a_save_removes_it() {
+    let parent = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let catalog = Bench::catalog();
+    let design = Design::empty();
+    let directory = Bench::project(application, parent.path(), "kept", &design);
+    let folder = ProjectFolder::at(PathBuf::from(&directory));
+    assert!(folder.recovery().expect("read").is_none());
+    let changed = Drawing::new().part("R1", "resistor", [0, 0]).design;
+    folder.keep_recovery(&changed, catalog).expect("kept");
+    let (offered, _) = folder.recovery().expect("read").expect("offered");
+    assert_eq!(offered.components.len(), 1);
+    let opened = Bench::call(application, "open_project", json!({ "directory": directory }));
+    assert_eq!(opened["recovery"]["design"]["components"][0]["name"], "R1", "{opened}");
+
+    // One older than the drawing saved is not offered.
+    let file = std::fs::File::options()
+        .write(true)
+        .open(folder.directory.join("design.json.recovery"))
+        .expect("opened");
+    file.set_modified(std::time::UNIX_EPOCH).expect("made old");
+    assert!(folder.recovery().expect("read").is_none());
+    folder.keep_recovery(&changed, catalog).expect("kept");
+    Bench::call(
+        application,
+        "save_project",
+        json!({ "directory": directory, "design": changed }),
+    );
+    assert!(!folder.directory.join("design.json.recovery").exists());
 }

@@ -45,6 +45,12 @@ export interface JobStatus {
   readonly issues: readonly Issue[];
 }
 
+/** A drawing that was changed and not saved, and when it was kept, in milliseconds since 1970. */
+export interface Recovered {
+  readonly design: Design;
+  readonly at: number;
+}
+
 /** The folders of a folder. */
 export interface Folders {
   readonly directory: string;
@@ -57,6 +63,14 @@ export class Answers {
   /** A project. */
   public static project(json: Json): Project {
     return { directory: json.field("directory").text(), design: DesignReader.read(json.field("design")) };
+  }
+
+  /** The copy of a project just opened, when there is one that was not saved. */
+  public static recovered(json: Json): Recovered | undefined {
+    return json.field("recovery").optional((found) => ({
+      design: DesignReader.read(found.field("design")),
+      at: found.field("at").number(),
+    }));
   }
 
   /** A list of faults. */

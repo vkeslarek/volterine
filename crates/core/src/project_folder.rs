@@ -1,6 +1,7 @@
 //! A project on disk: `Piperine.toml`, `design.json`, `src/lib.msl` and `.gitignore`.
 
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::catalog::Catalog;
 use crate::design::Design;
@@ -99,6 +100,42 @@ impl ProjectFolder {
         DesignFile::read(&text)
     }
 
+    /// The name of the copy of a drawing changed and not saved.
+    const RECOVERY: &'static str = "design.json.recovery";
+
+    /// Keeps `design`, not saved yet, beside the project's.
+    pub fn keep_recovery(&self, design: &Design, catalog: &Catalog) -> Result<(), Refusal> {
+        self.write(ProjectFolder::RECOVERY, &DesignFile::write(design, Some(catalog))?)
+    }
+
+    /// The drawing kept and when, when it is newer than `design.json` and not the same; none where there is none.
+    pub fn recovery(&self) -> Result<Option<(Design, SystemTime)>, Refusal> {
+        let path = self.directory.join(ProjectFolder::RECOVERY);
+        let written = |path: &Path| std::fs::metadata(path).and_then(|found| found.modified());
+        let kept = match written(&path) {
+            Ok(kept) => kept,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(Refusal::file(&path, &error)),
+        };
+        let saved = self.directory.join("design.json");
+        if written(&saved).is_ok_and(|saved| saved > kept) {
+            return Ok(None);
+        }
+        let text = std::fs::read_to_string(&path).map_err(|error| Refusal::file(&path, &error))?;
+        let design = DesignFile::read(&text)
+            .map_err(|refusal| Refusal::new(format!("`{}`: {}", path.display(), refusal.message)))?;
+        Ok((design != self.read()?).then_some((design, kept)))
+    }
+
+    /// Removes the copy, when there is one.
+    pub fn drop_recovery(&self) -> Result<(), Refusal> {
+        let path = self.directory.join(ProjectFolder::RECOVERY);
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Refusal::file(&path, &error)),
+            _ => Ok(()),
+        }
+    }
+
     /// The board; none where the project has no `plots.json`.
     pub fn board(&self) -> Result<Option<SavedBoard>, BoardFault> {
         let path = self.directory.join(PlotsFile::NAME);
@@ -152,6 +189,7 @@ impl ProjectFolder {
             source.in_the_way = faults;
         }
         self.write("design.json", &DesignFile::write(design, Some(catalog))?)?;
+        self.drop_recovery()?;
         for file in &source.carried {
             self.write(&format!("src/{}.msl", file.name), &file.text)?;
         }
