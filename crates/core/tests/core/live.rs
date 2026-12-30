@@ -146,6 +146,44 @@ fn a_tenth_of_the_shortest_set_period_holds_the_detail_that_nobody_typed() {
 }
 
 #[test]
+fn a_live_run_takes_a_tenth_of_a_set_period_and_the_screen_only_makes_it_finer() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Drawing::new()
+        .part("V1", "voltage-dc", [0, 0])
+        .part("U1", "pwm", [10, 0])
+        .part("Y", "logic-output", [20, 0])
+        .part("R1", "resistor", [30, 0])
+        .set("V1", "dc", "0.5")
+        .set("U1", "frequency", "200k")
+        .net("duty", &["V1.p", "U1.duty"])
+        .net("q", &["U1.q", "Y.d"])
+        .net("y", &["Y.y", "R1.p"])
+        .net("gnd", &["V1.n", "R1.n"])
+        .design;
+    design.run.transient.stop = String::new();
+    design.run.transient.fast = true;
+    let directory = Bench::project(application, folder.path(), "tenth", &design);
+    for (screen, step) in [(1e-3, 5e-7), (1e-7, 1e-7)] {
+        let asked = json!({ "directory": directory, "live": true, "columns": 500, "screen": screen });
+        let start = Bench::call(application, "start_run", asked);
+        let job = json!({ "job": start["job"] });
+        let ask = json!({ "directory": directory, "design": design });
+        // Its first rows, which take the place of those of the run before: it compiles before it makes them.
+        let before = Bench::call(application, "results", ask.clone())["live"]["run"].clone();
+        Held::until(&job, |_| {
+            let live = Bench::call(application, "results", ask.clone())["live"].clone();
+            live["run"] != before && live["rows"].as_u64() > Some(0)
+        });
+        let live = Bench::call(application, "results", ask.clone())["live"].clone();
+        Bench::call(application, "stop_job", job.clone());
+        Held::until(&job, |answer| answer["state"] == "cancelled");
+        let got = live["fast"]["step"].as_f64().expect("a detail");
+        assert!((got - step).abs() < 1e-12, "{screen}: {}", live["fast"]);
+    }
+}
+
+#[test]
 fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
