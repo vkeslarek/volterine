@@ -308,9 +308,10 @@ cargo run -p volterine                # the desktop window
 cargo run -p volterine-browser        # or the same program in your browser: open the address it prints
 ```
 
-The first build compiles Piperine and takes around ten minutes and a few gigabytes. Rust and `cc` are also needed while
-the program runs: Piperine compiles each circuit to native code. The first run of a circuit takes some seconds, and up to
-a minute with the large transistor models; after that, runs come from a cache.
+The first build compiles Piperine and takes around ten minutes and a few gigabytes. Rust is also needed while the
+program runs: Piperine compiles each circuit to native code, and links it with `cc` or, where there is none, with the
+linker the Rust compiler carries. The first run of a circuit takes some seconds, and up to a minute with the large
+transistor models; after that, runs come from a cache.
 
 ## Status and what comes next
 
