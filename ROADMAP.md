@@ -109,6 +109,10 @@ Room is made in the parts for footprints, and a design goes to KiCad for its boa
 
 - **Design by variation:** sweeps of a param, Monte Carlo, optimisation, Fourier and distortion, variables on the sheet.
 - **Parts:** a real op amp, sources by equation, import of SPICE models.
+- **[Interactive components](.specs/features/interactive-components/idea.md):** buttons, knobs, LEDs and screens on the sheet, alive while the circuit
+  runs, and the same for the parts you write.
+- **[More parts](.specs/features/more-parts/idea.md):** sources that start and stop, and the digital and mixed parts of XSPICE worth having: open
+  drain outputs, RAM, a two-way pin, voltage-controlled oscillators, a magnetic core.
 
 ## Not planned now
 
