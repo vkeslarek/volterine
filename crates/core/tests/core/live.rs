@@ -560,11 +560,13 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     let [first, last] = [0, 1].map(|end| summary["reach"][end].as_f64().expect("a reach"));
     assert_eq!(summary["state"], json!("stopped"), "{summary}");
     assert_eq!(first.to_bits(), from.to_bits(), "{summary}");
-    assert!(last - first >= 1e-2 && last - first < 3e-2, "{summary}");
+    // It looks each 16384 rows whether it holds twice what it keeps, so it may hold that and the rows of one look.
+    let rows = summary["rows"].as_u64().expect("rows");
+    let look = 16384.0 * (last - first) / rows as f64;
+    assert!(last - first >= 1e-2 && last - first < 2e-2 + look, "{summary}");
     // What it dropped is gone from the disk, in every folder it wrote.
     let kept = std::path::Path::new(&directory).join("target/results/live");
     let bytes: u64 = Folder::bytes(&kept);
-    let rows = summary["rows"].as_u64().expect("rows");
     assert!(bytes < 6 * 8 * 16 * rows, "{bytes} bytes of {rows} rows");
     // The scope finds the period of the sine and its last rise through the middle, on what is kept.
     let ask = json!({
