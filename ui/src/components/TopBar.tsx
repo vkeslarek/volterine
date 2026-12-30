@@ -109,7 +109,9 @@ export function TopBar() {
       <BarButton
         icon={live ? Square : Radio}
         label={live ? "Stop" : "Live"}
-        hint={live ? "Stop the live run" : "Run the transient until Stop, on a scope"}
+        hint={
+          live ? "Stop the live run" : "Run the transient until Stop, on a scope; precise or fast as its setup says"
+        }
         on={live}
         off={closed}
         act={() => void studio.runner.live()}

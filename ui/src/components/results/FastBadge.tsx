@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useOpening } from "../../hooks/useOpening";
 import { useStudio } from "../../hooks/useStudio";
 import { FastWords, type FastMark } from "../../model/FastWords";
 import type { ResultSummary } from "../../model/ResultAnswers";
@@ -8,6 +9,7 @@ import type { ResultSummary } from "../../model/ResultAnswers";
 export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
   const studio = useStudio();
   const [open, setOpen] = useState(false);
+  const { panel, style } = useOpening(open);
   const { summary, mark } = props;
   const pulse = mark.report?.firstPulse;
   const precisely = () => {
@@ -33,7 +35,7 @@ export function FastBadge(props: { summary: ResultSummary; mark: FastMark }) {
         </button>
       ) : null}
       {open ? (
-        <div className="fast-panel" role="dialog" aria-label="What a fast run did not check">
+        <div className="fast-panel" role="dialog" aria-label="What a fast run did not check" ref={panel} style={style}>
           <ul>
             {FastWords.sentences(mark).map((each) => (
               <li key={each}>{each}</li>

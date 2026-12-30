@@ -412,25 +412,6 @@ impl RunPlan {
         DevicePlan { devices, grounded }
     }
 
-    /// The order `analysis` of `design` would be given now, signals left out; none when its settings are not numbers.
-    pub fn settings_of(design: &Design, analysis: Analysis, catalog: &Catalog) -> Option<RunOrder> {
-        let mut settings = Settings {
-            design,
-            issues: Vec::new(),
-            columns: None,
-        };
-        let order = settings.order(analysis, catalog);
-        if !settings.issues.is_empty() {
-            return None;
-        }
-        if AnalysisRequest::serves(analysis) {
-            return AnalysisRequest::of(design, catalog, analysis, order)
-                .ok()
-                .map(|request| request.order);
-        }
-        Some(order)
-    }
-
     /// The source of the circuit of `design`, probes left out: a probe only looks. With a generator that reads the
     /// project, the numbers of its table files are in it, so that a file edited by hand makes another circuit.
     pub fn circuit(design: &Design, generator: &Generator<'_>) -> String {

@@ -368,7 +368,7 @@ impl LowPass {
 }
 
 #[test]
-fn a_result_is_marked_when_the_circuit_or_its_settings_change_and_not_for_a_probe() {
+fn a_result_is_marked_when_the_circuit_changes_and_not_for_a_probe_or_a_setting() {
     let project = LowPass::of(&LowPass::design());
     Bench::result(project.application, &project.directory);
     let design = LowPass::design();
@@ -392,8 +392,7 @@ fn a_result_is_marked_when_the_circuit_or_its_settings_change_and_not_for_a_prob
     assert_eq!(project.told(&changed)["stale"], true, "a param changed");
     let mut longer = design.clone();
     longer.run.transient.stop = "1m".to_string();
-    assert_eq!(project.told(&longer)["stale"], true, "a setting changed");
-    assert_eq!(project.told(&design)["stale"], false, "and undone");
+    assert_eq!(project.told(&longer)["stale"], false, "a setting is not the circuit");
 }
 
 #[test]

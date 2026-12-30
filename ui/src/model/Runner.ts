@@ -201,7 +201,11 @@ export class Runner {
     if (!checking && !live && (await this.mend(directory, queue, false))) {
       return;
     }
-    await this.stop(directory);
+    // A run of what the setup says may make none, and then a live run goes on: the core stops it when one is made.
+    const unless = command === "start_run" && again === undefined && !precise && !live;
+    if (!(unless && States.living(this.at(directory)))) {
+      await this.stop(directory);
+    }
     if (await this.unread(directory, checking)) {
       return;
     }
@@ -211,8 +215,6 @@ export class Runner {
     this.results.same(undefined, directory);
     // The tab of the analysis the setup stands on comes to the front.
     const chosen = queue.find((each) => each === tab.design.run.analysis) ?? queue[0];
-    // A run of what the setup says makes no result that is there already; one asked for again does.
-    const unless = command === "start_run" && again === undefined && !precise && !live;
     for (const [place, analysis] of queue.entries()) {
       const way = { precise, live, said, unless };
       const status = await this.one(directory, command, analysis, analysis === chosen, way);
@@ -311,7 +313,11 @@ export class Runner {
     const checking = command === "start_check";
     const { precise, live } = way;
     const asked = { directory, checking, live, analysis: undefined, job: undefined, status: undefined };
-    this.put(directory, asked);
+    // A live run left to go keeps its place until a run is known to be made.
+    const living = way.unless && States.living(this.at(directory)) ? this.at(directory)?.job : undefined;
+    if (living === undefined) {
+      this.put(directory, asked);
+    }
     this.store.set({ notice: way.said, dialog: { kind: "none" } });
     this.editing.releaseWire();
     this.results.area({ open: true });
@@ -331,17 +337,22 @@ export class Runner {
       };
       const { job, analysis, same } = Answers.job(await this.backend.call(command, asking));
       // Another run, or the closing of the tab, may have come while this one was asked for.
-      if (this.at(directory) !== asked) {
+      if (living === undefined ? this.at(directory) !== asked : this.at(directory)?.job !== living) {
         if (job !== undefined) {
           await this.backend.call("cancel_job", { job });
         }
         return;
       }
       if (job === undefined) {
-        this.put(directory, undefined);
+        if (living === undefined) {
+          this.put(directory, undefined);
+        }
         this.stands(directory, analysis, same, first);
         ended = { state: "done", stage: "", elapsed: 0, share: undefined, issues: [] };
         return;
+      }
+      if (living !== undefined) {
+        await this.stop(directory);
       }
       this.put(directory, { directory, checking, live, analysis, job, status: undefined });
       if (analysis !== undefined && !live) {
@@ -356,7 +367,7 @@ export class Runner {
       }
       ended = await this.follow(directory, job);
     });
-    if (!went) {
+    if (!went && living === undefined) {
       this.put(directory, undefined);
     }
     return ended;
