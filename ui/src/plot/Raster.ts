@@ -67,12 +67,12 @@ export class Raster {
 
   /**
    * Draws `trace` in `colour` as lines `thickness` pixels wide, over the axes `x` and `y`. Columns are joined to the one
-   * before, so that a steep edge is whole.
+   * before, so that a steep edge is whole. On a logarithmic axis what is below zero lies under its foot, as zero does.
    */
   public fill(trace: Columns, x: AxisScale, y: AxisScale, colour: number, thickness: number): void {
     const [least, greatest] = this.spread(trace, x);
     const height = this.height - 1;
-    const row = (value: number): number => (1 - y.share(value)) * height;
+    const row = (value: number): number => (y.logarithmic && value <= 0 ? Infinity : (1 - y.share(value)) * height);
     let before: [number, number] | undefined;
     for (let pixel = 0; pixel < this.width; pixel += 1) {
       let high = greatest[pixel] ?? -Infinity;
@@ -88,8 +88,12 @@ export class Raster {
         high = Math.max(high, before[0]);
       }
       before = own;
-      const top = Math.max(0, Math.round(row(high) - thickness / 2));
-      const bottom = Math.min(height, Math.max(top, Math.round(row(low) + thickness / 2) - 1));
+      const above = Math.round(row(high) - thickness / 2);
+      const below = Math.max(above, Math.round(row(low) + thickness / 2) - 1);
+      const [top, bottom] = [Math.max(0, above), Math.min(height, below)];
+      if (top > bottom) {
+        continue;
+      }
       this.first = Math.min(this.first, top);
       this.last = Math.max(this.last, bottom);
       for (let line = top; line <= bottom; line += 1) {
