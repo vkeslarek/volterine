@@ -18,6 +18,7 @@ mod pyramid;
 pub mod reader;
 pub mod recording;
 mod rows;
+pub mod scope;
 mod short_levels;
 mod spread;
 mod state_notes;

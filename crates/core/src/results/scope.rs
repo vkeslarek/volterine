@@ -1,0 +1,263 @@
+//! What a scope asks of a result, one that grows included: the last instant before a place at which a signal crossed a
+//! level, and what auto-set needs of the last rows. Both read the columns from their end and hold nothing.
+
+use std::fs::File;
+use std::os::unix::fs::FileExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+use serde::{Deserialize, Serialize};
+
+use crate::refusal::Refusal;
+use crate::results::ResultFolder;
+use crate::results::manifest::Manifest;
+use crate::results::reader::ResultReader;
+
+/// The rows read at a time.
+const CHUNK: usize = 8192;
+
+/// The rows, from the last back, that auto-set looks at.
+const AUTO_ROWS: usize = 200_000;
+
+/// The share of what a signal spans that it must go below the middle before a rise through it counts.
+const HYSTERESIS: f64 = 0.1;
+
+/// Which crossing fires a trigger.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Slope {
+    /// From under the level to it or over.
+    Rising,
+    /// From over the level to it or under.
+    Falling,
+    /// Either of the two.
+    Either,
+}
+
+/// A crossing asked of one column.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TriggerQuery {
+    /// The project.
+    pub directory: PathBuf,
+    /// The analysis.
+    pub analysis: String,
+    /// The run the page knows.
+    pub run: String,
+    /// The column of the signal.
+    pub column: usize,
+    /// The level crossed.
+    pub level: f64,
+    /// Which way.
+    pub slope: Slope,
+    /// The place of the scale the crossing is at or before.
+    pub before: f64,
+    /// The earliest place it may be at.
+    pub since: f64,
+}
+
+/// What auto-set asks: columns of one result, the first being the trigger's.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutoQuery {
+    /// The project.
+    pub directory: PathBuf,
+    /// The analysis.
+    pub analysis: String,
+    /// The run the page knows.
+    pub run: String,
+    /// The columns.
+    pub columns: Vec<usize>,
+}
+
+/// What the last rows hold.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Auto {
+    /// The least and the greatest of each column; none for one with no finite value there.
+    pub spans: Vec<Option<[f64; 2]>>,
+    /// The mean time between two rises of the first column through its middle; none where it rose less than twice.
+    pub period: Option<f64>,
+}
+
+/// A column of numbers read at any place.
+struct Numbers {
+    /// The file.
+    file: File,
+    /// Its path, for faults.
+    path: PathBuf,
+}
+
+impl Numbers {
+    /// Opens the file at `path`.
+    fn open(path: PathBuf) -> Result<Numbers, Refusal> {
+        let file = File::open(&path).map_err(|error| Refusal::file(&path, &error))?;
+        Ok(Numbers { file, path })
+    }
+
+    /// The whole numbers it holds now.
+    fn count(&self) -> Result<usize, Refusal> {
+        let metadata = self
+            .file
+            .metadata()
+            .map_err(|error| Refusal::file(&self.path, &error))?;
+        Ok(usize::try_from(metadata.len() / 8).unwrap_or(usize::MAX))
+    }
+
+    /// The numbers from `first` up to `end`.
+    fn read(&self, first: usize, end: usize) -> Result<Vec<f64>, Refusal> {
+        let mut bytes = vec![0; (end - first) * 8];
+        self.file
+            .read_exact_at(&mut bytes, first as u64 * 8)
+            .map_err(|error| Refusal::file(&self.path, &error))?;
+        let (numbers, _) = bytes.as_chunks::<8>();
+        Ok(numbers.iter().map(|each| f64::from_le_bytes(*each)).collect())
+    }
+}
+
+/// The scale of a result and some of its columns, with the rows all of them hold.
+struct Columns {
+    /// The scale, which grows with the rows.
+    scale: Numbers,
+    /// The columns asked for.
+    values: Vec<Numbers>,
+    /// The rows.
+    rows: usize,
+}
+
+impl Columns {
+    /// The `columns` of the result in `folder`, as far as they are written now.
+    fn open(folder: &Path, columns: &[usize]) -> Result<Columns, Refusal> {
+        let scale = Numbers::open(ResultFolder::scale(folder))?;
+        // The scale is written out after its columns, so that a row it counts has its values.
+        let mut rows = scale.count()?;
+        let values = columns
+            .iter()
+            .map(|column| Numbers::open(ResultFolder::column(folder, *column)))
+            .collect::<Result<Vec<_>, _>>()?;
+        for each in &values {
+            rows = rows.min(each.count()?);
+        }
+        Ok(Columns { scale, values, rows })
+    }
+
+    /// The first row past the place `at`.
+    fn past(&self, at: f64) -> Result<usize, Refusal> {
+        let (mut low, mut high) = (0, self.rows);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if self
+                .scale
+                .read(middle, middle + 1)?
+                .first()
+                .is_some_and(|held| *held <= at)
+            {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        Ok(low)
+    }
+}
+
+impl Slope {
+    /// Whether going from `before` to `after` crosses `level` this way.
+    fn crosses(self, before: f64, after: f64, level: f64) -> bool {
+        let rises = before < level && after >= level;
+        let falls = before > level && after <= level;
+        match self {
+            Slope::Rising => rises,
+            Slope::Falling => falls,
+            Slope::Either => rises || falls,
+        }
+    }
+}
+
+impl ResultReader {
+    /// The folder of the result of `analysis` of the project at `directory`, when it is still the run `run`.
+    fn folder_of(directory: &Path, analysis: &str, run: &str) -> Result<PathBuf, Refusal> {
+        let folder = ResultFolder::of(directory, analysis);
+        let manifest = Manifest::read(&folder)?.ok_or_else(|| Refusal::new("the result is gone"))?;
+        if manifest.run != run {
+            return Err(Refusal::new("the result was replaced by another run"));
+        }
+        Ok(folder)
+    }
+
+    /// The place of the scale of the last crossing `query` asks for; none where there is none.
+    pub fn trigger(&self, query: &TriggerQuery) -> Result<Option<f64>, Refusal> {
+        let folder = ResultReader::folder_of(&query.directory, &query.analysis, &query.run)?;
+        let files = Columns::open(&folder, &[query.column])?;
+        let mut end = files.past(query.before)?;
+        while end > 1 {
+            // A row is shared with the piece before it, so that a crossing between two pieces is seen.
+            let first = end.saturating_sub(CHUNK);
+            let places = files.scale.read(first, end)?;
+            let values = files.values[0].read(first, end)?;
+            self.counted
+                .numbers
+                .fetch_add(2 * places.len() as u64, Ordering::Relaxed);
+            for row in (1..places.len()).rev() {
+                let (left, right) = (values[row - 1], values[row]);
+                if !query.slope.crosses(left, right, query.level) {
+                    continue;
+                }
+                let share = (query.level - left) / (right - left);
+                let at = places[row - 1] + (places[row] - places[row - 1]) * share;
+                if at <= query.before {
+                    return Ok((at >= query.since).then_some(at));
+                }
+            }
+            if places.first().is_some_and(|place| *place < query.since) || first == 0 {
+                break;
+            }
+            end = first + 1;
+        }
+        Ok(None)
+    }
+
+    /// What the last rows of the columns of `query` hold.
+    pub fn auto(&self, query: &AutoQuery) -> Result<Auto, Refusal> {
+        let folder = ResultReader::folder_of(&query.directory, &query.analysis, &query.run)?;
+        let files = Columns::open(&folder, &query.columns)?;
+        let first = files.rows.saturating_sub(AUTO_ROWS);
+        let mut spans = Vec::new();
+        let mut period = None;
+        for (number, column) in files.values.iter().enumerate() {
+            let values = column.read(first, files.rows)?;
+            let finite = values.iter().copied().filter(|value| value.is_finite());
+            let span = finite.fold(None, |span: Option<[f64; 2]>, value| {
+                let [least, greatest] = span.unwrap_or([value, value]);
+                Some([least.min(value), greatest.max(value)])
+            });
+            spans.push(span);
+            if number == 0
+                && let Some([least, greatest]) = span
+                && greatest > least
+            {
+                let places = files.scale.read(first, files.rows)?;
+                period = ResultReader::period(&places, &values, [least, greatest]);
+            }
+        }
+        Ok(Auto { spans, period })
+    }
+
+    /// The mean time between the rises of `values` through the middle of their span.
+    fn period(places: &[f64], values: &[f64], [least, greatest]: [f64; 2]) -> Option<f64> {
+        let middle = f64::midpoint(least, greatest);
+        let under = middle - (greatest - least) * HYSTERESIS;
+        let mut armed = false;
+        let mut rises = Vec::new();
+        for (place, value) in places.iter().zip(values) {
+            if *value < under {
+                armed = true;
+            } else if armed && *value >= middle {
+                armed = false;
+                rises.push(*place);
+            }
+        }
+        let (first, last) = (rises.first()?, rises.last()?);
+        let gaps = u32::try_from(rises.len() - 1).ok().filter(|gaps| *gaps > 0)?;
+        Some((last - first) / f64::from(gaps))
+    }
+}

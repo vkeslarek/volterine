@@ -447,4 +447,31 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
     let result = Bench::read(application, &directory, "transient");
     let times = result["scale"]["values"].as_array().expect("a scale");
     assert_eq!(times.len() as u64, summary["rows"].as_u64().expect("rows"));
+    // The scope finds the period of the sine and its last rise through the middle, on what is kept.
+    let ask = json!({
+        "directory": directory, "analysis": "transient", "run": summary["run"],
+        "columns": [summary["signals"][0]["column"]],
+    });
+    let auto = Bench::call(application, "scope_auto", ask.clone());
+    let period = auto["period"].as_f64().expect("a period");
+    assert!((period - 1e-6).abs() < 1e-8, "{auto}");
+    let [low, high] = [0, 1].map(|end| auto["spans"][0][end].as_f64().expect("a span"));
+    let crossing = |before: f64, since: f64| {
+        let mut query = ask.clone();
+        let fields = query.as_object_mut().expect("an object");
+        fields.remove("columns");
+        fields.insert("column".into(), summary["signals"][0]["column"].clone());
+        fields.insert("level".into(), json!(f64::midpoint(low, high)));
+        fields.insert("slope".into(), json!("rising"));
+        fields.insert("before".into(), json!(before));
+        fields.insert("since".into(), json!(since));
+        Bench::call(application, "scope_trigger", query).as_f64()
+    };
+    let at = crossing(last, from).expect("a crossing");
+    let before = crossing(at - 1e-9, from).expect("the one before");
+    assert!(
+        last - at < 1.01e-6 && (at - before - 1e-6).abs() < 1e-8,
+        "{at} {before}"
+    );
+    assert_eq!(crossing(from - 1e-6, 0.0), None, "what was dropped is not searched");
 }

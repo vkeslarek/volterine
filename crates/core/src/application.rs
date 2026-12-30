@@ -33,6 +33,7 @@ use crate::results::export::{Export, ExportQuery};
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
+use crate::results::scope::{AutoQuery, TriggerQuery};
 use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
@@ -293,6 +294,14 @@ impl Application {
             "edge" => {
                 let query: EdgeQuery = Application::read(name, arguments.clone())?;
                 Application::answer(&self.results.edge(&query)?)?
+            }
+            "scope_trigger" => {
+                let query: TriggerQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.trigger(&query)?)?
+            }
+            "scope_auto" => {
+                let query: AutoQuery = Application::read(name, arguments.clone())?;
+                Application::answer(&self.results.auto(&query)?)?
             }
             "instant" => {
                 let query: InstantQuery = Application::read(name, arguments.clone())?;
