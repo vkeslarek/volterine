@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::catalog::Catalog;
 use crate::design::{Component, Design};
 use crate::netlist::NaturalOrder;
+use crate::quantity::Quantity;
 
 /// The param that gives a source its small-signal size.
 const SIZE: &str = "acmag";
@@ -38,7 +39,13 @@ pub struct Stimulus {
 impl Stimulus {
     /// What `design` lacks; none when some part has a size.
     pub fn missing(design: &Design, catalog: &Catalog) -> Option<Stimulus> {
-        if design.components.iter().any(|each| each.params.contains_key(SIZE)) {
+        // A size of nought moves nothing; one that is no number is said on its own field.
+        let moves = |text: &String| Quantity::read(text).is_none_or(|size| size.value() != 0.0);
+        if design
+            .components
+            .iter()
+            .any(|each| each.params.get(SIZE).is_some_and(moves))
+        {
             return None;
         }
         let mut sources: Vec<&Component> = design
