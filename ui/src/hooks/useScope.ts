@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Instrument, type Channel } from "../model/Instrument";
-import { Quantity } from "../model/Quantity";
 import type { ResultSummary } from "../model/ResultAnswers";
 import { Scope, type ScopeSettings, type Screen } from "../model/Scope";
 import type { Drawn } from "../model/State";
@@ -35,7 +34,8 @@ export function useScope(tab: Drawn): ScopeView {
   const subjects = useSubjects();
   const { live: summary, held, board } = tab.results;
   const settings = board.scope ?? Scope.NEW;
-  const stretch = Quantity.read(tab.design.run.transient.stop) ?? 1e-3;
+  // The run says how far it goes at a time: the setup's stop time is none of a live run.
+  const stretch = summary?.stretch ?? 1e-3;
   const channels = Instrument.channels(summary, settings, subjects);
   return {
     summary,
@@ -65,7 +65,7 @@ export function useAutoSet(
     latest.current = view;
   }, [view]);
   const auto = useCallback(
-    async (whole: boolean) => {
+    async (asked: "all" | "first" | "new") => {
       const { summary, settings, channels, most, stretch } = latest.current;
       const analog = channels.filter((each) => !each.digital);
       const source = analog.find((each) => each.key === settings.source) ?? analog[0];
@@ -76,7 +76,12 @@ export function useAutoSet(
       const columns = ordered.map((each) => each.signal.column);
       const measured = await studio.results.auto(directory, summary, columns, Scope.since(summary.reach, stretch));
       const keys = ordered.map((each) => each.key);
-      studio.results.instrument.set((old) => Scope.auto({ ...old, source: source.key }, keys, measured, most, whole));
+      studio.results.instrument.set((old) => {
+        const from = { ...old, source: source.key };
+        return asked === "first"
+          ? Scope.first(from, keys, measured, most)
+          : Scope.auto(from, keys, measured, most, asked === "all");
+      });
     },
     [studio, directory],
   );
@@ -90,10 +95,10 @@ export function useAutoSet(
   useEffect(() => {
     // The channels without a scale alone ask it: the rows that come do not.
     if (asked !== "") {
-      void auto(fresh);
+      void auto(fresh ? "first" : "new");
     }
   }, [asked, fresh, auto]);
-  return useCallback(() => auto(true), [auto]);
+  return useCallback(() => auto("all"), [auto]);
 }
 
 /** The screen, `width` pixels wide, looked at anew as rows come and as it is set; a held one stays as it was. */

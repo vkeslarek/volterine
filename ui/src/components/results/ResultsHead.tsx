@@ -8,7 +8,7 @@ import { BarButton } from "../BarButton";
 import { FastBadge } from "./FastBadge";
 import { ResultTabs } from "./ResultTabs";
 import { RunClock } from "./RunClock";
-import { ResultNotes } from "./ResultNotes";
+import { ResultNotes, StaleNote } from "./ResultNotes";
 import { RunSlot } from "./RunSlot";
 import { RunState } from "./RunState";
 import { States } from "../../model/State";
@@ -31,7 +31,10 @@ export function ResultsHead(props: { tab: Drawn }) {
       <RunClock />
       <RunState />
       {instrument ? (
-        <span className="spring" />
+        <>
+          <StaleNote summary={live} />
+          <span className="spring" />
+        </>
       ) : (
         <>
           <ResultNotes summary={summary} />

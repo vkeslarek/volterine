@@ -92,6 +92,8 @@ export interface ResultSummary {
   readonly span?: readonly [number, number] | undefined;
   /** Whether the run goes, or went, until it was stopped. */
   readonly endless?: boolean | undefined;
+  /** The seconds such a run goes at a time: it keeps the last ten. */
+  readonly stretch?: number | undefined;
   /** The time of the first row such a run keeps, once it dropped the ones before. */
   readonly keptFrom?: number | undefined;
   /** What a result of a fast run says of itself; absent for a precise one. */
@@ -233,6 +235,7 @@ export class ResultAnswers {
         return [from, to] as const;
       }),
       endless: json.field("endless").boolean(),
+      stretch: json.field("stretch").optional((stretch) => stretch.number()),
       keptFrom: json.field("kept_from").optional((from) => from.number()),
       span: json.field("span").optional((span) => {
         const [from = 0, to = 0] = span.list((end) => end.number());

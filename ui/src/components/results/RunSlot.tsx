@@ -12,7 +12,8 @@ import { RunAgain } from "./RunAgain";
  */
 export function RunSlot(props: { summary: ResultSummary | undefined }) {
   const studio = useStudio();
-  const run = useView((state) => States.run(state));
+  // A live run is told and stopped on its scope, not on the tab of a result.
+  const run = useView((state) => States.told(state));
   const { summary } = props;
   const left = run?.left;
   return (

@@ -16,6 +16,13 @@ function Note(props: { sign: LucideIcon; words: string; kind?: string; role?: "a
   );
 }
 
+/** That what is shown is of the circuit as it was before it was edited. */
+export function StaleNote(props: { summary: ResultSummary | undefined }) {
+  return props.summary?.gone === undefined && props.summary?.stale === true ? (
+    <Note sign={History} words="before the last change" kind=" stale" role="status" />
+  ) : null;
+}
+
 /**
  * What has to be said before a result is read, in the top line: that it is older than the drawing, how it ended or that
  * it is gone; and while its parts are compiled, why it may take long.
@@ -42,9 +49,7 @@ export function ResultNotes(props: { summary: ResultSummary | undefined }) {
       {summary?.gone === undefined ? null : (
         <Note sign={TriangleAlert} words={`This result is gone: ${summary.gone}`} role="alert" />
       )}
-      {summary?.gone === undefined && summary?.stale === true ? (
-        <Note sign={History} words="before the last change" kind=" stale" role="status" />
-      ) : null}
+      <StaleNote summary={summary} />
       {ending === undefined ? null : (
         <Note sign={summary?.state === "failed" ? TriangleAlert : CircleStop} words={ending} />
       )}
