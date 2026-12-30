@@ -1,5 +1,37 @@
 # Releases, C1 to C11: the judge's verdict (2026-12-30)
 
+**0.1.0 as a whole: PASS** (`delivery/0.1.0`, below). C1 to C11 were judged first, and what that part says of
+the package "until Part 2" was true then and is not now.
+
+# 0.1.0: the joins, Part 2 and its rehearsal
+
+**Repaired**
+
+| Smallest case | Found | Repair |
+| --- | --- | --- |
+| Live runs in one window; a second window opens the project, or closes it | The files of the run are removed under it, with what was closed there and could still be brought back | Each window holds the folder of an open project by a lock, which the system frees however the window ends; what is left is cleaned only when nobody holds it |
+| The second window starts Live too | It wrote over the run of the first | Refused in words: stop it in the other window first |
+| A live run stopped just before a look at its length | The test asked for less than the run may hold: failed once on GitHub | Held to twice the stretch and the rows between two looks |
+| `Phasor` in the proofs | Two warnings of dead code | It is with the tests that use it |
+| "To remove Volterine, delete the folder" | The menu entry, settings, cache and reports stay | Said, in both READMEs |
+
+**The rehearsal** (one, `0.1.0-rc.1`, 17 min; its draft and tag deleted): both `prove` pass with no compiler in the
+image, first result 7.6 and 6.2 s, second 0.5 and 0.4 s. The archive is 136.8 MB, 617 MB unpacked, the sum right; it
+asks for glibc 2.35 at most. GitHub gave macOS no runner: the run is marked as cancelled though the draft is whole.
+
+**The archive tried here** in Ubuntu 22.04, Ubuntu 24.04 and Fedora 45: their own files under `bwrap`, with WebKitGTK's
+libraries, no Rust, no `cc`, no network, read-only, under `José da Silva/Área de trabalho`.
+
+- The self-test passes in the three: first result 5.4 to 5.5 s, then 0.3 s. After a move it passes.
+- A false `rustc`, `cc`, `ld` and `curl` first on `PATH`, and named in `PIPERINE_RUSTC` and `PIPERINE_LINKER`, are never
+  called.
+- With the carried `rustc` or linker taken away the run fails in words and nobody is told to install a compiler.
+- Without WebKitGTK the starter names it and Fedora's command.
+
+Not seen: the window itself.
+
+# C1 to C11
+
 **PASS after repairs** for C1 to C11, on `judge/releases`. **0.1.0 must not be tagged yet**: Part 2 (P1 to P5) is still
 owed, and without it a package opened by a stranger does not run a circuit (see "What the package does today").
 

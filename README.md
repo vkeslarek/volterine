@@ -173,9 +173,10 @@ Volterine runs on Linux, x86-64.
 
 It needs WebKitGTK 4.1 and glibc 2.35 or newer, and says so if they are missing. Nothing else is installed: the package
 carries the compiler that turns each circuit into native code, so the machine needs no Rust, no `cc` and no network.
-That compiler is most of its size: about 137 MB to download and 583 MB unpacked for 0.1.0.
+That compiler is most of its size: 137 MB to download and 617 MB unpacked for 0.1.0.
 
-The first run of a circuit takes some seconds, while it is compiled. Later runs of the same circuit come from a cache.
+The first run on a machine takes 5 to 10 seconds with a small circuit, while it and what every circuit shares are
+compiled. Later runs of the same circuit come from a cache.
 To remove Volterine, choose "Remove from the menu" in Settings and delete the folder; what is left is the settings, the
 cache and the crash reports, in `~/.config/volterine`, `~/.cache/volterine` and `~/.local/state/volterine`.
 

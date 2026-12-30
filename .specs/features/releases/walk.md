@@ -10,9 +10,9 @@ Anote o que der errado com o número do passo. Se um passo falhar, pare e anote:
 
 | # | O que fazer | O que deve acontecer |
 | --- | --- | --- |
-| 1 | Abra a página de versões do projeto no navegador e baixe os dois arquivos do rascunho: `volterine-0.1.0-linux-x86_64.tar.xz` e `SHA256SUMS`. | Cerca de 136 MB. |
+| 1 | Abra a página de versões do projeto no navegador e baixe os dois arquivos do rascunho: `volterine-0.1.0-linux-x86_64.tar.xz` e `SHA256SUMS`. | Cerca de 137 MB. |
 | 2 | Abra um terminal na pasta dos downloads e rode `sha256sum -c SHA256SUMS`. | Responde `OK` para o arquivo. |
-| 3 | No gerenciador de arquivos, clique com o botão direito no `.tar.xz` e escolha "Extrair aqui". | Aparece a pasta `volterine-0.1.0`, com uns 590 MB. |
+| 3 | No gerenciador de arquivos, clique com o botão direito no `.tar.xz` e escolha "Extrair aqui". | Aparece a pasta `volterine-0.1.0`, com uns 617 MB. |
 | 4 | Entre na pasta e dê dois cliques em `volterine`. Se em vez de abrir o programa o Ubuntu abrir um editor de texto ou não fizer nada, clique com o botão direito em `volterine` e escolha "Executar como um programa". **Anote qual dos dois aconteceu.** | A janela abre em poucos segundos, com o ícone do Volterine. |
 | 4b | **Só se a janela não abrir**: no terminal, dentro da pasta, rode `./volterine` e copie a mensagem. | A mensagem diz em palavras o que falta e o comando que instala. Anote: isso decide se a 0.1.0 precisa de um `.deb`. |
 | 5 | No cartão da primeira vez, aceite "Adicionar o Volterine ao menu de aplicativos". | O cartão some. |
