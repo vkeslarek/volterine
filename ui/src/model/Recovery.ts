@@ -19,7 +19,7 @@ export class Recovery {
   private readonly backend: Backend;
   /** The clock. */
   private readonly later: Later;
-  /** The drawing last handed over, by project. */
+  /** The drawing each copy on disk holds, by project, for the copies of this window. */
   private readonly handed = new Map<string, Design>();
   /** Whether a handing is waited for. */
   private waiting = false;
@@ -33,7 +33,11 @@ export class Recovery {
 
   /** Follows the drawings; answers how to stop. */
   public watch(): () => void {
-    return this.store.api.subscribe(() => {
+    return this.store.api.subscribe((state, before) => {
+      if (state.tabs === before.tabs) {
+        return;
+      }
+      this.forget();
       if (!this.waiting && this.due().length > 0) {
         this.waiting = true;
         this.later(() => {
@@ -49,22 +53,38 @@ export class Recovery {
     await Promise.all(
       this.due().map(async ({ directory, design }) => {
         this.handed.set(directory, design);
-        try {
-          await this.backend.call("keep_recovery", { directory, design });
-        } catch (error) {
-          this.store.set({ notice: error instanceof Error ? error.message : String(error) });
-        }
+        await this.ask("keep_recovery", { directory, design });
       }),
     );
   }
 
-  /** Puts the drawing kept of `directory` on its sheet, as a change that undo takes back. */
-  public async take(directory: string): Promise<void> {
+  /** Carries out `command`; what goes wrong is told. */
+  private async ask(command: string, given: Readonly<Record<string, unknown>>): Promise<void> {
+    try {
+      await this.backend.call(command, given);
+    } catch (error) {
+      this.store.set({ notice: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  /** Removes the copy of a drawing that is again as it is on disk, saved or undone, after the copy was made. */
+  private forget(): void {
+    for (const { directory } of this.stale()) {
+      this.handed.delete(directory);
+      void this.ask("drop_recovery", { directory });
+    }
+  }
+
+  /**
+   * Puts the drawing kept of `directory` on its sheet, as a change that undo takes back. The copy stays until the
+   * drawing is saved: until then it is the only one.
+   */
+  public take(directory: string): void {
     const tab = this.store.get().tabs.find((each) => each.directory === directory);
     if (tab?.recovery !== undefined) {
       const history = tab.history.changed(tab.design);
       this.store.update({ design: tab.recovery.design, history, recovery: undefined }, directory);
-      await this.backend.call("drop_recovery", { directory });
+      this.handed.set(directory, tab.recovery.design);
     }
   }
 
@@ -74,8 +94,16 @@ export class Recovery {
     await this.backend.call("drop_recovery", { directory });
   }
 
+  /** The tabs with a copy of another drawing than theirs. */
+  private stale(): Tab[] {
+    return this.store.get().tabs.filter((tab) => {
+      const handed = this.handed.get(tab.directory);
+      return handed !== undefined && handed !== tab.design && !States.changed(tab);
+    });
+  }
+
   /** The tabs whose drawing is to be handed over. */
   private due(): Tab[] {
-    return this.store.get().tabs.filter((tab) => States.changed(tab) && tab.design !== this.handed.get(tab.directory));
+    return this.store.get().tabs.filter((tab) => tab.design !== this.handed.get(tab.directory) && States.changed(tab));
   }
 }

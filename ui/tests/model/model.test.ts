@@ -280,10 +280,19 @@ describe("a drawing not saved", () => {
     clock[0]?.[0]();
     await recovery.hand();
     expect(calls).toEqual(["keep_recovery"]);
-    studio.store.update({ design, recovery: { design: changed, at: 0 } });
-    await recovery.take("/p");
+    // Back to what is on disk, by a save or by undoing: the copy goes, and the same drawing is copied when it is back.
+    studio.store.update({ design });
+    expect(calls).toEqual(["keep_recovery", "drop_recovery"]);
+    studio.store.update({ design: changed });
+    clock[1]?.[0]();
+    expect(calls).toEqual(["keep_recovery", "drop_recovery", "keep_recovery"]);
+    studio.store.update({ design });
+    // Taken, the copy stays: it is the only one until the drawing is saved.
+    const kept = { ...changed };
+    studio.store.update({ recovery: { design: kept, at: 0 } });
+    recovery.take("/p");
     expect([studio.store.tab()?.design, studio.store.tab()?.history.canUndo()]).toEqual([changed, true]);
-    expect(calls.at(-1)).toBe("drop_recovery");
+    expect(calls.filter((name) => name === "drop_recovery").length).toBe(2);
   });
 });
 

@@ -16,7 +16,9 @@ export function RecoveryDialog(props: { directory: string; at: number }) {
         <button
           type="button"
           className="primary"
-          onClick={() => void studio.projects.attempt(() => studio.recovery.take(props.directory))}
+          onClick={() => {
+            studio.recovery.take(props.directory);
+          }}
         >
           Take it
         </button>

@@ -82,7 +82,7 @@ impl ProjectFolder {
             "[package]\nname = \"{package}\"\nversion = \"0.1.0\"\n\n[run.main]\ntop = \"Top\"\nanalysis = \"op\"\n"
         );
         folder.write("Piperine.toml", &manifest)?;
-        folder.write(".gitignore", "target\n")?;
+        folder.write(".gitignore", &format!("target\n{}\n", ProjectFolder::RECOVERY))?;
         folder.write("design.json", &DesignFile::write(&Design::empty(), None)?)?;
         folder.write("src/lib.msl", EMPTY_SOURCE)?;
         Ok(folder)

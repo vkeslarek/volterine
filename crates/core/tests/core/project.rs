@@ -24,7 +24,7 @@ fn a_new_project_holds_four_files() {
     );
     assert_eq!(
         std::fs::read_to_string(directory.join(".gitignore")).expect("the ignore file"),
-        "target\n"
+        "target\ndesign.json.recovery\n"
     );
     assert!(directory.join("design.json").is_file());
     assert!(directory.join("src/lib.msl").is_file());
