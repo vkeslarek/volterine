@@ -34,7 +34,7 @@ export function LevelTools(props: { curve: Curve; name: string; signal: Signal }
       </select>
       <button
         type="button"
-        className="tool"
+        className="tool icon"
         aria-label={`Show the bits of ${name}`}
         title="Show its bits"
         onClick={() => {

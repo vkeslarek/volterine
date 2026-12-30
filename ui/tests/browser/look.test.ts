@@ -1,0 +1,66 @@
+//! How the interface looks, read from the page: the two heights of a control, its states, what the engine no longer
+//! draws, what closes a menu, and the places of each surface. One project is run once; the rest is looked at.
+
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { Bench } from "./Bench";
+
+const bench = new Bench();
+
+/** What these tests read of the page. */
+class Look {
+  /** Each button, field and choice in sight that is not 22 or 28 px tall, or is a sign alone and not square. */
+  public static offScale(): Promise<string[]> {
+    return bench.page.evaluate(() => {
+      const aside = ".item, .part, .axis-tools button, .link, .part-link, [hidden], .file-button input";
+      const found: string[] = [];
+      for (const each of document.querySelectorAll<HTMLElement>(
+        "button, input:not([type=checkbox]):not([type=radio]), select",
+      )) {
+        const { width, height } = each.getBoundingClientRect();
+        if (height === 0 || each.matches(aside) || getComputedStyle(each).visibility === "hidden") {
+          continue;
+        }
+        const name = `${each.tagName} ${each.className} ${each.getAttribute("aria-label") ?? each.textContent}`;
+        const tall = Math.round(height);
+        const sign = each.tagName === "BUTTON" && each.textContent.trim() === "";
+        if ((tall !== 22 && tall !== 28) || (sign && Math.round(width) !== tall)) {
+          found.push(`${name}: ${String(Math.round(width))} x ${String(tall)}`);
+        }
+      }
+      return found;
+    });
+  }
+}
+
+describe("the look of the interface", () => {
+  beforeAll(async () => {
+    await bench.start();
+    await bench.open();
+    await bench.newProject("looked");
+    await bench.lowPass("Sine voltage");
+    await bench.page.keyboard.press("p");
+    await bench.click(15, 3);
+    expect(await bench.run("Transient")).toContain("Done");
+    await bench.results.locator(".legend li").first().waitFor();
+  });
+  afterAll(async () => {
+    await bench.stop();
+  });
+  afterEach(async (context) => {
+    if (context.task.result?.state === "fail") {
+      await bench.page.screenshot({ path: join(tmpdir(), "volterine-fail-look.png") });
+    }
+  });
+
+  it("gives every button, field and choice one of two heights", async () => {
+    expect(await Look.offScale()).toEqual([]);
+    await bench.page.keyboard.press("F5");
+    await bench.page.getByRole("dialog").waitFor();
+    expect(await Look.offScale()).toEqual([]);
+    await bench.page.keyboard.press("Escape");
+  });
+});

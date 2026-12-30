@@ -66,7 +66,7 @@ export function PartEntry(props: {
       {star === undefined ? null : (
         <button
           type="button"
-          className="star"
+          className="star icon"
           tabIndex={-1}
           aria-label={`Favourite ${title}`}
           aria-pressed={star.starred}

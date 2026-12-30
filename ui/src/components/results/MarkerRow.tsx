@@ -38,7 +38,7 @@ export function MarkerRow(props: { summary: ResultSummary; frames: readonly Fram
       </span>
       <button
         type="button"
-        className="tool"
+        className="tool icon"
         aria-label={`Remove ${marker.name}`}
         onClick={() => {
           change((current) => Plot.unmarked(current, marker.name));

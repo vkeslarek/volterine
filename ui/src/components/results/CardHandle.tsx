@@ -29,7 +29,7 @@ export function CardHandle(props: { card: Card; sizing: boolean; icon: LucideIco
   return (
     <button
       type="button"
-      className={sizing ? "tool card-size" : "tool card-move"}
+      className={sizing ? "tool card-size icon" : "tool card-move icon"}
       aria-label={name}
       title={name}
       onKeyDown={(event) => {

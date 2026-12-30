@@ -39,7 +39,7 @@ export function ScopeChannelRow(props: {
           />
         </>
       )}
-      <button type="button" aria-label={`take ${name} off`} onClick={remove}>
+      <button className="icon" type="button" aria-label={`take ${name} off`} onClick={remove}>
         <X size={12} />
       </button>
     </div>

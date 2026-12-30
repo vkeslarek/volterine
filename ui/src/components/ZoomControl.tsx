@@ -15,6 +15,7 @@ export function ZoomControl(props: { zoom: number }) {
   return (
     <span className="zoom" role="group" aria-label="Zoom">
       <button
+        className="icon"
         type="button"
         aria-label="Zoom out"
         title="Zoom out (wheel)"
@@ -26,6 +27,7 @@ export function ZoomControl(props: { zoom: number }) {
       </button>
       <span className="mono">{Math.round(props.zoom * 100)} %</span>
       <button
+        className="icon"
         type="button"
         aria-label="Zoom in"
         title="Zoom in (wheel)"
@@ -36,6 +38,7 @@ export function ZoomControl(props: { zoom: number }) {
         <Plus size={14} />
       </button>
       <button
+        className="icon"
         type="button"
         aria-label="Fit the drawing"
         title="Fit the drawing (F)"

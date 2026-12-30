@@ -36,7 +36,7 @@ export function ToolRow(props: { tab: Drawn; holds: (place: HTMLElement | null) 
           <button
             key={tool}
             type="button"
-            className="tool"
+            className={LETTERS[tool] === undefined ? "tool icon" : "tool"}
             aria-label={label}
             aria-pressed={held === tool}
             title={`${label} — ${hint}`}

@@ -50,6 +50,7 @@ export function ScopeControls(props: {
         {held === undefined && !still ? null : (
           <>
             <button
+              className="icon"
               type="button"
               aria-label="Earlier"
               onClick={() => {
@@ -59,6 +60,7 @@ export function ScopeControls(props: {
               <ChevronLeft size={13} />
             </button>
             <button
+              className="icon"
               type="button"
               aria-label="Later"
               onClick={() => {

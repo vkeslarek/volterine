@@ -34,7 +34,7 @@ export function Tabs() {
             </button>
             <button
               type="button"
-              className="close"
+              className="close icon"
               aria-label={`Close ${title}`}
               onClick={() => {
                 studio.projects.close(tab.directory);

@@ -25,7 +25,7 @@ export function Modal(props: { title: string; wide?: boolean; close: () => void;
       >
         <header>
           <h2>{props.title}</h2>
-          <button type="button" className="tool" aria-label="Close dialog" onClick={props.close}>
+          <button type="button" className="tool icon" aria-label="Close dialog" onClick={props.close}>
             <X size={15} />
           </button>
         </header>

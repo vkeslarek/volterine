@@ -69,7 +69,7 @@ export function ResultTab(props: { summary: ResultSummary; front: boolean; menu:
         />
       )}
       {summary.stale ? <History size={11} aria-label="before the last change" /> : null}
-      <button type="button" className="result-close" aria-label={`Close ${title}`} title="Close" onClick={close}>
+      <button type="button" className="result-close icon" aria-label={`Close ${title}`} title="Close" onClick={close}>
         <X size={11} />
       </button>
     </span>

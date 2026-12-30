@@ -27,15 +27,28 @@ export function OfferBar(props: { sheet: Sheet; viewport: Viewport }) {
       }}
     >
       <span>{bar.title}</span>
-      <button type="button" aria-label="Place" title="Place (Enter)" onClick={() => studio.pointing.accept()}>
+      <button
+        className="icon"
+        type="button"
+        aria-label="Place"
+        title="Place (Enter)"
+        onClick={() => studio.pointing.accept()}
+      >
         <Check size={15} />
       </button>
       {bar.more ? (
-        <button type="button" aria-label="Next" title="Other converter (Tab)" onClick={() => studio.pointing.another()}>
+        <button
+          className="icon"
+          type="button"
+          aria-label="Next"
+          title="Other converter (Tab)"
+          onClick={() => studio.pointing.another()}
+        >
           <ArrowLeftRight size={15} />
         </button>
       ) : null}
       <button
+        className="icon"
         type="button"
         aria-label="Close"
         title="Back to the wire (Esc)"

@@ -64,7 +64,7 @@ export function LegendEntryView(props: {
       {curve.subject.kind === "expression" ? (
         <button
           type="button"
-          className="tool"
+          className="tool icon"
           aria-label={`Edit ${name}`}
           onClick={() => {
             setEditing(!editing);
@@ -91,7 +91,7 @@ export function LegendEntryView(props: {
       ) : null}
       <button
         type="button"
-        className="tool"
+        className="tool icon"
         aria-label={`Remove ${name}`}
         onClick={() => {
           change((current) =>
