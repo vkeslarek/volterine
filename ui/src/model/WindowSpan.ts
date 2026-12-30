@@ -40,19 +40,24 @@ export class WindowSpan {
 
   /**
    * What to ask for the view `x` of `pixels` columns when `held` was asked last: `held` itself while it has all of the
-   * view in the same detail; the view alone when its width or detail changed or nothing of it is held; and, when it moved
+   * view, in the same detail or in less than twice as coarse a one after a zoom in; the view alone when its width or
+   * detail changed otherwise or nothing of it is held; and, when it moved
    * along, a view's width more on each side, or as much of it as the core gives in that detail.
    */
   public static next(held: WindowSpan | undefined, x: AxisScale, pixels: number): WindowSpan {
     if (held === undefined || held.shown !== pixels || held.logarithmic !== x.logarithmic) {
       return WindowSpan.alone(x, pixels);
     }
+    // The view it was asked for is this many times as wide as the one wanted: above 1 it has been zoomed in since.
     const width = x.share(held.view.to) - x.share(held.view.from);
-    if (Math.abs(width - 1) > SLACK) {
-      return WindowSpan.alone(x, pixels);
-    }
     const [first, last] = [x.share(held.from), x.share(held.to)];
-    if (first <= SLACK && last >= 1 - SLACK) {
+    const covered = first <= SLACK && last >= 1 - SLACK;
+    // While a zoom in turns, what is held is drawn stretched until it is half as fine as the screen; at rest the view
+    // is asked for alone.
+    if (Math.abs(width - 1) > SLACK) {
+      return covered && width > 1 && width < 2 - SLACK ? held : WindowSpan.alone(x, pixels);
+    }
+    if (covered) {
       return held;
     }
     const beside = Math.max(0, Math.min(pixels, Math.floor((MOST - pixels) / 2)));

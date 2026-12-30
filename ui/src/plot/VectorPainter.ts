@@ -234,14 +234,20 @@ export class VectorPainter {
     return [box.left + x.share(at) * box.width, box.top + (1 - y.share(value)) * box.height];
   }
 
-  /** The least and the greatest of each column of a dense curve, one after the other. */
+  /**
+   * The least and the greatest of each column of a dense curve, one after the other. As on the screen, what is zero or
+   * below lies under the foot of a logarithmic axis.
+   */
   private static columns(pane: PanePicture, y: AxisScale, trace: Columns): Dot[] {
     const { from, to, logarithmic } = trace.span;
     const count = trace.least.length;
+    // One length of the axis under its foot: out of the frame, which cuts it.
+    const placed = (value: number): number => (y.logarithmic && value <= 0 ? y.value(-1) : value);
     return Array.from(trace.least, (least, place) => {
       const share = (place + 0.5) / count;
       const at = logarithmic ? from * (to / from) ** share : from + (to - from) * share;
-      return [VectorPainter.dot(pane, y, at, least), VectorPainter.dot(pane, y, at, trace.greatest[place] ?? NaN)];
+      const greatest = placed(trace.greatest[place] ?? NaN);
+      return [VectorPainter.dot(pane, y, at, placed(least)), VectorPainter.dot(pane, y, at, greatest)];
     }).flat();
   }
 

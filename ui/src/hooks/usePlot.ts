@@ -1,6 +1,6 @@
 /** What a plot needs from the world outside React: its size, the theme, the wheel and the columns of the core. */
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { States } from "../model/State";
 import { WindowSpan } from "../model/WindowSpan";
@@ -32,6 +32,36 @@ export function useSize(element: RefObject<HTMLElement | null>): readonly [numbe
     };
   }, [element]);
   return size;
+}
+
+/** The pixels of the screen. */
+class Density {
+  /** Calls `changed` whenever the window's pixels for one of CSS become others, until the answer is called. */
+  public static readonly follow = (changed: () => void): (() => void) => {
+    let stopped = (): void => undefined;
+    // A query holds one density: after each change the new one is asked about.
+    const watch = (): void => {
+      const query = window.matchMedia(`(resolution: ${String(window.devicePixelRatio)}dppx)`);
+      const moved = (): void => {
+        stopped();
+        watch();
+        changed();
+      };
+      query.addEventListener("change", moved);
+      stopped = () => {
+        query.removeEventListener("change", moved);
+      };
+    };
+    watch();
+    return () => {
+      stopped();
+    };
+  };
+}
+
+/** The pixels of the screen for one of CSS, followed: a window moved to another screen keeps its size. */
+export function useRatio(): number {
+  return useSyncExternalStore(Density.follow, () => window.devicePixelRatio);
 }
 
 /** The colours under an element, read again when the theme or the system's colours change. */

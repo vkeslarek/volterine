@@ -2,6 +2,7 @@
 
 import type { FastDetail } from "./Fast";
 import type { Recovered } from "./Answers";
+import { SHEET_LAYERED } from "./SheetLayer";
 import type { PlotTool } from "./PlotTool";
 import { Board, type BoardState } from "./Board";
 import type { Held, Told } from "./TableEntry";
@@ -165,6 +166,8 @@ export interface State {
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
   readonly area: Point;
+  /** Whether the sheet moves as a painted layer while its view turns; the measure of gestures tries both ways. */
+  readonly layered: boolean;
 }
 
 /** A tab but for where its sheet is looked at. */
@@ -203,6 +206,7 @@ export class States {
       report: undefined,
       naming: undefined,
       area: [900, 600],
+      layered: SHEET_LAYERED,
     };
   }
 

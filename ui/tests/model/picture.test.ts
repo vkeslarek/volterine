@@ -64,6 +64,47 @@ describe("a picture taken out", () => {
   });
 });
 
+describe("a dense curve taken out on a logarithmic axis", () => {
+  it("runs to the foot of the axis and out of the frame where it is zero or less", () => {
+    const side = { scale: new AxisScale({ from: 1, to: 100 }, true), ticks: [], unit: "V", title: "V" };
+    const svg = VectorPainter.svg({
+      background: "white",
+      legend: [],
+      marks: [],
+      notes: [],
+      picture: {
+        width: 120,
+        height: 130,
+        ratio: 1,
+        ink: { text: "black", line: "gray", font: "11px mono" },
+        panes: [
+          {
+            box: { left: 10, top: 10, width: 100, height: 100 },
+            x: new AxisScale({ from: 0, to: 1 }),
+            ticks: [],
+            labelled: false,
+            left: side,
+            right: undefined,
+            curves: [
+              {
+                side: "left",
+                colour: "red",
+                trace: {
+                  kind: "columns",
+                  span: { from: 0, to: 1, logarithmic: false },
+                  least: Float64Array.of(-10, 0),
+                  greatest: Float64Array.of(10, 10),
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(svg).toContain('d="M35.00 114.00L35.00 60.00L53.00 114.00M85.00 114.00L85.00 60.00"');
+  });
+});
+
 describe("a measurement picked on a curve", () => {
   it("is written with the names the curve has", () => {
     const measure = {

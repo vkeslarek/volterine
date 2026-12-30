@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCard, useChange } from "../../hooks/useCard";
 import { useStudio } from "../../hooks/useStudio";
 import { useSubjects } from "../../hooks/useSubjects";
-import { useInks, useSize, useTraces, useValues } from "../../hooks/usePlot";
+import { useInks, useRatio, useSize, useTraces, useValues } from "../../hooks/usePlot";
 import { useLimits, useOffers } from "../../hooks/usePlotData";
 import { Peaks } from "../../model/Peaks";
 import { PlotViews } from "../../model/PlotViews";
@@ -47,7 +47,7 @@ export function PlotView(props: {
   const subjects = useSubjects();
   const [width, height] = useSize(holder);
   const inks = useInks(holder);
-  const ratio = window.devicePixelRatio;
+  const ratio = useRatio();
   const frames = useMemo(
     () => PlotLayout.frames({ curves, wrapped }, summary, width, height, subjects),
     [curves, wrapped, summary, width, height, subjects],
