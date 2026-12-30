@@ -50,7 +50,7 @@ const WIRING: &[(&str, &str)] = &[
 ];
 
 /// What the message of a periodic steady state that failed has from the simulator.
-const PERIODIC: &str = "PSS:";
+const PERIODIC: &str = "the pss analysis failed:";
 
 /// The faults of a run of one drawing.
 pub(crate) struct Diagnosis<'a> {
