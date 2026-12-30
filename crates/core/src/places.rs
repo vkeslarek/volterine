@@ -2,7 +2,7 @@
 //! else reads where the home folder is.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The systems whose folders are known.
@@ -121,6 +121,14 @@ impl Places {
         let text = String::from_utf8(answer.stdout).ok()?;
         let folder = PathBuf::from(text.trim_end_matches('\n'));
         (answer.status.success() && folder.has_root()).then_some(folder)
+    }
+
+    /// The folder of the package the program `program` belongs to: the one `VOLTERINE_HOME` names, else the one above
+    /// its `bin`. None for a program built from source, which has no carried `toolchain` there.
+    pub fn package(variable: impl Fn(&str) -> Option<OsString>, program: &Path) -> Option<PathBuf> {
+        let named = variable("VOLTERINE_HOME").map(PathBuf::from);
+        let folder = named.or_else(|| Some(program.parent()?.parent()?.to_path_buf()))?;
+        folder.join("toolchain").is_dir().then_some(folder)
     }
 
     /// The path `text`, a leading `~` read as the home folder.

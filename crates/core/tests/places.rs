@@ -81,6 +81,20 @@ fn each_system_has_its_folders() {
             "/h/Documents/Volterine",
         ])
     );
+    let package = tempfile::tempdir().expect("a folder");
+    std::fs::create_dir_all(package.path().join("toolchain")).expect("made");
+    let program = package.path().join("bin/volterine-window");
+    let unset = |_: &str| None;
+    assert_eq!(Places::package(unset, &program), Some(package.path().to_path_buf()));
+    assert_eq!(
+        Places::package(unset, &PathBuf::from("/h/target/debug/volterine")),
+        None
+    );
+    let named = |name: &str| (name == "VOLTERINE_HOME").then(|| package.path().into());
+    assert_eq!(
+        Places::package(named, &PathBuf::from("/h/x")),
+        Some(package.path().to_path_buf())
+    );
     let places = Places::of(System::Linux, |name| (name == "HOME").then(|| "/h".into()));
     assert_eq!(places.projects(Some("/d".into())), Some("/d/Volterine".into()));
     assert_eq!(places.expanded("~/a"), PathBuf::from("/h/a"));
