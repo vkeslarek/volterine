@@ -40,6 +40,10 @@ describe("the look of the interface", () => {
   beforeAll(async () => {
     await bench.start();
     await bench.open();
+    // Before a project: no strip of tabs, and what needs a sheet is off.
+    expect(await bench.page.getByRole("tablist", { name: "Open projects" }).count()).toBe(0);
+    expect(await bench.part("Resistor").isDisabled()).toBe(true);
+    expect(await bench.page.locator(".supply-row button:enabled, .quick-bar button:enabled").count()).toBe(0);
     await bench.newProject("looked");
     await bench.lowPass("Sine voltage");
     await bench.page.keyboard.press("p");
@@ -122,5 +126,23 @@ describe("the look of the interface", () => {
       expect(await dialog.innerText()).not.toMatch(/Default: |`|::/);
     }
     await bench.page.keyboard.press("Escape");
+  });
+
+  it("breaks no name of a part inside a word", async () => {
+    await bench.page.getByRole("button", { name: "Passive" }).waitFor();
+    const broken = await bench.page.evaluate(() =>
+      [...document.querySelectorAll(".part > span")].flatMap((name) => {
+        const text = name.firstChild;
+        return [...name.textContent.matchAll(/[^\s-]+/g)]
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text ?? name, word.index);
+            range.setEnd(text ?? name, word.index + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      }),
+    );
+    expect(broken).toEqual([]);
   });
 });

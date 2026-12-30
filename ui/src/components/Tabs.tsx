@@ -9,6 +9,9 @@ export function Tabs() {
   const tabs = useView((state) => state.tabs);
   const active = useView((state) => state.active);
   const runs = useView((state) => state.runs);
+  if (tabs.length === 0) {
+    return null;
+  }
   return (
     <nav className="tabs" role="tablist" aria-label="Open projects">
       {tabs.map((tab) => {

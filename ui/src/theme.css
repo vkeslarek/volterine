@@ -432,7 +432,7 @@ b {
   display: grid;
   grid-template:
     "bar bar bar" 48px "palette centre properties" minmax(0, 1fr)
-    "results results results" auto "status status status" 28px / 236px minmax(0, 1fr) 272px;
+    "results results results" auto "status status status" 28px / 264px minmax(0, 1fr) 272px;
   height: 100%;
 }
 
