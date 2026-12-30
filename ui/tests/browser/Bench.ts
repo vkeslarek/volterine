@@ -124,6 +124,23 @@ export class Bench {
     return [(box?.x ?? 0) + across + x * step, (box?.y ?? 0) + down + y * step];
   }
 
+  /**
+   * Waits until the sheet is the same in three frames: the results opening under it make it lower, and a frame later its
+   * drawing moves up into sight.
+   */
+  public async settled(): Promise<void> {
+    await this.page.locator("svg.canvas").evaluate(async (sheet) => {
+      let before = "";
+      for (let same = 0; same < 3;) {
+        await new Promise(requestAnimationFrame);
+        const view = sheet.querySelector(":scope > g")?.getAttribute("transform") ?? "";
+        const now = `${String(sheet.getBoundingClientRect().height)} ${view}`;
+        same = now === before ? same + 1 : 0;
+        before = now;
+      }
+    });
+  }
+
   public async move(x: number, y: number): Promise<void> {
     await this.page.mouse.move(...(await this.at(x, y)));
   }
