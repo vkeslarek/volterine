@@ -89,12 +89,12 @@ The panel under the mark (the numbers are Piperine's example, not a measurement)
 Fast run · smallest detail 2 µs
 What this run did not check
  · 874 of its 916 steps, 93 % of its time, were taken without checking their error.
- · The largest error let through was 310 times the usual limit, at 1.25 ms, on D1.
+ · 40 pulses shorter than the fast step, first at 125 µs on sw.
  · 160 instants came closer together than 2 µs, the closest 1 ns apart: each such pair is drawn as one step.
  · PWM1.out stayed high for as little as 100 ns: a pulse shorter than the detail delivers the wrong energy.
 What holds     every switching instant, duty and delay; averages; slow envelopes.
 What does not  ringing faster than 40 µs a period is damped; edges are one step wide.
-[Show the worst place]   [Run this stretch precisely]   [Run precisely]
+[Show the first short pulse]   [Run this stretch precisely]   [Run precisely]
 ```
 
 In a plot magnified past the detail, and the question before a precise stretch:
@@ -124,8 +124,8 @@ pub struct FastMark {
     /// The smallest detail, seconds: the fast step the run was given.
     pub step: f64,
     /// Piperine's report, absent for a run that gave none.
-    pub report: Option<FastCounts>,     // untested steps, all steps, share of the time, worst error with its
-                                        // part and time, bounds raised, close points and the closest
+    pub report: Option<FastCounts>,     // untested steps, all steps, share of the time, short pulses with the
+                                        // first one's node and time, bounds raised, close points and the closest
     /// The recorded digital signals that kept a level for less than the step, with the shortest time of each.
     pub short_levels: Vec<(String, f64)>,
 }
@@ -134,9 +134,8 @@ pub struct FastMark {
 - `Manifest.fast: Option<FastMark>`, absent for a precise run and in every file written before; the version of the
   format stays 1, as for the other fields added since. The recorder writes `step` when the first row comes, so a
   running, a stopped and an unfinished result all say Fast; the rest comes at `finish`.
-- **The part of the worst error.** Piperine names a state by its path (`Top.D1.junction`). `GeneratedSource` already
-  says which element wrote each instance, and faults are told through it; the same reading gives "D1". A path that
-  finds no element is shown as Piperine wrote it.
+- **The node of the first pulse.** Piperine names it by its path (`Top.sw`); the top is left out and the rest is shown
+  as written, which for a net of the drawing is its name.
 - **`short_levels`** (VL-23) reads what is already kept: `LevelChanges` holds the instants of every recorded digital
   signal, exact in a fast run. The shortest time between two changes of one signal, when under the step, is a pulse or
   a gap a fast run gets wrong. This is the one thing Volterine can tell that Piperine's counts cannot: its
@@ -149,8 +148,9 @@ pub struct FastMark {
   (`Picture`), so PNG and SVG carry it with no second rule; the CSV's scale title is made in `Exporting.curves`; `~` is
   one method (`FastWords.about`) used by the meters, the measurements and the cursor readout, which skips it for the
   instant of a digital change and inside a precise stretch.
-- **What is not claimed.** Piperine's T3 measures whether the worst error tells a lying run from an honest one and has
-  not said yet. The sentence therefore reports the number and calls nothing wrong.
+- **What is not claimed.** Piperine judged the largest truncation error and found that it does not tell a lying run
+  from an honest one, so its report does not carry it. The count of short pulses is one-sided: none does not say that
+  the run is right.
 
 ## 5. Speaking to a run: pause, continue, stop
 

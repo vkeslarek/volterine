@@ -13,8 +13,9 @@ use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
 use crate::results::level_changes::LevelChanges;
-use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
+use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry, SignalKind, TIME};
 use crate::results::operating::{HeldStart, OperatingFile};
+use crate::results::short_levels::ShortLevels;
 use crate::results::state_notes::StateNotes;
 use crate::results::table::{ResultTable, TableValue};
 use crate::wire_types::State;
@@ -112,6 +113,8 @@ pub struct ResultRecorder {
     scale: usize,
     /// The changes between rows.
     levels: LevelChanges,
+    /// The levels a fast run held for less than its step.
+    short: ShortLevels,
     /// What the nets that hold one of a few things held.
     told: StateNotes,
     /// The last row written: what a run in time or a sweep ends at.
@@ -132,6 +135,12 @@ impl ResultRecorder {
         let mut manifest = Manifest::new(&order.analysis, manifest_order, recording.circuit.clone());
         manifest.scale.clone_from(&recording.scale);
         manifest.notes.clone_from(&recording.notes);
+        manifest.fast = order.fast_step.map(|step| FastMark {
+            step,
+            report: None,
+            short_levels: Vec::new(),
+        });
+        let short = ShortLevels::of(order.fast_step, &recording.signals);
         ResultRecorder {
             folder: ResultFolder::of(project, &order.analysis),
             recording,
@@ -144,6 +153,7 @@ impl ResultRecorder {
             sources: Vec::new(),
             scale: 0,
             levels: LevelChanges::default(),
+            short,
             told: StateNotes::default(),
             last: Vec::new(),
             fault: None,
@@ -252,6 +262,10 @@ impl ResultRecorder {
                 self.watch_at_rest(&numbers);
             }
             self.write_operating(&numbers)?;
+        }
+        if let Some(mark) = &mut self.manifest.fast {
+            mark.report = output.and_then(|output| output.fast.clone());
+            mark.short_levels = self.short.told();
         }
         let time = self.manifest.scale.as_ref().is_some_and(|scale| scale.name == TIME);
         self.manifest.notes.extend(self.told.notes(time));
@@ -495,6 +509,7 @@ impl RowSink for ResultRecorder {
     }
 
     fn change(&mut self, time: f64, stream: &str, value: f64) -> ControlFlow<()> {
+        self.short.see(time, stream, value);
         let mut written = Ok(true);
         for row in self.levels.take(time, stream, value) {
             written = self.write(&row);

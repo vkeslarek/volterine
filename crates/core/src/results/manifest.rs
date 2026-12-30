@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::piperine::FastCounts;
 use crate::piperine::RunOrder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
@@ -102,6 +103,17 @@ pub struct ScaleEntry {
     pub logarithmic: bool,
 }
 
+/// What a result of a fast run says of itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FastMark {
+    /// The smallest detail in seconds: the fast step the run was given.
+    pub step: f64,
+    /// Piperine's counts; none for a run that did not get to its end.
+    pub report: Option<FastCounts>,
+    /// The recorded logic signals that kept a level for less than the step, each with the shortest such time.
+    pub short_levels: Vec<(String, f64)>,
+}
+
 /// What `result.json` holds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -132,6 +144,9 @@ pub struct Manifest {
     /// The table of an analysis that gives one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<ResultTable>,
+    /// What a result of a fast run says of itself; none for a precise one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<FastMark>,
     /// Seconds the run took.
     pub elapsed: f64,
     /// Whether a later run of this analysis failed and gave nothing in its place.
@@ -159,6 +174,7 @@ impl Manifest {
             readings: Vec::new(),
             notes: Vec::new(),
             table: None,
+            fast: None,
             elapsed: 0.0,
             superseded: false,
         }

@@ -55,6 +55,7 @@ impl SampleResult {
             }
         }
         let output = RunOutput {
+            fast: None,
             notes: Vec::new(),
             columns: SampleResult::columns(),
             rows: Vec::new(),

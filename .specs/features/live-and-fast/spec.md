@@ -128,15 +128,17 @@ whole run or for the stretch one is looking at.
     written with `~` before it and say Fast with the detail when pointed at; an instant of a digital change SHALL NOT,
     since a fast run lands on it exactly (VL-21)
 22. WHEN the mark Fast is pressed THEN a panel SHALL say, in sentences and with the names of the drawing, what Piperine
-    reports of the run: how many of its steps and how much of its time went unchecked; the largest error let through,
-    when and at which part; how many instants came closer than the detail and how close; then what holds (switching
-    instants, duties, delays, averages, slow envelopes) and what does not (ringing faster than twenty details a period
-    is damped; edges are one step wide; a pulse shorter than the detail delivers the wrong energy). IF Piperine gives
-    no report for a run that did not reach its end THEN the panel SHALL say so and show the rest (VL-22)
+    reports of the run: how many of its steps and how much of its time went unchecked; how many pulses were shorter
+    than the fast step, with the time and the path of the first ("3 pulses shorter than the fast step, first at
+    1.25 ms on sw"; none counted does not say that the run is right); how many instants came closer than the detail and
+    how close; then what holds (switching instants, duties, delays, averages, slow envelopes) and what does not
+    (ringing faster than twenty details a period is damped; edges are one step wide; a pulse shorter than the detail
+    delivers the wrong energy). IF Piperine gives no report for a run THEN the panel SHALL say so and show the rest
+    (VL-22)
 23. The panel SHALL name each recorded digital signal that stayed at one level for less than the detail, with the
     shortest such time: these are the pulses a fast run gets wrong (VL-23)
-24. The panel SHALL offer **Show the worst place** (every plot of the result goes to forty details around the time of
-    the largest error, with a marker), **Run this stretch precisely** and **Run precisely** (VL-24)
+24. The panel SHALL offer **Show the first short pulse** WHERE one was counted (every plot of the result goes to forty
+    details around its time, with a marker), **Run this stretch precisely** and **Run precisely** (VL-24)
 25. WHEN a plot of a fast result is magnified until one pixel is shorter than the detail THEN it SHALL say "Fast run:
     nothing shorter than <detail> is drawn here" with **Run this stretch precisely**, and SHALL draw the points of the
     run as marks so that a straight piece between two is seen for what it is (VL-25)

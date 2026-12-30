@@ -12,7 +12,7 @@ use crate::design::{Analysis, Design};
 use crate::generator::Generator;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
-use crate::results::manifest::{Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
+use crate::results::manifest::{FastMark, Manifest, Reading, ResultState, ScaleEntry, SignalEntry};
 use crate::results::store::{ResultStore, Span};
 use crate::results::table::ResultTable;
 use crate::run_plan::RunPlan;
@@ -56,6 +56,8 @@ pub struct ResultSummary {
     pub table: Option<ResultTable>,
     /// The reference impedance of each port of an S-parameter result, in the order of the ports.
     pub references: Vec<f64>,
+    /// What a result of a fast run says of itself.
+    pub fast: Option<FastMark>,
     /// Seconds the run took.
     pub elapsed: f64,
     /// Whether the circuit or the settings are no longer those that ran.
@@ -186,6 +188,7 @@ impl ResultReader {
             notes: manifest.notes.clone(),
             table: manifest.table.clone(),
             references: manifest.order.z0.clone(),
+            fast: manifest.fast.clone(),
             elapsed: manifest.elapsed,
             stale: false,
             gone: None,

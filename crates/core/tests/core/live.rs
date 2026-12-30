@@ -57,6 +57,21 @@ impl Sheet {
         Bench::finish(application, &start)
     }
 
+    /// The summary of the transient's result.
+    fn summary(directory: &str) -> Value {
+        Bench::summary(Bench::application(), directory, "transient")
+    }
+
+    /// The column of times of a CSV taken of the result `summary` tells.
+    fn times_of(directory: &str, summary: &Value) -> String {
+        let query = json!({
+            "directory": directory, "analysis": "transient", "run": summary["run"], "scale": "time [s]",
+            "columns": [],
+        });
+        let answer = Bench::call(Bench::application(), "export_csv", query);
+        answer["text"].as_str().expect("text").to_string()
+    }
+
     /// The rows of the result and the instants at which the logic of `ck` changed.
     fn read(directory: &str) -> (u64, Vec<f64>) {
         let result = Bench::read(Bench::application(), directory, "transient");
@@ -121,6 +136,12 @@ fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
     let saved = std::fs::read_to_string(Path::new(&directory).join("design.json")).expect("saved");
     assert!(!saved.contains("fast"), "{saved}");
     let (many, edges) = Sheet::read(&directory);
+    let summary = Sheet::summary(&directory);
+    assert_eq!(summary["fast"], Value::Null, "{summary}");
+    assert!(
+        Sheet::times_of(&directory, &summary).starts_with("time [s]\n"),
+        "{summary}"
+    );
     design.run.transient.fast = true;
     let fast = Sheet::run(&directory, &design);
     assert_eq!(fast["state"], "done", "{fast}");
@@ -134,6 +155,34 @@ fn a_fast_run_takes_fewer_steps_and_lands_on_the_same_edges() {
             .all(|(one, other)| (one - other).abs() < 1e-12),
         "{edges:?} {hurried:?}"
     );
+    // The result says it is fast, in the files taken of it too.
+    let summary = Sheet::summary(&directory);
+    let mark = &summary["fast"];
+    assert_eq!(mark["step"].as_f64(), Some(2e-6), "{mark}");
+    assert!(mark["report"]["untested_steps"].as_u64() > Some(0), "{mark}");
+    assert_eq!(mark["short_levels"], json!([]), "{mark}");
+    assert!(
+        Sheet::times_of(&directory, &summary).starts_with("\"time [s] (fast run, smallest detail 2e-6 s)\""),
+        "{summary}"
+    );
+    // A pulse of the clock narrower than the detail is named with its width, and told by Piperine too.
+    let mut narrow = design.clone();
+    let clock = narrow
+        .components
+        .iter_mut()
+        .find(|part| part.name == "CK")
+        .expect("the clock");
+    clock.params.insert("duty".to_string(), "1".to_string());
+    narrow.run.transient.fast_step = "5u".to_string();
+    let run = Sheet::run(&directory, &narrow);
+    assert_eq!(run["state"], "done", "{run}");
+    let mark = Sheet::summary(&directory)["fast"].clone();
+    let short = &mark["short_levels"][0];
+    assert_eq!(short[0], "ck", "{mark}");
+    assert!((short[1].as_f64().expect("a time") - 2.5e-6).abs() < 1e-9, "{mark}");
+    assert!(mark["report"]["pulses"].as_u64() > Some(0), "{mark}");
+    let path = mark["report"]["first_pulse"]["path"].as_str().expect("a path");
+    assert!(!path.starts_with("Top."), "{mark}");
     // What Piperine refuses, and what is no time, starts nothing.
     for (typed, said) in [("1e-30", "fast_step"), ("-1u", "smallest detail")] {
         design.run.transient.fast_step = typed.to_string();

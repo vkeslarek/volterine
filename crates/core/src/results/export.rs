@@ -96,7 +96,12 @@ impl Export {
             .iter()
             .map(|path| Export::open(path))
             .collect::<Result<Vec<_>, Refusal>>()?;
-        let heads = std::iter::once(&query.scale).chain(query.columns.iter().map(|each| &each.title));
+        // A file taken of a fast run says so where its times are named.
+        let scale = manifest.fast.as_ref().map_or_else(
+            || query.scale.clone(),
+            |mark| format!("{} (fast run, smallest detail {:e} s)", query.scale, mark.step),
+        );
+        let heads = std::iter::once(&scale).chain(query.columns.iter().map(|each| &each.title));
         let heads: Vec<String> = heads.map(|head| Export::quoted(head)).collect();
         writeln!(target, "{}", heads.join(",")).map_err(failed)?;
         let [from, to] = [

@@ -8,8 +8,8 @@ use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
-    Advanced, CancelToken, Failure, HostValue, Progress, Project, Record, RecordField, RequestOverrides, RunSink,
-    Session, Settings, Shown, Table, TableCell,
+    Advanced, CancelToken, Failure, FastReport, HostValue, Progress, Project, Record, RecordField, RequestOverrides,
+    RunSink, Session, Settings, Shown, Table, TableCell,
 };
 use piperine_language::pom::{
     Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedExpression,
@@ -428,6 +428,59 @@ pub struct RunOutput {
     /// What the run has to tell: the words of a part that ended it.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// What a fast run did not check, as Piperine counted it; none for a precise run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast: Option<FastCounts>,
+}
+
+/// What a fast run accepted without testing it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FastCounts {
+    /// Steps accepted without the test of their error.
+    pub untested_steps: usize,
+    /// Steps accepted in all.
+    pub steps: usize,
+    /// The share of the run's time the untested steps cover, from 0 to 1.
+    pub untested_time: f64,
+    /// Steps taken under a bound that was raised to the fast step.
+    pub raised_bounds: usize,
+    /// Steps shorter than the fast step: instants closer together than it.
+    pub close_points: usize,
+    /// The shortest of those distances in seconds; 0 when there is none.
+    pub closest: f64,
+    /// Pulses shorter than the fast step; 0 does not say that the run is right.
+    pub pulses: usize,
+    /// The first of them.
+    pub first_pulse: Option<FirstPulse>,
+}
+
+/// The first pulse shorter than the fast step.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct FirstPulse {
+    /// When, in seconds.
+    pub time: f64,
+    /// The path of its node, the top left out.
+    pub path: String,
+}
+
+impl FastCounts {
+    /// Our copy of a report of Piperine.
+    fn of(report: &FastReport) -> FastCounts {
+        let first_pulse = report.first_pulse.as_ref().map(|(time, path)| FirstPulse {
+            time: *time,
+            path: path.strip_prefix("Top.").unwrap_or(path).to_string(),
+        });
+        FastCounts {
+            untested_steps: report.untested_steps,
+            steps: report.steps,
+            untested_time: report.untested_time,
+            raised_bounds: report.raised_bounds,
+            close_points: report.close_points,
+            closest: report.closest,
+            pulses: report.pulses,
+            first_pulse,
+        }
+    }
 }
 
 impl OutputCell {
@@ -476,6 +529,7 @@ impl RunOutput {
             emitted,
             table: None,
             notes: Vec::new(),
+            fast: None,
         }
     }
 }
@@ -1068,6 +1122,7 @@ impl Piperine {
             logged: BTreeSet::new(),
         };
         let ran = session.run(&mut watch);
+        let fast = session.outcome().fast.as_ref().map(FastCounts::of);
         let Watch {
             rows,
             cancel,
@@ -1085,12 +1140,18 @@ impl Piperine {
         }
         let table = match ran {
             Ok(table) => table,
-            Err(_) if cancel.is_cancelled() => return Ok(RunOutput::without_rows(emitted)),
+            Err(_) if cancel.is_cancelled() => {
+                return Ok(RunOutput {
+                    fast,
+                    ..RunOutput::without_rows(emitted)
+                });
+            }
             Err(failure) => return Err(failed(failure)),
         };
         if transient {
             let mut output = RunOutput::without_rows(emitted);
             output.notes = said;
+            output.fast = fast;
             return Ok(output);
         }
         let mut output = Piperine::output(&table, emitted);
@@ -1232,6 +1293,7 @@ impl Piperine {
             emitted: Vec::new(),
             table: Some(table),
             notes: Vec::new(),
+            fast: None,
         }
     }
 
@@ -1364,6 +1426,7 @@ impl Piperine {
             emitted,
             table: None,
             notes: Vec::new(),
+            fast: None,
         }
     }
 
