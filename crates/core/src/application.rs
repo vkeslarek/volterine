@@ -118,6 +118,8 @@ struct Arguments {
     /// The analyses whose setup is to be read before a run.
     #[serde(default)]
     analyses: Vec<Analysis>,
+    /// The simulated seconds the scope of a live run asks it to keep.
+    seconds: Option<f64>,
     /// The seconds of one pixel of the screen a live run is watched on.
     screen: Option<f64>,
     /// The simulated time a second of a pace, as typed; absent or empty is as fast as it can.
@@ -350,6 +352,10 @@ impl Application {
             "stop_job" => self.stop_job(Arguments::need(arguments.job, "job")?),
             "pause_job" => self.pause_job(Arguments::need(arguments.job, "job")?),
             "continue_job" => self.continue_job(Arguments::need(arguments.job, "job")?),
+            "keep_job" => self.keep_job(
+                Arguments::need(arguments.job, "job")?,
+                Arguments::need(arguments.seconds, "seconds")?,
+            ),
             "pace_job" => self.pace_job(Arguments::need(arguments.job, "job")?, arguments.rate.as_deref()),
             "results" => self.list_results(arguments),
             "operating_point" => Application::operating_point(arguments),
@@ -1005,6 +1011,12 @@ impl Application {
             }
         };
         self.simulation.say(number, Ask::Pace { rate });
+        Ok(json!({}))
+    }
+
+    /// Asks a live run to keep `seconds` of simulated time.
+    fn keep_job(&self, number: u64, seconds: f64) -> Result<Value, Refusal> {
+        self.simulation.say(number, Ask::Keep { seconds });
         Ok(json!({}))
     }
 

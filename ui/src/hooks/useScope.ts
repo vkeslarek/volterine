@@ -5,9 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Instrument, type Channel } from "../model/Instrument";
 import type { ResultSummary } from "../model/ResultAnswers";
 import { Scope, type ScopeSettings, type Screen } from "../model/Scope";
-import type { Drawn } from "../model/State";
+import { States, type Drawn } from "../model/State";
 import type { Trace } from "../plot/Trace";
-import { useStudio } from "./useStudio";
+import { useStudio, useView } from "./useStudio";
 import { useSubjects } from "./useSubjects";
 
 /** A screen as fetched: its stretch and a trace for each channel, by key. */
@@ -45,7 +45,7 @@ export function useScope(tab: Drawn): ScopeView {
     settings,
     channels,
     per: Scope.per(settings, stretch),
-    most: Scope.slowest(stretch),
+    most: Scope.SLOWEST,
     stretch,
     held,
   };
@@ -69,7 +69,7 @@ export function useAutoSet(
   }, [view]);
   const auto = useCallback(
     async (asked: "all" | "first" | "new") => {
-      const { summary, settings, channels, most, stretch } = latest.current;
+      const { summary, settings, channels, most, per, stretch } = latest.current;
       const analog = channels.filter((each) => !each.digital);
       const source = analog.find((each) => each.key === settings.source) ?? analog[0];
       if (summary === undefined || source === undefined) {
@@ -77,7 +77,9 @@ export function useAutoSet(
       }
       const ordered = [source, ...analog.filter((each) => each !== source)];
       const columns = ordered.map((each) => each.signal.column);
-      const measured = await studio.results.auto(directory, summary, columns, Scope.since(summary.reach, stretch));
+      // A slow screen measures as much of what came as it shows twice.
+      const since = Scope.since(summary.reach, Math.max(stretch, 2 * per));
+      const measured = await studio.results.auto(directory, summary, columns, since, Scope.kept(per));
       const keys = ordered.map((each) => each.key);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
@@ -102,6 +104,17 @@ export function useAutoSet(
     }
   }, [asked, fresh, auto]);
   return useCallback(() => auto("all"), [auto]);
+}
+
+/** Asks the live run of `directory` to keep what a screen of `per` seconds a division shows. */
+export function useKeeping(directory: string, per: number): void {
+  const studio = useStudio();
+  const job = useView((state) => States.run(state, directory)?.job);
+  // A run takes what it is told once it goes.
+  const stage = useView((state) => States.run(state, directory)?.status?.stage);
+  useEffect(() => {
+    void studio.runner.keep(directory, Scope.kept(per));
+  }, [studio, directory, per, job, stage]);
 }
 
 /** The screen, `width` pixels wide, looked at anew as rows come and as it is set; a held one stays as it was. */

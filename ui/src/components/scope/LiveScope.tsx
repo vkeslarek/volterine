@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useInks, useSize } from "../../hooks/usePlot";
-import { useAutoSet, useScope, useScreen } from "../../hooks/useScope";
+import { useAutoSet, useKeeping, useScope, useScreen } from "../../hooks/useScope";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Scope, type ChannelScale } from "../../model/Scope";
 import { States, type Drawn } from "../../model/State";
@@ -23,6 +23,7 @@ export function LiveScope(props: { tab: Drawn }) {
   const settled = useView((state) => (States.run(state, tab.directory)?.status?.elapsed ?? 0) >= SETTLED);
   const view = useScope(tab);
   const { summary, settings, channels, per, most, held } = view;
+  useKeeping(tab.directory, per);
   const holder = useRef<HTMLDivElement>(null);
   const [width] = useSize(holder);
   const inks = useInks(holder);

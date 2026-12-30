@@ -154,6 +154,14 @@ describe("a fast run", () => {
     expect(await Live.from()).toBe(held);
     await Live.press("Follow");
     await expect.poll(() => Live.from()).toBeGreaterThan(held);
+    // A screen far slower than the run keeps by itself fills as the run goes on, and says so.
+    const per = bench.results.getByText("/div").first();
+    for (let turn = 0; turn < 20 && (await per.innerText()) !== "1 s/div"; turn += 1) {
+      await Live.press("more time per division");
+    }
+    await expect.poll(async () => (await Live.shape())[0]).toBe(10);
+    const said = bench.results.locator(".scope-said");
+    await expect.poll(() => said.innerText()).toMatch(/^Filling this screen: .* of 10 s so far\.$/);
     await Live.top("Stop").click();
     await Live.top("Live").waitFor();
   });

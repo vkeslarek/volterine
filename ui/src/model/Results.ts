@@ -539,8 +539,9 @@ export class Results {
     summary: ResultSummary,
     columns: readonly number[],
     since: number,
+    kept: number,
   ): Promise<Measured> {
-    const request = { directory, analysis: summary.analysis, run: summary.run, columns, since };
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns, since, kept };
     const answer = await this.backend.call("scope_auto", request);
     const span = (each: Json): [number, number] => {
       const [least = 0, greatest = 0] = each.list((end) => end.number());

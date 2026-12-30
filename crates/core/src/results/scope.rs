@@ -10,13 +10,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::peaks::AskedSpan;
 use crate::results::reader::ResultReader;
 
 /// The rows read at a time.
 const CHUNK: usize = 8192;
 
-/// The rows, from the last back, that auto-set looks at.
-const AUTO_ROWS: usize = 200_000;
+/// The rows, from the last back, that auto-set looks at: all a live run keeps, so that a slow period is found.
+const AUTO_ROWS: usize = 1_000_000;
+
+/// The times its rows are kept as one that a period must be longer than to be told: a shorter one is of how the rows
+/// were kept, not of the signal.
+const PEAKS_TO_A_PERIOD: f64 = 8.0;
 
 /// The share of what a signal spans that it must go below the middle before a rise through it counts.
 const HYSTERESIS: f64 = 0.1;
@@ -69,6 +74,9 @@ pub struct AutoQuery {
     pub columns: Vec<usize>,
     /// The earliest place of the scale that is measured.
     pub since: f64,
+    /// The simulated time a live run is asked to keep now.
+    #[serde(default)]
+    pub kept: f64,
 }
 
 /// What the last rows hold.
@@ -209,7 +217,9 @@ impl ResultReader {
 
     /// What the last rows of the columns of `query` hold.
     pub fn auto(&self, query: &AutoQuery) -> Result<Auto, Refusal> {
-        let folder = ResultReader::named(&query.directory, &query.analysis, &query.run)?.0;
+        let (folder, manifest) = ResultReader::named(&query.directory, &query.analysis, &query.run)?;
+        let keeps = manifest.order.endless;
+        let grain = keeps.map_or(0.0, |keeps| AskedSpan::grain(query.kept, keeps));
         let files = Columns::open(&folder, &query.columns)?;
         let first = files.past(query.since)?.max(files.rows.saturating_sub(AUTO_ROWS));
         let mut spans = Vec::new();
@@ -230,6 +240,7 @@ impl ResultReader {
                 period = ResultReader::period(&places, &values, [least, greatest]);
             }
         }
+        let period = period.filter(|period| *period > PEAKS_TO_A_PERIOD * grain);
         Ok(Auto { spans, period })
     }
 
