@@ -13,6 +13,7 @@ import {
   Undo2,
 } from "lucide-react";
 
+import logo from "../../../assets/icon-small.svg";
 import { useStudio, useView } from "../hooks/useStudio";
 import { useTab } from "../hooks/useTab";
 import { THEMES } from "../model/State";
@@ -34,9 +35,7 @@ export function TopBar() {
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? "system";
   return (
     <header className="bar">
-      <span className="brand">
-        Volt<b>erine</b>
-      </span>
+      <img className="brand-mark" src={logo} alt="Volterine" width={24} height={24} />
       <BarButton
         icon={FilePlus}
         label="New"

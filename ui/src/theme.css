@@ -199,14 +199,17 @@ b {
   overflow: hidden;
 }
 
-.brand,
+.brand-mark {
+  flex: none;
+  margin-right: var(--s3);
+}
+
 .welcome h1 {
   font: 700 18px var(--font-title);
   letter-spacing: -0.01em;
   margin-right: var(--s3);
 }
 
-.brand b,
 .welcome h1 b {
   color: var(--accent);
   font-weight: 700;
