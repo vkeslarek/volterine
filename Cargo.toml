@@ -3,6 +3,8 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
+# The one place the version is written (crates/guards holds the others to it).
+version = "0.1.0"
 edition = "2024"
 license = "MIT"
 

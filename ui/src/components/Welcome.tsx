@@ -1,4 +1,5 @@
 import { useStudio, useView } from "../hooks/useStudio";
+import { MenuCard } from "./MenuCard";
 import { States } from "../model/State";
 
 /** What the middle shows before a project is open. */
@@ -11,6 +12,7 @@ export function Welcome() {
         Volt<b>erine</b>
       </h1>
       <p>Draw a circuit, run it with Piperine.</p>
+      <MenuCard />
       <div className="actions">
         <button
           type="button"

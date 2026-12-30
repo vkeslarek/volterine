@@ -7,6 +7,7 @@ import { Fragment } from "../../src/model/Clipboard";
 import { DesignReader } from "../../src/model/Design";
 import { Geometry, type Point } from "../../src/model/Geometry";
 import { History } from "../../src/model/History";
+import { Installation } from "../../src/model/Installation";
 import { Json } from "../../src/model/Json";
 import { Keys } from "../../src/model/Keys";
 import { Moving, Transforms } from "../../src/model/Moving";
@@ -14,6 +15,7 @@ import { NetValue } from "../../src/model/NetValue";
 import { Caption } from "../../src/model/Caption";
 import { Quantity } from "../../src/model/Quantity";
 import { ReadingsOrder } from "../../src/model/ReadingsOrder";
+import { Recovery } from "../../src/model/Recovery";
 import { Sheet } from "../../src/model/Sheet";
 import { Studio } from "../../src/model/Studio";
 import { States } from "../../src/model/State";
@@ -237,13 +239,94 @@ describe("the model", () => {
   });
 });
 
+describe("what is installed", () => {
+  it("is said in the lines of About and of the folders", () => {
+    const about = { version: "0.1.0", piperine: "8b5e8bcb1b020942", compiler: null, releases: "https://example.org" };
+    expect(Installation.aboutLines(new Json(about))).toEqual([
+      ["Volterine", "0.1.0"],
+      ["Piperine", "8b5e8bcb1b02"],
+      ["Compiler", "none found: Piperine fetches its own at the first run"],
+    ]);
+    const folders = [
+      { name: "Cache", path: "/c", bytes: 21_500_000 },
+      { name: "Settings", path: "/s", bytes: 312 },
+    ];
+    expect(Installation.folderLines(new Json(folders)).map((each) => each.size)).toEqual(["21.5 MB", "312 B"]);
+  });
+});
+
+describe("a drawing not saved", () => {
+  it("is handed over half a minute after a change, once, and taken back as a change", async () => {
+    const calls: string[] = [];
+    const studio = new Studio({
+      call: (name) => {
+        calls.push(name);
+        return Promise.resolve(new Json({}));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    const clock: [() => void, number][] = [];
+    const recovery = new Recovery(studio.store, studio.backend, (work, wait) => void clock.push([work, wait]));
+    recovery.watch();
+    const design = DesignReader.empty();
+    studio.store.set({ tabs: [States.tab("/p", design)], active: "/p" });
+    expect(clock).toEqual([]);
+    const changed = { ...design, grounds: [[0, 0] as const] };
+    studio.store.update({ design: changed });
+    studio.store.update({ design: changed });
+    expect(clock.map(([, wait]) => wait)).toEqual([30_000]);
+    clock[0]?.[0]();
+    await recovery.hand();
+    expect(calls).toEqual(["keep_recovery"]);
+    // Back to what is on disk, by a save or by undoing: the copy goes, and the same drawing is copied when it is back.
+    studio.store.update({ design });
+    expect(calls).toEqual(["keep_recovery", "drop_recovery"]);
+    studio.store.update({ design: changed });
+    clock[1]?.[0]();
+    expect(calls).toEqual(["keep_recovery", "drop_recovery", "keep_recovery"]);
+    studio.store.update({ design });
+    // Taken, the copy stays: it is the only one until the drawing is saved.
+    const kept = { ...changed };
+    studio.store.update({ recovery: { design: kept, at: 0 } });
+    recovery.take("/p");
+    expect([studio.store.tab()?.design, studio.store.tab()?.history.canUndo()]).toEqual([changed, true]);
+    expect(calls.filter((name) => name === "drop_recovery").length).toBe(2);
+  });
+});
+
 describe("the last projects", () => {
   it("are listed latest first, each once, and kept between windows", () => {
     const recent = ["/a", "/b", "/c", "/a"].reduce(Sessions.latest.bind(Sessions), []);
     expect(recent).toEqual(["/a", "/c", "/b"]);
     const session = { recent, open: ["/c"], active: "/c" };
-    expect(Sessions.read(Sessions.written(session))).toEqual(session);
-    expect(Sessions.read("[]")).toEqual(Sessions.empty());
+    expect(Sessions.read(new Json(session))).toEqual(session);
+  });
+
+  it("are written only once what was kept has been taken", async () => {
+    const calls: unknown[] = [];
+    const kept = { recent: ["/a"], open: [], active: "", theme: "dark" };
+    const studio = new Studio({
+      call: (name, asked) => {
+        calls.push(name === "keep_settings" ? asked["settings"] : name);
+        const report = { path: "/s/report.txt", text: "a panic" };
+        const answer =
+          name === "settings" ? { settings: kept, projects: "/d/Volterine", notice: "set aside", report } : {};
+        return Promise.resolve(new Json(answer));
+      },
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    studio.keeping.keep(Sessions.empty(), "system");
+    await studio.keeping.start();
+    const { recent, theme, parent, notice } = studio.store.get();
+    expect([recent, theme, parent, notice]).toEqual([["/a"], "dark", "/d/Volterine", "set aside"]);
+    expect(studio.store.get().report?.text).toBe("a panic");
+    studio.keeping.keep({ recent, open: ["/a"], active: "/a" }, theme);
+    await studio.keeping.settled();
+    expect(calls).toEqual(["settings", "catalog", { recent, open: ["/a"], active: "/a", theme: "dark" }]);
   });
 
   it("open again but for one that moved, which is said", async () => {

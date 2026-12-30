@@ -4,9 +4,11 @@ use std::process::ExitCode;
 
 use volterine_browser::Server;
 use volterine_core::application::Application;
+use volterine_core::crash_report::CrashReports;
 use volterine_core::simulation_worker::SimulationWorker;
 
 fn main() -> ExitCode {
+    CrashReports::install();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments
         .first()

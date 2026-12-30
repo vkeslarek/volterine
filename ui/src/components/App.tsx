@@ -9,6 +9,7 @@ import {
   useTheme,
   useValuesMemory,
 } from "../hooks/useOutside";
+import { CrashLine } from "./CrashLine";
 import { useView } from "../hooks/useStudio";
 import { Results } from "../model/Results";
 import { Dialogs } from "./Dialogs";
@@ -44,6 +45,7 @@ export function App() {
       <ResultsArea />
       <StatusBar />
       <Dialogs />
+      <CrashLine />
     </div>
   );
 }

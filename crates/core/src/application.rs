@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,15 +13,19 @@ use crate::analysis::catalog::AnalysisCatalog;
 use crate::analysis::form::Forms;
 use crate::analysis::stimulus::Stimulus;
 use crate::catalog::Catalog;
+use crate::crash_report::CrashReports;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::expression::function::FUNCTIONS;
 use crate::fast_detail::FastDetail;
 use crate::generator::{GeneratedSource, Generator};
+use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
+use crate::menu_entry::MenuEntry;
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
+use crate::places::Places;
 use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
 use crate::quantity::Quantity;
@@ -38,6 +43,7 @@ use crate::results::scope::{AutoQuery, TriggerQuery};
 use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
 use crate::sample_result::SpeedSample;
+use crate::settings_file::{Settings, SettingsFile};
 use crate::simulation::{JobState, Simulation};
 use crate::simulation_worker::Command as Ask;
 use crate::simulation_worker::Job;
@@ -144,6 +150,8 @@ struct Arguments {
     typed: Option<bool>,
     /// The reading chosen of a file that may be read in more than one way.
     reading: Option<String>,
+    /// What is to be kept between windows.
+    settings: Option<Settings>,
 }
 
 impl Arguments {
@@ -155,12 +163,7 @@ impl Arguments {
     /// A folder, with a leading `~` read as the home folder.
     fn folder(text: Option<String>, name: &str) -> Result<PathBuf, Refusal> {
         let text = Arguments::need(text, name)?;
-        let home = std::env::var_os("HOME").map(PathBuf::from);
-        let under_home = text.strip_prefix("~").zip(home);
-        Ok(match under_home {
-            Some((rest, home)) => home.join(rest.trim_start_matches('/')),
-            None => PathBuf::from(text),
-        })
+        Ok(Places::here().expanded(&text))
     }
 }
 
@@ -196,6 +199,10 @@ pub struct Application {
     disk_floor: u64,
     /// The sample whose speed the window is to measure, when the program was started for that.
     sample: Option<SpeedSample>,
+    /// The person's folders.
+    places: Places,
+    /// What is kept between windows; one write at a time.
+    settings: Mutex<SettingsFile>,
 }
 
 impl Application {
@@ -206,9 +213,17 @@ impl Application {
         std::thread::spawn(move || {
             background.get_or_init(Catalog::load);
         });
+        let places = Places::here();
+        let mut simulation = Simulation::new(worker, arguments);
+        // The circuits of Volterine are apart from those a `piperine` of the command line compiles.
+        if let Some(cache) = places.cache.as_deref().and_then(Path::to_str) {
+            simulation.set_variable("PIPERINE_CACHE_DIR", cache);
+        }
         Application {
             catalog,
-            simulation: Simulation::new(worker, arguments),
+            settings: Mutex::new(SettingsFile::in_folder(places.settings.clone())),
+            places,
+            simulation,
             contexts: Mutex::default(),
             next_job: AtomicU64::new(1),
             fetching: Mutex::default(),
@@ -269,6 +284,8 @@ impl Application {
             "table_file" => self.table_file(arguments),
             "read_numbers" => self.read_numbers(arguments),
             "create_project" => self.create_project(arguments),
+            "keep_recovery" => self.keep_recovery(arguments),
+            "drop_recovery" => Application::drop_recovery(arguments),
             "open_project" => Application::open_project(&Arguments::folder(arguments.directory, "directory")?),
             "save_project" => self.save_project(arguments),
             "save_board" => Application::save_board(arguments),
@@ -311,7 +328,17 @@ impl Application {
             "close_project" => self.close_project(arguments),
             "measure" => Ok(self.sample.as_ref().map_or_else(|| json!({}), SpeedSample::order)),
             "toolchain" => Application::answer(&Toolchain::look()),
-            "list_folders" => Application::list_folders(arguments.directory),
+            "list_folders" => self.list_folders(arguments.directory),
+            "settings" => self.kept_settings(),
+            "menu" => Application::answer(&self.menu()?.state()?),
+            "add_to_menu" => self.menu()?.add().map(|()| json!({})),
+            "remove_from_menu" => self.menu()?.remove().map(|()| json!({})),
+            "decline_menu" => self.menu()?.answer().map(|()| json!({})),
+            "about" => Application::answer(&About::here()),
+            "folders" => Application::answer(&Folder::all(&self.places, self.offered_folder())),
+            "empty_cache" => self.empty_cache(),
+            "open_releases" => About::open_releases().map(|()| json!({})),
+            "keep_settings" => self.keep_settings(&Arguments::need(arguments.settings, "settings")?),
             _ => Err(Refusal::new(format!("no command `{name}`"))),
         }
     }
@@ -383,8 +410,34 @@ impl Application {
     fn create_project(&self, arguments: Arguments) -> Result<Value, Refusal> {
         let parent = Arguments::folder(arguments.parent, "parent")?;
         let name = Arguments::need(arguments.name, "name")?;
+        // The folder new projects are offered in is made with the first of them.
+        if !parent.exists() && Some(&parent) == self.offered_folder().as_ref() {
+            std::fs::create_dir_all(&parent).map_err(|error| Refusal::file(&parent, &error))?;
+        }
         let folder = ProjectFolder::create(&parent, &name)?;
         Application::open_project(&folder.directory)
+    }
+
+    /// The folder new projects are offered in.
+    fn offered_folder(&self) -> Option<PathBuf> {
+        self.places.projects(Places::documents_asked())
+    }
+
+    /// What was kept between windows, the folder offered to new projects, and what is to be told of the file.
+    fn kept_settings(&self) -> Result<Value, Refusal> {
+        let (settings, notice) = self.settings.lock().unwrap_or_else(PoisonError::into_inner).read();
+        let notice = notice.or_else(|| self.repair_menu().err().map(|refusal| refusal.message));
+        let report = CrashReports::of(&self.places).untold();
+        Ok(json!({ "settings": settings, "projects": self.offered_folder(), "notice": notice, "report": report }))
+    }
+
+    /// Keeps `settings` for the next window.
+    fn keep_settings(&self, settings: &Settings) -> Result<Value, Refusal> {
+        self.settings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .write(settings)?;
+        Ok(json!({}))
     }
 
     /// The design of the folder at `directory`.
@@ -405,13 +458,38 @@ impl Application {
             Ok(board) => (board, None, false),
             Err(fault) => (None, Some(fault.refusal.message), fault.newer),
         };
+        let (recovery, recovery_fault) = match folder.recovery() {
+            Ok(found) => (found.map(Application::recovered), None),
+            Err(refusal) => (None, Some(refusal.message)),
+        };
         Ok(json!({
+            "recovery": recovery,
+            "recoveryFault": recovery_fault,
             "directory": folder.directory,
             "design": design,
             "board": board,
             "boardFault": fault,
             "boardNewer": newer,
         }))
+    }
+
+    /// A copy not saved as the page takes it: the drawing and when it was kept, in milliseconds since 1970.
+    fn recovered((design, kept): (Design, SystemTime)) -> Value {
+        let at = kept.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis());
+        json!({ "design": design, "at": u64::try_from(at).unwrap_or(u64::MAX) })
+    }
+
+    /// Keeps the drawing of a project that is changed and not saved.
+    fn keep_recovery(&self, arguments: Arguments) -> Result<Value, Refusal> {
+        let folder = ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?);
+        folder.keep_recovery(&Arguments::need(arguments.design, "design")?, self.catalog()?)?;
+        Ok(json!({}))
+    }
+
+    /// Removes the copy of a project: the person took it, or would not.
+    fn drop_recovery(arguments: Arguments) -> Result<Value, Refusal> {
+        ProjectFolder::at(Arguments::folder(arguments.directory, "directory")?).drop_recovery()?;
+        Ok(json!({}))
     }
 
     /// Writes the board alone: what a person looked at, kept as the project closes.
@@ -710,6 +788,36 @@ impl Application {
         }
     }
 
+    /// The menu entry of this person for this installation.
+    fn menu(&self) -> Result<MenuEntry, Refusal> {
+        let entry = self.menu_entry()?;
+        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
+    }
+
+    /// The same, none where the person has no home folder.
+    fn menu_entry(&self) -> Result<Option<MenuEntry>, Refusal> {
+        let program = std::env::current_exe().map_err(|error| Refusal::new(error.to_string()))?;
+        let package = Places::package(|name| std::env::var_os(name), &program);
+        Ok(MenuEntry::of(&self.places, package.as_deref()))
+    }
+
+    /// Has an entry of the menu name this installation, whose folder may have moved since: done at every start, as
+    /// the page asks for the menu only where it shows it.
+    fn repair_menu(&self) -> Result<(), Refusal> {
+        self.menu_entry()?.map_or(Ok(()), |entry| entry.state().map(|_| ()))
+    }
+
+    /// Removes the compiled circuits, which a run in course needs.
+    fn empty_cache(&self) -> Result<Value, Refusal> {
+        if self.any_run() {
+            return Err(Refusal::new(
+                "a run is going on: stop it or wait for its end, then empty the cache",
+            ));
+        }
+        Folder::empty_cache(&self.places)?;
+        Ok(json!({}))
+    }
+
     /// Whether a run is going on in any project.
     fn any_run(&self) -> bool {
         self.contexts().iter().any(|(number, context)| {
@@ -993,9 +1101,13 @@ impl Application {
     }
 
     /// The folders in `directory`, the home folder when none is given, for choosing one in a browser.
-    fn list_folders(directory: Option<String>) -> Result<Value, Refusal> {
+    fn list_folders(&self, directory: Option<String>) -> Result<Value, Refusal> {
         let given = directory.filter(|text| !text.is_empty());
         let directory = Arguments::folder(Some(given.unwrap_or_else(|| "~".to_string())), "directory")?;
+        // The offered folder shows as an empty one before its first project.
+        if !directory.exists() && Some(&directory) == self.offered_folder().as_ref() {
+            return Ok(json!({ "directory": directory, "parent": directory.parent(), "folders": [] }));
+        }
         let directory = directory
             .canonicalize()
             .map_err(|error| Refusal::file(&directory, &error))?;

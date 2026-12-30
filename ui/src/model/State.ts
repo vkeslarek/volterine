@@ -1,6 +1,7 @@
 /** Everything the window shows. Each change makes a new state. */
 
 import type { FastDetail } from "./Fast";
+import type { Recovered } from "./Answers";
 import type { PlotTool } from "./PlotTool";
 import { Board, type BoardState } from "./Board";
 import type { Held, Told } from "./TableEntry";
@@ -75,6 +76,8 @@ export interface Tab {
   /** What the last run that failed named, on the drawing as it ran. */
   readonly found: Found | undefined;
   readonly results: ResultsView;
+  /** A drawing kept before the program ended, offered once. */
+  readonly recovery: Recovered | undefined;
 }
 
 /** The dialog that is open. */
@@ -84,6 +87,8 @@ export type Dialog =
   | { readonly kind: "open" }
   /** The setup of a run; opened on the field at `fault` when a run could not start for it. */
   | { readonly kind: "run"; readonly fault?: Issue | undefined }
+  | { readonly kind: "settings" }
+  | { readonly kind: "about" }
   | { readonly kind: "close"; readonly directory: string }
   | { readonly kind: "replace-board"; readonly directory: string };
 
@@ -154,6 +159,8 @@ export interface State {
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
   readonly naming: { readonly key: string } | undefined;
+  /** The report of a crash the person was not yet told of. */
+  readonly report: { readonly path: string; readonly text: string } | undefined;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
@@ -193,6 +200,7 @@ export class States {
       parent,
       shelf,
       notice: undefined,
+      report: undefined,
       naming: undefined,
       area: [900, 600],
     };
@@ -213,6 +221,7 @@ export class States {
       told: {},
       judged: false,
       found: undefined,
+      recovery: undefined,
       results: {
         list: [],
         shown: undefined,

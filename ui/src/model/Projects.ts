@@ -281,6 +281,12 @@ export class Projects {
       this.store.set({ dialog: { kind: "close", directory } });
       return;
     }
+    if (discard && States.changed(tab)) {
+      // What the person chose not to keep is not offered again.
+      void this.attempt(async () => {
+        await this.backend.call("drop_recovery", { directory });
+      });
+    }
     const run = States.run(this.store.get(), directory);
     if (run?.job !== undefined && States.busy(run)) {
       const { job } = run;
@@ -340,10 +346,18 @@ export class Projects {
     const { tabs } = this.store.get();
     const present = tabs.some((tab) => tab.directory === project.directory);
     const { board, fault } = BoardDocument.opened(answer);
-    const added = present ? tabs : [...tabs, States.tab(project.directory, project.design, undefined, board)];
+    const opened = {
+      ...States.tab(project.directory, project.design, undefined, board),
+      recovery: Answers.recovered(answer),
+    };
+    const added = present ? tabs : [...tabs, opened];
     const recent = Sessions.latest(this.store.get().recent, project.directory);
     this.store.set({ tabs: added, recent, dialog: { kind: "none" } });
     this.activate(project.directory);
+    const unread = answer.field("recoveryFault").optional((said) => said.text());
+    if (!present && unread !== undefined) {
+      this.store.set({ notice: unread });
+    }
     if (!present && fault !== undefined) {
       this.store.set({ notice: fault });
     }

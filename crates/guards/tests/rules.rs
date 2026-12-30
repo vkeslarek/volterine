@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use volterine_guards::rust_rules::RustRules;
 use volterine_guards::source_tree::{SourceFile, SourceTree};
 use volterine_guards::text_rules::TextRules;
+use volterine_guards::version_rules::VersionRules;
 
 #[test]
 fn the_repository_keeps_its_rules() {
@@ -16,7 +17,8 @@ fn the_repository_keeps_its_rules() {
         .filter(|file| file.is_rust())
         .flat_map(RustRules::findings);
     let text = tree.files.iter().flat_map(|file| TextRules::findings(file, &parts));
-    let findings: Vec<String> = rust.chain(text).collect();
+    let places = VersionRules::places(&tree).expect("the places of the version are read");
+    let findings: Vec<String> = rust.chain(text).chain(VersionRules::findings(&places)).collect();
     assert!(findings.is_empty(), "\n{}", findings.join("\n"));
 }
 
@@ -51,4 +53,34 @@ fn a_text_that_breaks_each_rule_is_found() {
     }
     let adapter = SourceFile::written("crates/core/src/piperine.rs", "use piperine_api::Session;");
     assert!(TextRules::findings(&adapter, &parts).is_empty());
+}
+
+#[test]
+fn a_second_version_is_found_by_the_name_of_its_file() {
+    let files = [
+        ("Cargo.toml", "[workspace.package]\nversion = \"0.2.0\"\n"),
+        ("crates/core/Cargo.toml", "[package]\nversion.workspace = true\n"),
+        ("crates/browser/Cargo.toml", "[package]\nversion = \"0.1.0\"\n"),
+        ("crates/desktop/tauri.conf.json", "{\"version\": \"0.2.0\"}"),
+        ("ui/package.json", "{\"version\": \"0.1.0\"}"),
+        (
+            "ui/package-lock.json",
+            "{\"version\": \"0.2.0\", \"packages\": {\"\": {\"version\": \"0.2.0\"}}}",
+        ),
+    ]
+    .map(|(path, text)| SourceFile::written(path, text));
+    let findings = VersionRules::findings(&files);
+    let named: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| finding.split(':').next())
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "crates/browser/Cargo.toml",
+            "crates/desktop/tauri.conf.json",
+            "ui/package.json"
+        ],
+        "{findings:#?}"
+    );
 }

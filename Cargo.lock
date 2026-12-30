@@ -5377,6 +5377,7 @@ dependencies = [
  "piperine-api",
  "piperine-language",
  "piperine-solver",
+ "piperine-transpile",
  "rustix",
  "serde",
  "serde_json",
@@ -5392,6 +5393,20 @@ dependencies = [
  "serde_json",
  "syn 2.0.118",
 ]
+
+[[package]]
+name = "volterine-package"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "volterine-core",
+]
+
+[[package]]
+name = "volterine-starter"
+version = "0.1.0"
 
 [[package]]
 name = "vswhom"

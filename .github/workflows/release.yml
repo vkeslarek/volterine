@@ -1,0 +1,162 @@
+name: release
+
+# A version tag and nothing else starts it. It ends in a draft with no text: a person publishes it.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+# A tag moved to another commit stops the build of the one before it.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: "1.100.1"
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+# Every action is pinned to a commit; the version of the pin is written beside it.
+jobs:
+  # A tag that is not the version of the tree stops here, before anything is built.
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          written=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$written" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME is not the version of the tree, $written"
+            exit 1
+          fi
+
+  # One row for each system that is delivered.
+  package:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Built in the oldest system the package runs on, so that it asks for no newer C library.
+          - { system: linux-x86_64, runner: ubuntu-latest, container: "ubuntu:22.04" }
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 120
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git xz-utils \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - run: cd ui && npm ci && npm run build
+      - run: cargo build --release -p volterine
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: "true"
+      - run: cargo test --release -p volterine-core --test proofs -- quick
+      # The starter is static and not position independent: any C library runs it, any file manager starts it. With musl,
+      # whose licence is MIT: the GNU C library in a static program would bring the LGPL into the package.
+      - run: rustup target add x86_64-unknown-linux-musl
+      - run: cargo build --release -p volterine-starter --target x86_64-unknown-linux-musl
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: "true"
+          RUSTFLAGS: "-C target-feature=+crt-static -C relocation-model=static"
+      - run: >
+          cargo run --release -p volterine-package --
+          --starter target/x86_64-unknown-linux-musl/release/volterine-starter
+          --window target/release/volterine
+          --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.system }}
+          path: out/volterine-*.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+
+  # The systems not delivered yet build as far as they get. No job waits for them: GitHub may leave one with no runner
+  # for hours. A system that is delivered becomes a row of `package`.
+  other-systems:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows-x86_64, runner: windows-latest }
+          - { system: macos-arm64, runner: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - run: cd ui && npm ci && npm run build
+      - run: cargo build --release -p volterine
+
+  # The package by itself, on the oldest and a current system, with no network.
+  prove:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: out
+      # Until Piperine links with the carried linker (0.5.1), a `cc` is installed and the carried compiler is named.
+      - name: a system with WebKitGTK and, for now, a C compiler
+        run: |
+          echo "this proof installs a cc: the package does not link by itself yet"
+          docker build -t prove - <<IMAGE
+          FROM ${{ matrix.image }}
+          RUN apt-get update && apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 xz-utils gcc libc6-dev
+          IMAGE
+      - name: unpacked and run with no network
+        run: |
+          docker run --rm --network none --volume "$PWD/out:/package:ro" prove bash -euc '
+            mkdir -p /tmp/unpacked /tmp/home
+            tar -C /tmp/unpacked -xJf /package/volterine-*-linux-x86_64.tar.xz
+            folder=$(echo /tmp/unpacked/volterine-*)
+            HOME=/tmp/home PIPERINE_RUSTC="$folder/toolchain/bin/rustc" "$folder/volterine" --self-test
+          '
+
+  draft:
+    needs: prove
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: out
+      - run: cd out && sha256sum volterine-*.tar.xz > SHA256SUMS
+      # GitHub keeps several drafts of one tag: a person could publish the older one.
+      - run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::there is a release or a draft of $GITHUB_REF_NAME already: delete it, then run this job again"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: >
+          gh release create "$GITHUB_REF_NAME" out/volterine-*.tar.xz out/SHA256SUMS
+          --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+        env:
+          GH_TOKEN: ${{ github.token }}

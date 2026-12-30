@@ -1,6 +1,6 @@
 [package]
 name = "volterine-core"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
@@ -9,6 +9,7 @@ publish = false
 include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 piperine-api = { git = "https://github.com/vkeslarek/piperine.git", rev = "055c3837197f83977bf0fcad1b85769b56c72b04" }
+piperine-transpile = { git = "https://github.com/vkeslarek/piperine.git", rev = "055c3837197f83977bf0fcad1b85769b56c72b04" }
 piperine-analog-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "055c3837197f83977bf0fcad1b85769b56c72b04" }
 piperine-solver = { git = "https://github.com/vkeslarek/piperine.git", rev = "055c3837197f83977bf0fcad1b85769b56c72b04" }
 piperine-language = { git = "https://github.com/vkeslarek/piperine.git", rev = "055c3837197f83977bf0fcad1b85769b56c72b04" }

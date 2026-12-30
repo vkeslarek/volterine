@@ -2,12 +2,14 @@ import {
   CircleDot,
   FilePlus,
   FolderOpen,
+  Info,
   Monitor,
   Moon,
   Play,
   Radio,
   Redo2,
   Save,
+  Settings,
   Slash,
   Square,
   Sun,
@@ -120,6 +122,20 @@ export function TopBar() {
         hint={`Colours: ${theme}`}
         act={() => {
           studio.store.set({ theme: next });
+        }}
+      />
+      <BarButton
+        icon={Settings}
+        hint="Settings"
+        act={() => {
+          studio.store.set({ dialog: { kind: "settings" } });
+        }}
+      />
+      <BarButton
+        icon={Info}
+        hint="About Volterine"
+        act={() => {
+          studio.store.set({ dialog: { kind: "about" } });
         }}
       />
     </header>

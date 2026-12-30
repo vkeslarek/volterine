@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 
 import { Screen } from "../model/Screen";
-import { Sessions } from "../model/Session";
 import { Shelves } from "../model/Shelf";
 import { States } from "../model/State";
 import { SpeedRun } from "../plot/SpeedRun";
@@ -91,14 +90,19 @@ export function useAnalysis(): void {
 export function useStartUp(): void {
   const studio = useStudio();
   useEffect(() => {
-    void studio.projects.boot().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
-    return studio.backend.guardClosing(
+    void studio.keeping.start().then(() => studio.projects.attempt(() => new SpeedRun(studio).run()));
+    const unwatch = studio.recovery.watch();
+    const unguard = studio.backend.guardClosing(
       () => studio.projects.unsaved(),
-      () => {
+      async () => {
         studio.projects.keepViews();
-        return studio.projects.settled();
+        await Promise.all([studio.projects.settled(), studio.recovery.hand()]);
       },
     );
+    return () => {
+      unwatch();
+      unguard();
+    };
   }, [studio]);
 }
 
@@ -110,23 +114,23 @@ export function useShelf(): void {
   }, [shelf]);
 }
 
-/** Keeps what is open, and what was opened last, between windows. */
+/** Keeps what is open, what was opened last and the colours between windows. */
 export function useSession(): void {
+  const studio = useStudio();
   const recent = useView((state) => state.recent);
   const open = useView((state) => state.tabs.map((tab) => tab.directory).join("\n"));
   const active = useView((state) => state.active);
+  const theme = useView((state) => state.theme);
   useEffect(() => {
-    const session = { recent, open: open === "" ? [] : open.split("\n"), active };
-    window.localStorage.setItem("volterine-session", Sessions.written(session));
-  }, [recent, open, active]);
+    studio.keeping.keep({ recent, open: open === "" ? [] : open.split("\n"), active }, theme);
+  }, [studio, recent, open, active, theme]);
 }
 
-/** Puts the chosen colours on the page and remembers them. */
+/** Puts the chosen colours on the page. */
 export function useTheme(): void {
   const theme = useView((state) => state.theme);
   useEffect(() => {
     document.documentElement.dataset["theme"] = theme;
-    window.localStorage.setItem("volterine-theme", theme);
   }, [theme]);
 }
 

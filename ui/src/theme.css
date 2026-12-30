@@ -1162,6 +1162,28 @@ button.item {
   font-weight: 600;
 }
 
+/* The line of a crash, over the right end of the status bar's side. */
+.crash {
+  position: fixed;
+  right: var(--s3);
+  bottom: 36px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--error);
+  font-size: 12px;
+}
+
+.report {
+  max-height: 50vh;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 .backdrop {
   position: fixed;
   inset: 0;
@@ -1200,6 +1222,35 @@ button.item {
 .modal footer {
   justify-content: flex-end;
   margin: var(--s4) 0 0;
+}
+
+.menu-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s3);
+  text-align: center;
+}
+
+.facts > div {
+  margin-bottom: var(--s2);
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .folders {

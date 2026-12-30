@@ -6,6 +6,8 @@
 
 ### Draw a circuit. Run it. Read the curves. Keep the code.
 
+[![checks](https://github.com/vkeslarek/volterine/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vkeslarek/volterine/actions/workflows/ci.yml?query=branch%3Amain)
+
 **Volterine** is a mixed-signal circuit simulator you draw in.<br/>
 You place the parts and wire them, run the analyses, probe any point and read the curves.<br/>
 [Piperine](https://github.com/vkeslarek/piperine) does the solving, and the circuit stays on disk as source code that it runs without Volterine.
