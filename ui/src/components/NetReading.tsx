@@ -1,14 +1,13 @@
-import { useView } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import type { Segment } from "../model/Geometry";
 import { Operating } from "../model/Operating";
 import { Results } from "../model/Results";
 import type { Sheet } from "../model/Sheet";
 import { SheetValues } from "../model/SheetValues";
-import { States } from "../model/State";
 
 /** The value of a net at the operating point, written by its type; nothing when there is none. */
 export function NetReading(props: { sheet: Sheet; wire: Segment }) {
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   if (tab === undefined) {
     return null;
   }

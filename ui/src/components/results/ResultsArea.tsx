@@ -2,10 +2,10 @@ import { useState } from "react";
 
 import { ExportPlace } from "../../hooks/useExportPlace";
 import { useStudio, useView } from "../../hooks/useStudio";
+import { useTab } from "../../hooks/useTab";
 import { Plot } from "../../model/Plot";
 import { PlotLayout } from "../../model/PlotLayout";
 import { Results } from "../../model/Results";
-import { States } from "../../model/State";
 import { BoardGrid } from "./BoardGrid";
 import { Divider } from "./Divider";
 import { NoResult } from "./NoResult";
@@ -21,7 +21,7 @@ import { ToolRow } from "./ToolRow";
 export function ResultsArea() {
   const studio = useStudio();
   const area = useView((state) => state.results);
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const visible = useView((state) => Results.visible(state));
   const [exports, setExports] = useState<HTMLElement | null>(null);
   if (!visible || tab === undefined) {

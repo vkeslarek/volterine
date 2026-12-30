@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import { Keys, type Selection } from "../model/Keys";
 import { PartText } from "../model/PartText";
 import type { Sheet } from "../model/Sheet";
@@ -5,7 +7,7 @@ import { PlacedPart } from "./Parts";
 import type { Layer } from "./SymbolStrokes";
 
 /** One layer of every part of a drawing. */
-export function PlacedParts(props: { sheet: Sheet; selection: Selection; layer: Layer }) {
+export const PlacedParts = memo(function PlacedParts(props: { sheet: Sheet; selection: Selection; layer: Layer }) {
   const { sheet, selection, layer } = props;
   const lines = PartText.placed(sheet);
   return (
@@ -27,4 +29,4 @@ export function PlacedParts(props: { sheet: Sheet; selection: Selection; layer: 
       })}
     </>
   );
-}
+});

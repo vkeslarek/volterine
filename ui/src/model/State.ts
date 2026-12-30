@@ -142,6 +142,9 @@ export interface State {
   readonly area: Point;
 }
 
+/** A tab but for where its sheet is looked at. */
+export type Drawn = Omit<Tab, "viewport">;
+
 /** Making and reading states. */
 export class States {
   /** The state at start. */
@@ -201,12 +204,12 @@ export class States {
   }
 
   /** What the list of problems shows: what stood in the way of the save, what is not read, the faults of the drawing. */
-  public static problems(tab: Tab): readonly Issue[] {
+  public static problems(tab: Drawn): readonly Issue[] {
     return [...tab.inTheWay, ...States.unread(tab), ...tab.issues];
   }
 
   /** What was entered in the tables of the drawing and is not in it: refused, or waiting for a choice. */
-  public static unread(tab: Tab): readonly Issue[] {
+  public static unread(tab: Drawn): readonly Issue[] {
     return Object.values(tab.held).flatMap((held) => {
       const owner = tab.design.components.find(
         (each) => each.id === held.component && [each.model, each.waveform?.model].includes(held.model),

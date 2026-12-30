@@ -1,8 +1,7 @@
 /** What a plot needs from the world outside React: its size, the theme, the wheel and the columns of the core. */
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 
-import { Screen } from "../model/Screen";
 import { States } from "../model/State";
 import { WindowSpan } from "../model/WindowSpan";
 import type { Frame } from "../model/PlotLayout";
@@ -10,7 +9,6 @@ import { PlotLayout } from "../model/PlotLayout";
 import type { ResultSummary } from "../model/ResultAnswers";
 import { Theme, type Inks } from "../plot/Inks";
 import type { AxisScale } from "../plot/AxisScale";
-import type { Point } from "../model/Geometry";
 import type { Trace } from "../plot/Trace";
 import type { Spread } from "../model/Peaks";
 import { useCard } from "./useCard";
@@ -56,34 +54,6 @@ export function useInks(element: RefObject<HTMLElement | null>): Inks | undefine
     };
   }, [element, theme]);
   return inks;
-}
-
-/** The wheel over an element, which React's handlers may not keep from scrolling. */
-export function useWheel(
-  element: RefObject<HTMLElement | null>,
-  turn: (at: Point, factor: number, vertical: boolean) => void,
-): void {
-  const latest = useRef(turn);
-  useEffect(() => {
-    latest.current = turn;
-  }, [turn]);
-  useEffect(() => {
-    const watched = element.current;
-    if (watched === null) {
-      return undefined;
-    }
-    const wheel = (event: WheelEvent): void => {
-      event.preventDefault();
-      const at = Screen.point({ clientX: event.clientX, clientY: event.clientY, currentTarget: watched });
-      // Shift turns a wheel sideways in some systems: either way is read.
-      const delta = event.deltaY === 0 ? event.deltaX : event.deltaY;
-      latest.current(at, Screen.zoomFactorOf(delta, event.deltaMode), event.shiftKey);
-    };
-    watched.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      watched.removeEventListener("wheel", wheel);
-    };
-  }, [element]);
 }
 
 /** How long a view stands still, in milliseconds, before it is at rest. */

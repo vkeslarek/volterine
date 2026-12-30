@@ -1,12 +1,12 @@
 import { Plus } from "lucide-react";
 import { useEffect, useRef } from "react";
 
-import { useStudio, useView } from "../hooks/useStudio";
+import { useStudio } from "../hooks/useStudio";
+import { useTab } from "../hooks/useTab";
 import { useTableFile } from "../hooks/useTableFile";
 import type { ParamSpec } from "../model/Catalog";
 import { ParamGrid, type TableKind } from "../model/ParamGrid";
 import { ParamList } from "../model/ParamList";
-import { States } from "../model/State";
 import { TableEntry, type Cell } from "../model/TableEntry";
 import type { Tabled } from "../model/Tabled";
 import { FieldLabel } from "./FieldLabel";
@@ -26,7 +26,7 @@ export function GridField(props: {
 }) {
   const { param, kind, table, value, owner } = props;
   const studio = useStudio();
-  const tab = useView((state) => States.active(state));
+  const tab = useTab();
   const read = useTableFile(table.model, param.name, value);
   const filed = value.startsWith("file:");
   const grid = ParamGrid.shown(kind, filed ? (read !== undefined && "grid" in read ? read.grid : "") : value, table);

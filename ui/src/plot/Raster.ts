@@ -15,11 +15,27 @@ export class Raster {
   /** Rows of pixels. */
   public readonly height: number;
 
+  /** The first and the last row drawn on; none while the first is past the last. */
+  private first = Infinity;
+  private last = -Infinity;
+
   /** A pane of `width` by `height` over `pixels`, which must hold them. */
   public constructor(width: number, height: number, pixels: Uint32Array = new Uint32Array(width * height)) {
     this.width = width;
     this.height = height;
     this.pixels = pixels;
+  }
+
+  /** The first row drawn on and how many rows from it hold all that is drawn; none drawn is no rows. */
+  public drawn(): [number, number] {
+    return this.first > this.last ? [0, 0] : [this.first, this.last - this.first + 1];
+  }
+
+  /** Empties the pane. Only the rows drawn on are written. */
+  public clear(): void {
+    const [first, count] = this.drawn();
+    this.pixels.fill(0, first * this.width, (first + count) * this.width);
+    [this.first, this.last] = [Infinity, -Infinity];
   }
 
   /** The least and the greatest of each column of pixels of the pane, from those of `trace` as `x` shows them. */
@@ -74,6 +90,8 @@ export class Raster {
       before = own;
       const top = Math.max(0, Math.round(row(high) - thickness / 2));
       const bottom = Math.min(height, Math.max(top, Math.round(row(low) + thickness / 2) - 1));
+      this.first = Math.min(this.first, top);
+      this.last = Math.max(this.last, bottom);
       for (let line = top; line <= bottom; line += 1) {
         this.pixels[line * this.width + pixel] = colour;
       }

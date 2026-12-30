@@ -8,7 +8,6 @@
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +16,7 @@ use crate::results::ResultFolder;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::reader::ResultReader;
 use crate::results::rows::Rows;
+use crate::results::store::Counts;
 
 /// The most bins of a histogram.
 const MOST_BINS: usize = 500;
@@ -169,13 +169,13 @@ struct Scan {
     /// Whether a piece is as wide as the logarithm of the scale.
     logarithmic: bool,
     /// Where what is read is counted.
-    counted: Arc<AtomicU64>,
+    counted: Arc<Counts>,
 }
 
 impl Scan {
     /// Gives `seen` each row in order.
     fn rows(&self, mut seen: impl FnMut(Row)) -> Result<(), Refusal> {
-        Rows::each(&self.files, self.rows, &self.counted, |values| {
+        Rows::each(&self.files, self.rows, &self.counted.numbers, |values| {
             let first = values[1];
             seen(Row {
                 at: values[0],

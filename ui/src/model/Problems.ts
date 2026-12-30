@@ -6,7 +6,7 @@
 import type { Issue } from "./Answers";
 import { Geometry, type Point } from "./Geometry";
 import type { Sheet } from "./Sheet";
-import { States, type Tab } from "./State";
+import { States, type Drawn } from "./State";
 
 /** Reading the faults of a drawing. */
 export class Problems {
@@ -31,7 +31,7 @@ export class Problems {
   }
 
   /** Whether the drawing was put to a run or a check, before which a fault is only something not done yet. */
-  public static judged(tab: Tab): boolean {
+  public static judged(tab: Drawn): boolean {
     return tab.judged || tab.results.list.length > 0 || tab.found !== undefined || States.unread(tab).length > 0;
   }
 }

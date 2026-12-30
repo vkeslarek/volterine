@@ -123,6 +123,12 @@ describe("the raster", () => {
     raster.fill(spike(4321, 10_000), new AxisScale({ from: 0, to: 1 }), new AxisScale({ from: 0, to: 1 }), 7, 1);
     const tops = Array.from({ length: 100 }, (_, pixel) => (raster.pixels[pixel] === 7 ? pixel : -1));
     expect(tops.filter((pixel) => pixel >= 0)).toEqual([43]);
+    // The pane is kept for the next drawing: what it says it drew is all there is to empty.
+    const [first, rows] = raster.drawn();
+    const inside = raster.pixels.subarray(first * 100, (first + rows) * 100);
+    expect(inside.filter((pixel) => pixel === 7).length).toBe(raster.pixels.filter((pixel) => pixel === 7).length);
+    raster.clear();
+    expect([raster.drawn(), raster.pixels.some((pixel) => pixel !== 0)]).toEqual([[0, 0], false]);
   });
 
   it("reaches only what is in view", () => {
