@@ -60,7 +60,7 @@ export function ExportMenu(props: {
         <div className="popover" role="group" aria-label="Export">
           {scene === undefined ? null : (
             <>
-              <label>
+              <label className="check">
                 <input
                   type="checkbox"
                   checked={light}

@@ -15,6 +15,7 @@ export function CardHead(props: { card: Card }) {
       <span className={card.title === "" ? "card-name unnamed" : "card-name"}>
         <PenLine size={12} />
         <input
+          className="words"
           aria-label="Plot title"
           title="Name the plot"
           defaultValue={card.title}

@@ -23,7 +23,6 @@ export function BuiltinFields(props: { settings: RunSettings }) {
         <TextField
           label="simulate for: stop time (s)"
           value={transient.stop}
-          prominent
           fault={faulted("stop").fault}
           taking={faulted("stop").taking ?? opened}
           commit={(stop) => {

@@ -28,16 +28,14 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
       faulted("max_step").fault !== undefined ||
       faulted("temperature").fault !== undefined);
   const temperature = (
-    <div className="run-fields">
-      <TextField
-        label="temperature (°C)"
-        {...faulted("temperature")}
-        value={settings.temperature}
-        commit={(value) => {
-          studio.runner.settings({ temperature: value });
-        }}
-      />
-    </div>
+    <TextField
+      label="temperature (°C)"
+      {...faulted("temperature")}
+      value={settings.temperature}
+      commit={(value) => {
+        studio.runner.settings({ temperature: value });
+      }}
+    />
   );
   return (
     <div className="run-settings">
@@ -69,7 +67,7 @@ export function RunSettingsForm(props: { settings: RunSettings }) {
         <BuiltinFields settings={settings} />
         <CatalogFields settings={settings} />
         <BeforeRun settings={settings} />
-        {transient ? null : temperature}
+        {transient ? null : <div className="run-fields">{temperature}</div>}
         {settings.analysis === "op" ? <SourcesLine /> : null}
         {recorded || settings.analysis === "pss" ? (
           <RecordField settings={settings} holds={holds}>

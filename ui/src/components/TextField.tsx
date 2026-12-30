@@ -13,8 +13,8 @@ export function TextField(props: {
   placeholder?: string | undefined;
   hint?: string | undefined;
   fault?: string | undefined;
-  /** Whether it is the field the form is about, drawn larger. */
-  prominent?: boolean;
+  /** Whether what is typed is words, a name, and no value. */
+  words?: boolean;
   /** Each new value of it hands the keys to the field, its text chosen. */
   taking?: object | undefined;
 }) {
@@ -37,11 +37,11 @@ export function TextField(props: {
   };
   const fault = refused ?? props.fault;
   return (
-    <label className={props.prominent === true ? "field prominent" : "field"} title={props.hint}>
+    <label className="field" title={props.hint}>
       <FieldLabel label={props.label} code={props.code} />
       <input
         ref={input}
-        className={fault === undefined ? "" : "bad"}
+        className={[props.words === true ? "words" : "", fault === undefined ? "" : "bad"].join(" ").trim()}
         aria-label={props.label}
         spellCheck={false}
         value={typed ?? props.value}

@@ -19,6 +19,7 @@ export function SignalList(props: { summary: ResultSummary; plot: PlotState }) {
   return (
     <nav className="signals" aria-label="Signals">
       <input
+        className="words"
         placeholder="Search signals"
         aria-label="Search signals"
         value={search}

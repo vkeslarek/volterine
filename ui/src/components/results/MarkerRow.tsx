@@ -17,6 +17,7 @@ export function MarkerRow(props: { summary: ResultSummary; frames: readonly Fram
   return (
     <div className="marker-row">
       <input
+        className="words"
         aria-label={`Name of ${marker.name}`}
         defaultValue={marker.name}
         onBlur={(event) => {
