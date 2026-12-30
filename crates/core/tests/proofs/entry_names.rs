@@ -12,30 +12,37 @@ use crate::support::{Bench, Drawing};
 struct Entries;
 
 impl Entries {
-    /// Whether a current flows into every terminal of a part.
-    fn all_carry_current(part: &str, model: &str) -> bool {
+    /// The ports of a part that take or give a signal, with no current.
+    fn signals(part: &str, model: &str) -> BTreeSet<String> {
         let catalog = Bench::catalog();
         let design = Drawing::new().part_of("X", part, model, [0, 0]).design;
         let netlist = Netlist::of(&design, catalog);
-        let mut terminals = netlist.terminal_nets.keys();
-        terminals.all(|terminal| netlist.carries_current(terminal, catalog))
+        let terminals = netlist.terminal_nets.keys();
+        terminals
+            .filter(|terminal| !netlist.carries_current(terminal, catalog))
+            .filter_map(|terminal| terminal.strip_prefix("X."))
+            .map(str::to_string)
+            .collect()
     }
 }
 
 #[test]
 fn quick_every_name_the_entries_read_is_one_the_model_reports() {
     let catalog = Bench::catalog();
-    let mut drawing = Drawing::new();
+    // The signals the parts take are a constant's.
+    let mut drawing = Drawing::new().part_of("K", "signal-constant", "Constant", [0, 0]);
+    let mut taken = vec!["K.y".to_string()];
     let mut models = BTreeSet::new();
     let mut ground = Vec::new();
     let mut first = Vec::new();
     let readings = ModelReadings::written().expect("the entries");
     for part in &catalog.palette.parts {
-        // A model with no entry reads no name, and a part with a logic terminal has no operating-point entry.
+        // A model with no entry reads no name.
         for model in part.models.iter().filter(|model| readings.entry(model).is_some()) {
-            if !Entries::all_carry_current(&part.id, model) || !models.insert(model.clone()) {
+            if !models.insert(model.clone()) {
                 continue;
             }
+            let signals = Entries::signals(&part.id, model);
             let name = format!("X{}", models.len());
             drawing = drawing.part_of(
                 &name,
@@ -45,7 +52,11 @@ fn quick_every_name_the_entries_read_is_one_the_model_reports() {
             );
             for (place, port) in part.ports.iter().enumerate() {
                 let terminal = format!("{name}.{port}");
-                if place == 0 {
+                if part.outputs.contains(port) {
+                    continue;
+                } else if signals.contains(port) {
+                    taken.push(terminal)
+                } else if place == 0 {
                     first.push(terminal)
                 } else {
                     ground.push(terminal)
@@ -55,7 +66,12 @@ fn quick_every_name_the_entries_read_is_one_the_model_reports() {
     }
     let first: Vec<&str> = first.iter().map(String::as_str).collect();
     let ground: Vec<&str> = ground.iter().map(String::as_str).collect();
-    let design = drawing.net("n", &first).net("gnd", &ground).design;
+    let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
+    let design = drawing
+        .net("n", &first)
+        .net("gnd", &ground)
+        .net("constant", &taken)
+        .design;
     let source = Generator::new(catalog).generate(&design, "p");
     assert!(source.issues.is_empty(), "{:?}", source.issues);
     let folder = tempfile::tempdir().expect("a folder");
