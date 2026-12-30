@@ -10,8 +10,9 @@ use piperine_analog_solver::error::{AnalogError, RunError};
 use piperine_analog_solver::math::integration::Integrator;
 use piperine_api::noise::{NoiseOutput, NoiseProbe};
 use piperine_api::{
-    Advanced, CancelToken, Failure, FastReport, HostValue, Progress, Project, Record, RecordField, RequestOverrides,
-    RunSink, Session, SessionState, Settings, Shown, StopReason, Table, TableCell,
+    Advanced, CancelToken, CircuitFaultKind, CircuitFaultText, Failure, FastReport, HostValue, Progress, Project,
+    Record, RecordField, RequestOverrides, RunSink, Session, SessionState, Settings, Shown, StopReason, Table,
+    TableCell,
 };
 use piperine_language::pom::{
     Declaration, DeclarationKind, DeclaredFieldsForm, Design, Direction, Namespace, Reflect, ReflectedExpression,
@@ -1750,6 +1751,30 @@ impl Piperine {
     /// The faults of one failure.
     fn faults(failure: &Failure) -> Vec<SimulationFault> {
         let stage = failure.stage().to_string();
+        if let Failure::Structure { cause, .. } = failure
+            && let Failure::Circuit { .. } = cause.as_ref()
+        {
+            return Piperine::faults(cause);
+        }
+        if let Failure::Circuit { faults } = failure {
+            // A circuit no value can cure comes with its parts and nodes and no run error: each is one fault, naming the
+            // current of each part of a loop or the voltage of each node of an island.
+            return faults
+                .iter()
+                .map(|fault| {
+                    let names = if fault.kind == CircuitFaultKind::NoPathToGround {
+                        fault.nets.iter().map(|net| format!("node {net}")).collect()
+                    } else {
+                        fault.instances.iter().map(|part| format!("flow of {part}")).collect()
+                    };
+                    SimulationFault {
+                        code: Some("E0503".to_string()),
+                        names,
+                        ..SimulationFault::new(stage.clone(), format!("E0503: {}", CircuitFaultText(fault)))
+                    }
+                })
+                .collect();
+        }
         let Failure::Diagnostics { design, found, .. } = failure else {
             let found = Piperine::run_error(failure);
             return vec![SimulationFault {

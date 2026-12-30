@@ -382,8 +382,8 @@ describe("the scale of a plot", () => {
     await expect
       .poll(() => bench.results.locator(".results-about").innerText())
       .toMatch(/^(([2-9]|[1-9]\d+)(\.\d+)? ms|[\d.]+ s), [1-9][\d,]* points/);
-    await bench.results.getByRole("button", { name: "Cancel" }).click();
-    await expect.poll(() => bench.results.innerText(), { timeout: 30_000 }).toContain("Cancelled");
+    await bench.results.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect.poll(() => bench.results.innerText(), { timeout: 30_000 }).toContain("Stopped");
     await bench.click(0, 3);
     await bench.enter(bench.page.locator(".properties").getByLabel(/^Initial value/), "2");
     await bench.page.keyboard.press("Escape");
