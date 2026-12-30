@@ -66,7 +66,7 @@ impl Names<'_> {
         Ok(Value {
             data,
             unit,
-            bare: false,
+            bare: unit == Unit::NONE && signal.bits.is_none(),
             note: None,
             steps: signal.bits.map(Steps::Signal),
             wires,

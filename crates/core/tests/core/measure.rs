@@ -334,6 +334,7 @@ fn arithmetic_follows_the_units() {
     // A signal keeps the unit its part declares, and one that says none may be taken from it.
     written.holds("mean(turning)", 20.0, "rad/s", 1e-15);
     written.holds("maximum(turning - setpoint)", 29.0, "rad/s", 1e-15);
+    written.holds("maximum(u - setpoint)", 5.0, "V", 1e-15);
     written.holds("maximum(u * flow)", 18.0, "W", 1e-15);
     // A name that is not a plain word stands between quotes wherever a name does.
     written.holds("maximum(\"u\" * \"flow\")", 18.0, "W", 1e-15);
