@@ -1,10 +1,12 @@
-//! The folders of the person on the three systems, and `settings.json` read, written and broken.
+//! The folders of the person on the three systems, `settings.json` read, written and broken, and the reports of
+//! crashes.
 
 #![cfg(test)]
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use volterine_core::crash_report::{Crash, CrashReports};
 use volterine_core::places::{Places, System};
 use volterine_core::settings_file::{Settings, SettingsFile};
 
@@ -105,4 +107,36 @@ fn settings_are_written_read_and_set_aside() {
         assert!(said.is_some_and(|said| said.contains("set aside")), "{broken}");
         assert!(!path.exists(), "{broken}");
     }
+}
+
+#[test]
+fn a_crash_leaves_a_report_without_the_home_folder_and_ten_are_kept() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let home = folder.path().join("home");
+    let mut places = Places::of(System::Linux, |name| (name == "HOME").then(|| home.clone().into()));
+    places.reports = Some(folder.path().join("reports"));
+    let reports = CrashReports::of(&places);
+    assert!(reports.untold().is_none());
+    let message = format!("no file `{}/secret/design.json`", home.display());
+    let crash = Crash {
+        thread: "main",
+        message: &message,
+        stack: "0: here",
+    };
+    let before = std::time::SystemTime::now() - std::time::Duration::from_secs(1);
+    let first = reports.write(&crash).expect("written");
+    assert_eq!(reports.written_since(before), Some(first.clone()));
+    let told = reports.untold().expect("told once");
+    assert!(told.text.contains("no file `~/secret/design.json`"), "{}", told.text);
+    assert!(!told.text.contains(&home.display().to_string()), "{}", told.text);
+    assert!(reports.untold().is_none());
+    for _ in 0..10 {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        reports.write(&crash).expect("written");
+    }
+    assert!(!first.exists());
+    assert_eq!(
+        std::fs::read_dir(folder.path().join("reports")).expect("read").count(),
+        11
+    );
 }

@@ -136,6 +136,8 @@ export interface State {
   readonly parent: string;
   /** The element whose first field takes the keys: one just laid, or one pressed twice. */
   readonly naming: { readonly key: string } | undefined;
+  /** The report of a crash the person was not yet told of. */
+  readonly report: { readonly path: string; readonly text: string } | undefined;
   /** An error to show. */
   readonly notice: string | undefined;
   /** Pixels of the sheet's area. */
@@ -174,6 +176,7 @@ export class States {
       parent,
       shelf,
       notice: undefined,
+      report: undefined,
       naming: undefined,
       area: [900, 600],
     };

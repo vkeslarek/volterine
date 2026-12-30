@@ -251,7 +251,9 @@ describe("the last projects", () => {
     const studio = new Studio({
       call: (name, asked) => {
         calls.push(name === "keep_settings" ? asked["settings"] : name);
-        const answer = name === "settings" ? { settings: kept, projects: "/d/Volterine", notice: "set aside" } : {};
+        const report = { path: "/s/report.txt", text: "a panic" };
+        const answer =
+          name === "settings" ? { settings: kept, projects: "/d/Volterine", notice: "set aside", report } : {};
         return Promise.resolve(new Json(answer));
       },
       chooseFolder: undefined,
@@ -262,6 +264,7 @@ describe("the last projects", () => {
     await studio.keeping.start();
     const { recent, theme, parent, notice } = studio.store.get();
     expect([recent, theme, parent, notice]).toEqual([["/a"], "dark", "/d/Volterine", "set aside"]);
+    expect(studio.store.get().report?.text).toBe("a panic");
     studio.keeping.keep({ recent, open: ["/a"], active: "/a" }, theme);
     await studio.keeping.settled();
     expect(calls).toEqual(["settings", "catalog", { recent, open: ["/a"], active: "/a", theme: "dark" }]);

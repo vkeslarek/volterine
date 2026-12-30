@@ -12,6 +12,7 @@ use crate::analysis::catalog::AnalysisCatalog;
 use crate::analysis::form::Forms;
 use crate::analysis::stimulus::Stimulus;
 use crate::catalog::Catalog;
+use crate::crash_report::CrashReports;
 use crate::design::{Analysis, Design};
 use crate::diagnosis::Diagnosis;
 use crate::expression::function::FUNCTIONS;
@@ -341,7 +342,8 @@ impl Application {
     /// What was kept between windows, the folder offered to new projects, and what is to be told of the file.
     fn kept_settings(&self) -> Result<Value, Refusal> {
         let (settings, notice) = self.settings.lock().unwrap_or_else(PoisonError::into_inner).read();
-        Ok(json!({ "settings": settings, "projects": self.offered_folder(), "notice": notice }))
+        let report = CrashReports::of(&self.places).untold();
+        Ok(json!({ "settings": settings, "projects": self.offered_folder(), "notice": notice, "report": report }))
     }
 
     /// Keeps `settings` for the next window.

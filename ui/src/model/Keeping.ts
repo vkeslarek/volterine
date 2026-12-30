@@ -72,6 +72,11 @@ export class Keeping {
     if (offered !== undefined && this.store.get().parent === "~") {
       this.store.set({ parent: offered });
     }
+    const report = answer.field("report").optional((found) => ({
+      path: found.field("path").text(),
+      text: found.field("text").text(),
+    }));
+    this.store.set({ report });
     this.taken = true;
     return answer.field("notice").optional((notice) => notice.text());
   }

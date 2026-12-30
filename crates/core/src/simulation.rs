@@ -7,9 +7,11 @@ use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use crate::crash_report::CrashReports;
 use crate::piperine::SimulationFault;
+use crate::places::Places;
 use crate::refusal::Refusal;
 use crate::simulation_worker::{Answer, Job, MARK};
 use crate::toolchain::Toolchain;
@@ -116,11 +118,14 @@ impl Running {
         let complaints = complaints.and_then(|reader| reader.join().ok()).unwrap_or_default();
         let lines: Vec<&str> = complaints.lines().rev().take(8).collect();
         let tail: Vec<&str> = lines.into_iter().rev().collect();
+        let started = SystemTime::now().checked_sub(self.started.elapsed());
+        let report = started.and_then(|started| CrashReports::of(&Places::here()).written_since(started));
+        let report = report.map_or_else(String::new, |path| format!("\nA report is in `{}`.", path.display()));
         self.take(Answer::Failed {
             faults: vec![SimulationFault::new(
                 "simulator",
                 format!(
-                    "The simulator stopped without an answer ({ended}).\n{}",
+                    "The simulator stopped without an answer ({ended}).\n{}{report}",
                     tail.join("\n")
                 ),
             )],

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use tauri::ipc::{Invoke, InvokeBody, Response};
 use volterine_core::application::Application;
+use volterine_core::crash_report::CrashReports;
 use volterine_core::simulation_worker::SimulationWorker;
 
 /// The answer to the window's calls.
@@ -74,6 +75,7 @@ impl Shell {
 }
 
 fn main() -> ExitCode {
+    CrashReports::install();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments
         .first()

@@ -9,6 +9,7 @@ pub mod application;
 pub mod catalog;
 pub mod catalog_files;
 mod clock_pace;
+pub mod crash_report;
 pub mod design;
 pub mod design_file;
 mod diagnosis;
