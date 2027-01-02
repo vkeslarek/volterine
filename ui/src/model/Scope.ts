@@ -126,38 +126,44 @@ export class Scope {
     return Math.max((first + last) / 2, last - 4 * stretch);
   }
 
-  /** Where the trigger is looked for: the latest that leaves the screen full, back over a hundred divisions. */
+  /**
+   * Where the trigger is looked for: the latest that leaves the screen full, back over a hundred divisions from there,
+   * so that a signal of nearly that period is not lost while its newest crossing has no full screen yet.
+   */
   public static search(per: number, last: number): { before: number; since: number } {
-    return { before: last - (per * DIVISIONS.across) / 2, since: last - per * 100 };
+    const before = last - (per * DIVISIONS.across) / 2;
+    return { before, since: before - per * 100 };
   }
 
   /**
    * The instant the trigger fired for a run that reached `last`, `find` giving the latest crossing at or before a place;
    * none when it lost the signal, which is when the screen follows the newest rows. As the automatic mode of a scope, a
-   * crossing more than two screens old is let go, unless the crossings before it show a signal slower than that, which is
-   * then waited for, so that the screen does not go to and fro between the two.
+   * crossing is let go when it is older than two screens and than one and a half of the longest gap between the events
+   * of the hundred divisions before it, so that a slow signal is waited for and the screen does not go to and fro. A
+   * crossing within a screen of the event after it, as one of a ringing, is none of its own.
    */
   public static async fired(
     per: number,
     last: number,
-    slope: ScopeSettings["slope"],
     find: (before: number, since: number) => Promise<number | undefined>,
   ): Promise<number | undefined> {
     const { before, since } = Scope.search(per, last);
     const fired = await find(before, since);
-    if (fired === undefined || last - fired <= 2 * per * DIVISIONS.across) {
+    const screen = per * DIVISIONS.across;
+    if (fired === undefined || last - fired <= 2 * screen) {
       return fired;
     }
-    // A period back: one crossing, or two of either slope. Those closer than half a division are one to the eye.
-    let earlier = fired;
-    for (let crossing = slope === "either" ? 2 : 1; crossing > 0; crossing -= 1) {
-      const found = await find(earlier - per / 2, earlier - per * 100);
-      if (found === undefined) {
+    let event = fired;
+    for (;;) {
+      const earlier = await find(event - screen, fired - per * 100);
+      if (earlier === undefined) {
         return undefined;
       }
-      earlier = found;
+      if (last - fired <= 1.5 * (event - earlier)) {
+        return fired;
+      }
+      event = earlier;
     }
-    return last - fired <= 1.5 * (fired - earlier) ? fired : undefined;
   }
 
   /** The screen around the trigger, or the last ten divisions when none fired. */

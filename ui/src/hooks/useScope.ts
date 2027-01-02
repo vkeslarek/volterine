@@ -166,7 +166,10 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
       if (screen === undefined) {
         const find = (before: number, since: number) =>
           studio.results.trigger(directory, read, { column: column ?? 0, level, slope, before, since });
-        const fired = column === undefined ? undefined : await Scope.fired(per, last, slope, find);
+        // Armed for a single shot, nothing is let go for its age: the event waited for may be the only one.
+        const { before, since } = Scope.search(per, last);
+        const look = single ? find(before, since) : Scope.fired(per, last, find);
+        const fired = column === undefined ? undefined : await look;
         screen = Scope.screen(per, last, fired);
       }
       const wanted = now.channels.map((each) => each.signal.column);

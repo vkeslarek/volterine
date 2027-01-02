@@ -44,7 +44,7 @@ describe("a scope", () => {
   });
 
   it("shows ten divisions about its trigger, the last ten with none, and says what is gone", () => {
-    expect(Scope.search(1, 100)).toEqual({ before: 95, since: 0 });
+    expect(Scope.search(1, 100)).toEqual({ before: 95, since: -5 });
     expect(Scope.screen(1, 100, 90)).toEqual({ from: 85, to: 95, fired: 90 });
     expect(Scope.screen(1, 100, undefined)).toEqual({ from: 90, to: 100 });
     expect(Scope.said({ from: 90, to: 100 }, {})).toBe("no trigger");
@@ -69,8 +69,8 @@ describe("a scope", () => {
 
   it("lets go of a trigger two screens old, and waits for a signal that is slower than that", async () => {
     // A division of 1 s: a screen is 10 s, and its trigger is looked for 5 s back or more.
-    const fired = (crossings: readonly number[], last: number, slope: "rising" | "either" = "rising") =>
-      Scope.fired(1, last, slope, (before, since) =>
+    const fired = (crossings: readonly number[], last: number) =>
+      Scope.fired(1, last, (before, since) =>
         Promise.resolve([...crossings].reverse().find((at) => at <= before && at >= since)),
       );
     // A step, its ringing, and rest: held for two screens, then let go, and taken again when crossings come back.
@@ -78,17 +78,15 @@ describe("a scope", () => {
     const after = await Promise.all([58, 62, 80].map((last) => fired(ringing, last)));
     expect(after).toEqual([41.6, undefined, undefined]);
     expect(await fired([...ringing, 90], 96)).toBe(90);
-    // Periods of 2.5 and 7 screens are never let go, whenever they are looked at.
-    for (const period of [25, 70]) {
-      const crossings = Array.from({ length: 12 }, (_, place) => 3 + place * period);
-      const looks = Array.from({ length: 200 }, (_, place) => 5 * period + place * (period / 47));
+    // Bursts of ringing, and periods of some screens and of nearly all that is looked through: never let go.
+    const many = (period: number, burst: readonly number[]) =>
+      Array.from({ length: 12 }, (_, place) => burst.map((each) => 3 + place * period + each)).flat();
+    for (const crossings of [many(30, [0, 0.8, 1.6]), many(50, [0, 8, 17, 27]), many(25, [0]), many(96, [0])]) {
+      const period = (crossings.at(-1) ?? 0) / 11;
+      const looks = Array.from({ length: 300 }, (_, place) => 5 * period + place * (period / 47));
       const lost = await Promise.all(looks.map((last) => fired(crossings, last)));
       expect(lost.filter((each) => each === undefined)).toEqual([]);
     }
-    // Either slope of a pulse gives two crossings close by each period: the period is what is waited for.
-    const pulses = [100, 101, 140, 141, 180, 181];
-    expect(await fired(pulses, 215, "either")).toBe(181);
-    expect(await fired(pulses, 250, "either")).toBeUndefined();
   });
 
   it("says of peaks off the screen, and sets again what was measured while it moved only if nobody touched it", () => {

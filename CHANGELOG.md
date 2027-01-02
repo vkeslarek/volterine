@@ -16,7 +16,8 @@ What changes for the person using Volterine, version by version, the newest firs
 ### Fixed
 
 - The scope lets go of an old trigger: when the signal stops crossing the level, the screen follows it again and says
-  "no trigger", after two screens or, for a slow signal, after one and a half of its periods.
+  "no trigger". A crossing is held for two screens, and longer, up to some ten screens, for a signal whose crossings
+  come further apart. Armed for a single shot, nothing is let go.
 - Auto-set with large peaks: the scale is chosen from where a signal spends its time, so a rare spike no longer
   flattens it; the time a division comes from the median period; the scope says when peaks are off the screen; and a
   signal that had not settled is measured once more, unless you changed a scale meanwhile.
