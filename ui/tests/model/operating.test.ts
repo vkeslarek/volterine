@@ -3,6 +3,7 @@
 
 import type { BoardState } from "../../src/model/Board";
 import { Results } from "../../src/model/Results";
+import { RunWords } from "../../src/model/RunWords";
 import { Board } from "../../src/model/Board";
 import { describe, expect, it, vi } from "vitest";
 
@@ -560,5 +561,19 @@ describe("the values of the moment", () => {
     const corner = SheetValues.framed(all, [-10, -10, 60, 20]);
     expect(corner.length).toBeGreaterThan(0);
     expect(corner.length).toBeLessThan(all.length / 4);
+  });
+});
+
+describe("a run that failed before its first row", () => {
+  it("says so, and is what is shown when a project is opened if no result is newer", () => {
+    const base = Ladder.result(Ladder.of(1), { analysis: "transient", state: "failed", rows: 0 }).summary;
+    const failed = base && { ...base, time: 20 };
+    expect(failed && RunWords.ending(failed)).toBe("The analysis failed before its first row: nothing came of it.");
+    const older: ResultSummary | undefined = failed && { ...failed, state: "done", time: 10 };
+    expect([
+      Results.failedLast(failed, older ? [older] : []),
+      Results.failedLast(older, []),
+      Results.failedLast(failed, failed ? [{ ...failed, time: 30 }] : []),
+    ]).toEqual([true, false, false]);
   });
 });

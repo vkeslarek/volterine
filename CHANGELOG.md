@@ -13,7 +13,9 @@ What changes for the person using Volterine, version by version, the newest firs
 - A package for macOS, Apple silicon and Intel. **It needs Apple's Command Line Tools** to build your circuits: a free
   download from Apple, installed once with `xcode-select --install`. The application is not signed with an Apple
   account; the README says how to open it. It has been tested on GitHub's Mac machines, not yet by hand on a Mac.
-- A run that failed keeps the sentence of why, and says it again when the project is opened.
+- A run that failed keeps the sentence of why with its result, and says it again when the project is opened: also a
+  live run, and one that failed before its first row, which is a result of its own with no rows. Where that cannot be
+  written, the reason stays on the screen and the fault of writing is said beside it.
 
 ### Fixed
 

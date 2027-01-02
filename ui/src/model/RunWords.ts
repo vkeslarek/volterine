@@ -175,6 +175,9 @@ export class RunWords {
       case "disk":
         return `Stopped at ${at}: less than 2 GB would be left on the disk.`;
       case "failed":
+        if (summary.rows === 0) {
+          return "The analysis failed before its first row: nothing came of it.";
+        }
         return `The analysis failed at ${at}: what came is kept.`;
       case "running":
       case "done":

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::host::disk_space::DiskSpace;
 use crate::host::folder_lock::FolderLock;
 use crate::piperine::{ColumnRole, OutputColumn, RowSink, RunControl, RunOrder, RunOutput, SimulationFault};
+use crate::refusal::Refusal;
 use crate::results::ResultFolder;
 use crate::results::column_writer::{ColumnSource, ColumnWriter};
 use crate::results::device_plan::DevicePlan;
@@ -190,6 +191,20 @@ impl ResultRecorder {
         }
     }
 
+    /// Writes the result of a run that failed before it made one: no rows, and why. A live run that another window
+    /// holds the place of is left to it.
+    pub fn keep_empty(mut self, sentences: &[&str]) -> Result<(), Refusal> {
+        if self.manifest.order.endless.is_some() && self.hold().is_err() {
+            return Ok(());
+        }
+        let writer = self.start().map_err(|fault| Refusal::new(fault.message))?;
+        drop(writer);
+        self.manifest.state = ResultState::Failed;
+        let sentences = sentences.iter().map(|sentence| (*sentence).to_string());
+        self.manifest.notes.extend(sentences);
+        self.manifest.write(&self.folder)
+    }
+
     /// Keeps of a live run what `control` is asked to, as it is asked.
     pub fn follow(&mut self, control: &RunControl) {
         self.asked = control.span();
@@ -229,6 +244,9 @@ impl ResultRecorder {
 
     /// Holds the one place of a live run of the project, which the live run of another window may have.
     fn hold(&mut self) -> Result<(), SimulationFault> {
+        if self.held.is_some() {
+            return Ok(());
+        }
         let root = ResultFolder::root(&self.project);
         std::fs::create_dir_all(&root).map_err(|error| self.disk_fault(error))?;
         let folder = FolderLock::of(&root).map_err(|error| self.disk_fault(error))?;

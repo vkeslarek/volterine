@@ -744,7 +744,10 @@ export class Results {
       const answer = await this.backend.call("results", { directory, design: tab.design });
       const list = ResultAnswers.list(answer);
       this.take(directory, list, tab.results.operating);
-      this.view({ live: ResultAnswers.live(answer) }, directory);
+      const live = ResultAnswers.live(answer);
+      // A live run found failed when the project is opened, and newer than every result, is what is shown.
+      const told = tab.results.live === undefined && Results.failedLast(live, list);
+      this.view(told ? { live, instrument: true } : { live }, directory);
       const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
       if (results !== undefined) {
         const front = Fronts.of(results, "op");
@@ -807,6 +810,11 @@ export class Results {
         await this.backend.call(command, { directory, run: summary.run });
       });
     }
+  }
+
+  /** Whether the live run failed and no result is newer. */
+  public static failedLast(live: ResultSummary | undefined, list: readonly ResultSummary[]): boolean {
+    return live?.state === "failed" && list.every((each) => (each.time ?? 0) <= (live.time ?? 0));
   }
 
   /** The operating point of a tab, as its values are read from it. */

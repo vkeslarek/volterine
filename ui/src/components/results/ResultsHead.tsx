@@ -32,7 +32,8 @@ export function ResultsHead(props: { tab: Drawn }) {
       <RunState />
       {instrument ? (
         <>
-          <StaleNote summary={live} />
+          {/* A live run that failed says how and why, also when the project is opened again. */}
+          {live?.state === "failed" ? <ResultNotes summary={live} /> : <StaleNote summary={live} />}
           <span className="spring" />
         </>
       ) : (
