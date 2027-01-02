@@ -11,6 +11,7 @@ import { Cover } from "../../src/model/Cover";
 import { DesignReader, type Component, type Design } from "../../src/model/Design";
 import type { Box, Point, Segment } from "../../src/model/Geometry";
 import { DeviceRows } from "../../src/model/DeviceRows";
+import { WireLevels } from "../../src/model/WireLevels";
 import { Operating, type OperatingResult } from "../../src/model/Operating";
 import { PartText, type Line } from "../../src/model/PartText";
 import type { DeviceReadout, Reading, ResultSummary } from "../../src/model/ResultAnswers";
@@ -487,5 +488,35 @@ describe("the reading of a model's values", () => {
     expect(DeviceRows.reading(readout("failed", "no compiler"))?.act).toBe("Try again");
     expect(DeviceRows.reading(readout("stopped"))).toEqual({ text: "Reading stopped.", act: "Try again" });
     expect(DeviceRows.reading(readout("ready"))).toBeUndefined();
+  });
+});
+
+describe("the values of the moment", () => {
+  it("are written at places that stay, and colour the wires of one bit, until the drawing changes", () => {
+    const design = Ladder.of(2);
+    const sheet = ModelBench.sheet(design);
+    const live = Ladder.result(design, { analysis: "transient", state: "running" }).summary;
+    const readings = live?.readings ?? [];
+    const moment = (volts: number, changes: Partial<ResultSummary> = {}) => {
+      const first = readings.map((each, place) => {
+        const signal = place === 0 ? { ...each.signal, bits: 1 } : each.signal;
+        return { ...each, signal, value: place === 0 ? volts : each.value };
+      });
+      return live && { ...live, readings: first, ...changes };
+    };
+    const written = (volts: number) =>
+      SheetValues.of(sheet, { summary: undefined, data: undefined, moment: moment(volts) }, "voltages");
+    const [before, after] = [written(1), written(0)];
+    expect(before.values.map((each) => each.text)).toContain("1 V");
+    expect(after.values.map((each) => each.at)).toEqual(before.values.map((each) => each.at));
+    expect([after.note, after.stale]).toEqual([undefined, false]);
+    const levels = (volts: number, changes: Partial<ResultSummary> = {}) =>
+      new Set(WireLevels.of(sheet, moment(volts, changes), new Set()).map((wire) => wire.high));
+    expect([levels(1), levels(0), levels(0.5), levels(1, { stale: true })]).toEqual([
+      new Set([true]),
+      new Set([false]),
+      new Set(),
+      new Set(),
+    ]);
   });
 });

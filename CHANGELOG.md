@@ -4,6 +4,11 @@ What changes for the person using Volterine, version by version, the newest firs
 
 ## 0.1.1 — unreleased
 
+### New
+
+- A live run shows on the sheet the voltages of the moment (with `Values` at V) and what each meter reads, and draws
+  each digital wire of one bit in the colour of its level: red high, blue low.
+
 ### Fixed
 
 - The scope lets go of an old trigger: when the signal stops crossing the level, the screen follows it again and says

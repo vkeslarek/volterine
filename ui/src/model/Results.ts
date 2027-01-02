@@ -800,7 +800,9 @@ export class Results {
   /** The operating point of a tab, as its values are read from it. */
   public static operatingOf(results: ResultsView | undefined): OperatingResult {
     const summary = results === undefined ? undefined : Fronts.of(results, "op");
-    return { summary, data: results?.operating, ended: Results.ended(results) };
+    const live = results?.instrument === true ? results.live : undefined;
+    const moment = live?.gone === undefined ? live : undefined;
+    return { summary, data: results?.operating, ended: moment ?? Results.ended(results), moment };
   }
 
   /**
