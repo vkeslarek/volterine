@@ -1,7 +1,7 @@
 # Verification of 0.1.1
 
 Judged: the scope lane (`f84e70d`) and the join of both lanes (`3681aa1`), by somebody who wrote none of it, in the
-browser shell, headless. Nothing was repaired. **Verdict: FAIL**, for the seven faults numbered below. The gate passes as far as it has run.
+browser shell, headless. Nothing was repaired. **Verdict: FAIL**, for the seven faults numbered below. The gate passes.
 
 Unless said, a circuit is a pulse source of 0 to 5 V, `R1`, `C1` to ground, and the channel is the net of `C1`. A look is
 a change of the screen or of what the trigger says, read at each animation frame.
@@ -117,4 +117,4 @@ numbers are wrong: the self-test prints its lines only when it passed. Gaps:
 | `cargo test --workspace` (core, guards, package) | pass |
 | Browser | pass, 157 tests |
 | `proofs -- quick` | pass, 7 |
-| `proofs -- heavy` | running: no disagreement so far |
+| `proofs -- heavy` | pass, 3, no disagreement in any model, 49 minutes |
