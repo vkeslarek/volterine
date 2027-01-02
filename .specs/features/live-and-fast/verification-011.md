@@ -1,5 +1,7 @@
 # Verification of 0.1.1
 
+This first part is of `3681aa1`; the repair is judged under "The repair", at the end.
+
 Judged: the scope lane (`f84e70d`) and the join of both lanes (`3681aa1`), by somebody who wrote none of it, in the
 browser shell, headless. Nothing was repaired. **Verdict: FAIL**, for the seven faults numbered below. The gate passes.
 
@@ -118,3 +120,71 @@ numbers are wrong: the self-test prints its lines only when it passed. Gaps:
 | Browser | pass, 157 tests |
 | `proofs -- quick` | pass, 7 |
 | `proofs -- heavy` | pass, 3, no disagreement in any model, 49 minutes |
+
+# The repair
+
+Judged: `97999eb`, the seven faults and what the repair touches, with new signals. **Verdict: FAIL**, for what is left of faults
+3 and 7. The other five are repaired.
+
+| Fault | Verdict |
+| --- | --- |
+| 1. The trigger goes to and fro | PASS |
+| 2. Single misses events | PASS |
+| 3. Auto-set hides in silence | **FAIL**: framing repaired, the sentence of peaks is not |
+| 4. "Filling this screen..." replaces the peaks | PASS |
+| 5. Digital nets without a value | PASS |
+| 6. What is not followed is not said | PASS |
+| Cost at 1000 parts | PASS |
+| 7. The sentence of a failed run | **FAIL** in one case: a project whose only run was live |
+
+**What is left of 3.** The reach of a channel is taken when auto-set acts, over at most four stretches (4 ms here), and is not
+taken again. So the line of peaks is wrong both ways:
+
+- *Silent.* Pulse of 5 V, 10 us each 3 ms, in series with a sine of 0.2 V at 50 kHz; 1 ohm, 1 pF. Live, wait 8 s, touch
+  nothing: 100 mV and 5 us a division, "triggered", and the line of peaks is empty in all 21 looks. Pressed by hand, Auto-set says
+  the peak. With the pulse each 20 ms it stayed empty after one press too.
+- *Stale.* The same with one pulse at 40 ms and no other, Auto-set pressed again and again until it is said. At 87 ms,
+  when the run keeps from 75.9 ms, it still says "peaks to 5.2 V above the screen". Auto-set pressed again clears it.
+
+The changelog promises "for as long as it is off".
+
+**What is left of 7.** A new project, a live run alone, ended by a fault, the project opened in a program just started: the area of
+results stays closed and nothing says that the run failed. The core answers with the live run and its sentence, and the area
+shows them when opened by hand (Shift+F4). The area opens by itself when the project has any other result (`Results.take`
+opens it for a list that is not empty, and a live run is not in the list). Two circuits: a simulator ended from outside, and two
+voltage sources in parallel.
+
+**What was seen to hold.**
+
+- *1.* The ringing of the first judgement: 0 changes at 1 and 2 us a division, 2 at 500 ns (its period is then exactly ten
+  screens). Ringing of 0.6 to 4 screens, two pulse trains, a period that grows by 5 and 20 % a turn, a period off by 10 %, and a change of
+  time base in a run: none, or a rare one. A period over ten screens still follows and holds once each period, as on
+  `main`, and the changelog now says "up to some ten screens". A period of 7 screens off by 30 % follows 11 % of the time, and by
+  50 %, 25 %. A signal that ends is let go after 1.5 of its periods.
+- *2.* 25 of 25 armings caught at about 8 screens a look, 1 event missed; 26 of 26 at about 15, 15 missed (`main`: 17). One
+  arming fired on an event from before it; the rule of `main` allows that too.
+- *3, framing.* A pulse of 1 % is framed whole with a ripple of 1 to 20 % of it. Framed: three returns or more with gaps up to
+  25 % off the usual, a burst in a quiet signal, dips down. Left out: one or two returns, gaps more than that off, a regular
+  pulse with one missing. What is left out is in the reach.
+- *5, 6.* 12 and 64 wires of one bit, one probe: all have a level, and a value once there is room on the page. 66 and 100: "1 of 66 digital wires
+  are followed: record all nets to see the rest."
+- *Cost*, 1000 parts, 8 s, traced, the machine busy: 21 to 29 tasks over 16 ms with the feature, 18 to 25 with it switched off.
+  Late frames 6 to 10 against 4 to 7. Near the baseline. The author's lower counts were not reproduced, for either.
+- *7.* Kept and answered by the core: a live run with rows and before the first; an analysis before its first row, three times in a
+  row, leaving one result; an older result beside it stays. With the folder not writable, the reason comes first and the fault of writing beside
+  it. Two windows: the second is refused a live run and leaves the first alone; both tell the failure of the first; the second can
+  then run live.
+- *0.1.0.* A project made by the self-test of the public Linux package of 0.1.0 opens with its operating point and transient, and
+  runs again. A live run that failed in 0.1.0 opens as failed, with the instant and no sentence, for 0.1.0 kept none.
+
+**Lesser.** Just after a change of time base one look said "Filling this screen: -24.23 ms of 10 ms so far". With the scale far finer than the
+signal, the line said "peaks to -20.1 nV below the screen" and not the 5 V above it. A window that was refused a live run
+shows the run of the other as stopped while it goes. In the results area a failure is written twice just after the run.
+Of these only the line of peaks was changed by the repair: both sides were off the screen alike, and it names one.
+
+**Sentences changed.** True: the wires of one bit, 64 and what is said above it; the trigger; the single shot; what cannot be
+written. Not fully: "what stays off the screen is said ... for as long as it is off" (3), "says it again when the project is opened:
+also a live run" (7). The README did not change; its "macOS 11" is still not proven.
+
+**Run again on the merge:** front end build, lint and model (400), core (276 and 11), guards: pass. The browser suite was not run
+again here.
