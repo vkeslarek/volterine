@@ -104,6 +104,9 @@ describe("a scope", () => {
         { ...shown([-48, 5]), name: "b" },
       ]),
     ).toBe("a peaks to 6 V above; b peaks to 5 V above and to -48 V below the screen");
+    // A rest that is zero but for the solver's rounding is written as zero.
+    const rest = { ...shown([2, 3]), scale: { per: 1, at: 5 }, reach: [-2e-8, 3] as const };
+    expect(Scope.beyond([rest])).toBe("peaks to 0 V below the screen");
     const early = Scope.said({ from: -0.03, to: -0.02 }, {}, { first: 0, filling: true });
     expect(early).toBe("Filling this screen: 0 s of 10 ms so far.");
     // A peak auto-set left out is said though the screen in front has none of it, and rounding is none.

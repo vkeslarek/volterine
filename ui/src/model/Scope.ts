@@ -269,7 +269,9 @@ export class Scope {
       ).flatMap(([past, peak, side]) => {
         // In divisions past the edge: a hair over is a line on the edge, and the solver's rounding is no peak.
         const off = past > 0.1 && past * scale.per > ROUNDING * Math.max(1, Math.abs(peak));
-        return off ? [`to ${Quantity.written(peak, unit, 3)} ${side}`] : [];
+        // A low level of nothing but rounding is written as nothing.
+        const told = Math.abs(peak) > ROUNDING * 1e3 * Math.max(Math.abs(least), Math.abs(greatest)) ? peak : 0;
+        return off ? [`to ${Quantity.written(told, unit, 3)} ${side}`] : [];
       });
       const whose = name === undefined ? "" : `${name} `;
       return sides.length === 0 ? [] : [`${whose}peaks ${sides.join(" and ")}`];
