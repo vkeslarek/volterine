@@ -38,7 +38,8 @@ jobs:
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt && rustup default "$RUST_VERSION"
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev libayatana-appindicator3-dev
       # The compiled dependencies, and the circuits Piperine has compiled.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -55,6 +56,16 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Kept by `main` alone, whose caches every branch reads: one copy of each, not one for each branch.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/volterine
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   browser:
     runs-on: ubuntu-latest
@@ -67,7 +78,8 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -81,3 +93,13 @@ jobs:
       - run: cargo build -p volterine-browser
       # With the runner's own Chrome, `rustc` and `cc`.
       - run: cd ui && npx vitest run --config vitest.browser.config.ts --reporter=verbose
+      # Kept by `main` alone, whose caches every branch reads: one copy of each, not one for each branch.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/volterine
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
