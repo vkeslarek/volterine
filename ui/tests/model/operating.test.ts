@@ -12,6 +12,7 @@ import { DesignReader, type Component, type Design } from "../../src/model/Desig
 import type { Box, Point, Segment } from "../../src/model/Geometry";
 import { DeviceRows } from "../../src/model/DeviceRows";
 import { WireLevels } from "../../src/model/WireLevels";
+import { Placement } from "../../src/model/Placement";
 import { Operating, type OperatingResult } from "../../src/model/Operating";
 import { PartText, type Line } from "../../src/model/PartText";
 import type { DeviceReadout, Reading, ResultSummary } from "../../src/model/ResultAnswers";
@@ -292,6 +293,23 @@ class Bus {
 }
 
 describe("the value of a net is written by its type", () => {
+  it("has room of its kind kept while it changes in a live run", () => {
+    const sheet = Bus.sheet();
+    const summary = Ladder.result(Ladder.of(1), { analysis: "transient", state: "running" }).summary;
+    const about = { probe: undefined, phase: undefined, unwrapped: undefined };
+    const named = { ...about, name: "n", label: "n", kind: "net", unit: "", column: 1 } as const;
+    const signal = { ...named, terminals: ["id-A.q", "id-B.q"] };
+    const moment = summary && { ...summary, readings: [{ signal, value: 5, coded: undefined }] };
+    const placed = vi.spyOn(Placement.prototype, "voltage");
+    const written = SheetValues.of(sheet, { summary: undefined, data: undefined, moment }, "voltages");
+    // Not the room of a voltage, which a narrow place has none of: that of the bus with every bit set.
+    expect([written.values.map((each) => each.text), placed.mock.calls.map(([, text]) => text)]).toEqual([
+      ["0x00000005"],
+      ["0xFFFFFFFF"],
+    ]);
+    vi.restoreAllMocks();
+  });
+
   it("all of a whole number, in hexadecimal from 8 bits on, and a signal with no unit", () => {
     const logic = { type: Bus.row("digital", ""), width: 1 };
     const bus = { type: { ...logic.type, whole: true }, width: 32 };

@@ -44,7 +44,7 @@ export interface Written {
   readonly note: string | undefined;
 }
 
-/** The room left for a value that changes as the run goes. */
+/** The room left for a voltage that changes as the run goes. */
 const USUAL = "-888 mV";
 
 /** The places of the values of the moment on one drawing, each chosen when first needed and kept. */
@@ -108,7 +108,7 @@ export class SheetValues {
     const voltages = shown === "off" ? [] : [...Operating.moment(sheet, live)];
     const values = voltages.map(([net, value]): SheetValue => {
       const key = `voltage ${net}`;
-      const at = kept(key, () => placement.voltage(net, USUAL));
+      const at = kept(key, () => placement.voltage(net, SheetValues.room(sheet, net)));
       const text = SheetValues.ofNet(sheet, net, value, "sheet");
       return { key, measures: "voltage", colour: types.typeOf(net)?.label, text, at };
     });
@@ -116,6 +116,20 @@ export class SheetValues {
       kept(`meter ${component.id}`, () => placement.current(component, USUAL)),
     );
     return { values: [...values, ...meters], stale: live.stale, note: undefined };
+  }
+
+  /**
+   * The longest text the value of the net `net` usually takes: by its type, a voltage's for a quantity, and for a net
+   * of levels or whole numbers that of all its bits set.
+   */
+  private static room(sheet: Sheet, net: string): string {
+    const types = NetTypes.of(sheet);
+    const type = types.typeOf(net);
+    if (type === undefined || (type.states === undefined && type.whole !== true)) {
+      return USUAL;
+    }
+    const width = types.widthOf(net);
+    return NetValue.written({ type: { ...type, states: undefined, whole: true }, width }, 2 ** width - 1, "sheet");
   }
 
   /** The box of `drawn` with what of `written` lies outside it. */
