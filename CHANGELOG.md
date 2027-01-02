@@ -1,0 +1,30 @@
+# Changelog
+
+What changes for the person using Volterine, version by version, the newest first.
+
+## 0.1.0 — 2026-12-30
+
+The first version of Volterine to download, for Linux and Windows on x86-64. You draw a circuit with analog, logic,
+control and thermal parts on one sheet, and run it: an analysis, or live with a scope.
+[Piperine](https://github.com/vkeslarek/piperine) does the solving.
+
+### New
+
+- A sheet with 207 parts: the devices of SPICE with their transistor models, sources, logic, ADCs, DACs and PWM,
+  control blocks, switches, bridges, motors and thermal parts.
+- Ten analyses: operating point, DC sweep, AC, transient, noise, S parameters, poles and zeros, transfer function,
+  sensitivity and periodic steady state.
+- Plots with zoom, cursors, markers, measurements and expressions, Bode, Smith and polar charts, tables, and export of
+  pictures and numbers.
+- The operating point written on the drawing.
+- Live runs with a scope: time and units a division, trigger, auto-set, hold, single, and logic lanes.
+- Projects are folders of plain files, with the circuit also written as Piperine source.
+- Nothing else to install to build your circuits: the download carries its own compiler and needs no network.
+
+### Known limits
+
+- The oscilloscope may stop following the signal partway through a live run.
+- Auto-set may choose a poor scale for a signal with large peaks.
+- On Windows, a red line saying "no home folder" appears when you create a project.
+- There is no download for macOS.
+- You cannot make components of your own yet.

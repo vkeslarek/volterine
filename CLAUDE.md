@@ -104,6 +104,9 @@ named in the code). A finding is fixed in the code, not in the guard.
 
 ## Documentation and tracking
 
+- `CHANGELOG.md`: the release notes, one section per version, for users. **Every release has notes**: a change a user can see
+  adds its line to the section of the coming version in the same branch, in plain words, under New, Changed, Fixed or Known
+  limits. The body of the GitHub release is that section; the release workflow refuses a version without one.
 - `README.md`: what the user sees. `catalog/NOTICE`: the notice of ngspice, whose words the descriptions are.
 - `.specs/STATE.md`: decisions (AD-numbers). `.specs/features/<name>/`: spec, design, tasks, proofs, verification, by the
   skill `tlc-spec-driven`: an author never verifies their own work.
