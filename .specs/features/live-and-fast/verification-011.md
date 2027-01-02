@@ -1,6 +1,6 @@
 # Verification of 0.1.1
 
-This first part is of `3681aa1`; the repair is judged under "The repair", at the end.
+**0.1.1 passes at `6b62b19`: see "The last two repairs", at the end.** This first part is of `3681aa1`.
 
 Judged: the scope lane (`f84e70d`) and the join of both lanes (`3681aa1`), by somebody who wrote none of it, in the
 browser shell, headless. Nothing was repaired. **Verdict: FAIL**, for the seven faults numbered below. The gate passes.
@@ -188,3 +188,63 @@ also a live run" (7). The README did not change; its "macOS 11" is still not pro
 
 **Run again on the merge:** front end build, lint and model (400), core (276 and 11), guards: pass. The browser suite was not run
 again here.
+
+# The last two repairs
+
+Judged: `6b62b19`. **The line of peaks: PASS. A project whose only run was a failed live one: PASS. Negative time: PASS.
+0.1.1 as a whole: PASS**, for the trial by hand below; nobody has yet opened it by hand on a Mac.
+
+**The line of peaks.** The two cases of the last judgement and new ones:
+
+- A 5 V pulse of 10 us on a ripple of 0.2 V, nothing touched: each 3 and 9 ms it is said without a break for 4 s, and still after Stop.
+  Each 20 ms it comes and goes, for the run then keeps some 10 ms and is right both ways.
+- One pulse at 40 ms: said at 40.06 ms, gone at 60.6 ms, when the run keeps from 50.6 ms.
+- A start-up peak: said at 2.2 ms, gone by 23 ms. At 200 ms a division, 40 V at the start: gone at 11.6 s, when its rows were
+  let go; it did not come back in 300 s. So it does not nag.
+- Two channels, scales set by hand: each is named with its two sides. One made coarser leaves the line, also on a held
+  screen. One taken off leaves it. A live run has no Pause on its scope, so Hold was tried in its place.
+
+**The failed live run alone**, opened in a program just started, two circuits: the area opens with the sentence. Closed by the
+person it stays closed, also after a save; the project opened again says it again. A later live run that did not fail, and
+a later analysis, take its place. After an edit it is marked "before the last change".
+
+**Time.** Six changes of time base, every sentence of "Filling" read for 5 s each: none negative.
+
+**Changelog.** The two sentences judged false are now true. "macOS 11 or newer" rests on the build setting alone.
+
+**Suites.** Model 401, browser 157, lint: pass here. The checks of GitHub on this commit (clippy, all the tests, browser): pass.
+Package jobs: Linux, Windows and both Macs built and proven, all pass.
+
+**Lesser, for later.**
+
+- A channel just added with "Channel" and a click cannot be taken off while its wire is selected: the button does nothing, for the
+  scope adds it again at once. A click on an empty place of the sheet first is the way round. 0.1.0 has the same lines.
+- With two channels or more the line of peaks is longer than its two rows, and is scrolled.
+
+# What to try by hand
+
+In this order; the first of each list is the likeliest to fail.
+
+**macOS** (never tried by hand; Intel and Apple silicon if there are both)
+
+1. Unpack, run the `xattr` line of the README, open. The window shows the sheet and is not blank. Note the version of macOS.
+2. Draw a source, a resistor and a capacitor; Run. The first takes some seconds. Without Apple's tools it must say so.
+3. Live, Stop, close the window, open again: the project and its results are there.
+4. Save and open with the dialogs of the system; Command in place of Ctrl.
+
+**Windows**
+
+1. Extract over nothing (a new folder), open, create a project: no red line about a menu entry.
+2. Run, then Live, in a folder with a space and an accent in its name.
+3. Open a project made with 0.1.0.
+
+**Every system, Linux included**
+
+1. Your buck, Live and Fast, for more than 2 s of circuit time: it goes on.
+2. The scope on it: Auto-set, several times a division. The trigger does not go to and fro. Your step at 50 ms a division: it
+   holds, lets go, and takes the next.
+3. Make a scale finer: the line of peaks says what is off, and stops when it fits again.
+4. Values at V in a live run with some logic: red and blue wires, numbers beside them, in the light and the dark theme. Move and zoom
+   your largest drawing meanwhile.
+5. Two voltage sources in parallel, Live: it fails and says why. Close, open the project: it says it again.
+6. Single on something rare; Hold, and go back in time.
