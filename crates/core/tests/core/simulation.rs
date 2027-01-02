@@ -402,8 +402,24 @@ impl Group {
         assert!(killed.success());
     }
 
+    /// The names of the processes of `group` that still run, asked of `ps` where there is no `/proc`.
+    #[cfg(target_os = "macos")]
+    fn members(group: u32) -> Vec<String> {
+        let listed = std::process::Command::new("ps")
+            .args(["-A", "-o", "pgid=,state=,ucomm="])
+            .output()
+            .expect("the processes");
+        let text = String::from_utf8_lossy(&listed.stdout);
+        let member = |line: &str| {
+            let mut fields = line.split_whitespace();
+            let (pgid, state, name) = (fields.next()?, fields.next()?, fields.next()?);
+            (pgid.parse() == Ok(group) && !state.starts_with('Z')).then(|| name.to_string())
+        };
+        text.lines().filter_map(member).collect()
+    }
+
     /// The names of the processes of `group` that still run.
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn members(group: u32) -> Vec<String> {
         let entries = std::fs::read_dir("/proc").expect("the processes");
         entries

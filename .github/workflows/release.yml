@@ -165,26 +165,59 @@ jobs:
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # The systems not delivered yet build as far as they get. No job waits for them: GitHub may leave one with no runner
-  # for hours. A system that is delivered becomes a row of `package`.
-  other-systems:
+  # macOS, on each kind of processor: an application with the compiler inside. Apple's Command Line Tools link, which the
+  # runners have and a person installs once.
+  package-macos:
     needs: version
     strategy:
       fail-fast: false
       matrix:
         include:
           - { system: macos-arm64, runner: macos-latest }
+          - { system: macos-x86_64, runner: macos-15-intel }
     runs-on: ${{ matrix.runner }}
-    continue-on-error: true
-    timeout-minutes: 120
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      CARGO_PROFILE_RELEASE_STRIP: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal && rustup default "$RUST_VERSION"
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ matrix.system }}-package-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: ${{ matrix.system }}-package-${{ env.RUST_VERSION }}-
       - run: cd ui && npm ci && npm run build
       - run: cargo build --release -p volterine
+      - run: cargo run --release -p volterine-package -- --window target/release/volterine --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.system }}
+          path: out/volterine-*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: the core's runs on macOS, with the package's compiler
+        run: |
+          contents=$(echo out/volterine-*/Volterine.app/Contents)
+          PIPERINE_RUSTC="$PWD/$contents/toolchain/bin/rustc" \
+            cargo test --release -p volterine-core --test core -- simulation:: live:: results:: self_test::
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The package by itself, on the oldest and a current system, with no network.
   prove:
@@ -262,8 +295,69 @@ jobs:
           if (-not (Select-String -Path said.txt -Pattern "^self-test passed" -Quiet)) { throw "it did not pass" }
           if (-not (Select-String -Path said.txt -Pattern "^linker: the compiler.s own" -Quiet)) { throw "another linker" }
 
+  # The application by itself, unpacked as a download and freed as the README says, with no Rust and no network; then
+  # with Apple's tools taken away, where it must say what to install.
+  prove-macos:
+    needs: package-macos
+    if: ${{ !cancelled() && needs.package-macos.result != 'skipped' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-arm64, runner: macos-latest }
+          - { system: macos-x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.system }}
+          path: out
+      - name: unpacked, marked as downloaded and freed
+        run: |
+          mkdir unpacked
+          tar -C unpacked -xzf out/volterine-*.tar.gz
+          app=$(echo "$PWD"/unpacked/volterine-*/Volterine.app)
+          xattr -r -w com.apple.quarantine "0081;00000000;Safari;" "$app"
+          xattr -dr com.apple.quarantine "$app"
+          rm -rf "$HOME/.cargo" "$HOME/.rustup"
+          echo "APP=$app" >> "$GITHUB_ENV"
+      - name: it runs a circuit with its own compiler and no network
+        run: |
+          mkdir person
+          plain=(env -i "HOME=$PWD/person" PATH=/usr/bin:/bin:/usr/sbin:/sbin)
+          if "${plain[@]}" sh -c 'command -v rustc cargo'; then echo "the proof has a Rust of its own"; exit 1; fi
+          "${plain[@]}" sandbox-exec -p '(version 1)(allow default)(deny network*)' \
+            "$APP/Contents/MacOS/volterine" --self-test | tee said.txt
+          grep -q "^self-test passed" said.txt
+          grep -q "^linker: Apple's" said.txt
+      - name: its window starts and stays
+        run: |
+          env -i "HOME=$PWD/person" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$APP/Contents/MacOS/volterine" &
+          started=$!
+          sleep 20
+          kill -0 "$started"
+          kill "$started"
+      - name: without Apple's tools it says what to install
+        run: |
+          for tools in /Library/Developer/CommandLineTools /Applications/Xcode*.app; do
+            if [ -e "$tools" ]; then sudo mv "$tools" "$tools.away"; fi
+          done
+          sudo rm -f /var/db/xcode_select_link
+          if env -i /usr/bin/xcode-select -p; then echo "the tools are still found"; exit 1; fi
+          mkdir newcomer
+          if env -i "HOME=$PWD/newcomer" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
+            "$APP/Contents/MacOS/volterine" --self-test > said.txt 2>&1; then
+            cat said.txt
+            echo "it ran with no linker"
+            exit 1
+          fi
+          cat said.txt
+          grep -q "xcode-select --install" said.txt
+          grep -q "free download from Apple" said.txt
+
   draft:
-    needs: [prove, prove-windows]
+    needs: [prove, prove-windows, prove-macos]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -276,6 +370,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-x86_64
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-arm64
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-x86_64
           path: out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

@@ -161,7 +161,8 @@ it with no Volterine there. The text is written from the drawing and not read ba
 
 ## Get it
 
-Volterine runs on Linux and Windows, x86-64.
+Volterine runs on Linux and Windows, x86-64, and from 0.1.1 on macOS 11 or newer, Apple silicon and Intel.
+**On macOS it also needs Apple's Command Line Tools**, a free download from Apple, installed once.
 
 On **Linux**:
 
@@ -180,6 +181,21 @@ On **Windows** 10 or 11:
    "Run anyway".
 
 It needs the Microsoft Edge WebView2 Runtime, which Windows 11 and most Windows 10 machines have.
+
+On **macOS** 11 or newer (from 0.1.1):
+
+1. Install Apple's Command Line Tools, which build your circuits: open Terminal and run `xcode-select --install`.
+   They are free, need no account and are needed once. Without them Volterine draws and opens projects, and says
+   this when you run.
+2. Download `volterine-<version>-macos-arm64.tar.gz` for Apple silicon or `volterine-<version>-macos-x86_64.tar.gz`
+   for Intel, and unpack it.
+3. Put `Volterine.app` where you want it, then run in Terminal, with the place you chose:
+   `xattr -dr com.apple.quarantine /Applications/Volterine.app`
+4. Open it as any application.
+
+Volterine is not signed with an Apple account, so without step 3 macOS refuses to open it; the step takes away the
+mark macOS puts on downloads. The Mac package is built and tested on GitHub's Mac machines, and nobody has yet tried
+it by hand on a Mac.
 
 The compiler it carries is most of its size: 137 MB to download and 617 MB unpacked for 0.1.0 on Linux, 206 MB and
 719 MB on Windows. The first run on a machine takes 5 to 10 seconds with a small circuit.
@@ -211,7 +227,6 @@ compile each circuit. The layout of the code and its rules are in [CLAUDE.md](CL
 
 ## Not there yet
 
-- A package for macOS.
 - Subcircuits, symbols of your own, a library of real parts by number.
 - Values on the sheet and wires coloured by what they carry while the circuit runs: a live run shows its values on
   the scope only.

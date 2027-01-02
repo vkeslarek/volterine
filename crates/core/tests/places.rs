@@ -256,5 +256,13 @@ fn a_package_builds_with_its_own_compiler_and_linker_and_never_asks_for_one() {
         assert_eq!(compilers.choosable().refusal, None);
         assert_eq!(compilers.rustc(CompilerChoice::Machine), Some(rustc));
     }
+    // A Mac with none of Apple's tools: what to do, in place of the linker's fault.
+    let missing =
+        "Piperine cannot link: needs the Xcode Command Line Tools (`xcode-select -p`); run xcode-select --install";
+    let told = packaged(None).told(missing.to_string());
+    assert!(
+        told.contains("run `xcode-select --install`") && told.contains("free") && !told.contains("Piperine"),
+        "{told}"
+    );
     assert!(Toolchain::carried(carried).advice[0].contains("unpack the package again"));
 }
