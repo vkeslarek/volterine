@@ -140,17 +140,19 @@ export class Scope {
    * none when it lost the signal, which is when the screen follows the newest rows. As the automatic mode of a scope, a
    * crossing is let go when it is older than two screens and than one and a half of the longest gap between the events
    * of the hundred divisions before it, so that a slow signal is waited for and the screen does not go to and fro. A
-   * crossing within a screen of the event after it, as one of a ringing, is none of its own.
+   * crossing within a screen of the event after it, as one of a ringing, is none of its own. Armed for a `single`
+   * shot, nothing is let go for its age: the event waited for may be the only one.
    */
   public static async fired(
     per: number,
     last: number,
+    single: boolean,
     find: (before: number, since: number) => Promise<number | undefined>,
   ): Promise<number | undefined> {
     const { before, since } = Scope.search(per, last);
     const fired = await find(before, since);
     const screen = per * DIVISIONS.across;
-    if (fired === undefined || last - fired <= 2 * screen) {
+    if (fired === undefined || single || last - fired <= 2 * screen) {
       return fired;
     }
     let event = fired;

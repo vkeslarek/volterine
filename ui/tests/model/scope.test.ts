@@ -69,8 +69,8 @@ describe("a scope", () => {
 
   it("lets go of a trigger two screens old, and waits for a signal that is slower than that", async () => {
     // A division of 1 s: a screen is 10 s, and its trigger is looked for 5 s back or more.
-    const fired = (crossings: readonly number[], last: number) =>
-      Scope.fired(1, last, (before, since) =>
+    const fired = (crossings: readonly number[], last: number, single = false) =>
+      Scope.fired(1, last, single, (before, since) =>
         Promise.resolve([...crossings].reverse().find((at) => at <= before && at >= since)),
       );
     // A step, its ringing, and rest: held for two screens, then let go, and taken again when crossings come back.
@@ -78,6 +78,8 @@ describe("a scope", () => {
     const after = await Promise.all([58, 62, 80].map((last) => fired(ringing, last)));
     expect(after).toEqual([41.6, undefined, undefined]);
     expect(await fired([...ringing, 90], 96)).toBe(90);
+    // Armed for a single shot, an event long gone at the look is still taken.
+    expect(await fired(ringing, 100, true)).toBe(41.6);
     // Bursts of ringing, and periods of some screens and of nearly all that is looked through: never let go.
     const many = (period: number, burst: readonly number[]) =>
       Array.from({ length: 12 }, (_, place) => burst.map((each) => 3 + place * period + each)).flat();
