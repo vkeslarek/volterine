@@ -3,7 +3,7 @@
  * is painted anew when the hand rests or the picture no longer serves.
  */
 
-import type { Point } from "./Geometry";
+import type { Box, Point } from "./Geometry";
 import type { Viewport } from "./Viewport";
 
 /**
@@ -26,6 +26,17 @@ export class SheetLayer {
     const covers = (shift: number, length: number): boolean =>
       shift - times * MARGIN * length <= 0 && shift + times * (1 + MARGIN) * length >= length;
     return times < 2 && times > 0.5 && covers(x, area[0]) && covers(y, area[1]);
+  }
+
+  /** What of the drawing, in its own steps, a sheet of `area` pixels painted for `painted` shows with its margin. */
+  public static frame(painted: Viewport, [width, height]: Point): Box {
+    const scale = painted.scale();
+    return [
+      (-MARGIN * width - painted.x) / scale,
+      (-MARGIN * height - painted.y) / scale,
+      ((1 + MARGIN) * width - painted.x) / scale,
+      ((1 + MARGIN) * height - painted.y) / scale,
+    ];
   }
 
   /** The transform that shows the picture of `painted` where `live` has it. */

@@ -27,6 +27,7 @@ use crate::loops::Loops;
 use crate::menu_entry::{MenuEntry, MenuState};
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
+use crate::piperine::RunOrder;
 use crate::places::Places;
 use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
@@ -42,6 +43,7 @@ use crate::results::kept::KeptResults;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
+use crate::results::recording::{Recording, ResultRecorder};
 use crate::results::scope::{AutoQuery, TriggerQuery};
 use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
@@ -67,6 +69,8 @@ struct JobContext {
     began: Option<SystemTime>,
     /// The project and the analysis of a run.
     run: Option<(PathBuf, String)>,
+    /// What that run was to write, for one that fails before it has a result.
+    planned: Option<(RunOrder, Recording)>,
     /// What was refused before the job started.
     refused: Vec<Issue>,
     /// The project whose operating point the job makes: its result is marked when the job fails.
@@ -705,7 +709,7 @@ impl Application {
             .values()
             .any(|context| context.live && context.run.as_ref().is_some_and(|(project, _)| *project == directory));
         let alive = self.running(&directory).iter().any(|each| each == ResultFolder::LIVE);
-        let live = match ran_live {
+        let live = match ran_live || Application::live_failed(&directory) {
             true => self.results.live(&directory, &design, self.catalog()?, alive),
             false => None,
         };
@@ -844,6 +848,10 @@ impl Application {
     /// kept as a result of the project.
     fn let_go(directory: &Path) -> Result<(), Refusal> {
         KeptResults::of(directory).let_go()?;
+        // A live run that failed stays, to say why when the project is opened again.
+        if Application::live_failed(directory) {
+            return Ok(());
+        }
         let folder = ResultFolder::base(directory, ResultFolder::LIVE);
         match std::fs::remove_dir_all(&folder) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Refusal::file(&folder, &error)),
@@ -907,7 +915,20 @@ impl Application {
         };
         let name = if context.live { ResultFolder::LIVE } else { analysis };
         let sentences: Vec<&str> = issues.iter().map(|issue| issue.message.as_str()).collect();
-        Manifest::keep_failure(&ResultFolder::of(directory, name), began, &sentences)
+        if Manifest::keep_failure(&ResultFolder::of(directory, name), began, &sentences)? {
+            return Ok(());
+        }
+        // It failed before its first row: the result that says so is made here.
+        match &context.planned {
+            Some((order, recording)) => ResultRecorder::new(directory, order, recording.clone()).keep_empty(&sentences),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the live run of the project at `directory` is kept as failed.
+    fn live_failed(directory: &Path) -> bool {
+        let folder = ResultFolder::of(directory, ResultFolder::LIVE);
+        Manifest::read(&folder).is_ok_and(|found| found.is_some_and(|manifest| manifest.state == ResultState::Failed))
     }
 
     /// Marks the operating point of the project of job `number` as followed by a failure, once.
@@ -1083,6 +1104,13 @@ impl Application {
                     .generate_metered(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
+            if live {
+                // A live run is told of more changes than the saved circuit, for the levels on the sheet.
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate(&design, &folder.package()?);
+                circuit = Some(source.text.clone());
+            }
             if analysis == Analysis::Pss {
                 source = Generator::new(catalog)
                     .reading(&folder.directory)
@@ -1105,6 +1133,7 @@ impl Application {
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
                     context.live = live;
                     context.began = Some(SystemTime::now());
+                    context.planned = Some((made.order.clone(), made.recording.clone()));
                     plan = Some((made.order, made.recording));
                 }
                 Err(issues) => context.refused = issues,
@@ -1150,10 +1179,12 @@ impl Application {
         }
         let status = self.simulation.status(number);
         let status = status.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
+        // What cannot be written after a failure is told beside its reason, never in its place.
+        let mut unwritten = None;
         if status.state == JobState::Failed {
-            self.supersede(number)?;
+            unwritten = self.supersede(number).err();
         }
-        let issues: Vec<Issue> = match &context.design {
+        let mut issues: Vec<Issue> = match &context.design {
             Some(design) if !status.faults.is_empty() => {
                 let catalog = self.catalog()?;
                 let netlist = Netlist::of(design, catalog);
@@ -1174,7 +1205,13 @@ impl Application {
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),
         };
         if status.state == JobState::Failed {
-            Application::keep_failure(&context, &issues)?;
+            unwritten = Application::keep_failure(&context, &issues).err().or(unwritten);
+        }
+        if let (Some(refusal), Some((directory, _))) = (unwritten, &context.run) {
+            let said = ResultReader::within(directory, &refusal.message);
+            issues.push(Issue::sheet(format!(
+                "Why the run failed could not be kept with its result: {said}"
+            )));
         }
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,

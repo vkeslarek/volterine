@@ -9,7 +9,8 @@ import { Gestures } from "../model/Gesture";
 import { Screen } from "../model/Screen";
 import { SheetPreview } from "../model/SheetPreview";
 import { LEAST_ZOOM } from "../model/SheetValues";
-import { MARGIN } from "../model/SheetLayer";
+import { Results } from "../model/Results";
+import { MARGIN, SheetLayer } from "../model/SheetLayer";
 import { States } from "../model/State";
 import { STEP } from "../model/Viewport";
 import { ContextMenu } from "./ContextMenu";
@@ -41,6 +42,7 @@ export function SheetView() {
   const drag = useView((state) => Gestures.drag(state.gesture));
   const onConnector = useView((state) => state.onConnector);
   const surface = useSheetSurface();
+  const live = useView((state) => Results.operatingOf(States.active(state)?.results).moment !== undefined);
   const area = useView((state) => state.area);
   const layered = useView((state) => state.layered);
   // A gesture that edits, or something in the hand, works on a sharp drawing: only looking moves a painted layer.
@@ -111,15 +113,26 @@ export function SheetView() {
           style={{ "--scale": sharp ? settled : painted.scale() }}
         >
           <Wiring sheet={sheet} selection={selection} />
-          <LevelMarks sheet={sheet} selection={selection} />
           <PlacedParts sheet={sheet} selection={selection} layer="lines" />
           <OpenPinMarks sheet={sheet} />
           <PlacedParts sheet={sheet} selection={selection} layer="letters" />
           <Marks sheet={sheet} selection={selection} />
-          <ValueMarks sheet={sheet} shown={painted.zoom >= LEAST_ZOOM} />
+          {live ? null : <ValueMarks sheet={sheet} shown={painted.zoom >= LEAST_ZOOM} />}
           <Overlay sheet={sheet} />
         </g>
       </svg>
+      {live ? (
+        // A layer of its own: a run that goes changes it many times a second, and the drawing under it is not painted.
+        <svg className={`moment-layer ${layered ? "layered" : ""}`} style={{ transform }} aria-hidden="true">
+          <g
+            transform={`translate(${String(painted.x)} ${String(painted.y)}) scale(${String(painted.scale())})`}
+            style={{ "--scale": sharp ? settled : painted.scale() }}
+          >
+            <LevelMarks sheet={sheet} selection={selection} />
+            <ValueMarks sheet={sheet} shown={painted.zoom >= LEAST_ZOOM} frame={SheetLayer.frame(painted, area)} />
+          </g>
+        </svg>
+      ) : null}
       <ValuesNote sheet={sheet} />
       <ValueTip sheet={sheet} viewport={viewport} />
       <OfferBar sheet={sheet} viewport={viewport} />
