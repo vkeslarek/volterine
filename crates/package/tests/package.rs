@@ -102,6 +102,21 @@ fn the_package_holds_what_it_names_and_is_refused_by_name() {
         ]
     );
 
+    // The application of macOS: the compiler and the licences inside it.
+    let mut mac = package.clone();
+    mac.delivery = Delivery::MacOs;
+    let written = mac.write(&tree.0.join("mac")).expect("written");
+    for path in [
+        "README.txt",
+        "Volterine.app/Contents/Info.plist",
+        "Volterine.app/Contents/MacOS/volterine",
+        "Volterine.app/Contents/Resources/volterine.icns",
+        "Volterine.app/Contents/Resources/licenses/libraries.html",
+        "Volterine.app/Contents/toolchain/bin/rustc",
+    ] {
+        assert!(written.folder.join(path).is_file(), "{path}");
+    }
+
     package.libraries[0].licence = "MIT AND GPL-3.0".to_string();
     let refused = package.write(&tree.0.join("second")).expect_err("a licence");
     assert!(refused.starts_with("fine 1.0 is under `MIT AND GPL-3.0`"), "{refused}");

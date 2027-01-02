@@ -8,6 +8,8 @@ pub enum Delivery {
     Linux,
     /// The window alone at the top of the folder, which says itself what it lacks, and a `.zip`.
     Windows,
+    /// An application, `Volterine.app`, with the compiler inside it, and a `.tar.gz`.
+    MacOs,
 }
 
 impl Delivery {
@@ -15,6 +17,8 @@ impl Delivery {
     pub fn here() -> Delivery {
         if cfg!(windows) {
             Delivery::Windows
+        } else if cfg!(target_os = "macos") {
+            Delivery::MacOs
         } else {
             Delivery::Linux
         }
@@ -25,6 +29,8 @@ impl Delivery {
         match self {
             Delivery::Linux => "x86_64-unknown-linux-gnu",
             Delivery::Windows => "x86_64-pc-windows-msvc",
+            Delivery::MacOs if cfg!(target_arch = "aarch64") => "aarch64-apple-darwin",
+            Delivery::MacOs => "x86_64-apple-darwin",
         }
     }
 
@@ -33,6 +39,8 @@ impl Delivery {
         match self {
             Delivery::Linux => format!("{name}-linux-x86_64.tar.xz"),
             Delivery::Windows => format!("{name}-windows-x86_64.zip"),
+            Delivery::MacOs if cfg!(target_arch = "aarch64") => format!("{name}-macos-arm64.tar.gz"),
+            Delivery::MacOs => format!("{name}-macos-x86_64.tar.gz"),
         }
     }
 
@@ -41,6 +49,23 @@ impl Delivery {
         match self {
             Delivery::Linux => "bin/volterine-window",
             Delivery::Windows => "volterine.exe",
+            Delivery::MacOs => "Volterine.app/Contents/MacOS/volterine",
+        }
+    }
+
+    /// Where `toolchain/` stands in the folder: the program looks for it beside itself or one above.
+    pub fn content(self) -> &'static str {
+        match self {
+            Delivery::Linux | Delivery::Windows => "",
+            Delivery::MacOs => "Volterine.app/Contents",
+        }
+    }
+
+    /// Where the licences stand: inside the application on macOS, so that they go where it is taken.
+    pub fn licences(self) -> &'static str {
+        match self {
+            Delivery::Linux | Delivery::Windows => "licenses",
+            Delivery::MacOs => "Volterine.app/Contents/Resources/licenses",
         }
     }
 
@@ -48,15 +73,24 @@ impl Delivery {
     /// compiler's libraries stand beside it in `bin`.
     pub fn kept(self) -> [&'static str; 2] {
         match self {
-            Delivery::Linux => ["bin/rustc", "lib"],
+            Delivery::Linux | Delivery::MacOs => ["bin/rustc", "lib"],
             Delivery::Windows => ["bin", "lib"],
         }
     }
 
-    /// What of those is left out again: programs no run starts.
+    /// What of those is left out again: programs no run starts. On macOS the compiler's own linker is among them, as
+    /// Apple's links.
     pub fn dropped(self) -> &'static [&'static str] {
         match self {
             Delivery::Linux => &[],
+            Delivery::MacOs if cfg!(target_arch = "aarch64") => &[
+                "lib/rustlib/aarch64-apple-darwin/bin/rust-lld",
+                "lib/rustlib/aarch64-apple-darwin/bin/gcc-ld",
+            ],
+            Delivery::MacOs => &[
+                "lib/rustlib/x86_64-apple-darwin/bin/rust-lld",
+                "lib/rustlib/x86_64-apple-darwin/bin/gcc-ld",
+            ],
             Delivery::Windows => &["bin/rustdoc.exe", "bin/rust-gdb", "bin/rust-gdbgui", "bin/rust-lldb"],
         }
     }

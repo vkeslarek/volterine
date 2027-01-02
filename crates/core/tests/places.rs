@@ -163,6 +163,15 @@ fn a_crash_leaves_a_report_without_the_home_folder_and_ten_are_kept() {
 }
 
 #[test]
+fn a_system_without_the_menu_of_linux_is_offered_no_entry_and_told_no_fault() {
+    for system in [System::Windows, System::MacOs] {
+        let places = Places::of(system, |name| Some(format!("/h/{name}").into()));
+        assert!(MenuEntry::of(&places, None).is_none(), "{system:?}");
+    }
+    assert_eq!(MenuState::of(None).expect("no fault"), MenuState::default());
+}
+
+#[test]
 fn the_menu_entry_is_offered_written_repaired_and_removed() {
     let home = tempfile::tempdir().expect("a folder");
     let places = Places::of(System::Linux, |name| (name == "HOME").then(|| home.path().into()));
@@ -247,5 +256,13 @@ fn a_package_builds_with_its_own_compiler_and_linker_and_never_asks_for_one() {
         assert_eq!(compilers.choosable().refusal, None);
         assert_eq!(compilers.rustc(CompilerChoice::Machine), Some(rustc));
     }
+    // A Mac with none of Apple's tools: what to do, in place of the linker's fault.
+    let missing =
+        "Piperine cannot link: needs the Xcode Command Line Tools (`xcode-select -p`); run xcode-select --install";
+    let told = packaged(None).told(missing.to_string());
+    assert!(
+        told.contains("run `xcode-select --install`") && told.contains("free") && !told.contains("Piperine"),
+        "{told}"
+    );
     assert!(Toolchain::carried(carried).advice[0].contains("unpack the package again"));
 }

@@ -1,6 +1,6 @@
 //! `volterine-package --window FILE --out FOLDER [--starter FILE]`, run at the root of the repository with the front
 //! end's packages installed, on the system the package is for: fetches the compiler Piperine pins, and writes the folder
-//! of the package and its archive. Linux's has a starter, Windows' none.
+//! of the package and its archive. Linux's has a starter, Windows' and macOS' none.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -35,7 +35,7 @@ impl Order {
         Ok(Order {
             starter: match Delivery::here() {
                 Delivery::Linux => value("--starter")?,
-                Delivery::Windows => PathBuf::new(),
+                Delivery::Windows | Delivery::MacOs => PathBuf::new(),
             },
             window: value("--window")?,
             out: value("--out")?,
@@ -78,6 +78,7 @@ impl Order {
         ];
         let readme = match delivery {
             Delivery::Linux => "packaging/README.txt",
+            Delivery::MacOs => "packaging/macos/README.txt",
             Delivery::Windows => {
                 for file in ["mingw-w64.txt", "LLVM.txt"] {
                     let place = root.join("packaging/windows").join(file);
@@ -91,7 +92,10 @@ impl Order {
             version: env!("CARGO_PKG_VERSION").to_string(),
             starter: self.starter.clone(),
             window: self.window.clone(),
-            icon: root.join("assets/icon.svg"),
+            icon: root.join(match delivery {
+                Delivery::Linux | Delivery::Windows => "assets/icon.svg",
+                Delivery::MacOs => "crates/desktop/icons/icon.png",
+            }),
             readme: root.join(readme),
             compiler: self.compiler()?,
             notices,
