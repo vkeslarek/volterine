@@ -47,10 +47,15 @@ export interface Written {
 /** The room left for a voltage that changes as the run goes. */
 const USUAL = "-888 mV";
 
+/** The places chosen in one look of a run that goes: choosing all of a large drawing at once would stop the page. */
+const PLACED = 60;
+
 /** The places of the values of the moment on one drawing, each chosen when first needed and kept. */
 interface Places {
   readonly placement: Placement;
   readonly spots: Map<string, Spot | undefined>;
+  /** What was last written, so that those who ask of one look work it out once. */
+  last?: { readonly live: object; readonly shown: ValuesShown; readonly written: Written };
 }
 
 /** The laying of the values. */
@@ -97,9 +102,15 @@ export class SheetValues {
       places = { placement: new Placement(sheet), spots: new Map() };
       SheetValues.places.set(sheet.design, places);
     }
+    if (places.last?.live === live && places.last.shown === shown) {
+      return places.last.written;
+    }
     const { placement, spots } = places;
+    // A run that goes looks again soon; one that stopped does not.
+    let left = live.state === "running" ? PLACED : Infinity;
     const kept = (key: string, place: () => Spot | undefined): Spot | undefined => {
-      if (!spots.has(key)) {
+      if (!spots.has(key) && left > 0) {
+        left -= 1;
         spots.set(key, place());
       }
       return spots.get(key);
@@ -115,7 +126,12 @@ export class SheetValues {
     const meters = SheetValues.meters(sheet, live, (component) =>
       kept(`meter ${component.id}`, () => placement.current(component, USUAL)),
     );
-    return { values: [...values, ...meters], stale: live.stale, note: undefined };
+    const written = { values: [...values, ...meters], stale: live.stale, note: undefined };
+    // Until every place is chosen the look is not done with.
+    if (left > 0) {
+      places.last = { live, shown, written };
+    }
+    return written;
   }
 
   /**
@@ -130,6 +146,20 @@ export class SheetValues {
     }
     const width = types.widthOf(net);
     return NetValue.written({ type: { ...type, states: undefined, whole: true }, width }, 2 ** width - 1, "sheet");
+  }
+
+  /**
+   * The values of `written` that a view of `frame` may show. A run that goes changes them many times a second, and
+   * what is far off the page is not worth laying out.
+   */
+  public static framed(values: readonly SheetValue[], [left, top, right, bottom]: Box): readonly SheetValue[] {
+    return values.filter(({ at, text }) => {
+      if (at === undefined) {
+        return false;
+      }
+      const [x, y, farX, farY] = Placement.written(at, text);
+      return farX >= left && x <= right && farY >= top && y <= bottom;
+    });
   }
 
   /** The box of `drawn` with what of `written` lies outside it. */

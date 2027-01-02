@@ -537,4 +537,23 @@ describe("the values of the moment", () => {
       new Set(),
     ]);
   });
+
+  it("are placed a few at a time on a large drawing that runs", () => {
+    const design = Ladder.of(60);
+    const sheet = ModelBench.sheet(design);
+    const summary = Ladder.result(design, { analysis: "transient", state: "running" }).summary;
+    const look = (state: "running" | "done") => {
+      const moment = summary && { ...summary, state };
+      return SheetValues.of(sheet, { summary: undefined, data: undefined, moment }, "voltages").values;
+    };
+    const placed = () => look("running").filter((each) => each.at !== undefined).length;
+    const [first, second] = [placed(), placed()];
+    expect(first).toBe(60);
+    expect(second).toBeGreaterThan(first);
+    // A view of a corner draws the values it shows and no other.
+    const all = look("done");
+    const corner = SheetValues.framed(all, [-10, -10, 60, 20]);
+    expect(corner.length).toBeGreaterThan(0);
+    expect(corner.length).toBeLessThan(all.length / 4);
+  });
 });
