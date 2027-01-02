@@ -84,11 +84,6 @@ export function useAutoSet(
       const since = Scope.since(summary.reach, Math.max(stretch, 2 * per));
       const measured = await studio.results.auto(directory, summary, columns, since);
       const keys = ordered.map((each) => each.key);
-      const found = keys.flatMap((key, place) => {
-        const reach = measured.reaches[place];
-        return reach === undefined ? [] : [[key, reach] as const];
-      });
-      studio.results.reached(summary.run, Object.fromEntries(found), directory);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
         const made =
@@ -127,6 +122,49 @@ export function useAutoSet(
     }
   }, [last, auto]);
   return useCallback(() => auto("all"), [auto]);
+}
+
+/**
+ * The least and the greatest of each analog channel in the rows the run keeps, by key: looked at anew as rows come and
+ * go, a held screen included, so that what is said to be off the screen is so now.
+ */
+export function useReaches(view: ScopeView, directory: string): ReadonlyMap<string, readonly [number, number]> {
+  const studio = useStudio();
+  const { summary } = view;
+  const analog = view.channels.filter((each) => !each.digital);
+  const columns = analog.map((each) => each.signal.column).join(" ");
+  const run = summary?.run;
+  const [, reached] = summary?.reach ?? [];
+  const latest = useRef(view);
+  const [found, setFound] = useState<{ run: string; byKey: ReadonlyMap<string, readonly [number, number]> }>();
+  const asked = useRef(0);
+  const taken = useRef(0);
+  useEffect(() => {
+    latest.current = view;
+  }, [view]);
+  useEffect(() => {
+    const { summary: read, channels } = latest.current;
+    if (read === undefined || reached === undefined || columns === "") {
+      return;
+    }
+    const turn = (asked.current += 1);
+    const looked = channels.filter((each) => !each.digital);
+    const look = async () => {
+      const wanted = looked.map((each) => each.signal.column);
+      const reaches = await studio.results.reach(directory, read, wanted);
+      if (turn > taken.current) {
+        taken.current = turn;
+        const byKey = looked.flatMap((each, place) => {
+          const ends = reaches[place];
+          return ends === undefined ? [] : [[each.key, ends] as const];
+        });
+        setFound({ run: read.run, byKey: new Map(byKey) });
+      }
+    };
+    // A run replaced between the question and the look: the next rows ask the new one.
+    look().catch(() => undefined);
+  }, [studio, directory, run, reached, columns]);
+  return found !== undefined && found.run === run ? found.byKey : new Map();
 }
 
 /** Asks the live run of `directory` to keep what a screen of `per` seconds a division shows. */

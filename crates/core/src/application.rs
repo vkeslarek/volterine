@@ -692,6 +692,7 @@ impl Application {
             "window" => self.results.window(&query)?,
             "table" => self.results.table(&query)?,
             "spread" => self.results.spread(&query)?,
+            "reach" => self.results.reach(&query)?,
             _ => return Err(Refusal::new(format!("no command `{name}`"))),
         };
         Ok(numbers.into_iter().flat_map(f64::to_le_bytes).collect())

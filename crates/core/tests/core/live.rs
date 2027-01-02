@@ -595,6 +595,16 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
         "{at} {before}"
     );
     assert_eq!(crossing(from - 1e-4, 0.0), None, "what was dropped is not searched");
+    // The screen is told what the kept rows of a column reach, auto-set or not.
+    let mut query = ask.clone();
+    query.as_object_mut().expect("an object").remove("since");
+    let bytes = application.bytes("reach", query).expect("the reach");
+    let (numbers, _) = bytes.as_chunks::<8>();
+    let [least, greatest] = [0, 1].map(|end| f64::from_le_bytes(numbers[end]));
+    assert!(
+        least <= low && greatest >= high && greatest - least < 1.5 * (high - low),
+        "{least} {greatest}"
+    );
 }
 
 #[test]

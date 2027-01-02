@@ -84,8 +84,6 @@ pub struct Auto {
     pub spans: Vec<Option<[f64; 2]>>,
     /// The median time between two rises of the first column through its middle; none where it rose less than twice.
     pub period: Option<f64>,
-    /// The least and the greatest of each column as they are, what the spans leave out among them.
-    pub reaches: Vec<Option<[f64; 2]>>,
     /// Whether the signals had settled: the two halves of the time measured are framed alike.
     pub settled: bool,
 }
@@ -228,15 +226,9 @@ impl ResultReader {
         let mut spans = Vec::new();
         let mut period = None;
         let mut settled = true;
-        let mut reaches = Vec::new();
         for (number, column) in files.values.iter().enumerate() {
             let values = column.read(first, files.rows)?;
             let framing = Framing::of(&places, &values);
-            let finite = values.iter().copied().filter(|value| value.is_finite());
-            reaches.push(finite.fold(None, |reach: Option<[f64; 2]>, value| {
-                let [least, greatest] = reach.unwrap_or([value, value]);
-                Some([least.min(value), greatest.max(value)])
-            }));
             spans.push(framing.map(|framing| framing.span));
             settled &= framing.is_none_or(|framing| framing.settled);
             if number == 0
@@ -250,12 +242,7 @@ impl ResultReader {
             }
         }
         let period = period.filter(|period| *period > PEAKS_TO_A_PERIOD * grain);
-        Ok(Auto {
-            spans,
-            period,
-            reaches,
-            settled,
-        })
+        Ok(Auto { spans, period, settled })
     }
 
     /// The median time between the rises of `values` through the middle of their span, which one spike or one crossing

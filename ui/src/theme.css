@@ -3518,9 +3518,8 @@ rect.mark.terminal {
 .scope-peaks {
   flex-basis: 100%;
   height: calc(2 * 1.4em);
-  overflow: hidden;
+  overflow-y: auto;
   line-height: 1.4;
-  color: var(--accent);
 }
 
 .scope-add {
