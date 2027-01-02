@@ -63,6 +63,8 @@ struct JobContext {
     source: GeneratedSource,
     /// Whether that run is a live one.
     live: bool,
+    /// When a run was asked for: a result made since is its own.
+    began: Option<SystemTime>,
     /// The project and the analysis of a run.
     run: Option<(PathBuf, String)>,
     /// What was refused before the job started.
@@ -898,6 +900,16 @@ impl Application {
             .map_err(|refusal| Refusal::new(ResultReader::within(&directory, &refusal.message)))
     }
 
+    /// Writes why the run of `context` failed in the result it made, when it made one.
+    fn keep_failure(context: &JobContext, issues: &[Issue]) -> Result<(), Refusal> {
+        let (Some((directory, analysis)), Some(began)) = (&context.run, context.began) else {
+            return Ok(());
+        };
+        let name = if context.live { ResultFolder::LIVE } else { analysis };
+        let sentences: Vec<&str> = issues.iter().map(|issue| issue.message.as_str()).collect();
+        Manifest::keep_failure(&ResultFolder::of(directory, name), began, &sentences)
+    }
+
     /// Marks the operating point of the project of job `number` as followed by a failure, once.
     fn supersede(&self, number: u64) -> Result<(), Refusal> {
         let asked = self
@@ -1092,6 +1104,7 @@ impl Application {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
                     context.live = live;
+                    context.began = Some(SystemTime::now());
                     plan = Some((made.order, made.recording));
                 }
                 Err(issues) => context.refused = issues,
@@ -1160,6 +1173,9 @@ impl Application {
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),
         };
+        if status.state == JobState::Failed {
+            Application::keep_failure(&context, &issues)?;
+        }
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
             "paused_at": status.paused_at, "reached": status.reached,

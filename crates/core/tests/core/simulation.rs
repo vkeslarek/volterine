@@ -342,6 +342,31 @@ fn the_ideal_amplifier_follows_and_a_depletion_transistor_conducts_at_zero() {
     assert!(drain("pmos-depletion", "-5") > -4.95);
 }
 
+#[test]
+fn a_run_that_fails_says_why_when_the_project_is_opened_again() {
+    // A transient long enough to be ended in the middle of.
+    let mut design = Project::low_pass();
+    design.run.transient.stop = "1".to_string();
+    let project = Project::of(&design);
+    let asked = json!({ "directory": project.directory });
+    let start = Bench::call(project.application, "start_run", asked);
+    let job = start["job"].as_u64().expect("a job");
+    let since = Instant::now();
+    let shown = json!({ "directory": project.directory, "design": design });
+    while Bench::call(project.application, "results", shown.clone())["results"][0]["rows"].as_u64() < Some(1) {
+        assert!(since.elapsed() < Duration::from_secs(120), "no row came");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Group::end_from_outside(project.application.simulation().group(job).expect("a process"));
+    let answer = Bench::finish(project.application, &start);
+    assert_eq!(answer["state"], "failed", "{answer}");
+    let later: &'static _ = Box::leak(Box::new(Bench::own_application()));
+    let summary = Bench::summary(later, &project.directory, "transient");
+    assert_eq!(summary["state"], "failed", "{summary}");
+    let note = summary["notes"].to_string();
+    assert!(note.contains("stopped without an answer"), "{summary}");
+}
+
 /// The processes a worker leads: on Linux its group, read from `/proc`; on Windows those it started, asked of the system.
 struct Group;
 
