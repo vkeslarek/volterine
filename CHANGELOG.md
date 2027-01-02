@@ -2,6 +2,20 @@
 
 What changes for the person using Volterine, version by version, the newest first.
 
+## 0.1.1 — unreleased
+
+### New
+
+- A package for macOS, Apple silicon and Intel. **It needs Apple's Command Line Tools** to build your circuits: a free
+  download from Apple, installed once with `xcode-select --install`. The application is not signed with an Apple
+  account; the README says how to open it. It has been tested on GitHub's Mac machines, not yet by hand on a Mac.
+- A run that failed keeps the sentence of why, and says it again when the project is opened.
+
+### Fixed
+
+- A fast run watching a level no longer stops by itself after two seconds of circuit time.
+- On Windows, creating a project no longer shows a red line about a missing menu entry.
+
 ## 0.1.0 — 2026-12-30
 
 The first version of Volterine to download, for Linux and Windows on x86-64. You draw a circuit with analog, logic,
