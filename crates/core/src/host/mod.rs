@@ -3,6 +3,7 @@
 
 pub mod disk_space;
 pub mod folder_lock;
+pub mod linking;
 pub mod open_files;
 pub mod positioned_read;
 pub mod process_tree;

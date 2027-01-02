@@ -44,14 +44,34 @@ export interface Written {
   readonly note: string | undefined;
 }
 
+/** The room left for a voltage that changes as the run goes. */
+const USUAL = "-888 mV";
+
+/** The places chosen in one look of a run that goes: choosing all of a large drawing at once would stop the page. */
+const PLACED = 60;
+
+/** The places of the values of the moment on one drawing, each chosen when first needed and kept. */
+interface Places {
+  readonly placement: Placement;
+  readonly spots: Map<string, Spot | undefined>;
+  /** What was last written, so that those who ask of one look work it out once. */
+  last?: { readonly live: object; readonly shown: ValuesShown; readonly written: Written };
+}
+
 /** The laying of the values. */
 export class SheetValues {
   /** What was laid on each drawing, for its last result and switch. */
   private static readonly laid = new WeakMap<Design, { result: string; written: Written }>();
 
+  /** The places of the values of the moment, by drawing. */
+  private static readonly places = new WeakMap<Design, Places>();
+
   /** The values of `sheet` that the switch at `shown` asks for. */
   public static of(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
-    const { summary, data, ended } = result;
+    const { summary, data, ended, moment } = result;
+    if (moment !== undefined) {
+      return SheetValues.moment(sheet, moment, shown);
+    }
     const key = JSON.stringify([
       shown,
       summary?.run,
@@ -68,11 +88,91 @@ export class SheetValues {
     if (found?.result !== key) {
       const placement = new Placement(sheet);
       const laid = SheetValues.lay(sheet, result, shown, placement);
-      const meters = SheetValues.meters(sheet, ended, placement);
+      const meters = SheetValues.meters(sheet, ended, (component, text) => placement.current(component, text));
       found = { result: key, written: { ...laid, values: [...laid.values, ...meters] } };
       SheetValues.laid.set(sheet.design, found);
     }
     return found.written;
+  }
+
+  /** The values of the moment of a live run: new texts at places kept for the drawing. */
+  private static moment(sheet: Sheet, live: NonNullable<OperatingResult["moment"]>, shown: ValuesShown): Written {
+    let places = SheetValues.places.get(sheet.design);
+    if (places === undefined) {
+      places = { placement: new Placement(sheet), spots: new Map() };
+      SheetValues.places.set(sheet.design, places);
+    }
+    if (places.last?.live === live && places.last.shown === shown) {
+      return places.last.written;
+    }
+    const { placement, spots } = places;
+    // A run that goes looks again soon; one that stopped does not.
+    let left = live.state === "running" ? PLACED : Infinity;
+    const kept = (key: string, place: () => Spot | undefined): Spot | undefined => {
+      if (!spots.has(key) && left > 0) {
+        left -= 1;
+        spots.set(key, place());
+      }
+      return spots.get(key);
+    };
+    const types = NetTypes.of(sheet);
+    const voltages = shown === "off" ? [] : [...Operating.moment(sheet, live)];
+    const values = voltages.map(([net, value]): SheetValue => {
+      const key = `voltage ${net}`;
+      const at = kept(key, () => placement.voltage(net, SheetValues.room(sheet, net)));
+      const text = SheetValues.ofNet(sheet, net, value, "sheet");
+      return { key, measures: "voltage", colour: types.typeOf(net)?.label, text, at };
+    });
+    const meters = SheetValues.meters(sheet, live, (component) =>
+      kept(`meter ${component.id}`, () => placement.current(component, USUAL)),
+    );
+    const note = SheetValues.unfollowed(sheet, live);
+    const written = { values: [...values, ...meters], stale: live.stale, note };
+    // Until every place is chosen the look is not done with.
+    if (left > 0) {
+      places.last = { live, shown, written };
+    }
+    return written;
+  }
+
+  /** What is said when the run follows not every wire of one bit, which then keeps its ink. */
+  private static unfollowed(sheet: Sheet, live: NonNullable<OperatingResult["moment"]>): string | undefined {
+    const types = NetTypes.of(sheet);
+    const nets = new Set(Connectivity.of(sheet).terminalNets().values());
+    const digital = [...nets].filter((net) => types.typeOf(net)?.whole === true && types.widthOf(net) === 1);
+    const held = Operating.moment(sheet, live);
+    const followed = digital.filter((net) => held.has(net)).length;
+    return followed === digital.length
+      ? undefined
+      : `${String(followed)} of ${String(digital.length)} digital wires are followed: record all nets to see the rest.`;
+  }
+
+  /**
+   * The longest text the value of the net `net` usually takes: by its type, a voltage's for a quantity, and for a net
+   * of levels or whole numbers that of all its bits set.
+   */
+  private static room(sheet: Sheet, net: string): string {
+    const types = NetTypes.of(sheet);
+    const type = types.typeOf(net);
+    if (type === undefined || (type.states === undefined && type.whole !== true)) {
+      return USUAL;
+    }
+    const width = types.widthOf(net);
+    return NetValue.written({ type: { ...type, states: undefined, whole: true }, width }, 2 ** width - 1, "sheet");
+  }
+
+  /**
+   * The values of `written` that a view of `frame` may show. A run that goes changes them many times a second, and
+   * what is far off the page is not worth laying out.
+   */
+  public static framed(values: readonly SheetValue[], [left, top, right, bottom]: Box): readonly SheetValue[] {
+    return values.filter(({ at, text }) => {
+      if (at === undefined) {
+        return false;
+      }
+      const [x, y, farX, farY] = Placement.written(at, text);
+      return farX >= left && x <= right && farY >= top && y <= bottom;
+    });
   }
 
   /** The box of `drawn` with what of `written` lies outside it. */
@@ -119,7 +219,11 @@ export class SheetValues {
   }
 
   /** What each meter ends at, beside it, whatever the switch says: it is what the part is for. */
-  private static meters(sheet: Sheet, ended: OperatingResult["ended"], placement: Placement): SheetValue[] {
+  private static meters(
+    sheet: Sheet,
+    ended: OperatingResult["ended"],
+    place: (component: Component, text: string) => Spot | undefined,
+  ): SheetValue[] {
     const subjects = new Subjects(sheet);
     const nets = Connectivity.of(sheet);
     return sheet.design.components.flatMap((component): SheetValue[] => {
@@ -141,7 +245,7 @@ export class SheetValues {
       // A meter of a run that goes says what time it reads.
       const [, last] = ended.reach ?? [0, 0];
       const text = ended.state === "running" ? `${about} at ${Quantity.written(last, "s")}` : about;
-      const at = placement.current(component, text);
+      const at = place(component, text);
       const told = ended.fast === undefined ? undefined : FastWords.from(ended.fast);
       return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, told, at }];
     });

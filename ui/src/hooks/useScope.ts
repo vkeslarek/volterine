@@ -54,7 +54,8 @@ export function useScope(tab: Drawn): ScopeView {
 /**
  * Auto-set, of every channel and of the time when asked whole. It is also done by itself for the channels that have no
  * scale yet, once enough rows came: the run stopped, or it went a stretch and for a while, so that what it starts with is
- * behind. What has a scale changes only by the person.
+ * behind. One that measured signals still moving is done once more, later, while the run goes and the scales stand as it
+ * left them. What has a scale changes otherwise only by the person.
  */
 export function useAutoSet(
   view: ScopeView,
@@ -67,8 +68,10 @@ export function useAutoSet(
   useEffect(() => {
     latest.current = view;
   }, [view]);
+  /** The auto-set to be done again: from which instant, how it was asked, and what it chose. */
+  const pending = useRef<{ at: number; asked: "all" | "first"; made: ScopeSettings }>(undefined);
   const auto = useCallback(
-    async (asked: "all" | "first" | "new") => {
+    async (asked: "all" | "first" | "new", repeated = false) => {
       const { summary, settings, channels, most, per, stretch } = latest.current;
       const analog = channels.filter((each) => !each.digital);
       const source = analog.find((each) => each.key === settings.source) ?? analog[0];
@@ -83,9 +86,15 @@ export function useAutoSet(
       const keys = ordered.map((each) => each.key);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
-        return asked === "first"
-          ? Scope.first(from, keys, measured, most)
-          : Scope.auto(from, keys, measured, most, asked === "all");
+        const made =
+          asked === "first"
+            ? Scope.first(from, keys, measured, most)
+            : Scope.auto(from, keys, measured, most, asked === "all");
+        const [, last = 0] = summary.reach ?? [];
+        const moving = !measured.settled && !repeated && summary.state === "running";
+        pending.current =
+          moving && asked !== "new" ? { at: Scope.again(last, stretch, made.per ?? per), asked, made } : undefined;
+        return made;
       });
     },
     [studio, directory],
@@ -103,7 +112,59 @@ export function useAutoSet(
       void auto(fresh ? "first" : "new");
     }
   }, [asked, fresh, auto]);
+  useEffect(() => {
+    const waiting = pending.current;
+    if (waiting !== undefined && last >= waiting.at) {
+      pending.current = undefined;
+      if (Scope.untouched(waiting.made, latest.current.settings)) {
+        void auto(waiting.asked, true);
+      }
+    }
+  }, [last, auto]);
   return useCallback(() => auto("all"), [auto]);
+}
+
+/**
+ * The least and the greatest of each analog channel in the rows the run keeps, by key: looked at anew as rows come and
+ * go, a held screen included, so that what is said to be off the screen is so now.
+ */
+export function useReaches(view: ScopeView, directory: string): ReadonlyMap<string, readonly [number, number]> {
+  const studio = useStudio();
+  const { summary } = view;
+  const analog = view.channels.filter((each) => !each.digital);
+  const columns = analog.map((each) => each.signal.column).join(" ");
+  const run = summary?.run;
+  const [, reached] = summary?.reach ?? [];
+  const latest = useRef(view);
+  const [found, setFound] = useState<{ run: string; byKey: ReadonlyMap<string, readonly [number, number]> }>();
+  const asked = useRef(0);
+  const taken = useRef(0);
+  useEffect(() => {
+    latest.current = view;
+  }, [view]);
+  useEffect(() => {
+    const { summary: read, channels } = latest.current;
+    if (read === undefined || reached === undefined || columns === "") {
+      return;
+    }
+    const turn = (asked.current += 1);
+    const looked = channels.filter((each) => !each.digital);
+    const look = async () => {
+      const wanted = looked.map((each) => each.signal.column);
+      const reaches = await studio.results.reach(directory, read, wanted);
+      if (turn > taken.current) {
+        taken.current = turn;
+        const byKey = looked.flatMap((each, place) => {
+          const ends = reaches[place];
+          return ends === undefined ? [] : [[each.key, ends] as const];
+        });
+        setFound({ run: read.run, byKey: new Map(byKey) });
+      }
+    };
+    // A run replaced between the question and the look: the next rows ask the new one.
+    look().catch(() => undefined);
+  }, [studio, directory, run, reached, columns]);
+  return found !== undefined && found.run === run ? found.byKey : new Map();
 }
 
 /** Asks the live run of `directory` to keep what a screen of `per` seconds a division shows. */
@@ -146,8 +207,9 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
     const look = async () => {
       let screen = held;
       if (screen === undefined) {
-        const search = { column: column ?? 0, level, slope, ...Scope.search(per, last) };
-        const fired = column === undefined ? undefined : await studio.results.trigger(directory, read, search);
+        const find = (before: number, since: number) =>
+          studio.results.trigger(directory, read, { column: column ?? 0, level, slope, before, since });
+        const fired = column === undefined ? undefined : await Scope.fired(per, last, single, find);
         screen = Scope.screen(per, last, fired);
       }
       const wanted = now.channels.map((each) => each.signal.column);

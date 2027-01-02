@@ -24,9 +24,10 @@ use crate::host::open_files::OpenFiles;
 use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
-use crate::menu_entry::MenuEntry;
+use crate::menu_entry::{MenuEntry, MenuState};
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
+use crate::piperine::RunOrder;
 use crate::places::Places;
 use crate::plots_file::SavedBoard;
 use crate::project_folder::ProjectFolder;
@@ -42,6 +43,7 @@ use crate::results::kept::KeptResults;
 use crate::results::manifest::{Manifest, ResultState};
 use crate::results::operating::{OperatingFile, ValuesFile};
 use crate::results::reader::{ColumnQuery, ResultReader};
+use crate::results::recording::{Recording, ResultRecorder};
 use crate::results::scope::{AutoQuery, TriggerQuery};
 use crate::results::statistics::StatisticsQuery;
 use crate::run_plan::RunPlan;
@@ -63,8 +65,12 @@ struct JobContext {
     source: GeneratedSource,
     /// Whether that run is a live one.
     live: bool,
+    /// When a run was asked for: a result made since is its own.
+    began: Option<SystemTime>,
     /// The project and the analysis of a run.
     run: Option<(PathBuf, String)>,
+    /// What that run was to write, for one that fails before it has a result.
+    planned: Option<(RunOrder, Recording)>,
     /// What was refused before the job started.
     refused: Vec<Issue>,
     /// The project whose operating point the job makes: its result is marked when the job fails.
@@ -351,7 +357,7 @@ impl Application {
             "compilers" => Application::answer(&self.compilers.choosable()),
             "list_folders" => self.list_folders(arguments.directory),
             "settings" => self.kept_settings(),
-            "menu" => Application::answer(&self.menu()?.state()?),
+            "menu" => Application::answer(&MenuState::of(self.menu_entry()?.as_ref())?),
             "add_to_menu" => self.menu()?.add().map(|()| json!({})),
             "remove_from_menu" => self.menu()?.remove().map(|()| json!({})),
             "decline_menu" => self.menu()?.answer().map(|()| json!({})),
@@ -686,6 +692,7 @@ impl Application {
             "window" => self.results.window(&query)?,
             "table" => self.results.table(&query)?,
             "spread" => self.results.spread(&query)?,
+            "reach" => self.results.reach(&query)?,
             _ => return Err(Refusal::new(format!("no command `{name}`"))),
         };
         Ok(numbers.into_iter().flat_map(f64::to_le_bytes).collect())
@@ -703,7 +710,7 @@ impl Application {
             .values()
             .any(|context| context.live && context.run.as_ref().is_some_and(|(project, _)| *project == directory));
         let alive = self.running(&directory).iter().any(|each| each == ResultFolder::LIVE);
-        let live = match ran_live {
+        let live = match ran_live || Application::live_failed(&directory) {
             true => self.results.live(&directory, &design, self.catalog()?, alive),
             false => None,
         };
@@ -842,6 +849,10 @@ impl Application {
     /// kept as a result of the project.
     fn let_go(directory: &Path) -> Result<(), Refusal> {
         KeptResults::of(directory).let_go()?;
+        // A live run that failed stays, to say why when the project is opened again.
+        if Application::live_failed(directory) {
+            return Ok(());
+        }
         let folder = ResultFolder::base(directory, ResultFolder::LIVE);
         match std::fs::remove_dir_all(&folder) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(Refusal::file(&folder, &error)),
@@ -852,10 +863,10 @@ impl Application {
     /// The menu entry of this person for this installation.
     fn menu(&self) -> Result<MenuEntry, Refusal> {
         let entry = self.menu_entry()?;
-        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
+        entry.ok_or_else(|| Refusal::new("a menu entry is not offered on this system"))
     }
 
-    /// The same, none where the person has no home folder.
+    /// The same, none on a system that offers none.
     fn menu_entry(&self) -> Result<Option<MenuEntry>, Refusal> {
         let program = std::env::current_exe().map_err(|error| Refusal::new(error.to_string()))?;
         let package = Places::package(|name| std::env::var_os(name), &program);
@@ -896,6 +907,29 @@ impl Application {
             .map_or_else(|_| ResultFolder::of(&directory, op), |found| found.0);
         OperatingFile::read(&folder, &run)
             .map_err(|refusal| Refusal::new(ResultReader::within(&directory, &refusal.message)))
+    }
+
+    /// Writes why the run of `context` failed in the result it made, when it made one.
+    fn keep_failure(context: &JobContext, issues: &[Issue]) -> Result<(), Refusal> {
+        let (Some((directory, analysis)), Some(began)) = (&context.run, context.began) else {
+            return Ok(());
+        };
+        let name = if context.live { ResultFolder::LIVE } else { analysis };
+        let sentences: Vec<&str> = issues.iter().map(|issue| issue.message.as_str()).collect();
+        if Manifest::keep_failure(&ResultFolder::of(directory, name), began, &sentences)? {
+            return Ok(());
+        }
+        // It failed before its first row: the result that says so is made here.
+        match &context.planned {
+            Some((order, recording)) => ResultRecorder::new(directory, order, recording.clone()).keep_empty(&sentences),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether the live run of the project at `directory` is kept as failed.
+    fn live_failed(directory: &Path) -> bool {
+        let folder = ResultFolder::of(directory, ResultFolder::LIVE);
+        Manifest::read(&folder).is_ok_and(|found| found.is_some_and(|manifest| manifest.state == ResultState::Failed))
     }
 
     /// Marks the operating point of the project of job `number` as followed by a failure, once.
@@ -1071,6 +1105,13 @@ impl Application {
                     .generate_metered(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
+            if live {
+                // A live run is told of more changes than the saved circuit, for the levels on the sheet.
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate(&design, &folder.package()?);
+                circuit = Some(source.text.clone());
+            }
             if analysis == Analysis::Pss {
                 source = Generator::new(catalog)
                     .reading(&folder.directory)
@@ -1092,6 +1133,8 @@ impl Application {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
                     context.live = live;
+                    context.began = Some(SystemTime::now());
+                    context.planned = Some((made.order.clone(), made.recording.clone()));
                     plan = Some((made.order, made.recording));
                 }
                 Err(issues) => context.refused = issues,
@@ -1137,10 +1180,12 @@ impl Application {
         }
         let status = self.simulation.status(number);
         let status = status.ok_or_else(|| Refusal::new(format!("no job {number}")))?;
+        // What cannot be written after a failure is told beside its reason, never in its place.
+        let mut unwritten = None;
         if status.state == JobState::Failed {
-            self.supersede(number)?;
+            unwritten = self.supersede(number).err();
         }
-        let issues: Vec<Issue> = match &context.design {
+        let mut issues: Vec<Issue> = match &context.design {
             Some(design) if !status.faults.is_empty() => {
                 let catalog = self.catalog()?;
                 let netlist = Netlist::of(design, catalog);
@@ -1160,6 +1205,15 @@ impl Application {
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),
         };
+        if status.state == JobState::Failed {
+            unwritten = Application::keep_failure(&context, &issues).err().or(unwritten);
+        }
+        if let (Some(refusal), Some((directory, _))) = (unwritten, &context.run) {
+            let said = ResultReader::within(directory, &refusal.message);
+            issues.push(Issue::sheet(format!(
+                "Why the run failed could not be kept with its result: {said}"
+            )));
+        }
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
             "paused_at": status.paused_at, "reached": status.reached,

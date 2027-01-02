@@ -5,6 +5,7 @@
  */
 
 import type { Range } from "../plot/AxisScale";
+import type { Trace } from "../plot/Trace";
 import type { CurveName } from "./Curve";
 import { Quantity } from "./Quantity";
 import type { ResultSummary } from "./ResultAnswers";
@@ -14,6 +15,8 @@ import type { ResultSummary } from "./ResultAnswers";
  * moves where each of them rises.
  */
 const MEASURED = 1e-2;
+/** The share of a level under which what moves is the solver's rounding. */
+const ROUNDING = 1e-9;
 
 /** The divisions across and up. */
 export const DIVISIONS = { across: 10, up: 8 } as const;
@@ -59,6 +62,19 @@ export interface Screen {
 export interface Measured {
   readonly spans: readonly (readonly [number, number] | undefined)[];
   readonly period: number | undefined;
+  /** Whether the signals were settled when measured. */
+  readonly settled: boolean;
+}
+
+/** One analog channel as the screen has it: its rows or their peaks, its scale and its unit. */
+export interface Shown {
+  readonly trace: Trace;
+  readonly scale: ChannelScale;
+  readonly unit: string;
+  /** What it is called, when more than one is shown. */
+  readonly name?: string | undefined;
+  /** The least and the greatest of it in the rows the run keeps now, those off the screen among them. */
+  readonly reach?: readonly [number, number] | undefined;
 }
 
 /** The rules of a scope. */
@@ -116,9 +132,46 @@ export class Scope {
     return Math.max((first + last) / 2, last - 4 * stretch);
   }
 
-  /** Where the trigger is looked for: the latest that leaves the screen full, back over a hundred divisions. */
+  /**
+   * Where the trigger is looked for: the latest that leaves the screen full, back over a hundred divisions from there,
+   * so that a signal of nearly that period is not lost while its newest crossing has no full screen yet.
+   */
   public static search(per: number, last: number): { before: number; since: number } {
-    return { before: last - (per * DIVISIONS.across) / 2, since: last - per * 100 };
+    const before = last - (per * DIVISIONS.across) / 2;
+    return { before, since: before - per * 100 };
+  }
+
+  /**
+   * The instant the trigger fired for a run that reached `last`, `find` giving the latest crossing at or before a place;
+   * none when it lost the signal, which is when the screen follows the newest rows. As the automatic mode of a scope, a
+   * crossing is let go when it is older than two screens and than one and a half of the longest gap between the events
+   * of the hundred divisions before it, so that a slow signal is waited for and the screen does not go to and fro. A
+   * crossing within a screen of the event after it, as one of a ringing, is none of its own. Armed for a `single`
+   * shot, nothing is let go for its age: the event waited for may be the only one.
+   */
+  public static async fired(
+    per: number,
+    last: number,
+    single: boolean,
+    find: (before: number, since: number) => Promise<number | undefined>,
+  ): Promise<number | undefined> {
+    const { before, since } = Scope.search(per, last);
+    const fired = await find(before, since);
+    const screen = per * DIVISIONS.across;
+    if (fired === undefined || single || last - fired <= 2 * screen) {
+      return fired;
+    }
+    let event = fired;
+    for (;;) {
+      const earlier = await find(event - screen, fired - per * 100);
+      if (earlier === undefined) {
+        return undefined;
+      }
+      if (last - fired <= 1.5 * (event - earlier)) {
+        return fired;
+      }
+      event = earlier;
+    }
   }
 
   /** The screen around the trigger, or the last ten divisions when none fired. */
@@ -156,7 +209,9 @@ export class Scope {
     keys.forEach((key, place) => {
       if (whole || channels[key] === undefined) {
         const [least, greatest] = measured.spans[place] ?? [0, 0];
-        const size = greatest - least || Math.abs(greatest) || 1;
+        // A level that is flat but for the solver's rounding is scaled as a flat one.
+        const moves = greatest - least > ROUNDING * Math.max(1, Math.abs(greatest));
+        const size = (moves ? greatest - least : Math.abs(greatest)) || 1;
         const per = Scope.step(size / 6);
         // The middle on a whole part of a division, so that the lines of the screen stand for round values.
         const at = Number((Math.round((least + greatest) / 2 / per) * per).toPrecision(12));
@@ -182,6 +237,49 @@ export class Scope {
   }
 
   /**
+   * Whether the scales an auto-set chose stand as it left them, so that it may be done once more for a signal that had
+   * not settled.
+   */
+  public static untouched(made: ScopeSettings, now: ScopeSettings): boolean {
+    const chosen = ({ per, level, channels }: ScopeSettings) => JSON.stringify([per, level, channels]);
+    return chosen(made) === chosen(now);
+  }
+
+  /** The instant from which an auto-set of unsettled signals is done again: its rows then are all after `last`. */
+  public static again(last: number, stretch: number, per: number): number {
+    return last + Math.max(4 * stretch, 2 * per * DIVISIONS.across, last);
+  }
+
+  /**
+   * What is said of what is off the screen: of each channel, what lies above it and below it in the rows on the screen
+   * and in all that the run keeps, at the scale the channel has now; nothing when all of it is on the screen.
+   */
+  public static beyond(shown: readonly Shown[]): string | undefined {
+    const told = shown.flatMap(({ trace, scale, unit, name, reach }) => {
+      const [lows, highs] = trace.kind === "samples" ? [trace.y, trace.y] : [trace.least, trace.greatest];
+      const least = lows.reduce((low, value) => (value < low ? value : low), reach?.[0] ?? Infinity);
+      const greatest = highs.reduce((high, value) => (value > high ? value : high), reach?.[1] ?? -Infinity);
+      const top = Scope.value(scale, 0);
+      const bottom = Scope.value(scale, DIVISIONS.up);
+      const sides = (
+        [
+          [(greatest - top) / scale.per, greatest, "above"],
+          [(bottom - least) / scale.per, least, "below"],
+        ] as const
+      ).flatMap(([past, peak, side]) => {
+        // In divisions past the edge: a hair over is a line on the edge, and the solver's rounding is no peak.
+        const off = past > 0.1 && past * scale.per > ROUNDING * Math.max(1, Math.abs(peak));
+        // A low level of nothing but rounding is written as nothing.
+        const told = Math.abs(peak) > ROUNDING * 1e3 * Math.max(Math.abs(least), Math.abs(greatest)) ? peak : 0;
+        return off ? [`to ${Quantity.written(told, unit, 3)} ${side}`] : [];
+      });
+      const whose = name === undefined ? "" : `${name} `;
+      return sides.length === 0 ? [] : [`${whose}peaks ${sides.join(" and ")}`];
+    });
+    return told.length === 0 ? undefined : `${told.join("; ")} the screen`;
+  }
+
+  /**
    * What a screen says of its trigger and of rows the run no longer has, or has as the peaks of what came. `longer` is
    * said of a screen slower than what a run keeps by itself: the first instant there is, and whether rows still come to a
    * screen that follows them.
@@ -192,7 +290,9 @@ export class Scope {
     longer?: { first: number; filling: boolean },
   ): string {
     if (longer?.filling === true && screen.from < longer.first) {
-      const [has, of] = [screen.to - longer.first, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
+      // A screen looked at before the time base changed may end before the first row: it has none of them yet.
+      const filled = Math.max(0, screen.to - longer.first);
+      const [has, of] = [filled, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
       return `Filling this screen: ${has ?? ""} of ${of ?? ""} so far.`;
     }
     const { keptFrom, peaks } = kept;

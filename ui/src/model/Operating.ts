@@ -15,6 +15,8 @@ export interface OperatingResult {
   readonly data: OperatingData | undefined;
   /** The last transient or DC sweep that is done, whose end the meters show. */
   readonly ended?: ResultSummary | undefined;
+  /** The live run, while its tab is in front: the sheet then shows the values at its last row. */
+  readonly moment?: ResultSummary | undefined;
 }
 
 /** The values of one operating point on one drawing. */
@@ -39,6 +41,11 @@ export class Operating {
     this.note = Operating.said(result);
     this.voltages = current === undefined ? new Map() : this.netValues(summary, current.grounded);
     this.currents = current === undefined || data === undefined ? new Map() : this.partCurrents(current.currents);
+  }
+
+  /** The voltage of each net of `sheet` at the last row of a live run. */
+  public static moment(sheet: Sheet, live: ResultSummary): ReadonlyMap<string, number> {
+    return new Operating(sheet, { summary: undefined, data: undefined }).netValues(live, []);
   }
 
   /** The voltage from the first to the second terminal of a part of two; none when either is not known. */

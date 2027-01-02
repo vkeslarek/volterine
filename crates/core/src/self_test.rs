@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::application::Application;
 use crate::compiler::Compilers;
+use crate::host::linking::Linking;
 use crate::refusal::Refusal;
 use crate::toolchain::Toolchain;
 
@@ -105,7 +106,7 @@ impl<'a> SelfTest<'a> {
     /// What linked: a package's runs name the compiler's own linker, which Piperine uses or refuses; from source it is
     /// the machine's `cc` when there is one.
     fn linker() -> String {
-        let own = || "the compiler's own (rust-lld)".to_string();
+        let own = || Linking::PACKAGED_NAME.to_string();
         if Compilers::here().packaged() {
             return own();
         }

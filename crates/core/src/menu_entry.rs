@@ -12,12 +12,20 @@ use crate::refusal::Refusal;
 const ICON: &str = include_str!("../../../assets/icon.svg");
 
 /// What the page shows of the menu entry.
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
 pub struct MenuState {
     /// Whether the card is to be shown: a packaged program, no entry, never answered.
     pub offer: bool,
     /// Whether there is an entry, which may be removed.
     pub present: bool,
+}
+
+impl MenuState {
+    /// What the page shows of `entry`. A system with no menu entry of this kind, as Windows and macOS, has none:
+    /// nothing is offered and there is nothing to remove.
+    pub fn of(entry: Option<&MenuEntry>) -> Result<MenuState, Refusal> {
+        entry.map_or_else(|| Ok(MenuState::default()), MenuEntry::state)
+    }
 }
 
 /// The entry of one person.

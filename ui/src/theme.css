@@ -23,6 +23,8 @@
   --wire-electrical: var(--fg);
   --wire-digital: light-dark(#1a3a9c, #7f9cf5);
   --wire-signal: light-dark(#2f7a34, #86c487);
+  --level-high: light-dark(#c4202b, #ff7a7a);
+  --level-low: light-dark(#1f63b8, #6fb0ff);
   --wire-thermal: light-dark(#8e1f5c, #ef8fc0);
   --on-accent: light-dark(#fbfbf7, #22211e);
   --shade: light-dark(rgb(46 45 41 / 35%), rgb(0 0 0 / 55%));
@@ -701,6 +703,21 @@ h2.section {
   will-change: transform;
 }
 
+.moment-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.moment-layer.layered {
+  overflow: visible;
+  clip-path: inset(-25%);
+  transform-origin: 0 0;
+}
+
 .canvas.cursor-place,
 .canvas.cursor-paste,
 .canvas.cursor-ground,
@@ -803,6 +820,22 @@ h2.section {
   stroke: var(--wire, var(--fg));
   stroke-width: calc(var(--weight, 1) * max(0.13px, calc(1px / var(--scale, 16))));
   stroke-linecap: round;
+}
+
+/* A digital wire in the colour of its level, in a live run. */
+.wire-level {
+  fill: none;
+  stroke-width: calc(1.6 * max(0.13px, calc(1px / var(--scale, 16))));
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.wire-level.high {
+  stroke: var(--level-high);
+}
+
+.wire-level.low {
+  stroke: var(--level-low);
 }
 
 /* The sheet showing through the middle of a wire makes it two lines: a wire any number may drive. */
@@ -3462,6 +3495,31 @@ rect.mark.terminal {
 
 .scope-label {
   color: var(--muted);
+}
+
+/* The trigger's label stands by its choice, over the room of what it says. */
+.scope-line.trigger {
+  align-items: start;
+}
+
+.scope-line.trigger .scope-label {
+  line-height: var(--control-compact);
+}
+
+/* What the trigger says has room for three lines of its own, so that no message moves the rows under it. */
+.scope-said {
+  flex-basis: 100%;
+  height: calc(3 * 1.4em);
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+/* What is off the screen, under what the trigger says, with room of its own. */
+.scope-peaks {
+  flex-basis: 100%;
+  height: calc(2 * 1.4em);
+  overflow-y: auto;
+  line-height: 1.4;
 }
 
 .scope-add {

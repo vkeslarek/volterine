@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use volterine_core::design::{Analysis, Design};
+use volterine_core::design::{Analysis, Design, RecordChoice};
 use volterine_core::piperine::{ColumnRole, OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::recording::ResultRecorder;
@@ -595,6 +595,16 @@ fn a_run_until_stopped_goes_past_its_stretch_and_keeps_the_last_of_it() {
         "{at} {before}"
     );
     assert_eq!(crossing(from - 1e-4, 0.0), None, "what was dropped is not searched");
+    // The screen is told what the kept rows of a column reach, auto-set or not.
+    let mut query = ask.clone();
+    query.as_object_mut().expect("an object").remove("since");
+    let bytes = application.bytes("reach", query).expect("the reach");
+    let (numbers, _) = bytes.as_chunks::<8>();
+    let [least, greatest] = [0, 1].map(|end| f64::from_le_bytes(numbers[end]));
+    assert!(
+        least <= low && greatest >= high && greatest - least < 1.5 * (high - low),
+        "{least} {greatest}"
+    );
 }
 
 #[test]
@@ -740,4 +750,68 @@ impl Folder {
             })
             .sum()
     }
+}
+
+#[test]
+fn a_fast_run_watching_a_level_goes_on_past_the_second_second() {
+    // A sine that begins at 2 s, near the fast step, into a comparator that it never passes: Piperine 0.5.0 gave up
+    // here with "64 consecutive rejected attempts".
+    let mut design = Drawing::new()
+        .part("V1", "voltage-sine", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .part("C1", "capacitor", [20, 0])
+        .part("U1", "comparator", [30, 0])
+        .part("V2", "voltage-dc", [40, 0])
+        .set("R1", "r", "1k")
+        .set("C1", "c", "100p")
+        .set("V2", "dc", "100")
+        .net("src", &["V1.p", "R1.p"])
+        .net("a", &["R1.n", "C1.p", "U1.plus"])
+        .net("level", &["V2.p", "U1.minus"])
+        .net("gnd", &["V1.n", "C1.n", "V2.n"])
+        .design;
+    let waveform = design.components[0].waveform.as_mut().expect("a sine");
+    let sine = [("vo", "0"), ("va", "5"), ("freq", "430k"), ("td", "2")];
+    waveform.params = sine
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+    design.run.analysis = Analysis::Transient;
+    design.run.transient.stop = "2.0002".to_string();
+    // Nothing moves before the sine begins, and the program asks for a step that sees it the whole time.
+    design.run.transient.max_step = "10m".to_string();
+    design.run.transient.fast = true;
+    design.run.transient.fast_step = "930n".to_string();
+    let folder = tempfile::tempdir().expect("a folder");
+    let directory = Bench::project(Bench::application(), folder.path(), "late", &design);
+    let answer = Sheet::run(&directory, &design);
+    assert_eq!(answer["state"], "done", "{answer}");
+}
+
+#[test]
+fn a_live_run_records_the_wires_of_one_bit_though_only_the_probes_are_asked() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Sheet::fast();
+    design.run.record = Some(RecordChoice::Probes);
+    let directory = Bench::project(application, folder.path(), "levels", &design);
+    let asked = json!({ "directory": directory, "live": true });
+    let start = Bench::call(application, "start_run", asked);
+    let job = json!({ "job": start["job"] });
+    let ask = json!({ "directory": directory, "design": design });
+    let since = Instant::now();
+    let live = loop {
+        let found = Bench::call(application, "results", ask.clone())["live"].clone();
+        if found["rows"].as_u64() > Some(0) {
+            break found;
+        }
+        assert!(since.elapsed() < Duration::from_secs(120), "{found}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    Bench::call(application, "stop_job", job.clone());
+    Held::until(&job, |answer| answer["state"] == "cancelled");
+    let signals = live["signals"].as_array().expect("signals");
+    let mut levels: Vec<&str> = signals.iter().filter_map(|each| each["name"].as_str()).collect();
+    levels.sort_unstable();
+    assert_eq!((levels, &live["stale"]), (vec!["ck"], &json!(false)), "{live}");
 }

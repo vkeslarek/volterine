@@ -1,6 +1,7 @@
 //! `result.json`: what the columns of a result are, and how the run that made them ended.
 
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +9,7 @@ use crate::piperine::FastCounts;
 use crate::piperine::RunOrder;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::column_writer::ColumnWriter;
 use crate::results::table::ResultTable;
 
 /// The text of [`Manifest::format`].
@@ -196,9 +198,7 @@ impl Manifest {
 
     /// A manifest of a run that just began.
     pub fn new(analysis: &str, order: RunOrder, circuit: String) -> Manifest {
-        let since = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
+        let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         Manifest {
             format: FORMAT.to_string(),
             version: VERSION,
@@ -273,6 +273,34 @@ impl Manifest {
         };
         manifest.superseded = true;
         manifest.write(folder)
+    }
+
+    /// Says in the result of `folder` why the run that began at `began` failed, so that the project says it when it is
+    /// opened again; answers whether that run made the result there. A result of an earlier run is left as it is. The
+    /// rows of a simulator that died are cut to those that every column holds.
+    pub fn keep_failure(folder: &Path, began: SystemTime, sentences: &[&str]) -> Result<bool, Refusal> {
+        let Some(manifest) = Manifest::read(folder)? else {
+            return Ok(false);
+        };
+        let began = began.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let ours = u128::from_str_radix(&manifest.run, 16).is_ok_and(|made| made >= began);
+        if !ours || !matches!(manifest.state, ResultState::Running | ResultState::Failed) {
+            return Ok(ours);
+        }
+        if manifest.state == ResultState::Running {
+            ColumnWriter::settle(folder, manifest)?;
+        }
+        let Some(mut manifest) = Manifest::read(folder)? else {
+            return Ok(false);
+        };
+        manifest.state = ResultState::Failed;
+        for sentence in sentences {
+            if !manifest.notes.iter().any(|note| note == sentence) {
+                manifest.notes.push((*sentence).to_string());
+            }
+        }
+        manifest.write(folder)?;
+        Ok(true)
     }
 
     /// Writes the manifest into `folder`, whole or not at all.

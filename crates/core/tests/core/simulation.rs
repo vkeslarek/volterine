@@ -2,6 +2,7 @@
 
 use std::f64::consts::PI;
 use std::ops::ControlFlow;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -10,6 +11,7 @@ use volterine_core::design::{Analysis, Design};
 use volterine_core::design_file::DesignFile;
 use volterine_core::generator::Generator;
 use volterine_core::piperine::{OutputColumn, Piperine, RowSink, RunControl, RunOrder};
+use volterine_core::results::ResultFolder;
 use volterine_core::toolchain::Toolchain;
 
 use crate::support::{Bench, Drawing};
@@ -342,6 +344,111 @@ fn the_ideal_amplifier_follows_and_a_depletion_transistor_conducts_at_zero() {
     assert!(drain("pmos-depletion", "-5") > -4.95);
 }
 
+#[test]
+fn a_failed_run_keeps_its_sentence_live_or_not_with_rows_or_none_and_a_stopped_one_has_none() {
+    let application = Bench::application();
+    // A run long enough to be ended in the middle of, live and not.
+    let mut design = Project::low_pass();
+    design.run.transient.stop = "1".to_string();
+    let project = Project::of(&design);
+    let shown = json!({ "directory": project.directory, "design": design });
+    let listed = |application: &Application| Bench::call(application, "results", shown.clone());
+    let begin = |live: bool| {
+        let asked = json!({ "directory": project.directory, "live": live });
+        let start = Bench::call(application, "start_run", asked);
+        let since = Instant::now();
+        loop {
+            let found = listed(application);
+            let summary = if live {
+                found["live"].clone()
+            } else {
+                found["results"]
+                    .as_array()
+                    .and_then(|all| all.last())
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            if summary["state"] == "running" && summary["rows"].as_u64() > Some(0) {
+                break start;
+            }
+            assert!(since.elapsed() < Duration::from_secs(120), "no row came: {found}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let ended = |start: &Value| {
+        let job = start["job"].as_u64().expect("a job");
+        Group::end_from_outside(application.simulation().group(job).expect("a process"));
+        let answer = Bench::finish(application, start);
+        assert_eq!(answer["state"], "failed", "{answer}");
+        assert!(
+            answer["issues"][0]["message"].to_string().contains("without an answer"),
+            "{answer}"
+        );
+        answer
+    };
+    // A live run says why, also after its project is closed and opened again by a program started anew.
+    ended(&begin(true));
+    let there = json!({ "directory": project.directory });
+    Bench::call(application, "close_project", there.clone());
+    let later: &'static _ = Box::leak(Box::new(Bench::own_application()));
+    Bench::call(later, "open_project", there.clone());
+    let live = listed(later)["live"].clone();
+    assert_eq!(live["state"], "failed", "{live}");
+    assert!(live["notes"].to_string().contains("without an answer"), "{live}");
+    Bench::call(later, "close_project", there);
+    // One the person stops is not a failure.
+    let start = begin(false);
+    Bench::call(application, "cancel_job", json!({ "job": start["job"] }));
+    assert_eq!(Bench::finish(application, &start)["state"], "cancelled");
+    let stopped = listed(application)["results"][0].clone();
+    assert_eq!(stopped["state"], "stopped", "{stopped}");
+    assert!(!stopped["notes"].to_string().contains("without an answer"), "{stopped}");
+    // Where the sentence cannot be written, it is still the first thing said.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let start = begin(false);
+        let folder = ResultFolder::of(Path::new(&project.directory), "transient");
+        let allow = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).expect("permissions");
+        };
+        allow(0o500);
+        let answer = ended(&start);
+        allow(0o700);
+        assert!(
+            answer["issues"][1]["message"].to_string().contains("could not be kept"),
+            "{answer}"
+        );
+    }
+    // One that fails before its first row makes a result of its own, which is none of the older ones.
+    let shorted = Drawing { design: design.clone() }
+        .part("V2", "voltage-dc", [0, 20])
+        .set("V2", "dc", "3")
+        .part("V3", "voltage-dc", [10, 20])
+        .set("V3", "dc", "4")
+        .net("clash", &["V2.p", "V3.p"])
+        .net("gnd", &["V2.n", "V3.n"])
+        .design;
+    let before = listed(application)["results"].as_array().map_or(0, Vec::len);
+    Bench::call(
+        application,
+        "save_project",
+        json!({ "directory": project.directory, "design": shorted }),
+    );
+    let answer = project.ran();
+    assert_eq!(answer["state"], "failed", "{answer}");
+    let ask = json!({ "directory": project.directory, "design": shorted });
+    let all = Bench::call(application, "results", ask)["results"].clone();
+    let last = all.as_array().and_then(|all| all.last()).expect("a result");
+    assert_eq!(all.as_array().map(Vec::len), Some(before + 1), "{all}");
+    assert_eq!((&last["state"], &last["rows"]), (&json!("failed"), &json!(0)), "{last}");
+    assert_eq!(
+        last["notes"].as_array().and_then(|notes| notes.last()),
+        Some(&answer["issues"][0]["message"]),
+        "{last}"
+    );
+}
+
 /// The processes a worker leads: on Linux its group, read from `/proc`; on Windows those it started, asked of the system.
 struct Group;
 
@@ -377,8 +484,24 @@ impl Group {
         assert!(killed.success());
     }
 
+    /// The names of the processes of `group` that still run, asked of `ps` where there is no `/proc`.
+    #[cfg(target_os = "macos")]
+    fn members(group: u32) -> Vec<String> {
+        let listed = std::process::Command::new("ps")
+            .args(["-A", "-o", "pgid=,state=,ucomm="])
+            .output()
+            .expect("the processes");
+        let text = String::from_utf8_lossy(&listed.stdout);
+        let member = |line: &str| {
+            let mut fields = line.split_whitespace();
+            let (pgid, state, name) = (fields.next()?, fields.next()?, fields.next()?);
+            (pgid.parse() == Ok(group) && !state.starts_with('Z')).then(|| name.to_string())
+        };
+        text.lines().filter_map(member).collect()
+    }
+
     /// The names of the processes of `group` that still run.
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "macos")))]
     fn members(group: u32) -> Vec<String> {
         let entries = std::fs::read_dir("/proc").expect("the processes");
         entries

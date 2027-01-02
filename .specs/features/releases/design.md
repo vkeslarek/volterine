@@ -190,3 +190,13 @@ Checks (`ci.yml`) first and alone: it needs nothing else and guards the rest. Th
 version, the crash report. Then the packager and `--self-test`, which need A1 in the pinned Piperine to pass RL-16;
 until then `prove` runs with a `cc` installed in the container and says so. The menu entry and the card can be written beside them. The recovery copy last. Then a rehearsal: a branch whose version is `0.1.0-rc.1` and its tag, which build a draft that is thrown away with
 the tag, to see the whole once before the real one.
+
+## Proposal for Piperine: linking on macOS without Apple's tools (unproven)
+
+Piperine links a circuit's library on macOS with Apple's linker and SDK, so a macOS package needs the Command Line Tools.
+The SDK may not be handed on. A circuit's library asks little of the system, though: it could be linked with the
+`rust-lld` the compiler carries against a `libSystem.tbd` written by Piperine itself, a text that names the symbols used
+and the system library they are in, as the Zig toolchain does for its macOS targets. It is Piperine's own-linker path
+with a third kind of stand-in. Nothing of this has been tried: whether `ld64.lld` accepts it, whether the signature it
+puts on Apple silicon satisfies the system, and which symbols `std` asks for across macOS versions all have to be found
+on GitHub's Mac runners first.

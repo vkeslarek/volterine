@@ -142,6 +142,10 @@ describe("a fast run", () => {
     await expect.poll(() => Live.from()).toBeGreaterThan(before);
     expect(await Live.shape()).toEqual([2e-3, 0.5]);
     expect(await bench.results.getByRole("tab").allInnerTexts()).toEqual(["Live"]);
+    // The values of the moment stand on the sheet.
+    await bench.page.getByRole("radio", { name: "V", exact: true }).click();
+    await expect.poll(() => bench.page.locator(".sheet-value.voltage").count()).toBeGreaterThan(0);
+    await bench.page.getByRole("radio", { name: "Off", exact: true }).click();
     const pace = bench.results.getByRole("combobox", { name: "Pace" });
     await pace.selectOption("0.001");
     await expect.poll(() => bench.results.locator(".pace").innerText()).toMatch(/[\d.]+ (ms|µs)\/s$/);
