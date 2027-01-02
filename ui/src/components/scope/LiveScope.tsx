@@ -63,10 +63,12 @@ export function LiveScope(props: { tab: Drawn }) {
   const colour = (place: number) => inks?.colours[place % inks.colours.length] ?? "gray";
   const analog = channels.filter((each) => !each.digital);
   const source = analog.find((each) => each.key === settings.source) ?? analog[0];
+  const reaches = tab.results.reaches?.run === view.summary?.run ? tab.results.reaches?.byKey : undefined;
   const beyond = Scope.beyond(
     analog.flatMap((each) => {
       const trace = picture?.traces.get(each.key);
-      return trace === undefined ? [] : [{ trace, scale: scaled(each.key), unit: each.signal.unit }];
+      const reach = reaches?.[each.key];
+      return trace === undefined ? [] : [{ trace, scale: scaled(each.key), unit: each.signal.unit, reach }];
     }),
   );
   return (

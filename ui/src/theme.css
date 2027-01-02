@@ -3499,6 +3499,15 @@ rect.mark.terminal {
   line-height: 1.4;
 }
 
+/* What is off the screen, under what the trigger says, with room of its own. */
+.scope-peaks {
+  flex-basis: 100%;
+  height: calc(2 * 1.4em);
+  overflow: hidden;
+  line-height: 1.4;
+  color: var(--accent);
+}
+
 .scope-add {
   align-self: flex-start;
 }

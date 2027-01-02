@@ -29,7 +29,7 @@ export function ScopeControls(props: {
     per > Scope.within(view.stretch)
       ? { first: summary?.reach?.[0] ?? 0, filling: held === undefined && summary?.state === "running" }
       : undefined;
-  const said = screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer, beyond);
+  const said = screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer);
   return (
     <>
       <ScopeLine label="Time">
@@ -100,6 +100,10 @@ export function ScopeControls(props: {
         </select>
         <span className="scope-said mono" role="status" title={said}>
           {said}
+        </span>
+        {/* Its own room: what is off the screen is said whatever the trigger says. */}
+        <span className="scope-peaks mono" role="status" title={beyond}>
+          {beyond}
         </span>
       </ScopeLine>
       <PaceChoice />

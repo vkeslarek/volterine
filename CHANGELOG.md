@@ -18,9 +18,10 @@ What changes for the person using Volterine, version by version, the newest firs
 - The scope lets go of an old trigger: when the signal stops crossing the level, the screen follows it again and says
   "no trigger". A crossing is held for two screens, and longer, up to some ten screens, for a signal whose crossings
   come further apart. Armed for a single shot, nothing is let go.
-- Auto-set with large peaks: the scale is chosen from where a signal spends its time, so a rare spike no longer
-  flattens it; the time a division comes from the median period; the scope says when peaks are off the screen; and a
-  signal that had not settled is measured once more, unless you changed a scale meanwhile.
+- Auto-set with large peaks: the scale is chosen from where a signal spends its time, so a peak that does not repeat
+  no longer flattens it, while one that comes back at a regular period is framed as part of the signal; the time a
+  division comes from the median period; what stays off the screen is said on a line of its own for as long as it is
+  off; and a signal that had not settled is measured once more, unless you changed a scale meanwhile.
 - The trigger line of the scope keeps its height, so a long message no longer moves the controls under it.
 - A fast run watching a level no longer stops by itself after two seconds of circuit time.
 - On Windows, creating a project no longer shows a red line about a missing menu entry.

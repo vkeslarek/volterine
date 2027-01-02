@@ -84,6 +84,11 @@ export function useAutoSet(
       const since = Scope.since(summary.reach, Math.max(stretch, 2 * per));
       const measured = await studio.results.auto(directory, summary, columns, since);
       const keys = ordered.map((each) => each.key);
+      const found = keys.flatMap((key, place) => {
+        const reach = measured.reaches[place];
+        return reach === undefined ? [] : [[key, reach] as const];
+      });
+      studio.results.reached(summary.run, Object.fromEntries(found), directory);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
         const made =
