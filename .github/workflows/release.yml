@@ -1,6 +1,6 @@
 name: release
 
-# A version tag ends in a draft with no text: a person publishes it. A push to a `package/**` branch, or a start by
+# A version tag ends in a draft whose text is the section of its version in CHANGELOG.md: a person publishes it. A push to a `package/**` branch, or a start by
 # hand, makes and proves the packages and keeps them with the run: the draft job runs for a tag alone.
 on:
   push:
@@ -26,18 +26,29 @@ defaults:
 
 # Every action is pinned to a commit; the version of the pin is written beside it.
 jobs:
-  # A tag that is not the version of the tree stops here, before anything is built.
+  # A tag that is not the version of the tree, or a version with nothing said of it in CHANGELOG.md, stops here, before
+  # anything is built.
   version:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: github.ref_type == 'tag'
-        run: |
+      - run: |
           written=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          if [ "$GITHUB_REF_NAME" != "v$written" ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$written" ]; then
             echo "::error::the tag $GITHUB_REF_NAME is not the version of the tree, $written"
             exit 1
           fi
+          # From the heading `## <version> ...` to the next one.
+          awk -v version="$written" '/^## /{ inside = ($2 == version); next } inside' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section, or an empty one, for version $written"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
 
   # One row for each system that is delivered.
   package:
@@ -246,6 +257,9 @@ jobs:
         with:
           name: windows-x86_64
           path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
       - run: cd out && sha256sum volterine-* > SHA256SUMS
       # GitHub keeps several drafts of one tag: a person could publish the older one.
       - run: |
@@ -257,6 +271,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: >
           gh release create "$GITHUB_REF_NAME" out/volterine-* out/SHA256SUMS
-          --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
