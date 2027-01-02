@@ -114,6 +114,10 @@ jobs:
     needs: version
     runs-on: windows-latest
     timeout-minutes: 90
+    # One set of flags for the program, the packager and the tests, so that the dependencies are compiled once.
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: "true"
+      RUSTFLAGS: "-C target-feature=+crt-static"
     steps:
       # The tree as it is written, with no line ends turned.
       - run: git config --global core.autocrlf false
@@ -135,9 +139,6 @@ jobs:
           restore-keys: ${{ runner.os }}-package-${{ env.RUST_VERSION }}-
       - run: cd ui && npm ci && npm run build
       - run: cargo build --release -p volterine
-        env:
-          CARGO_PROFILE_RELEASE_STRIP: "true"
-          RUSTFLAGS: "-C target-feature=+crt-static"
       - name: the program needs no C library that Windows may lack
         run: |
           if grep -a -i -q vcruntime140 target/release/volterine.exe; then exit 1; fi
