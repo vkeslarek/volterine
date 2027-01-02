@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// Nets up to which a run records every one, when the person does not say.
 const MOST_NETS: usize = 32;
+/// One-bit nets up to which a live run records every one for the sheet: each adds a row at each of its changes.
+const MOST_LEVELS: usize = 64;
 
 /// Params by name, each with its value as typed.
 pub type Params = IndexMap<String, String>;
@@ -60,6 +62,11 @@ impl Design {
             Some(RecordChoice::Probes) => false,
             None => nets <= MOST_NETS,
         }
+    }
+
+    /// Whether this run, of a design with `levels` nets of one bit, records them all to show their levels.
+    pub fn follows_levels(&self, levels: usize) -> bool {
+        self.run.transient.live && levels <= MOST_LEVELS
     }
 
     /// The component named `name`.

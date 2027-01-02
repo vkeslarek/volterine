@@ -126,12 +126,25 @@ export class SheetValues {
     const meters = SheetValues.meters(sheet, live, (component) =>
       kept(`meter ${component.id}`, () => placement.current(component, USUAL)),
     );
-    const written = { values: [...values, ...meters], stale: live.stale, note: undefined };
+    const note = SheetValues.unfollowed(sheet, live);
+    const written = { values: [...values, ...meters], stale: live.stale, note };
     // Until every place is chosen the look is not done with.
     if (left > 0) {
       places.last = { live, shown, written };
     }
     return written;
+  }
+
+  /** What is said when the run follows not every wire of one bit, which then keeps its ink. */
+  private static unfollowed(sheet: Sheet, live: NonNullable<OperatingResult["moment"]>): string | undefined {
+    const types = NetTypes.of(sheet);
+    const nets = new Set(Connectivity.of(sheet).terminalNets().values());
+    const digital = [...nets].filter((net) => types.typeOf(net)?.whole === true && types.widthOf(net) === 1);
+    const held = Operating.moment(sheet, live);
+    const followed = digital.filter((net) => held.has(net)).length;
+    return followed === digital.length
+      ? undefined
+      : `${String(followed)} of ${String(digital.length)} digital wires are followed: record all nets to see the rest.`;
   }
 
   /**

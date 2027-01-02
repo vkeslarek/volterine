@@ -448,8 +448,10 @@ impl RunPlan {
         } else {
             // A net that holds one of a few things is recorded whatever is asked: what it holds is told of.
             asked.extend(source.net_signals.iter().filter(|net| !net.states.is_empty()).cloned());
-            // A live run shows the level of every wire of one bit on the sheet, so it records them.
-            let levels = |net: &&PrintSignal| design.run.transient.live && net.bits == Some(1);
+            // A live run shows the level of the wires of one bit on the sheet, so it records them.
+            let bits = source.net_signals.iter().filter(|net| net.bits == Some(1)).count();
+            let followed = design.follows_levels(bits);
+            let levels = |net: &&PrintSignal| followed && net.bits == Some(1);
             asked.extend(source.net_signals.iter().filter(levels).cloned());
             // A voltage probe records its net, so that a click on the net finds it; so does a part that shows it.
             let netlist = Netlist::of(design, catalog);

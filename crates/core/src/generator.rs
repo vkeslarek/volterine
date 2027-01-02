@@ -1794,7 +1794,13 @@ impl<'catalog> Generator<'catalog> {
         let every = design.records_every_net(wiring.netlist.nets.len());
         let probed: BTreeSet<&str> = wiring.netlist.probe_nets.values().map(String::as_str).collect();
         let shown = wiring.netlist.shown_nets(design, catalog);
-        let level = |name: &str| design.run.transient.live && wiring.levels(name) == Some(1);
+        let bits = wiring
+            .netlist
+            .nets
+            .iter()
+            .filter(|net| wiring.levels(&net.name) == Some(1));
+        let followed = design.follows_levels(bits.count());
+        let level = |name: &str| followed && wiring.levels(name) == Some(1);
         let kept = |name: &str| every || probed.contains(name) || shown.contains(name) || level(name);
         let mut names: Vec<&str> = wiring
             .netlist

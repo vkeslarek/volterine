@@ -272,7 +272,7 @@ class Bus {
     return { id, title: id, natures: [id], ...joined, ...drawn, probe };
   }
 
-  public static sheet(): Drawn {
+  public static sheet(bits = 32): Drawn {
     const { data } = ModelBench.catalog();
     const [two] = data.parts;
     if (two === undefined) {
@@ -282,7 +282,7 @@ class Bus {
     const port = { name: "q", nature: "Bit<UInt<W>>", gives: false };
     const catalog = new Catalog({
       ...data,
-      parts: [{ ...part, starts: { bits: "32" } }],
+      parts: [{ ...part, starts: { bits: String(bits) } }],
       symbols: { one: { pins: [[2, 0]], bounds: [-2, -1, 2, 1], draw: [], repeat: undefined } },
       modules: { Model: { name: "Model", ports: [port], params: [] } },
       wireTypes: new WireTypes("electrical", [Bus.type]),
@@ -293,7 +293,7 @@ class Bus {
 }
 
 describe("the value of a net is written by its type", () => {
-  it("has room of its kind kept while it changes in a live run", () => {
+  it("has room of its kind kept while it changes in a live run, and a wire not followed is told of", () => {
     const sheet = Bus.sheet();
     const summary = Ladder.result(Ladder.of(1), { analysis: "transient", state: "running" }).summary;
     const about = { probe: undefined, phase: undefined, unwrapped: undefined };
@@ -307,7 +307,12 @@ describe("the value of a net is written by its type", () => {
       ["0x00000005"],
       ["0xFFFFFFFF"],
     ]);
+    expect(written.note).toBeUndefined();
     vi.restoreAllMocks();
+    const unread = summary && { ...summary, readings: [] };
+    const one = Bus.sheet(1);
+    const told = SheetValues.of(one, { summary: undefined, data: undefined, moment: unread }, "voltages");
+    expect(told.note).toBe("0 of 1 digital wires are followed: record all nets to see the rest.");
   });
 
   it("all of a whole number, in hexadecimal from 8 bits on, and a signal with no unit", () => {
