@@ -3464,6 +3464,23 @@ rect.mark.terminal {
   color: var(--muted);
 }
 
+/* The trigger's label stands by its choice, over the room of what it says. */
+.scope-line.trigger {
+  align-items: start;
+}
+
+.scope-line.trigger .scope-label {
+  line-height: var(--control-compact);
+}
+
+/* What the trigger says has room for three lines of its own, so that no message moves the rows under it. */
+.scope-said {
+  flex-basis: 100%;
+  height: calc(3 * 1.4em);
+  overflow: hidden;
+  line-height: 1.4;
+}
+
 .scope-add {
   align-self: flex-start;
 }

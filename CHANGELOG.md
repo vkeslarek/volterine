@@ -11,6 +11,7 @@ What changes for the person using Volterine, version by version, the newest firs
 - Auto-set with large peaks: the scale is chosen from where a signal spends its time, so a rare spike no longer
   flattens it; the time a division comes from the median period; the scope says when peaks are off the screen; and a
   signal that had not settled is measured once more, unless you changed a scale meanwhile.
+- The trigger line of the scope keeps its height, so a long message no longer moves the controls under it.
 
 ## 0.1.0 — 2026-12-30
 
