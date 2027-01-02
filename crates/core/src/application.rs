@@ -24,7 +24,7 @@ use crate::host::open_files::OpenFiles;
 use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
-use crate::menu_entry::MenuEntry;
+use crate::menu_entry::{MenuEntry, MenuState};
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
 use crate::places::Places;
@@ -63,6 +63,8 @@ struct JobContext {
     source: GeneratedSource,
     /// Whether that run is a live one.
     live: bool,
+    /// When a run was asked for: a result made since is its own.
+    began: Option<SystemTime>,
     /// The project and the analysis of a run.
     run: Option<(PathBuf, String)>,
     /// What was refused before the job started.
@@ -351,7 +353,7 @@ impl Application {
             "compilers" => Application::answer(&self.compilers.choosable()),
             "list_folders" => self.list_folders(arguments.directory),
             "settings" => self.kept_settings(),
-            "menu" => Application::answer(&self.menu()?.state()?),
+            "menu" => Application::answer(&MenuState::of(self.menu_entry()?.as_ref())?),
             "add_to_menu" => self.menu()?.add().map(|()| json!({})),
             "remove_from_menu" => self.menu()?.remove().map(|()| json!({})),
             "decline_menu" => self.menu()?.answer().map(|()| json!({})),
@@ -852,10 +854,10 @@ impl Application {
     /// The menu entry of this person for this installation.
     fn menu(&self) -> Result<MenuEntry, Refusal> {
         let entry = self.menu_entry()?;
-        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
+        entry.ok_or_else(|| Refusal::new("a menu entry is not offered on this system"))
     }
 
-    /// The same, none where the person has no home folder.
+    /// The same, none on a system that offers none.
     fn menu_entry(&self) -> Result<Option<MenuEntry>, Refusal> {
         let program = std::env::current_exe().map_err(|error| Refusal::new(error.to_string()))?;
         let package = Places::package(|name| std::env::var_os(name), &program);
@@ -896,6 +898,16 @@ impl Application {
             .map_or_else(|_| ResultFolder::of(&directory, op), |found| found.0);
         OperatingFile::read(&folder, &run)
             .map_err(|refusal| Refusal::new(ResultReader::within(&directory, &refusal.message)))
+    }
+
+    /// Writes why the run of `context` failed in the result it made, when it made one.
+    fn keep_failure(context: &JobContext, issues: &[Issue]) -> Result<(), Refusal> {
+        let (Some((directory, analysis)), Some(began)) = (&context.run, context.began) else {
+            return Ok(());
+        };
+        let name = if context.live { ResultFolder::LIVE } else { analysis };
+        let sentences: Vec<&str> = issues.iter().map(|issue| issue.message.as_str()).collect();
+        Manifest::keep_failure(&ResultFolder::of(directory, name), began, &sentences)
     }
 
     /// Marks the operating point of the project of job `number` as followed by a failure, once.
@@ -1092,6 +1104,7 @@ impl Application {
                     made.recording.disk_floor = self.disk_floor;
                     context.run = Some((directory.to_path_buf(), made.order.analysis.clone()));
                     context.live = live;
+                    context.began = Some(SystemTime::now());
                     plan = Some((made.order, made.recording));
                 }
                 Err(issues) => context.refused = issues,
@@ -1160,6 +1173,9 @@ impl Application {
             }
             _ => status.faults.iter().map(|fault| Issue::sheet(&fault.message)).collect(),
         };
+        if status.state == JobState::Failed {
+            Application::keep_failure(&context, &issues)?;
+        }
         Ok(json!({
             "state": status.state, "stage": status.stage, "elapsed": status.elapsed, "share": status.share,
             "paused_at": status.paused_at, "reached": status.reached,

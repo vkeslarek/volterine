@@ -6,6 +6,7 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
+use crate::bundle::Bundle;
 use crate::delivery::Delivery;
 use crate::libraries::Library;
 use crate::licence::Licence;
@@ -72,22 +73,27 @@ impl Package {
             Package::copy(&self.starter, &folder.join("volterine"))?;
         }
         Package::copy(&self.window, &folder.join(self.delivery.window()))?;
-        Package::copy(&self.icon, &folder.join("share/volterine.svg"))?;
+        let licences = folder.join(self.delivery.licences());
+        match self.delivery {
+            Delivery::Linux | Delivery::Windows => Package::copy(&self.icon, &folder.join("share/volterine.svg"))?,
+            Delivery::MacOs => Bundle::write(&folder.join(self.delivery.content()), &self.version, &self.icon)?,
+        }
         Package::copy(&self.readme, &folder.join("README.txt"))?;
         for (notice, place) in &self.notices {
-            Package::copy(notice, &folder.join("licenses").join(place))?;
+            Package::copy(notice, &licences.join(place))?;
         }
-        self.write_libraries(&folder.join("licenses/libraries.html"))?;
+        self.write_libraries(&licences.join("libraries.html"))?;
         self.write_compiler(&folder, &out.join(format!("{name}.unpacked")))?;
         let archive = out.join(self.delivery.archive(&name));
         let mut tar = Package::tar();
         let how = match self.delivery {
             Delivery::Linux => "-cJf",
+            Delivery::MacOs => "-czf",
             // By the archive's name: a `.zip`.
             Delivery::Windows => "-acf",
         };
         tar.arg("-C").arg(out).arg(how).arg(&archive).arg(&name);
-        Package::run(tar.env("XZ_OPT", "-T0"))?;
+        Package::run(tar.env("XZ_OPT", "-T0").env("COPYFILE_DISABLE", "1"))?;
         let found = std::fs::metadata(&archive).map_err(|error| Package::said(&archive, &error))?;
         Ok(Written {
             folder,
@@ -135,7 +141,8 @@ impl Package {
             let mut tar = Package::tar();
             tar.arg("-C").arg(aside).arg("-xzf").arg(&archive.path);
             Package::run(tar.arg("--strip-components=1"))?;
-            let notices = folder.join("licenses/rust");
+            let notices = folder.join(self.delivery.licences()).join("rust");
+            let toolchain = folder.join(self.delivery.content()).join("toolchain");
             for notice in Package::ARCHIVE_NOTICES {
                 Package::copy_there(&aside.join(notice), &notices.join(notice))?;
             }
@@ -143,15 +150,17 @@ impl Package {
             for component in entries.filter_map(Result::ok).map(|entry| entry.path()) {
                 if component.is_dir() {
                     for kept in self.delivery.kept() {
-                        Package::copy_there(&component.join(kept), &folder.join("toolchain").join(kept))?;
+                        Package::copy_there(&component.join(kept), &toolchain.join(kept))?;
                     }
                     Package::copy_there(&component.join("share/doc/rust"), &notices)?;
                 }
             }
         }
         for dropped in self.delivery.dropped() {
-            let path = folder.join("toolchain").join(dropped);
-            if path.is_file() {
+            let path = folder.join(self.delivery.content()).join("toolchain").join(dropped);
+            if path.is_dir() {
+                std::fs::remove_dir_all(&path).map_err(|error| Package::said(&path, &error))?;
+            } else if path.is_file() {
                 std::fs::remove_file(&path).map_err(|error| Package::said(&path, &error))?;
             }
         }

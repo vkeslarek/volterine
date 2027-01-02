@@ -102,7 +102,7 @@ impl Libraries {
             .filter(|(_, package)| {
                 let programs = match self.delivery {
                     Delivery::Linux => &Libraries::PROGRAMS[..],
-                    Delivery::Windows => &Libraries::PROGRAMS[..1],
+                    Delivery::Windows | Delivery::MacOs => &Libraries::PROGRAMS[..1],
                 };
                 programs.iter().any(|program| package["name"] == *program)
             })

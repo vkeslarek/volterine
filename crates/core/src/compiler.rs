@@ -6,6 +6,7 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::host::linking::Linking;
 use crate::places::Places;
 use crate::toolchain::Toolchain;
 
@@ -69,8 +70,8 @@ impl Compilers {
         self.package.is_some()
     }
 
-    /// Whether the machine's compiler can be chosen. A package links with the compiler's own linker whichever is
-    /// chosen, so the machine's has to carry one.
+    /// Whether the machine's compiler can be chosen. Where a package links with the compiler's own linker whichever is
+    /// chosen, the machine's has to carry one.
     pub fn choosable(&self) -> Choosable {
         Choosable {
             packaged: self.packaged(),
@@ -92,10 +93,9 @@ impl Compilers {
     /// What the environment of a run's process holds besides the person's: nothing when built from source.
     pub fn environment(&self, choice: CompilerChoice) -> Vec<(&'static str, String)> {
         self.rustc(choice).map_or_else(Vec::new, |rustc| {
-            vec![
-                (Compilers::RUSTC, rustc.to_string_lossy().into_owned()),
-                (Compilers::LINKER, "own".to_string()),
-            ]
+            let mut environment = vec![(Compilers::RUSTC, rustc.to_string_lossy().into_owned())];
+            environment.extend(Linking::PACKAGED_SETTING.map(|linker| (Compilers::LINKER, linker.to_string())));
+            environment
         })
     }
 
@@ -104,6 +104,9 @@ impl Compilers {
     pub fn told(&self, message: String) -> String {
         if !self.packaged() {
             return message;
+        }
+        if let Some(said) = Linking::missing_tools(&message) {
+            return said;
         }
         if message.contains("needs `rustc` and none was found") {
             return "The compiler Volterine was to use does not run. Choose \"the one that came with Volterine\" in \
@@ -121,7 +124,7 @@ impl Compilers {
             .clone()
             .or_else(|| Toolchain::find(&self.search_path, "rustc"));
         let rustc = found.ok_or_else(|| "there is no `rustc` on this machine".to_string())?;
-        if Compilers::carries_linker(&rustc) {
+        if Linking::PACKAGED_SETTING.is_none() || Compilers::carries_linker(&rustc) {
             Ok(rustc)
         } else {
             Err(format!("`{}` carries no linker of its own", rustc.display()))

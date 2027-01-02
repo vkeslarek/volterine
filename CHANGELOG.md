@@ -8,6 +8,10 @@ What changes for the person using Volterine, version by version, the newest firs
 
 - A live run shows on the sheet the voltages of the moment (with `Values` at V) and what each meter reads, and draws
   each digital wire of one bit in the colour of its level: red high, blue low.
+- A package for macOS, Apple silicon and Intel. **It needs Apple's Command Line Tools** to build your circuits: a free
+  download from Apple, installed once with `xcode-select --install`. The application is not signed with an Apple
+  account; the README says how to open it. It has been tested on GitHub's Mac machines, not yet by hand on a Mac.
+- A run that failed keeps the sentence of why, and says it again when the project is opened.
 
 ### Fixed
 
@@ -17,6 +21,12 @@ What changes for the person using Volterine, version by version, the newest firs
   flattens it; the time a division comes from the median period; the scope says when peaks are off the screen; and a
   signal that had not settled is measured once more, unless you changed a scale meanwhile.
 - The trigger line of the scope keeps its height, so a long message no longer moves the controls under it.
+- A fast run watching a level no longer stops by itself after two seconds of circuit time.
+- On Windows, creating a project no longer shows a red line about a missing menu entry.
+
+### Known limits
+
+- You cannot make components of your own yet.
 
 ## 0.1.0 — 2026-12-30
 
