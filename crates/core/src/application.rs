@@ -1083,6 +1083,13 @@ impl Application {
                     .generate_metered(&design, &folder.package()?);
                 circuit = Some(source.text.clone());
             }
+            if live {
+                // A live run is told of more changes than the saved circuit, for the levels on the sheet.
+                source = Generator::new(catalog)
+                    .reading(&folder.directory)
+                    .generate(&design, &folder.package()?);
+                circuit = Some(source.text.clone());
+            }
             if analysis == Analysis::Pss {
                 source = Generator::new(catalog)
                     .reading(&folder.directory)
