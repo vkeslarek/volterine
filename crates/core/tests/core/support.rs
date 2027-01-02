@@ -44,7 +44,7 @@ impl Bench {
         Bench::application().catalog().expect("the catalog is read")
     }
 
-    /// The application the tests of this process share, so that the catalog is read once: each test has its own project
+    /// The application the tests of this process share: each test has its own project
     /// folder and jobs are told apart by their numbers.
     pub fn application() -> &'static Application {
         APPLICATION.get_or_init(Bench::own_application)
@@ -110,7 +110,7 @@ impl Bench {
                 since.elapsed() < Duration::from_secs(600),
                 "the job does not end: {answer}"
             );
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 

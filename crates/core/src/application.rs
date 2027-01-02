@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
@@ -192,8 +192,6 @@ type Readings = HashMap<(PathBuf, String), Option<u64>>;
 
 /// The application behind the window.
 pub struct Application {
-    /// The catalog, read in the background.
-    catalog: Arc<OnceLock<Result<Catalog, Refusal>>>,
     /// The jobs.
     simulation: Simulation,
     /// What each job was started with.
@@ -223,11 +221,8 @@ impl Application {
     /// An application whose jobs are done by `worker` called with `arguments`; the catalog starts to be read.
     pub fn new(worker: PathBuf, arguments: Vec<String>) -> Application {
         OpenFiles::allow(MOST_FILES);
-        let catalog: Arc<OnceLock<Result<Catalog, Refusal>>> = Arc::default();
-        let background = Arc::clone(&catalog);
-        std::thread::spawn(move || {
-            background.get_or_init(Catalog::load);
-        });
+        // Read ahead, so that the window's first question finds it.
+        std::thread::spawn(Catalog::shared);
         let places = Places::here();
         let simulation = Simulation::new(worker, arguments);
         // The circuits of Volterine are apart from those a `piperine` of the command line compiles.
@@ -238,7 +233,6 @@ impl Application {
         let compilers = Compilers::here();
         Application::set_compiler(&simulation, &compilers, settings.read().0.compiler);
         Application {
-            catalog,
             compilers,
             holds: ProjectHolds::default(),
             settings: Mutex::new(settings),
@@ -254,8 +248,8 @@ impl Application {
     }
 
     /// The catalog, waiting for it when it is still being read.
-    pub fn catalog(&self) -> Result<&Catalog, Refusal> {
-        self.catalog.get_or_init(Catalog::load).as_ref().map_err(Clone::clone)
+    pub fn catalog(&self) -> Result<&'static Catalog, Refusal> {
+        Catalog::shared()
     }
 
     /// The jobs.

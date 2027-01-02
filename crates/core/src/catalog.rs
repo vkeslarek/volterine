@@ -1,6 +1,7 @@
 //! The parts: what `catalog/*.json` says of each, joined with what Piperine's reflection says of its models.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -634,6 +635,13 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// The catalog of the process, read once: it is made of what the program carries, so that every application of a
+    /// process has the same.
+    pub fn shared() -> Result<&'static Catalog, Refusal> {
+        static SHARED: OnceLock<Result<Catalog, Refusal>> = OnceLock::new();
+        SHARED.get_or_init(Catalog::load).as_ref().map_err(Clone::clone)
+    }
+
     /// The palette and symbols written by hand.
     pub fn written() -> Result<(Palette, IndexMap<String, Symbol>), Refusal> {
         let files = CatalogFiles::embedded();
