@@ -11,9 +11,13 @@ import { useStudio, useView } from "./useStudio";
 
 /** The values that the switch puts on `sheet`. */
 export function useValues(sheet: Sheet): Written {
-  const shown = useView((state) => state.values);
+  const set = useView((state) => state.values);
+  const live = useView((state) => state.liveValues);
   const results = useView((state) => States.active(state)?.results);
-  return useMemo(() => SheetValues.of(sheet, Results.operatingOf(results), shown), [sheet, results, shown]);
+  return useMemo(() => {
+    const result = Results.operatingOf(results);
+    return SheetValues.of(sheet, result, SheetValues.shown(set, live, result.moment !== undefined));
+  }, [sheet, results, set, live]);
 }
 
 /** How often the values of a model are asked for while they are read, in milliseconds. */

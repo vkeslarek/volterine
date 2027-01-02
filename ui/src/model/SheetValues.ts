@@ -44,8 +44,16 @@ export interface Written {
   readonly note: string | undefined;
 }
 
+/** The milliseconds between two writings of the values of a run that goes: some eight a second are read. */
+const AGAIN = 120;
+
+/** What of the third digit of a value it must move to be written anew: less is noise. */
+const MOVES = 0.6;
+
 /** The room left for a voltage that changes as the run goes. */
 const USUAL = "-888 mV";
+/** The same for a current, with the way it goes. */
+const USUAL_CURRENT = "→ 888 mA";
 
 /** The places chosen in one look of a run that goes: choosing all of a large drawing at once would stop the page. */
 const PLACED = 60;
@@ -54,8 +62,10 @@ const PLACED = 60;
 interface Places {
   readonly placement: Placement;
   readonly spots: Map<string, Spot | undefined>;
-  /** What was last written, so that those who ask of one look work it out once. */
-  last?: { readonly live: object; readonly shown: ValuesShown; readonly written: Written };
+  /** The number each value was last written from. */
+  readonly numbers: Map<string, number>;
+  /** What was last written and when, so that those who ask of one look work it out once. */
+  last?: { readonly live: object; readonly shown: ValuesShown; readonly at: number; readonly written: Written };
 }
 
 /** The laying of the values. */
@@ -66,11 +76,31 @@ export class SheetValues {
   /** The places of the values of the moment, by drawing. */
   private static readonly places = new WeakMap<Design, Places>();
 
-  /** The values of `sheet` that the switch at `shown` asks for. */
-  public static of(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
+  /**
+   * What the switch shows: as set, but a run in front shows the voltages where nothing was set, until the person says
+   * otherwise while one is (`live`).
+   */
+  public static shown(set: ValuesShown, live: ValuesShown | undefined, running: boolean): ValuesShown {
+    return running ? (live ?? (set === "off" ? "voltages" : set)) : set;
+  }
+
+  /**
+   * The number to write for one that was written from `before` and is now `value`: the same while it moved less than
+   * noise does in the last digit read.
+   */
+  public static steady(before: number | undefined, value: number): number {
+    if (before === undefined || before === 0) {
+      return value;
+    }
+    const digit = 10 ** (Math.floor(Math.log10(Math.abs(before))) - 2);
+    return Math.abs(value - before) < MOVES * digit ? before : value;
+  }
+
+  /** The values of `sheet` that the switch at `shown` asks for; `now` is the clock, in milliseconds. */
+  public static of(sheet: Sheet, result: OperatingResult, shown: ValuesShown, now = Date.now()): Written {
     const { summary, data, ended, moment } = result;
     if (moment !== undefined) {
-      return SheetValues.moment(sheet, moment, shown);
+      return SheetValues.moment(sheet, moment, shown, now);
     }
     const key = JSON.stringify([
       shown,
@@ -96,16 +126,29 @@ export class SheetValues {
   }
 
   /** The values of the moment of a live run: new texts at places kept for the drawing. */
-  private static moment(sheet: Sheet, live: NonNullable<OperatingResult["moment"]>, shown: ValuesShown): Written {
+  private static moment(
+    sheet: Sheet,
+    live: NonNullable<OperatingResult["moment"]>,
+    shown: ValuesShown,
+    now: number,
+  ): Written {
     let places = SheetValues.places.get(sheet.design);
     if (places === undefined) {
-      places = { placement: new Placement(sheet), spots: new Map() };
+      places = { placement: new Placement(sheet), spots: new Map(), numbers: new Map() };
       SheetValues.places.set(sheet.design, places);
     }
-    if (places.last?.live === live && places.last.shown === shown) {
-      return places.last.written;
+    const { last } = places;
+    // A run that goes tells more often than one reads: what was written stands for a moment.
+    const soon = live.state === "running" && last !== undefined && now - last.at < AGAIN;
+    if (last?.shown === shown && (last.live === live || soon)) {
+      return last.written;
     }
-    const { placement, spots } = places;
+    const { placement, spots, numbers } = places;
+    const steady = (key: string, value: number): number => {
+      const written = SheetValues.steady(numbers.get(key), value);
+      numbers.set(key, written);
+      return written;
+    };
     // A run that goes looks again soon; one that stopped does not.
     let left = live.state === "running" ? PLACED : Infinity;
     const kept = (key: string, place: () => Spot | undefined): Spot | undefined => {
@@ -120,31 +163,54 @@ export class SheetValues {
     const values = voltages.map(([net, value]): SheetValue => {
       const key = `voltage ${net}`;
       const at = kept(key, () => placement.voltage(net, SheetValues.room(sheet, net)));
-      const text = SheetValues.ofNet(sheet, net, value, "sheet");
+      const text = SheetValues.ofNet(sheet, net, steady(key, value), "sheet");
       return { key, measures: "voltage", colour: types.typeOf(net)?.label, text, at };
+    });
+    const into = shown === "all" ? Operating.currentsOfTheMoment(sheet, live) : new Map<string, number>();
+    const currents = sheet.design.components.flatMap((component): SheetValue[] => {
+      const value = into.get(component.id);
+      if (value === undefined) {
+        return [];
+      }
+      const key = `current ${component.id}`;
+      // Under a nanoampere a run tells noise, which is not written.
+      const text = SheetValues.amperes(sheet, component, Math.abs(value) < 1e-9 ? 0 : steady(key, value));
+      return [{ key, measures: "current", text, at: kept(key, () => placement.current(component, USUAL_CURRENT)) }];
     });
     const meters = SheetValues.meters(sheet, live, (component) =>
       kept(`meter ${component.id}`, () => placement.current(component, USUAL)),
     );
-    const note = SheetValues.unfollowed(sheet, live);
-    const written = { values: [...values, ...meters], stale: live.stale, note };
+    const note = SheetValues.unfollowed(sheet, live, shown);
+    const written = { values: [...values, ...currents, ...meters], stale: live.stale, note };
     // Until every place is chosen the look is not done with.
     if (left > 0) {
-      places.last = { live, shown, written };
+      places.last = { live, shown, at: now, written };
     }
     return written;
   }
 
-  /** What is said when the run follows not every wire of one bit, which then keeps its ink. */
-  private static unfollowed(sheet: Sheet, live: NonNullable<OperatingResult["moment"]>): string | undefined {
+  /** What is said of what the run does not follow: wires of one bit, voltages, and currents where they are shown. */
+  private static unfollowed(
+    sheet: Sheet,
+    live: NonNullable<OperatingResult["moment"]>,
+    shown: ValuesShown,
+  ): string | undefined {
     const types = NetTypes.of(sheet);
-    const nets = new Set(Connectivity.of(sheet).terminalNets().values());
-    const digital = [...nets].filter((net) => types.typeOf(net)?.whole === true && types.widthOf(net) === 1);
+    const wiring = Connectivity.of(sheet);
+    const nets = [...new Set(wiring.terminalNets().values())].filter((net) => !wiring.isGround(net));
+    const digital = nets.filter((net) => types.typeOf(net)?.whole === true && types.widthOf(net) === 1);
+    const analog = nets.filter((net) => types.typeOf(net)?.line === "wire-electrical");
     const held = Operating.moment(sheet, live);
-    const followed = digital.filter((net) => held.has(net)).length;
-    return followed === digital.length
-      ? undefined
-      : `${String(followed)} of ${String(digital.length)} digital wires are followed: record all nets to see the rest.`;
+    const missing = (all: readonly string[], what: string): string[] => {
+      const followed = all.filter((net) => held.has(net)).length;
+      return followed === all.length ? [] : [`${String(followed)} of ${String(all.length)} ${what} are followed`];
+    };
+    const said = [...missing(digital, "digital wires"), ...(shown === "off" ? [] : missing(analog, "voltages"))];
+    const none = said.length === 0 ? [] : [`${said.join(", ")}: record all nets to see the rest.`];
+    const parts = sheet.design.components.some((each) => sheet.catalog.terminals(each).length === 2);
+    const blind = shown === "all" && parts && Operating.currentsOfTheMoment(sheet, live).size === 0;
+    const told = blind ? [...none, "No current is followed on a drawing of so many parts."] : none;
+    return told.length === 0 ? undefined : told.join(" ");
   }
 
   /**

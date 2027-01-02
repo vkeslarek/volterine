@@ -50,7 +50,7 @@ export class WireLevels {
   }
 
   /** Every wire of the drawing. */
-  private static wires(sheet: Sheet): readonly Drawn[] {
+  public static wires(sheet: Sheet): readonly Drawn[] {
     let found = WireLevels.drawn.get(sheet.design);
     if (found === undefined) {
       const nets = Connectivity.of(sheet);

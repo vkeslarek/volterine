@@ -80,8 +80,8 @@ They continue the numbers of `spec.md`.
     peak to peak; the choice SHALL be written beside the number in one or two letters and be kept with the probe
     (VL-36)
 37. WHILE a transient runs or is paused, each recorded digital wire SHALL be drawn in the colour of its level (high,
-    low, and for a bus its value at its end), with a legend of the colours in the strip; no analog wire is coloured
-    (QB4). The colours SHALL go when the run's result is marked "before the last change" (VL-37)
+    low, and for a bus its value at its end), with a legend of the colours in the strip; analog wires are coloured by
+    their voltage as design-live-sheet.md says (it replaces QB4). The colours SHALL go when the run's result is marked "before the last change" (VL-37)
 38. The strip SHALL offer the **pace**: "as fast as it can", or a time simulated in a second chosen from a list (1 µs
     to 1 s a second, in steps of 1, 2, 5) or typed; it SHALL always say the pace reached ("2.1 ms/s"), and WHEN the
     machine cannot keep the pace asked THEN it SHALL say "as fast as it can: 0.4 ms/s of 1 ms/s asked" and never skip
@@ -195,7 +195,7 @@ at a pause moves the divider's output to its formula, and a structural param is 
 
 ## Out, and why
 
-Analog wires coloured by voltage (QB4). Parts that animate (a motor that turns, a lamp that lights): another feature.
+Parts that animate (a motor that turns, a lamp that lights): another feature.
 Forcing a digital level by hand: `Session::force` turns fusion off. Real time held to the wall clock for hardware in
 the loop: not asked. A scope that floats beside its probe on the sheet (QB2). Sound.
 
@@ -213,4 +213,4 @@ the loop: not asked. A scope that floats beside its probe on the sheet (QB2). So
 | QB1 | What does a number show when the signal moves faster than the eye: the moment, or the mean with its swing? | **The mean with its swing** ("4.53 V ± 21 mV") when it moves, the plain value when it does not; the person changes it for a probe. A moment of a switching node is a number that jumps without sense. |
 | QB2 | The scope: a pane of the results area, or a small screen floating beside its probe? | **A pane**, opened by one click at the probe. It gets room, a real trigger control and the same tools as a plot; a screen on the sheet covers the drawing. The floating one can come after, as a small copy of the pane. |
 | QB3 | The steps, in order: 1 the strip (clock, values, colours, pace); 2 the scope; 3 no stop; 4 touching. Is step 1 released by itself, and do 3 and 4 belong to this delivery? | **Step 1 with the first release of live and fast; step 2 right after the polish of the plots** (it lives in their new arrangement); **3 and 4 in the delivery after**, since 3 needs the store rebuilt in segments and an answer of Piperine, and 4 needs two new parts. |
-| QB4 | Colour analog wires by their voltage too? | **No**: a colour scale for volts says little and hides the wire types' own colours. Digital levels only. |
+| QB4 | Colour analog wires by their voltage too? | First **no**; **replaced** (user, 2027-01-02): yes, in a live run, with a switch; see design-live-sheet.md. |

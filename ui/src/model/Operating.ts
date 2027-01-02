@@ -48,6 +48,26 @@ export class Operating {
     return new Operating(sheet, { summary: undefined, data: undefined }).netValues(live, []);
   }
 
+  /** The current into the first terminal of each part of two that a live run reads at its last row, by identity. */
+  public static currentsOfTheMoment(sheet: Sheet, live: ResultSummary): ReadonlyMap<string, number> {
+    const subjects = new Subjects(sheet);
+    const read = new Map(
+      live.readings.flatMap((reading) => {
+        const [terminal] = reading.signal.terminals;
+        const current = reading.signal.kind === "current" && terminal !== undefined;
+        return current && reading.value !== undefined ? [[terminal, reading.value] as const] : [];
+      }),
+    );
+    return new Map(
+      sheet.design.components.flatMap((component) => {
+        const [first, second, third] = sheet.catalog.terminals(component);
+        const two = first !== undefined && second !== undefined && third === undefined;
+        const value = two ? read.get(subjects.identified(first.id)) : undefined;
+        return value === undefined ? [] : [[component.id, value] as const];
+      }),
+    );
+  }
+
   /** The voltage from the first to the second terminal of a part of two; none when either is not known. */
   public across(component: Component): number | undefined {
     const nets = Connectivity.of(this.sheet);

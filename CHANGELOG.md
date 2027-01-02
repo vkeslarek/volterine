@@ -6,7 +6,9 @@ What changes for the person using Volterine, version by version, the newest firs
 
 ### New
 
-- A live run shows on the sheet the voltages of the moment (with `Values` at V) and what each meter reads, and draws
+- In a live run the sheet shows the voltages by itself, the currents with V + I, and the analog wires in the colour of
+  their voltage.
+- A live run shows on the sheet the voltages of the moment and what each meter reads, and draws
   each digital wire of one bit in the colour of its level: red high, blue low. A live run records
   every such wire for it, also where the setup records the probes alone, up to 64 of them; on a larger drawing the
   sheet says how many are followed.

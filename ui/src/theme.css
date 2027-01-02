@@ -26,6 +26,10 @@
   --level-high: light-dark(#c4202b, #ff7a7a);
   --level-low: light-dark(#1f63b8, #6fb0ff);
   --wire-thermal: light-dark(#8e1f5c, #ef8fc0);
+  /* The voltage of an analog wire: ground neutral, orange above it and violet below, apart for every eye. */
+  --volt-zero: light-dark(#8d8b82, #8d8b82);
+  --volt-above: light-dark(#c25e00, #ffb347);
+  --volt-below: light-dark(#5b2a9d, #b89cff);
   --on-accent: light-dark(#fbfbf7, #22211e);
   --shade: light-dark(rgb(46 45 41 / 35%), rgb(0 0 0 / 55%));
   --font-title: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
@@ -828,6 +832,59 @@ h2.section {
   stroke-width: calc(1.6 * max(0.13px, calc(1px / var(--scale, 16))));
   stroke-linecap: round;
   pointer-events: none;
+}
+
+/* An analog wire in the colour of its voltage, in a live run: as far from neutral as it is from zero. */
+.wire-volt {
+  fill: none;
+  stroke: color-mix(in oklab, var(--volt-end) var(--far), var(--volt-zero));
+  stroke-width: calc(1.6 * max(0.13px, calc(1px / var(--scale, 16))));
+  stroke-linecap: round;
+}
+
+.wire-volt.positive {
+  --volt-end: var(--volt-above);
+}
+
+.wire-volt.negative {
+  --volt-end: var(--volt-below);
+}
+
+.volt-legend {
+  position: absolute;
+  right: var(--s2);
+  bottom: var(--s2);
+  display: flex;
+  gap: var(--s1);
+  align-items: center;
+  padding: var(--s0) var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  font-size: var(--text-small);
+  pointer-events: none;
+}
+
+.volt-scale {
+  width: 96px;
+  height: 8px;
+  background: linear-gradient(
+    to right in oklab,
+    var(--volt-below),
+    color-mix(in oklab, var(--volt-below) 50%, var(--volt-zero)) 37.5%,
+    var(--volt-zero),
+    color-mix(in oklab, var(--volt-above) 50%, var(--volt-zero)) 62.5%,
+    var(--volt-above)
+  );
+  border-radius: var(--radius-tick);
+}
+
+/* A value of the moment is read over whatever it lies on. */
+.moment-layer .sheet-value {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 0.22px;
+  stroke-linejoin: round;
 }
 
 .wire-level.high {
@@ -3643,4 +3700,9 @@ rect.mark.terminal {
   margin: 0;
   padding: 0 var(--s2);
   font-size: var(--text);
+}
+
+.volts-switch[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }

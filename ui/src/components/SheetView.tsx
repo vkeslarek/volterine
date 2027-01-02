@@ -24,6 +24,8 @@ import { PlacedParts } from "./PlacedParts";
 import { ValueMarks } from "./ValueMarks";
 import { ValuesNote } from "./ValuesNote";
 import { ValueTip } from "./ValueTip";
+import { VoltLegend } from "./VoltLegend";
+import { VoltMarks } from "./VoltMarks";
 import { Welcome } from "./Welcome";
 import { Wiring } from "./Wiring";
 
@@ -128,12 +130,14 @@ export function SheetView() {
             transform={`translate(${String(painted.x)} ${String(painted.y)}) scale(${String(painted.scale())})`}
             style={{ "--scale": sharp ? settled : painted.scale() }}
           >
+            <VoltMarks sheet={sheet} selection={selection} />
             <LevelMarks sheet={sheet} selection={selection} />
             <ValueMarks sheet={sheet} shown={painted.zoom >= LEAST_ZOOM} frame={SheetLayer.frame(painted, area)} />
           </g>
         </svg>
       ) : null}
       <ValuesNote sheet={sheet} />
+      {live ? <VoltLegend sheet={sheet} selection={selection} /> : null}
       <ValueTip sheet={sheet} viewport={viewport} />
       <OfferBar sheet={sheet} viewport={viewport} />
       <ContextMenu />

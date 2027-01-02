@@ -157,6 +157,10 @@ export interface State {
   readonly compiler: CompilerChoice;
   /** What the switch puts of the operating point on the sheet. */
   readonly values: ValuesShown;
+  /** What the person set it to while a live run was in front; absent until then. */
+  readonly liveValues?: ValuesShown | undefined;
+  /** Whether a live run draws the analog wires in the colour of their voltage. */
+  readonly volts: boolean;
   /** The favourites and the parts last placed. */
   readonly shelf: Shelf;
   /** The folders of the projects opened last, the latest first. */
@@ -206,6 +210,7 @@ export class States {
       theme,
       compiler: "carried",
       values: "off",
+      volts: true,
       parent,
       shelf,
       notice: undefined,
