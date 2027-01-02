@@ -62,8 +62,6 @@ export interface Screen {
 export interface Measured {
   readonly spans: readonly (readonly [number, number] | undefined)[];
   readonly period: number | undefined;
-  /** The least and the greatest of each column as they are. */
-  readonly reaches: readonly (readonly [number, number] | undefined)[];
   /** Whether the signals were settled when measured. */
   readonly settled: boolean;
 }
@@ -73,7 +71,9 @@ export interface Shown {
   readonly trace: Trace;
   readonly scale: ChannelScale;
   readonly unit: string;
-  /** What auto-set found it to reach, which its frame may leave out. */
+  /** What it is called, when more than one is shown. */
+  readonly name?: string | undefined;
+  /** The least and the greatest of it in the rows the run keeps now, those off the screen among them. */
   readonly reach?: readonly [number, number] | undefined;
 }
 
@@ -250,29 +250,33 @@ export class Scope {
     return last + Math.max(4 * stretch, 2 * per * DIVISIONS.across, last);
   }
 
-  /** What is said of the peaks off the screen, of the channel that goes farthest past it; nothing when none does. */
+  /**
+   * What is said of what is off the screen: of each channel, what lies above it and below it in the rows on the screen
+   * and in all that the run keeps, at the scale the channel has now; nothing when all of it is on the screen.
+   */
   public static beyond(shown: readonly Shown[]): string | undefined {
-    let farthest = 0;
-    let said: string | undefined;
-    for (const { trace, scale, unit, reach } of shown) {
+    const told = shown.flatMap(({ trace, scale, unit, name, reach }) => {
       const [lows, highs] = trace.kind === "samples" ? [trace.y, trace.y] : [trace.least, trace.greatest];
       const least = lows.reduce((low, value) => (value < low ? value : low), reach?.[0] ?? Infinity);
       const greatest = highs.reduce((high, value) => (value > high ? value : high), reach?.[1] ?? -Infinity);
       const top = Scope.value(scale, 0);
       const bottom = Scope.value(scale, DIVISIONS.up);
-      // In divisions past the edge; a hair over is a line on the edge.
-      for (const [past, peak, side] of [
-        [(greatest - top) / scale.per, greatest, "above"],
-        [(bottom - least) / scale.per, least, "below"],
-      ] as const) {
-        // The solver's rounding about a level is no peak.
-        if (past > Math.max(farthest, 0.1) && past * scale.per > ROUNDING * Math.max(1, Math.abs(peak))) {
-          farthest = past;
-          said = `peaks to ${Quantity.written(peak, unit, 3)} ${side} the screen`;
-        }
-      }
-    }
-    return said;
+      const sides = (
+        [
+          [(greatest - top) / scale.per, greatest, "above"],
+          [(bottom - least) / scale.per, least, "below"],
+        ] as const
+      ).flatMap(([past, peak, side]) => {
+        // In divisions past the edge: a hair over is a line on the edge, and the solver's rounding is no peak.
+        const off = past > 0.1 && past * scale.per > ROUNDING * Math.max(1, Math.abs(peak));
+        // A low level of nothing but rounding is written as nothing.
+        const told = Math.abs(peak) > ROUNDING * 1e3 * Math.max(Math.abs(least), Math.abs(greatest)) ? peak : 0;
+        return off ? [`to ${Quantity.written(told, unit, 3)} ${side}`] : [];
+      });
+      const whose = name === undefined ? "" : `${name} `;
+      return sides.length === 0 ? [] : [`${whose}peaks ${sides.join(" and ")}`];
+    });
+    return told.length === 0 ? undefined : `${told.join("; ")} the screen`;
   }
 
   /**
@@ -286,7 +290,9 @@ export class Scope {
     longer?: { first: number; filling: boolean },
   ): string {
     if (longer?.filling === true && screen.from < longer.first) {
-      const [has, of] = [screen.to - longer.first, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
+      // A screen looked at before the time base changed may end before the first row: it has none of them yet.
+      const filled = Math.max(0, screen.to - longer.first);
+      const [has, of] = [filled, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
       return `Filling this screen: ${has ?? ""} of ${of ?? ""} so far.`;
     }
     const { keptFrom, peaks } = kept;

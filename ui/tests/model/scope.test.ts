@@ -14,7 +14,7 @@ describe("a scope", () => {
   });
 
   it("is set by itself to a few periods, and gives a later channel a scale of its own alone", () => {
-    const measured = { spans: [[-1, 3], undefined], period: 1e-3, reaches: [], settled: true } as const;
+    const measured = { spans: [[-1, 3], undefined], period: 1e-3, settled: true } as const;
     const set = Scope.auto(Scope.NEW, ["a", "b"], measured, 1, true);
     expect([set.per, set.level, set.channels["a"]]).toEqual([2e-4, 1, { per: 1, at: 1 }]);
     // A period measured a hair over gives the same.
@@ -30,7 +30,6 @@ describe("a scope", () => {
         [0, 60],
       ],
       period: 7,
-      reaches: [],
       settled: true,
     } as const;
     const added = Scope.auto(set, ["a", "c"], later, 1, false);
@@ -98,7 +97,18 @@ describe("a scope", () => {
       ({ kind: "samples", x: new Float64Array(y.length), y: new Float64Array(y) }) as const;
     const shown = (y: number[]) => ({ trace: samples(y), scale, unit: "V" });
     expect(Scope.beyond([shown([-4, 4])])).toBeUndefined();
-    expect(Scope.beyond([shown([0, 6]), shown([-48, 5])])).toBe("peaks to -48 V below the screen");
+    // Every channel says what it has on each side, and a screen still ending before the first row has none of it.
+    expect(
+      Scope.beyond([
+        { ...shown([0, 6]), name: "a" },
+        { ...shown([-48, 5]), name: "b" },
+      ]),
+    ).toBe("a peaks to 6 V above; b peaks to 5 V above and to -48 V below the screen");
+    // A rest that is zero but for the solver's rounding is written as zero.
+    const rest = { ...shown([2, 3]), scale: { per: 1, at: 5 }, reach: [-2e-8, 3] as const };
+    expect(Scope.beyond([rest])).toBe("peaks to 0 V below the screen");
+    const early = Scope.said({ from: -0.03, to: -0.02 }, {}, { first: 0, filling: true });
+    expect(early).toBe("Filling this screen: 0 s of 10 ms so far.");
     // A peak auto-set left out is said though the screen in front has none of it, and rounding is none.
     expect(Scope.beyond([{ ...shown([0, 1]), reach: [0, 48] }])).toBe("peaks to 48 V above the screen");
     expect(Scope.beyond([{ trace: samples([5 + 1e-14]), scale: { per: 1e-15, at: 5 }, unit: "V" }])).toBeUndefined();

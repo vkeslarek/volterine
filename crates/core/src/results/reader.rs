@@ -459,6 +459,19 @@ impl ResultReader {
         }
     }
 
+    /// The least and the greatest of each column over the rows the result holds now, `NaN` for one with no number: of a
+    /// run that drops its oldest rows, of those it keeps. Read from the extents of the blocks of rows, which are written
+    /// as the rows come, so that the look costs no more for a long run.
+    pub fn reach(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
+        self.with(query, |store| {
+            let mut answer = Vec::with_capacity(query.columns.len() * 2);
+            for column in &query.columns {
+                answer.extend(store.extent(*column)?.unwrap_or([f64::NAN; 2]));
+            }
+            Ok(answer)
+        })
+    }
+
     /// Where the columns spend the scale, as [`ResultStore::spread`] gives it. The columns are read while the stores are
     /// free for others.
     pub fn spread(&self, query: &ColumnQuery) -> Result<Vec<f64>, Refusal> {
