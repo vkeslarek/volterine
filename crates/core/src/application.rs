@@ -24,7 +24,7 @@ use crate::host::open_files::OpenFiles;
 use crate::installation::{About, Folder};
 use crate::issue::Issue;
 use crate::loops::Loops;
-use crate::menu_entry::MenuEntry;
+use crate::menu_entry::{MenuEntry, MenuState};
 use crate::model_readings::{ModelReadings, ValuesState};
 use crate::netlist::{NaturalOrder, Netlist};
 use crate::places::Places;
@@ -353,7 +353,7 @@ impl Application {
             "compilers" => Application::answer(&self.compilers.choosable()),
             "list_folders" => self.list_folders(arguments.directory),
             "settings" => self.kept_settings(),
-            "menu" => Application::answer(&self.menu()?.state()?),
+            "menu" => Application::answer(&MenuState::of(self.menu_entry()?.as_ref())?),
             "add_to_menu" => self.menu()?.add().map(|()| json!({})),
             "remove_from_menu" => self.menu()?.remove().map(|()| json!({})),
             "decline_menu" => self.menu()?.answer().map(|()| json!({})),
@@ -854,10 +854,10 @@ impl Application {
     /// The menu entry of this person for this installation.
     fn menu(&self) -> Result<MenuEntry, Refusal> {
         let entry = self.menu_entry()?;
-        entry.ok_or_else(|| Refusal::new("no home folder: there is no menu entry"))
+        entry.ok_or_else(|| Refusal::new("a menu entry is not offered on this system"))
     }
 
-    /// The same, none where the person has no home folder.
+    /// The same, none on a system that offers none.
     fn menu_entry(&self) -> Result<Option<MenuEntry>, Refusal> {
         let program = std::env::current_exe().map_err(|error| Refusal::new(error.to_string()))?;
         let package = Places::package(|name| std::env::var_os(name), &program);

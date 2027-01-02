@@ -163,6 +163,15 @@ fn a_crash_leaves_a_report_without_the_home_folder_and_ten_are_kept() {
 }
 
 #[test]
+fn a_system_without_the_menu_of_linux_is_offered_no_entry_and_told_no_fault() {
+    for system in [System::Windows, System::MacOs] {
+        let places = Places::of(system, |name| Some(format!("/h/{name}").into()));
+        assert!(MenuEntry::of(&places, None).is_none(), "{system:?}");
+    }
+    assert_eq!(MenuState::of(None).expect("no fault"), MenuState::default());
+}
+
+#[test]
 fn the_menu_entry_is_offered_written_repaired_and_removed() {
     let home = tempfile::tempdir().expect("a folder");
     let places = Places::of(System::Linux, |name| (name == "HOME").then(|| home.path().into()));
