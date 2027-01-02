@@ -17,6 +17,15 @@ import type { ResultSummary } from "./ResultAnswers";
 const MEASURED = 1e-2;
 /** The share of a level under which what moves is the solver's rounding. */
 const ROUNDING = 1e-9;
+/**
+ * The seconds of the clock a screen must take to fill for the automatic mode to roll, and under which it stops: apart,
+ * so that a pace that moves does not make the screen go to and fro.
+ */
+const ROLL = { over: 2, under: 1 } as const;
+/** The seconds of the clock the newest rows may be off a screen that a trigger holds. */
+const LATE = 1;
+/** The share of all a signal reached under which what it moves of late is the tail of something, and nothing to frame. */
+const TAIL = 1e-4;
 
 /** The divisions across and up. */
 export const DIVISIONS = { across: 10, up: 8 } as const;
@@ -56,6 +65,8 @@ export interface Screen {
   readonly to: number;
   /** The instant the trigger fired; absent when none did. */
   readonly fired?: number | undefined;
+  /** Where the times are counted from on a screen still filling: its left edge. */
+  readonly since?: number | undefined;
 }
 
 /** What is known of the last rows: see the core's auto-set. */
@@ -64,6 +75,20 @@ export interface Measured {
   readonly period: number | undefined;
   /** Whether the signals were settled when measured. */
   readonly settled: boolean;
+  /** How long the run has gone, when nothing repeats: the whole of it is then what there is to see. */
+  readonly ran?: number | undefined;
+}
+
+/** What a look at a run that goes is made with. */
+export interface Looking {
+  /** The first instant the run keeps, and the last it reached. */
+  readonly first: number;
+  readonly last: number;
+  /** Simulated seconds in a second of the clock; none while it is not measured. */
+  readonly pace: number | undefined;
+  readonly rolling: boolean;
+  /** Armed for a single shot. */
+  readonly single: boolean;
 }
 
 /** One analog channel as the screen has it: its rows or their peaks, its scale and its unit. */
@@ -174,10 +199,49 @@ export class Scope {
     }
   }
 
-  /** The screen around the trigger, or the last ten divisions when none fired. */
-  public static screen(per: number, last: number, fired: number | undefined): Screen {
-    const half = (per * DIVISIONS.across) / 2;
-    return fired === undefined ? { from: last - 2 * half, to: last } : { from: fired - half, to: fired + half, fired };
+  /**
+   * Whether the automatic mode rolls at `per` seconds a division and `pace` simulated seconds a second, `rolled` being
+   * what it did before at this time a division: a screen that takes long to fill has its newest row at its right edge,
+   * with no trigger looked for.
+   */
+  public static rolls(per: number, pace: number | undefined, rolled: boolean): boolean {
+    if (pace === undefined) {
+      return rolled;
+    }
+    const fills = (per * DIVISIONS.across) / pace;
+    return fills > ROLL.over || (rolled && fills >= ROLL.under);
+  }
+
+  /**
+   * The screen of one look, `find` giving the latest crossing at or before a place. In the automatic mode the newest row
+   * is never off it for longer than about a second of the clock, unless a newer crossing keeps being shown.
+   */
+  public static async look(
+    per: number,
+    looking: Looking,
+    find: (before: number, since: number) => Promise<number | undefined>,
+  ): Promise<Screen> {
+    const { first, last, pace, rolling, single } = looking;
+    const following = Scope.screen(per, first, last, undefined);
+    if (rolling && !single) {
+      return following;
+    }
+    const held = Scope.screen(per, first, last, await Scope.fired(per, last, single, find));
+    const late = !single && pace !== undefined && last - held.to > pace * LATE;
+    return late ? following : held;
+  }
+
+  /**
+   * The screen around the trigger, or the last ten divisions when none fired. None starts before the first row: a run
+   * shorter than the screen is drawn from its left edge until it fills it.
+   */
+  public static screen(per: number, first: number, last: number, fired: number | undefined): Screen {
+    const wide = per * DIVISIONS.across;
+    if (fired !== undefined) {
+      const from = Math.max(fired - wide / 2, first);
+      return { from, to: from + wide, fired };
+    }
+    return last - first < wide ? { from: first, to: first + wide, since: first } : { from: last - wide, to: last };
   }
 
   /** A held screen moved by `by` seconds, staying within what is kept. */
@@ -224,7 +288,8 @@ export class Scope {
     const span = measured.spans[Math.max(0, keys.indexOf(settings.source ?? ""))];
     // A period is measured from rows, a little off either way: one a hair over a step's is not given the next step.
     const two = measured.period === undefined ? undefined : 2 * measured.period * (1 - MEASURED);
-    const fitted = two === undefined ? settings.per : Scope.step(two / DIVISIONS.across);
+    const all = measured.ran === undefined ? settings.per : Scope.step(measured.ran / DIVISIONS.across);
+    const fitted = two === undefined ? all : Scope.step(two / DIVISIONS.across);
     const per = fitted === undefined ? undefined : Math.min(fitted, most);
     const level = span === undefined ? settings.level : (span[0] + span[1]) / 2;
     return { ...settings, per, channels, level };
@@ -233,7 +298,29 @@ export class Scope {
   /** The first scale of a scope: everything set by itself but the time a division, when the person chose one before. */
   public static first(settings: ScopeSettings, keys: readonly string[], measured: Measured, most: number) {
     const set = Scope.auto(settings, keys, measured, most, true);
-    return { ...set, per: settings.per ?? set.per };
+    // A run that has only begun says nothing of the time a division it will want.
+    return { ...set, per: settings.per ?? (measured.ran === undefined ? set.per : undefined) };
+  }
+
+  /**
+   * What auto-set frames: where nothing repeats, as in a start-up that settles, all that each channel reached over the
+   * `ran` seconds the run keeps, not where it rests of late. `source` is the place of the trigger's channel.
+   */
+  public static whole(
+    measured: Measured,
+    reaches: readonly (readonly [number, number] | undefined)[],
+    source: number,
+    ran: number,
+  ): Measured {
+    const [least, greatest] = measured.spans[source] ?? [0, 0];
+    const [low, high] = reaches[source] ?? [least, greatest];
+    // A period found in what is left of a ringing, or in the solver's rounding, is none.
+    const moves = greatest - least > Math.max(TAIL * (high - low), ROUNDING * Math.max(1, Math.abs(greatest)));
+    if (measured.period !== undefined && moves) {
+      return measured;
+    }
+    const spans = measured.spans.map((span, place) => reaches[place] ?? span);
+    return { ...measured, period: undefined, spans, ran };
   }
 
   /**
@@ -251,11 +338,11 @@ export class Scope {
   }
 
   /**
-   * What is said of what is off the screen: of each channel, what lies above it and below it in the rows on the screen
-   * and in all that the run keeps, at the scale the channel has now; nothing when all of it is on the screen.
+   * What is said of what is off the screen, a short line for each channel that has some: what lies above it and below it
+   * in the rows on the screen and in all that the run keeps, at the scale the channel has now.
    */
-  public static beyond(shown: readonly Shown[]): string | undefined {
-    const told = shown.flatMap(({ trace, scale, unit, name, reach }) => {
+  public static beyond(shown: readonly Shown[]): string[] {
+    return shown.flatMap(({ trace, scale, unit, name, reach }) => {
       const [lows, highs] = trace.kind === "samples" ? [trace.y, trace.y] : [trace.least, trace.greatest];
       const least = lows.reduce((low, value) => (value < low ? value : low), reach?.[0] ?? Infinity);
       const greatest = highs.reduce((high, value) => (value > high ? value : high), reach?.[1] ?? -Infinity);
@@ -263,35 +350,33 @@ export class Scope {
       const bottom = Scope.value(scale, DIVISIONS.up);
       const sides = (
         [
-          [(greatest - top) / scale.per, greatest, "above"],
-          [(bottom - least) / scale.per, least, "below"],
+          [(greatest - top) / scale.per, greatest, "↑"],
+          [(bottom - least) / scale.per, least, "↓"],
         ] as const
       ).flatMap(([past, peak, side]) => {
         // In divisions past the edge: a hair over is a line on the edge, and the solver's rounding is no peak.
         const off = past > 0.1 && past * scale.per > ROUNDING * Math.max(1, Math.abs(peak));
         // A low level of nothing but rounding is written as nothing.
         const told = Math.abs(peak) > ROUNDING * 1e3 * Math.max(Math.abs(least), Math.abs(greatest)) ? peak : 0;
-        return off ? [`to ${Quantity.written(told, unit, 3)} ${side}`] : [];
+        return off ? [`${side} ${Quantity.written(told, unit, 3)}`] : [];
       });
-      const whose = name === undefined ? "" : `${name} `;
-      return sides.length === 0 ? [] : [`${whose}peaks ${sides.join(" and ")}`];
+      return sides.length === 0 ? [] : [`${name ?? "peaks"} ${sides.join(" ")}`];
     });
-    return told.length === 0 ? undefined : `${told.join("; ")} the screen`;
   }
 
   /**
    * What a screen says of its trigger and of rows the run no longer has, or has as the peaks of what came. `longer` is
-   * said of a screen slower than what a run keeps by itself: the first instant there is, and whether rows still come to a
-   * screen that follows them.
+   * said of a screen slower than what a run keeps by itself: the instants there are, and whether rows still come to a
+   * screen that follows them. A screen that is `rolling` says so.
    */
   public static said(
     screen: Screen,
     kept: Pick<ResultSummary, "keptFrom" | "peaks">,
-    longer?: { first: number; filling: boolean },
+    longer?: { first: number; last: number; filling: boolean },
+    rolling = false,
   ): string {
-    if (longer?.filling === true && screen.from < longer.first) {
-      // A screen looked at before the time base changed may end before the first row: it has none of them yet.
-      const filled = Math.max(0, screen.to - longer.first);
+    const filled = longer === undefined ? 0 : longer.last - longer.first;
+    if (!rolling && longer?.filling === true && filled < screen.to - screen.from) {
       const [has, of] = [filled, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
       return `Filling this screen: ${has ?? ""} of ${of ?? ""} so far.`;
     }
@@ -299,7 +384,8 @@ export class Scope {
     if (keptFrom !== undefined && screen.from < keptFrom) {
       return `These rows are no longer kept: the run keeps from ${Quantity.written(keptFrom, "s")}.`;
     }
-    const trigger = screen.fired === undefined ? "no trigger" : "triggered";
+    const following = rolling ? "rolling" : "no trigger";
+    const trigger = screen.fired === undefined ? following : "triggered";
     const among = peaks !== undefined && screen.to > peaks.from && (peaks.to === undefined || screen.from < peaks.to);
     return among ? `${trigger}, peaks kept` : trigger;
   }
@@ -317,7 +403,7 @@ export class Scope {
     const wide = screen.to - screen.from;
     const every = (wide * 2) / DIVISIONS.across;
     const times = Array.from({ length: DIVISIONS.across / 2 + 1 }, (_, place) => {
-      const from = screen.from + every * place - (screen.fired ?? screen.to);
+      const from = screen.from + every * place - (screen.fired ?? screen.since ?? screen.to);
       return Math.abs(from) < wide / 1000 ? 0 : from;
     });
     return Scope.labels(times, every, "s");

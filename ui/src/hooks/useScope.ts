@@ -16,6 +16,8 @@ export interface Picture {
   readonly run: string;
   readonly last: number;
   readonly screen: Screen;
+  /** Whether the automatic mode rolls, the screen being too slow to wait for a trigger. */
+  readonly rolling: boolean;
   readonly traces: ReadonlyMap<string, Trace>;
 }
 
@@ -82,7 +84,10 @@ export function useAutoSet(
       const columns = ordered.map((each) => each.signal.column);
       // A slow screen measures as much of what came as it shows twice.
       const since = Scope.since(summary.reach, Math.max(stretch, 2 * per));
-      const measured = await studio.results.auto(directory, summary, columns, since);
+      const answer = await studio.results.auto(directory, summary, columns, since);
+      const reaches = await studio.results.reach(directory, summary, columns);
+      const [started = 0, reached = 0] = summary.reach ?? [];
+      const measured = Scope.whole(answer, reaches, 0, reached - (summary.keptFrom ?? started));
       const keys = ordered.map((each) => each.key);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
@@ -187,6 +192,9 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
   const analog = channels.filter((each) => !each.digital);
   const column = (analog.find((each) => each.key === settings.source) ?? analog[0])?.signal.column;
   const run = summary?.run;
+  const pace = useView((state) => States.run(state, directory)?.status?.reached);
+  /** Whether the automatic mode rolled at the last look, at its time a division. */
+  const roll = useRef({ per, rolling: false });
   // A screen that is held is not looked at again for the rows that come.
   const reached = held === undefined ? summary?.reach?.[1] : undefined;
   const latest = useRef(view);
@@ -203,14 +211,21 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
       return;
     }
     const turn = (asked.current += 1);
-    const last = read.reach[1];
+    const [started, last] = read.reach;
+    const first = read.keptFrom ?? started;
+    const rolled = roll.current.per === per && roll.current.rolling;
+    const rolling = !single && held === undefined && Scope.rolls(per, pace, rolled);
+    if (held === undefined) {
+      roll.current = { per, rolling };
+    }
     const look = async () => {
       let screen = held;
       if (screen === undefined) {
         const find = (before: number, since: number) =>
           studio.results.trigger(directory, read, { column: column ?? 0, level, slope, before, since });
-        const fired = column === undefined ? undefined : await Scope.fired(per, last, single, find);
-        screen = Scope.screen(per, last, fired);
+        const looking = { first, last, pace, rolling, single };
+        screen =
+          column === undefined ? Scope.screen(per, first, last, undefined) : await Scope.look(per, looking, find);
       }
       const wanted = now.channels.map((each) => each.signal.column);
       const traces = await studio.results.traces(directory, read, wanted, screen, Math.round(width));
@@ -223,7 +238,7 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
             return trace === undefined ? [] : [[each.key, trace] as const];
           }),
         );
-        setPicture({ run: read.run, last, screen, traces: found });
+        setPicture({ run: read.run, last, screen, rolling, traces: found });
         if (single && held === undefined && screen.fired !== undefined) {
           studio.results.instrument.set((old) => ({ ...old, single: false }));
           studio.results.instrument.hold(screen);
@@ -235,7 +250,7 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
     look().catch(() => {
       setPicture((old) => (old === undefined ? old : { ...old, last }));
     });
-  }, [studio, directory, run, reached, columns, column, per, held, level, slope, single, width]);
+  }, [studio, directory, run, reached, columns, column, per, held, level, slope, single, width, pace]);
   // The picture of the live run before is none of this one.
   return picture?.run === run ? picture : undefined;
 }

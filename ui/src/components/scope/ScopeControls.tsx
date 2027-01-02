@@ -8,28 +8,39 @@ import { PaceChoice } from "./PaceChoice";
 import { ScopeLine } from "./ScopeLine";
 import { ScopeSteps } from "./ScopeSteps";
 
+/** Why a rolling screen has no trigger. */
+const ROLLING = "This screen takes seconds to fill: the newest is kept at its right edge. Single waits for a trigger.";
+
 /** Time, auto-set, hold and the trigger. */
 export function ScopeControls(props: {
   view: ScopeView;
   screen: Screen | undefined;
-  /** What is said of peaks off the screen. */
-  beyond: string | undefined;
+  /** Whether the screen rolls. */
+  rolling: boolean;
+  /** What is said of peaks off the screen, a line for each channel. */
+  beyond: readonly string[];
+  /** The channels the lines are of at most, whose room is kept. */
+  channels: number;
   /** Whether the run ended and its last rows are on the screen. */
   still: boolean;
   auto: () => Promise<void>;
   retime: (direction: 1 | -1) => void;
   pan: (divisions: number) => void;
 }) {
-  const { view, screen, beyond, still, auto, retime, pan } = props;
+  const { view, screen, rolling, beyond, channels, still, auto, retime, pan } = props;
   const studio = useStudio();
   const { instrument } = studio.results;
   const { settings, per, held, summary } = view;
   // A screen slower than what the run keeps by itself fills as the run goes on.
   const longer =
     per > Scope.within(view.stretch)
-      ? { first: summary?.reach?.[0] ?? 0, filling: held === undefined && summary?.state === "running" }
+      ? {
+          first: summary?.reach?.[0] ?? 0,
+          last: summary?.reach?.[1] ?? 0,
+          filling: held === undefined && summary?.state === "running",
+        }
       : undefined;
-  const said = screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer);
+  const said = screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer, rolling);
   return (
     <>
       <ScopeLine label="Time">
@@ -98,12 +109,19 @@ export function ScopeControls(props: {
             </option>
           ))}
         </select>
-        <span className="scope-said mono" role="status" title={said}>
+        <span className="scope-said mono" role="status" title={rolling ? ROLLING : said}>
           {said}
         </span>
         {/* Its own room: what is off the screen is said whatever the trigger says. */}
-        <span className="scope-peaks mono" role="status" title={beyond}>
-          {beyond}
+        <span
+          className="scope-peaks mono"
+          role="status"
+          title="What is off the screen: ↑ above it, ↓ below it"
+          style={{ minHeight: `${String(Math.max(1, channels) * 1.4)}em` }}
+        >
+          {beyond.map((line, place) => (
+            <span key={place}>{line}</span>
+          ))}
         </span>
       </ScopeLine>
       <PaceChoice />

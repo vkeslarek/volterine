@@ -20,15 +20,20 @@ What changes for the person using Volterine, version by version, the newest firs
 
 ### Fixed
 
-- The scope lets go of an old trigger: when the signal stops crossing the level, the screen follows it again and says
-  "no trigger". A crossing is held for two screens, and longer, up to some ten screens, for a signal whose crossings
-  come further apart. Armed for a single shot, nothing is let go.
+- The scope follows a slow run. A screen that takes more than about two seconds of your time to fill, at the pace the
+  run goes, **rolls**: the newest row is at its right edge and the line says "rolling"; Single still waits for a
+  trigger. On a faster screen the trigger works as before, and lets go when the newest rows have been off the screen
+  for about a second, or, as a signal's crossings stop, after two screens (longer, up to some ten, for crossings that
+  come further apart). No screen begins before the run did: a short run is drawn from the left edge until it fills it.
+- Auto-set on a run where nothing repeats, as a start-up that settles, frames all that the run keeps: its time a
+  division and its scale are those of the start-up, not of the rest it came to.
 - Auto-set with large peaks: the scale is chosen from where a signal spends its time, so a peak that does not repeat
   no longer flattens it, while one that comes back at a regular period is framed as part of the signal; the time a
   division comes from the median period; and a signal that had not settled is measured once more, unless you changed a
   scale meanwhile.
-- The scope says on a line of its own what each channel has above or below the screen, on the rows it shows and all
-  the run still keeps, whether auto-set or you chose the scale, and stops saying it once that is no longer so.
+- The scope says, on a short line for each channel, what it has above (↑) or below (↓) the screen, on the rows it shows
+  and all the run still keeps, whether auto-set or you chose the scale, and stops saying it once that is no longer so.
+- A channel's name is read whole.
 - The trigger line of the scope keeps its height, so a long message no longer moves the controls under it.
 - A fast run watching a level no longer stops by itself after two seconds of circuit time.
 - On Windows, creating a project no longer shows a red line about a missing menu entry.

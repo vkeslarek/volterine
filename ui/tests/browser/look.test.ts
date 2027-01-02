@@ -269,7 +269,7 @@ describe("the look of the interface", () => {
     for (let turn = 0; turn < 20 && (await per.innerText()) !== "1 s/div"; turn += 1) {
       await more.click();
     }
-    await expect.poll(() => panel.locator(".scope-said").innerText()).toContain("Filling this screen");
+    await expect.poll(() => panel.locator(".scope-said").innerText()).toContain("rolling");
     expect(await under()).toBe(stood);
     await bench.page.getByRole("button", { name: "Stop", exact: true }).click();
   });

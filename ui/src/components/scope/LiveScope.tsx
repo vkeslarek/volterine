@@ -110,7 +110,9 @@ export function LiveScope(props: { tab: Drawn }) {
         <ScopeControls
           view={view}
           screen={picture?.screen}
+          rolling={picture?.rolling ?? false}
           beyond={beyond}
+          channels={analog.length}
           still={still}
           auto={auto}
           retime={retime}

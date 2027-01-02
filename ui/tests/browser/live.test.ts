@@ -158,14 +158,39 @@ describe("a fast run", () => {
     expect(await Live.from()).toBe(held);
     await Live.press("Follow");
     await expect.poll(() => Live.from()).toBeGreaterThan(held);
-    // A screen far slower than the run keeps by itself fills as the run goes on, and says so.
+    // A screen that takes long to fill is not waited on: it rolls.
     const per = bench.results.getByText("/div").first();
     for (let turn = 0; turn < 20 && (await per.innerText()) !== "1 s/div"; turn += 1) {
       await Live.press("more time per division");
     }
     await expect.poll(async () => (await Live.shape())[0]).toBe(10);
     const said = bench.results.locator(".scope-said");
-    await expect.poll(() => said.innerText()).toMatch(/^Filling this screen: .* of 10 s so far\.$/);
+    await expect.poll(() => said.innerText()).toMatch(/^rolling/);
+    await Live.top("Stop").click();
+    await Live.top("Live").waitFor();
+  });
+
+  it("rolls a slow sweep: the newest row at the right edge, which moves on as the run goes", async () => {
+    await Live.begun("rolls");
+    // Two milliseconds of screen at 100 µs of circuit time a second: twenty seconds to fill.
+    await bench.results.getByRole("combobox", { name: "Pace", exact: true }).selectOption("0.0001");
+    const said = bench.results.locator(".scope-said");
+    await expect.poll(() => said.innerText(), { timeout: 30_000 }).toBe("rolling");
+    const right = async () => Number(await Live.screen().getAttribute("data-to"));
+    for (let turn = 0; turn < 2; turn += 1) {
+      const before = await right();
+      await expect.poll(right).toBeGreaterThan(before);
+    }
+    // One drags to what was before, and one click follows again.
+    const box = await Live.screen().boundingBox();
+    const middle = (box?.y ?? 0) + (box?.height ?? 0) / 4;
+    await bench.page.mouse.move((box?.x ?? 0) + 100, middle);
+    await bench.page.mouse.down();
+    await bench.page.mouse.move((box?.x ?? 0) + 300, middle);
+    await bench.page.mouse.up();
+    await bench.results.getByRole("button", { name: "Follow", exact: true }).click();
+    const followed = await right();
+    await expect.poll(right).toBeGreaterThan(followed);
     await Live.top("Stop").click();
     await Live.top("Live").waitFor();
   });

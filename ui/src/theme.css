@@ -3516,9 +3516,9 @@ rect.mark.terminal {
 
 /* What is off the screen, under what the trigger says, with room of its own. */
 .scope-peaks {
+  display: flex;
   flex-basis: 100%;
-  height: calc(2 * 1.4em);
-  overflow-y: auto;
+  flex-direction: column;
   line-height: 1.4;
 }
 
@@ -3531,14 +3531,16 @@ rect.mark.terminal {
 }
 
 .scope-channel {
+  flex-wrap: wrap;
   border-left: 3px solid;
   padding-left: var(--s1);
   white-space: nowrap;
 }
 
+/* A name is read whole: what does not fit beside it goes under it. */
 .scope-name {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;

@@ -45,10 +45,10 @@ describe("a scope", () => {
 
   it("shows ten divisions about its trigger, the last ten with none, and says what is gone", () => {
     expect(Scope.search(1, 100)).toEqual({ before: 95, since: -5 });
-    expect(Scope.screen(1, 100, 90)).toEqual({ from: 85, to: 95, fired: 90 });
-    expect(Scope.screen(1, 100, undefined)).toEqual({ from: 90, to: 100 });
+    expect(Scope.screen(1, 0, 100, 90)).toEqual({ from: 85, to: 95, fired: 90 });
+    expect(Scope.screen(1, 0, 100, undefined)).toEqual({ from: 90, to: 100 });
     expect(Scope.said({ from: 90, to: 100 }, {})).toBe("no trigger");
-    const longer = { first: 97, filling: true };
+    const longer = { first: 97, last: 100, filling: true };
     expect(Scope.said({ from: 90, to: 100 }, { keptFrom: 97 }, longer)).toBe(
       "Filling this screen: 3 s of 10 s so far.",
     );
@@ -96,26 +96,67 @@ describe("a scope", () => {
     const samples = (y: number[]) =>
       ({ kind: "samples", x: new Float64Array(y.length), y: new Float64Array(y) }) as const;
     const shown = (y: number[]) => ({ trace: samples(y), scale, unit: "V" });
-    expect(Scope.beyond([shown([-4, 4])])).toBeUndefined();
-    // Every channel says what it has on each side, and a screen still ending before the first row has none of it.
-    expect(
-      Scope.beyond([
-        { ...shown([0, 6]), name: "a" },
-        { ...shown([-48, 5]), name: "b" },
-      ]),
-    ).toBe("a peaks to 6 V above; b peaks to 5 V above and to -48 V below the screen");
+    expect(Scope.beyond([shown([-4, 4])])).toEqual([]);
+    // Every channel says what it has on each side, on a short line of its own.
+    const named = [
+      { ...shown([0, 6]), name: "a" },
+      { ...shown([-48, 5]), name: "b" },
+    ];
+    expect(Scope.beyond(named)).toEqual(["a ↑ 6 V", "b ↑ 5 V ↓ -48 V"]);
     // A rest that is zero but for the solver's rounding is written as zero.
     const rest = { ...shown([2, 3]), scale: { per: 1, at: 5 }, reach: [-2e-8, 3] as const };
-    expect(Scope.beyond([rest])).toBe("peaks to 0 V below the screen");
-    const early = Scope.said({ from: -0.03, to: -0.02 }, {}, { first: 0, filling: true });
-    expect(early).toBe("Filling this screen: 0 s of 10 ms so far.");
+    expect(Scope.beyond([rest])).toEqual(["peaks ↓ 0 V"]);
     // A peak auto-set left out is said though the screen in front has none of it, and rounding is none.
-    expect(Scope.beyond([{ ...shown([0, 1]), reach: [0, 48] }])).toBe("peaks to 48 V above the screen");
-    expect(Scope.beyond([{ trace: samples([5 + 1e-14]), scale: { per: 1e-15, at: 5 }, unit: "V" }])).toBeUndefined();
+    expect(Scope.beyond([{ ...shown([0, 1]), reach: [0, 48] }])).toEqual(["peaks ↑ 48 V"]);
+    expect(Scope.beyond([{ trace: samples([5 + 1e-14]), scale: { per: 1e-15, at: 5 }, unit: "V" }])).toEqual([]);
     const made = { ...Scope.NEW, per: 1e-3, channels: { a: scale } };
     expect(Scope.untouched(made, { ...made, single: true })).toBe(true);
     expect(Scope.untouched(made, { ...made, channels: { a: { per: 2, at: 0 } } })).toBe(false);
     // Later than all that came, and than a screen.
     expect([Scope.again(5, 1e-3, 1e-3), Scope.again(1e-3, 1e-3, 1)]).toEqual([10, 20.001]);
+  });
+
+  it("keeps the newest rows on the screen within a second of the clock, and rolls a slow sweep", async () => {
+    // A start-up crossing at 0 and nothing after: 200 ms a division, 12 ms of circuit time a second.
+    const crossing = (before: number) => Promise.resolve(before >= 0 ? 0 : undefined);
+    const look = (per: number, last: number, pace: number | undefined, single = false) => {
+      const rolling = !single && Scope.rolls(per, pace, false);
+      return Scope.look(per, { first: 0, last, pace, rolling, single }, crossing);
+    };
+    expect(await look(0.2, 1.128, 0.0122)).toEqual({ from: 0, to: 2, since: 0 });
+    expect(await look(0.2, 5, 0.0122)).toEqual({ from: 3, to: 5 });
+    // The run goes: whatever its pace and the screen, the newest row is on it or not long off it.
+    for (const pace of [1e-3, 0.0122, 0.1, 1, 10]) {
+      for (const per of [0.002, 0.02, 0.05, 0.2]) {
+        for (const last of [0.3, 1.2, 2.5, 30]) {
+          const screen = await look(per, last, pace);
+          expect((last - screen.to) / pace).toBeLessThanOrEqual(1);
+          expect(screen.from).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+    // A fast screen is triggered as ever, from no earlier than the first row; Single waits on a slow one.
+    expect(await look(0.02, 0.15, 0.2)).toEqual({ from: 0, to: 0.2, fired: 0 });
+    expect(await look(0.2, 5, 0.0122, true)).toEqual({ from: 0, to: 2, fired: 0 });
+    // Into the roll above two seconds a screen, out under one; a time a division anew decides anew.
+    expect([
+      Scope.rolls(0.1, 0.6, false),
+      Scope.rolls(0.1, 0.6, true),
+      Scope.rolls(0.1, 1.2, true),
+      Scope.rolls(0.1, 0.4, false),
+      Scope.rolls(0.1, undefined, true),
+    ]).toEqual([false, true, false, true, true]);
+    expect(Scope.said({ from: 0, to: 2 }, {}, { first: 0, last: 1, filling: true }, true)).toBe("rolling");
+  });
+
+  it("frames all of a run where nothing repeats, and says nothing of its time a division at its start", () => {
+    // An overshoot to 8 V that settles at 3.98 V: of late it rests, and has no period.
+    const late = { spans: [[3.98, 3.98]], period: undefined, settled: true } as const;
+    const measured = Scope.whole(late, [[0, 8]], 0, 1.1);
+    const set = Scope.auto(Scope.NEW, ["a"], measured, 100, true);
+    expect([set.per, set.channels["a"], set.level]).toEqual([0.2, { per: 2, at: 4 }, 4]);
+    expect(Scope.first(Scope.NEW, ["a"], measured, 100).per).toBeUndefined();
+    const sine = { spans: [[-1, 1]], period: 1e-3, settled: true } as const;
+    expect(Scope.whole(sine, [[-1, 1]], 0, 1.1)).toBe(sine);
   });
 });

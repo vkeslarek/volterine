@@ -128,7 +128,8 @@ permanent-magnet and induction motors are parts of the palette.
 
 **Live** starts the circuit and lets it run until **Stop**, as in the picture at the top. Click a wire and it is a
 channel of the scope. The scope has time and units a division, a trigger on either edge, **Auto-set**, **Hold** and
-**Single**, and logic in lanes under the curves. It runs as fast as the machine can, or at a pace you set.
+**Single**, and logic in lanes under the curves. It runs as fast as the machine can, or at a pace you set; where a
+screen would take seconds to fill, it rolls, with the newest at its right edge.
 
 ### Native code, and nothing to install
 
