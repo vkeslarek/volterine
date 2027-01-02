@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 const MOST_NETS: usize = 32;
 /// One-bit nets up to which a live run records every one for the sheet: each adds a row at each of its changes.
 const MOST_LEVELS: usize = 64;
+/// Nets up to which a live run records every voltage for the sheet: each is a number in every row.
+const MOST_VOLTAGES: usize = 256;
+/// Parts of one current up to which a live run records every current for the sheet.
+const MOST_CURRENTS: usize = 128;
 
 /// Params by name, each with its value as typed.
 pub type Params = IndexMap<String, String>;
@@ -67,6 +71,16 @@ impl Design {
     /// Whether this run, of a design with `levels` nets of one bit, records them all to show their levels.
     pub fn follows_levels(&self, levels: usize) -> bool {
         self.run.transient.live && levels <= MOST_LEVELS
+    }
+
+    /// Whether this run, of a design with `nets` nets, records all their voltages to show them on the sheet.
+    pub fn follows_voltages(&self, nets: usize) -> bool {
+        self.run.transient.live && nets <= MOST_VOLTAGES
+    }
+
+    /// Whether this run, of a design with `parts` parts of one current, records them to show them on the sheet.
+    pub fn follows_currents(&self, parts: usize) -> bool {
+        self.run.transient.live && parts <= MOST_CURRENTS
     }
 
     /// The component named `name`.

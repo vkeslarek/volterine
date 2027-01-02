@@ -789,7 +789,7 @@ fn a_fast_run_watching_a_level_goes_on_past_the_second_second() {
 }
 
 #[test]
-fn a_live_run_records_the_wires_of_one_bit_though_only_the_probes_are_asked() {
+fn a_live_run_records_what_the_sheet_shows_though_only_the_probes_are_asked() {
     let folder = tempfile::tempdir().expect("a folder");
     let application = Bench::application();
     let mut design = Sheet::fast();
@@ -811,7 +811,10 @@ fn a_live_run_records_the_wires_of_one_bit_though_only_the_probes_are_asked() {
     Bench::call(application, "stop_job", job.clone());
     Held::until(&job, |answer| answer["state"] == "cancelled");
     let signals = live["signals"].as_array().expect("signals");
-    let mut levels: Vec<&str> = signals.iter().filter_map(|each| each["name"].as_str()).collect();
-    levels.sort_unstable();
-    assert_eq!((levels, &live["stale"]), (vec!["ck"], &json!(false)), "{live}");
+    let mut shown: Vec<&str> = signals.iter().filter_map(|each| each["name"].as_str()).collect();
+    shown.sort_unstable();
+    let sheet = [
+        "a", "ck", "i(C1)", "i(D1)", "i(R1)", "i(R2)", "i(R3)", "i(V1)", "k", "src", "y",
+    ];
+    assert_eq!((shown, &live["stale"]), (sheet.to_vec(), &json!(false)), "{live}");
 }

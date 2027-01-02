@@ -1,6 +1,6 @@
 //! What the run of a design asks of Piperine, and what is to be made of its rows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::analysis::request::AnalysisRequest;
 use crate::catalog::Catalog;
@@ -463,6 +463,9 @@ impl RunPlan {
             let probed: Vec<PrintSignal> = probed.cloned().collect();
             asked.extend(probed);
         }
+        if analysis == Analysis::Transient {
+            RunPlan::of_the_moment(design, catalog, source, &mut asked);
+        }
         let without = |signal: &PrintSignal| analysis == Analysis::Ac && signal.no_small_signal.is_some();
         let (held, mut signals): (Vec<PrintSignal>, Vec<PrintSignal>) = asked.into_iter().partition(without);
         if signals.is_empty() && !held.is_empty() {
@@ -470,6 +473,41 @@ impl RunPlan {
             signals.extend(source.net_signals.iter().filter(|net| !without(net)).cloned());
         }
         (signals, held)
+    }
+
+    /// Adds what a live run records beside what is asked, for the sheet to show the values of the moment: the voltage
+    /// of every analog net, and the current into every part that has one current, each up to so many.
+    fn of_the_moment(design: &Design, catalog: &Catalog, source: &GeneratedSource, asked: &mut Vec<PrintSignal>) {
+        if design.follows_voltages(source.net_signals.len()) {
+            let held: HashSet<String> = asked.iter().map(|each| each.signal.clone()).collect();
+            let analog = source.net_signals.iter().filter(|net| net.bits.is_none());
+            asked.extend(analog.filter(|net| !held.contains(&net.signal)).cloned());
+        }
+        let netlist = Netlist::of(design, catalog);
+        let parts = design
+            .components
+            .iter()
+            .filter(|part| netlist.has_one_current(part, catalog));
+        let parts: Vec<_> = parts.collect();
+        if !design.follows_currents(parts.len()) {
+            return;
+        }
+        asked.extend(parts.into_iter().filter_map(|part| {
+            let terminal = Netlist::terminals(part, catalog).into_iter().next()?;
+            let signal = format!("i({})", part.name);
+            Some(PrintSignal {
+                label: signal.clone(),
+                signal,
+                unit: "A".to_string(),
+                kind: SignalKind::Current,
+                terminals: vec![terminal.id],
+                probe: None,
+                changes: None,
+                states: Vec::new(),
+                bits: None,
+                no_small_signal: None,
+            })
+        }));
     }
 
     /// The scale of the rows of `analysis`.
