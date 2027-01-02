@@ -261,6 +261,16 @@ describe("the look of the interface", () => {
         .evaluate((each) => getComputedStyle(each).stroke);
     const border = await bench.results.locator(".scope-screen").evaluate((each) => getComputedStyle(each).borderColor);
     expect(await stroke(".grid")).toBe(border);
+    // A long message moves no row under the trigger's.
+    const under = async () => (await labels.last().boundingBox())?.y;
+    const stood = await under();
+    const more = panel.getByRole("button", { name: "more time per division" });
+    const per = panel.getByText("/div").first();
+    for (let turn = 0; turn < 20 && (await per.innerText()) !== "1 s/div"; turn += 1) {
+      await more.click();
+    }
+    await expect.poll(() => panel.locator(".scope-said").innerText()).toContain("Filling this screen");
+    expect(await under()).toBe(stood);
     await bench.page.getByRole("button", { name: "Stop", exact: true }).click();
   });
 });

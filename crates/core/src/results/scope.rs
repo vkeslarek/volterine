@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::host::positioned_read::PositionedRead;
 use crate::refusal::Refusal;
 use crate::results::ResultFolder;
+use crate::results::framing::Framing;
 use crate::results::reader::ResultReader;
 
 /// The rows read at a time.
@@ -78,10 +79,13 @@ pub struct AutoQuery {
 /// What the last rows hold.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Auto {
-    /// The least and the greatest of each column; none for one with no finite value there.
+    /// The least and the greatest of each column to be on the screen, a rare peak left out; none for a column with no
+    /// finite value there.
     pub spans: Vec<Option<[f64; 2]>>,
-    /// The mean time between two rises of the first column through its middle; none where it rose less than twice.
+    /// The median time between two rises of the first column through its middle; none where it rose less than twice.
     pub period: Option<f64>,
+    /// Whether the signals had settled: the two halves of the time measured are framed alike.
+    pub settled: bool,
 }
 
 /// A column of numbers read at any place.
@@ -218,29 +222,31 @@ impl ResultReader {
         let grain = peaks.map_or(0.0, |peaks| peaks.grain);
         let files = Columns::open(&folder, &query.columns)?;
         let first = files.past(query.since)?.max(files.rows.saturating_sub(AUTO_ROWS));
+        let places = files.scale.read(first, files.rows)?;
         let mut spans = Vec::new();
         let mut period = None;
+        let mut settled = true;
         for (number, column) in files.values.iter().enumerate() {
             let values = column.read(first, files.rows)?;
-            let finite = values.iter().copied().filter(|value| value.is_finite());
-            let span = finite.fold(None, |span: Option<[f64; 2]>, value| {
-                let [least, greatest] = span.unwrap_or([value, value]);
-                Some([least.min(value), greatest.max(value)])
-            });
-            spans.push(span);
+            let framing = Framing::of(&places, &values);
+            spans.push(framing.map(|framing| framing.span));
+            settled &= framing.is_none_or(|framing| framing.settled);
             if number == 0
-                && let Some([least, greatest]) = span
+                && let Some(Framing {
+                    span: [least, greatest],
+                    ..
+                }) = framing
                 && greatest > least
             {
-                let places = files.scale.read(first, files.rows)?;
                 period = ResultReader::period(&places, &values, [least, greatest]);
             }
         }
         let period = period.filter(|period| *period > PEAKS_TO_A_PERIOD * grain);
-        Ok(Auto { spans, period })
+        Ok(Auto { spans, period, settled })
     }
 
-    /// The mean time between the rises of `values` through the middle of their span.
+    /// The median time between the rises of `values` through the middle of their span, which one spike or one crossing
+    /// missed does not move.
     fn period(places: &[f64], values: &[f64], [least, greatest]: [f64; 2]) -> Option<f64> {
         let middle = f64::midpoint(least, greatest);
         let under = middle - (greatest - least) * HYSTERESIS;
@@ -262,8 +268,15 @@ impl ResultReader {
                 });
             }
         }
-        let (first, last) = (rises.first()?, rises.last()?);
-        let gaps = u32::try_from(rises.len() - 1).ok().filter(|gaps| *gaps > 0)?;
-        Some((last - first) / f64::from(gaps))
+        let mut gaps: Vec<f64> = rises
+            .windows(2)
+            .filter_map(|pair| Some(pair.get(1)? - pair.first()?))
+            .collect();
+        gaps.sort_by(f64::total_cmp);
+        let middle = gaps.len() / 2;
+        match gaps.len() % 2 {
+            0 => Some(f64::midpoint(*gaps.get(middle.checked_sub(1)?)?, *gaps.get(middle)?)),
+            _ => gaps.get(middle).copied(),
+        }
     }
 }

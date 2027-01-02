@@ -44,14 +44,29 @@ export interface Written {
   readonly note: string | undefined;
 }
 
+/** The room left for a value that changes as the run goes. */
+const USUAL = "-888 mV";
+
+/** The places of the values of the moment on one drawing, each chosen when first needed and kept. */
+interface Places {
+  readonly placement: Placement;
+  readonly spots: Map<string, Spot | undefined>;
+}
+
 /** The laying of the values. */
 export class SheetValues {
   /** What was laid on each drawing, for its last result and switch. */
   private static readonly laid = new WeakMap<Design, { result: string; written: Written }>();
 
+  /** The places of the values of the moment, by drawing. */
+  private static readonly places = new WeakMap<Design, Places>();
+
   /** The values of `sheet` that the switch at `shown` asks for. */
   public static of(sheet: Sheet, result: OperatingResult, shown: ValuesShown): Written {
-    const { summary, data, ended } = result;
+    const { summary, data, ended, moment } = result;
+    if (moment !== undefined) {
+      return SheetValues.moment(sheet, moment, shown);
+    }
     const key = JSON.stringify([
       shown,
       summary?.run,
@@ -68,11 +83,39 @@ export class SheetValues {
     if (found?.result !== key) {
       const placement = new Placement(sheet);
       const laid = SheetValues.lay(sheet, result, shown, placement);
-      const meters = SheetValues.meters(sheet, ended, placement);
+      const meters = SheetValues.meters(sheet, ended, (component, text) => placement.current(component, text));
       found = { result: key, written: { ...laid, values: [...laid.values, ...meters] } };
       SheetValues.laid.set(sheet.design, found);
     }
     return found.written;
+  }
+
+  /** The values of the moment of a live run: new texts at places kept for the drawing. */
+  private static moment(sheet: Sheet, live: NonNullable<OperatingResult["moment"]>, shown: ValuesShown): Written {
+    let places = SheetValues.places.get(sheet.design);
+    if (places === undefined) {
+      places = { placement: new Placement(sheet), spots: new Map() };
+      SheetValues.places.set(sheet.design, places);
+    }
+    const { placement, spots } = places;
+    const kept = (key: string, place: () => Spot | undefined): Spot | undefined => {
+      if (!spots.has(key)) {
+        spots.set(key, place());
+      }
+      return spots.get(key);
+    };
+    const types = NetTypes.of(sheet);
+    const voltages = shown === "off" ? [] : [...Operating.moment(sheet, live)];
+    const values = voltages.map(([net, value]): SheetValue => {
+      const key = `voltage ${net}`;
+      const at = kept(key, () => placement.voltage(net, USUAL));
+      const text = SheetValues.ofNet(sheet, net, value, "sheet");
+      return { key, measures: "voltage", colour: types.typeOf(net)?.label, text, at };
+    });
+    const meters = SheetValues.meters(sheet, live, (component) =>
+      kept(`meter ${component.id}`, () => placement.current(component, USUAL)),
+    );
+    return { values: [...values, ...meters], stale: live.stale, note: undefined };
   }
 
   /** The box of `drawn` with what of `written` lies outside it. */
@@ -119,7 +162,11 @@ export class SheetValues {
   }
 
   /** What each meter ends at, beside it, whatever the switch says: it is what the part is for. */
-  private static meters(sheet: Sheet, ended: OperatingResult["ended"], placement: Placement): SheetValue[] {
+  private static meters(
+    sheet: Sheet,
+    ended: OperatingResult["ended"],
+    place: (component: Component, text: string) => Spot | undefined,
+  ): SheetValue[] {
     const subjects = new Subjects(sheet);
     const nets = Connectivity.of(sheet);
     return sheet.design.components.flatMap((component): SheetValue[] => {
@@ -141,7 +188,7 @@ export class SheetValues {
       // A meter of a run that goes says what time it reads.
       const [, last] = ended.reach ?? [0, 0];
       const text = ended.state === "running" ? `${about} at ${Quantity.written(last, "s")}` : about;
-      const at = placement.current(component, text);
+      const at = place(component, text);
       const told = ended.fast === undefined ? undefined : FastWords.from(ended.fast);
       return [{ key: `meter ${component.id}`, measures: "meter", stale: ended.stale, text, told, at }];
     });

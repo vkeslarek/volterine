@@ -5,6 +5,7 @@
  */
 
 import type { Range } from "../plot/AxisScale";
+import type { Trace } from "../plot/Trace";
 import type { CurveName } from "./Curve";
 import { Quantity } from "./Quantity";
 import type { ResultSummary } from "./ResultAnswers";
@@ -59,6 +60,15 @@ export interface Screen {
 export interface Measured {
   readonly spans: readonly (readonly [number, number] | undefined)[];
   readonly period: number | undefined;
+  /** Whether the signals were settled when measured. */
+  readonly settled: boolean;
+}
+
+/** One analog channel as the screen has it: its rows or their peaks, its scale and its unit. */
+export interface Shown {
+  readonly trace: Trace;
+  readonly scale: ChannelScale;
+  readonly unit: string;
 }
 
 /** The rules of a scope. */
@@ -119,6 +129,35 @@ export class Scope {
   /** Where the trigger is looked for: the latest that leaves the screen full, back over a hundred divisions. */
   public static search(per: number, last: number): { before: number; since: number } {
     return { before: last - (per * DIVISIONS.across) / 2, since: last - per * 100 };
+  }
+
+  /**
+   * The instant the trigger fired for a run that reached `last`, `find` giving the latest crossing at or before a place;
+   * none when it lost the signal, which is when the screen follows the newest rows. As the automatic mode of a scope, a
+   * crossing more than two screens old is let go, unless the crossings before it show a signal slower than that, which is
+   * then waited for, so that the screen does not go to and fro between the two.
+   */
+  public static async fired(
+    per: number,
+    last: number,
+    slope: ScopeSettings["slope"],
+    find: (before: number, since: number) => Promise<number | undefined>,
+  ): Promise<number | undefined> {
+    const { before, since } = Scope.search(per, last);
+    const fired = await find(before, since);
+    if (fired === undefined || last - fired <= 2 * per * DIVISIONS.across) {
+      return fired;
+    }
+    // A period back: one crossing, or two of either slope. Those closer than half a division are one to the eye.
+    let earlier = fired;
+    for (let crossing = slope === "either" ? 2 : 1; crossing > 0; crossing -= 1) {
+      const found = await find(earlier - per / 2, earlier - per * 100);
+      if (found === undefined) {
+        return undefined;
+      }
+      earlier = found;
+    }
+    return last - fired <= 1.5 * (fired - earlier) ? fired : undefined;
   }
 
   /** The screen around the trigger, or the last ten divisions when none fired. */
@@ -182,14 +221,53 @@ export class Scope {
   }
 
   /**
+   * Whether the scales an auto-set chose stand as it left them, so that it may be done once more for a signal that had
+   * not settled.
+   */
+  public static untouched(made: ScopeSettings, now: ScopeSettings): boolean {
+    const chosen = ({ per, level, channels }: ScopeSettings) => JSON.stringify([per, level, channels]);
+    return chosen(made) === chosen(now);
+  }
+
+  /** The instant from which an auto-set of unsettled signals is done again: its rows then are all after `last`. */
+  public static again(last: number, stretch: number, per: number): number {
+    return last + Math.max(4 * stretch, 2 * per * DIVISIONS.across, last);
+  }
+
+  /** What is said of the peaks off the screen, of the channel that goes farthest past it; nothing when none does. */
+  public static beyond(shown: readonly Shown[]): string | undefined {
+    let farthest = 0;
+    let said: string | undefined;
+    for (const { trace, scale, unit } of shown) {
+      const [lows, highs] = trace.kind === "samples" ? [trace.y, trace.y] : [trace.least, trace.greatest];
+      const least = lows.reduce((low, value) => (value < low ? value : low), Infinity);
+      const greatest = highs.reduce((high, value) => (value > high ? value : high), -Infinity);
+      const top = Scope.value(scale, 0);
+      const bottom = Scope.value(scale, DIVISIONS.up);
+      // In divisions past the edge; a hair over is a line on the edge.
+      for (const [past, peak, side] of [
+        [(greatest - top) / scale.per, greatest, "above"],
+        [(bottom - least) / scale.per, least, "below"],
+      ] as const) {
+        if (past > Math.max(farthest, 0.1)) {
+          farthest = past;
+          said = `peaks to ${Quantity.written(peak, unit, 3)} ${side} the screen`;
+        }
+      }
+    }
+    return said;
+  }
+
+  /**
    * What a screen says of its trigger and of rows the run no longer has, or has as the peaks of what came. `longer` is
    * said of a screen slower than what a run keeps by itself: the first instant there is, and whether rows still come to a
-   * screen that follows them.
+   * screen that follows them. `beyond` is what is said of peaks off the screen.
    */
   public static said(
     screen: Screen,
     kept: Pick<ResultSummary, "keptFrom" | "peaks">,
     longer?: { first: number; filling: boolean },
+    beyond?: string,
   ): string {
     if (longer?.filling === true && screen.from < longer.first) {
       const [has, of] = [screen.to - longer.first, screen.to - screen.from].map((each) => Quantity.written(each, "s"));
@@ -201,7 +279,7 @@ export class Scope {
     }
     const trigger = screen.fired === undefined ? "no trigger" : "triggered";
     const among = peaks !== undefined && screen.to > peaks.from && (peaks.to === undefined || screen.from < peaks.to);
-    return among ? `${trigger}, peaks kept` : trigger;
+    return [trigger, among ? "peaks kept" : undefined, beyond].filter((each) => each !== undefined).join(", ");
   }
 
   /** The labels of an axis, `values` a `step` apart, each written with as many digits as tell it from its neighbours. */

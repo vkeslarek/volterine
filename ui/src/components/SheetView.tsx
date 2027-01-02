@@ -14,6 +14,7 @@ import { States } from "../model/State";
 import { STEP } from "../model/Viewport";
 import { ContextMenu } from "./ContextMenu";
 import { Grid } from "./Grid";
+import { LevelMarks } from "./LevelMarks";
 import { Marks } from "./Marks";
 import { OfferBar } from "./OfferBar";
 import { OpenPinMarks } from "./OpenPinMarks";
@@ -110,6 +111,7 @@ export function SheetView() {
           style={{ "--scale": sharp ? settled : painted.scale() }}
         >
           <Wiring sheet={sheet} selection={selection} />
+          <LevelMarks sheet={sheet} selection={selection} />
           <PlacedParts sheet={sheet} selection={selection} layer="lines" />
           <OpenPinMarks sheet={sheet} />
           <PlacedParts sheet={sheet} selection={selection} layer="letters" />

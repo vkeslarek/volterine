@@ -228,8 +228,8 @@ compile each circuit. The layout of the code and its rules are in [CLAUDE.md](CL
 ## Not there yet
 
 - Subcircuits, symbols of your own, a library of real parts by number.
-- Values on the sheet and wires coloured by what they carry while the circuit runs: a live run shows its values on
-  the scope only.
+- Currents on the sheet in a live run, and analog wires coloured by their voltage: a live run shows voltages and
+  meters there, and colours the digital wires of one bit.
 - Touching the circuit while Live runs: a value changed then is taken at the next start.
 - A live run keeps a bounded stretch of its past: two screens of the slowest time asked of the scope, by their peaks on
   a slow one.
