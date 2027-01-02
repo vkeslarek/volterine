@@ -54,7 +54,8 @@ export function useScope(tab: Drawn): ScopeView {
 /**
  * Auto-set, of every channel and of the time when asked whole. It is also done by itself for the channels that have no
  * scale yet, once enough rows came: the run stopped, or it went a stretch and for a while, so that what it starts with is
- * behind. What has a scale changes only by the person.
+ * behind. One that measured signals still moving is done once more, later, while the run goes and the scales stand as it
+ * left them. What has a scale changes otherwise only by the person.
  */
 export function useAutoSet(
   view: ScopeView,
@@ -67,8 +68,10 @@ export function useAutoSet(
   useEffect(() => {
     latest.current = view;
   }, [view]);
+  /** The auto-set to be done again: from which instant, how it was asked, and what it chose. */
+  const pending = useRef<{ at: number; asked: "all" | "first"; made: ScopeSettings }>(undefined);
   const auto = useCallback(
-    async (asked: "all" | "first" | "new") => {
+    async (asked: "all" | "first" | "new", repeated = false) => {
       const { summary, settings, channels, most, per, stretch } = latest.current;
       const analog = channels.filter((each) => !each.digital);
       const source = analog.find((each) => each.key === settings.source) ?? analog[0];
@@ -83,9 +86,15 @@ export function useAutoSet(
       const keys = ordered.map((each) => each.key);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
-        return asked === "first"
-          ? Scope.first(from, keys, measured, most)
-          : Scope.auto(from, keys, measured, most, asked === "all");
+        const made =
+          asked === "first"
+            ? Scope.first(from, keys, measured, most)
+            : Scope.auto(from, keys, measured, most, asked === "all");
+        const [, last = 0] = summary.reach ?? [];
+        const moving = !measured.settled && !repeated && summary.state === "running";
+        pending.current =
+          moving && asked !== "new" ? { at: Scope.again(last, stretch, made.per ?? per), asked, made } : undefined;
+        return made;
       });
     },
     [studio, directory],
@@ -103,6 +112,15 @@ export function useAutoSet(
       void auto(fresh ? "first" : "new");
     }
   }, [asked, fresh, auto]);
+  useEffect(() => {
+    const waiting = pending.current;
+    if (waiting !== undefined && last >= waiting.at) {
+      pending.current = undefined;
+      if (Scope.untouched(waiting.made, latest.current.settings)) {
+        void auto(waiting.asked, true);
+      }
+    }
+  }, [last, auto]);
   return useCallback(() => auto("all"), [auto]);
 }
 

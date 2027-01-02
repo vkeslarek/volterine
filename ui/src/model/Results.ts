@@ -550,6 +550,7 @@ export class Results {
     return {
       spans: answer.field("spans").list((each) => (each.isEmpty() ? undefined : span(each))),
       period: answer.field("period").optional((period) => period.number()),
+      settled: answer.field("settled").boolean(),
     };
   }
 

@@ -63,6 +63,12 @@ export function LiveScope(props: { tab: Drawn }) {
   const colour = (place: number) => inks?.colours[place % inks.colours.length] ?? "gray";
   const analog = channels.filter((each) => !each.digital);
   const source = analog.find((each) => each.key === settings.source) ?? analog[0];
+  const beyond = Scope.beyond(
+    analog.flatMap((each) => {
+      const trace = picture?.traces.get(each.key);
+      return trace === undefined ? [] : [{ trace, scale: scaled(each.key), unit: each.signal.unit }];
+    }),
+  );
   return (
     <div className="scope">
       <div className="scope-display">
@@ -98,7 +104,15 @@ export function LiveScope(props: { tab: Drawn }) {
         <ScopeLanes picture={picture} channels={channels} colour={colour} />
       </div>
       <div className="scope-panel">
-        <ScopeControls view={view} screen={picture?.screen} still={still} auto={auto} retime={retime} pan={pan} />
+        <ScopeControls
+          view={view}
+          screen={picture?.screen}
+          beyond={beyond}
+          still={still}
+          auto={auto}
+          retime={retime}
+          pan={pan}
+        />
         <span className="scope-label">Channels</span>
         {channels.map((channel) => (
           <ScopeChannelRow

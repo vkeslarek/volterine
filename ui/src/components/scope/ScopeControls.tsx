@@ -12,13 +12,15 @@ import { ScopeSteps } from "./ScopeSteps";
 export function ScopeControls(props: {
   view: ScopeView;
   screen: Screen | undefined;
+  /** What is said of peaks off the screen. */
+  beyond: string | undefined;
   /** Whether the run ended and its last rows are on the screen. */
   still: boolean;
   auto: () => Promise<void>;
   retime: (direction: 1 | -1) => void;
   pan: (divisions: number) => void;
 }) {
-  const { view, screen, still, auto, retime, pan } = props;
+  const { view, screen, beyond, still, auto, retime, pan } = props;
   const studio = useStudio();
   const { instrument } = studio.results;
   const { settings, per, held, summary } = view;
@@ -27,6 +29,7 @@ export function ScopeControls(props: {
     per > Scope.within(view.stretch)
       ? { first: summary?.reach?.[0] ?? 0, filling: held === undefined && summary?.state === "running" }
       : undefined;
+  const said = screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer, beyond);
   return (
     <>
       <ScopeLine label="Time">
@@ -80,7 +83,7 @@ export function ScopeControls(props: {
           </>
         )}
       </ScopeLine>
-      <ScopeLine label="Trigger">
+      <ScopeLine label="Trigger" className="trigger">
         <select
           aria-label="Trigger slope"
           value={settings.slope}
@@ -95,8 +98,8 @@ export function ScopeControls(props: {
             </option>
           ))}
         </select>
-        <span className="scope-said mono" role="status">
-          {screen === undefined ? "" : Scope.said(screen, summary ?? {}, longer)}
+        <span className="scope-said mono" role="status" title={said}>
+          {said}
         </span>
       </ScopeLine>
       <PaceChoice />

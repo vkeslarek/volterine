@@ -14,7 +14,7 @@ describe("a scope", () => {
   });
 
   it("is set by itself to a few periods, and gives a later channel a scale of its own alone", () => {
-    const measured = { spans: [[-1, 3], undefined], period: 1e-3 } as const;
+    const measured = { spans: [[-1, 3], undefined], period: 1e-3, settled: true } as const;
     const set = Scope.auto(Scope.NEW, ["a", "b"], measured, 1, true);
     expect([set.per, set.level, set.channels["a"]]).toEqual([2e-4, 1, { per: 1, at: 1 }]);
     // A period measured a hair over gives the same.
@@ -30,6 +30,7 @@ describe("a scope", () => {
         [0, 60],
       ],
       period: 7,
+      settled: true,
     } as const;
     const added = Scope.auto(set, ["a", "c"], later, 1, false);
     expect([added.per, added.channels["a"], added.channels["c"]?.per]).toEqual([2e-4, { per: 1, at: 1 }, 10]);
@@ -88,5 +89,22 @@ describe("a scope", () => {
     const pulses = [100, 101, 140, 141, 180, 181];
     expect(await fired(pulses, 215, "either")).toBe(181);
     expect(await fired(pulses, 250, "either")).toBeUndefined();
+  });
+
+  it("says of peaks off the screen, and sets again what was measured while it moved only if nobody touched it", () => {
+    const scale = { per: 1, at: 0 };
+    const samples = (y: number[]) =>
+      ({ kind: "samples", x: new Float64Array(y.length), y: new Float64Array(y) }) as const;
+    const shown = (y: number[]) => ({ trace: samples(y), scale, unit: "V" });
+    expect(Scope.beyond([shown([-4, 4])])).toBeUndefined();
+    expect(Scope.beyond([shown([0, 6]), shown([-48, 5])])).toBe("peaks to -48 V below the screen");
+    expect(Scope.said({ from: 0, to: 1, fired: 0.5 }, {}, undefined, Scope.beyond([shown([48])]))).toBe(
+      "triggered, peaks to 48 V above the screen",
+    );
+    const made = { ...Scope.NEW, per: 1e-3, channels: { a: scale } };
+    expect(Scope.untouched(made, { ...made, single: true })).toBe(true);
+    expect(Scope.untouched(made, { ...made, channels: { a: { per: 2, at: 0 } } })).toBe(false);
+    // Later than all that came, and than a screen.
+    expect([Scope.again(5, 1e-3, 1e-3), Scope.again(1e-3, 1e-3, 1)]).toEqual([10, 20.001]);
   });
 });
