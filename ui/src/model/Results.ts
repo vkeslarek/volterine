@@ -218,12 +218,6 @@ export class Results {
     this.view({ same: run }, directory);
   }
 
-  /** Keeps what auto-set found the channels of the live run `run` to reach. */
-  public reached(run: string, found: Readonly<Record<string, readonly [number, number]>>, directory: string): void {
-    const old = this.store.get().tabs.find((each) => each.directory === directory)?.results.reaches;
-    this.view({ reaches: { run, byKey: { ...(old?.run === run ? old.byKey : {}), ...found } } }, directory);
-  }
-
   /** Shows the scope of the live run of the project of `directory`, following the run. */
   public watch(directory = this.store.get().active): void {
     this.view({ instrument: true, held: undefined }, directory);
@@ -529,6 +523,20 @@ export class Results {
     return Traces.read(await this.backend.bytes("window", asked), columns.length, linear);
   }
 
+  /** The least and the greatest of each of `columns` in the rows the result keeps now; none for one with no number. */
+  public async reach(
+    directory: string,
+    summary: ResultSummary,
+    columns: readonly number[],
+  ): Promise<(readonly [number, number] | undefined)[]> {
+    const request = { directory, analysis: summary.analysis, run: summary.run, columns };
+    const numbers = await this.backend.bytes("reach", request);
+    return columns.map((_, place) => {
+      const [least = NaN, greatest = NaN] = numbers.subarray(2 * place, 2 * place + 2);
+      return Number.isNaN(least) ? undefined : [least, greatest];
+    });
+  }
+
   /** The last instant of the crossing `asked` for; none when there is none. */
   public async trigger(
     directory: string,
@@ -556,12 +564,6 @@ export class Results {
     return {
       spans: answer.field("spans").list((each) => (each.isEmpty() ? undefined : span(each))),
       period: answer.field("period").optional((period) => period.number()),
-      reaches: answer.field("reaches").list((span) =>
-        span.optional((ends) => {
-          const [least = 0, greatest = 0] = ends.list((each) => each.number());
-          return [least, greatest] as const;
-        }),
-      ),
       settled: answer.field("settled").boolean(),
     };
   }
@@ -743,10 +745,10 @@ export class Results {
     await this.projects.attempt(async () => {
       const answer = await this.backend.call("results", { directory, design: tab.design });
       const list = ResultAnswers.list(answer);
-      this.take(directory, list, tab.results.operating);
       const live = ResultAnswers.live(answer);
       // A live run found failed when the project is opened, and newer than every result, is what is shown.
       const told = tab.results.live === undefined && Results.failedLast(live, list);
+      this.take(directory, list, tab.results.operating, told);
       this.view(told ? { live, instrument: true } : { live }, directory);
       const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
       if (results !== undefined) {
@@ -848,7 +850,12 @@ export class Results {
   }
 
   /** Takes in the results of a project: each one without a plot gets one, and one is put in view. */
-  private take(directory: string, list: ResultSummary[], operating: OperatingData | undefined): void {
+  private take(
+    directory: string,
+    list: ResultSummary[],
+    operating: OperatingData | undefined,
+    failedLive: boolean,
+  ): void {
     const tab = this.store.get().tabs.find((each) => each.directory === directory);
     if (tab === undefined) {
       return;
@@ -891,7 +898,8 @@ export class Results {
     const first = tab.results.shown === undefined && list.length > 0;
     const shown = tab.results.shown ?? (asked ?? list.at(-1))?.analysis;
     this.view({ list, shown, board, operating }, directory);
-    if (first && this.store.get().active === directory) {
+    // The area opens by itself when there is something to tell: a result, or a live run that failed and is none.
+    if ((first || failedLive) && this.store.get().active === directory) {
       this.area({ open: true });
     }
   }

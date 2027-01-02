@@ -35,8 +35,6 @@ export interface ResultsView {
   /** The live run, which is none of the results; and whether the area shows its scope, held on a stretch or not. */
   readonly live: ResultSummary | undefined;
   readonly instrument: boolean;
-  /** What auto-set found each channel of a live run to reach, by key. */
-  readonly reaches?: { readonly run: string; readonly byKey: Readonly<Record<string, readonly [number, number]>> };
   readonly held: Screen | undefined;
   /** The plots of the project, of every analysis. */
   readonly board: BoardState;

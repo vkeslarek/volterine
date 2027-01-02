@@ -3,6 +3,9 @@
 
 import type { BoardState } from "../../src/model/Board";
 import { Results } from "../../src/model/Results";
+import { Json } from "../../src/model/Json";
+import { States } from "../../src/model/State";
+import { Studio } from "../../src/model/Studio";
 import { RunWords } from "../../src/model/RunWords";
 import { Board } from "../../src/model/Board";
 import { describe, expect, it, vi } from "vitest";
@@ -575,5 +578,39 @@ describe("a run that failed before its first row", () => {
       Results.failedLast(older, []),
       Results.failedLast(failed, failed ? [{ ...failed, time: 30 }] : []),
     ]).toEqual([true, false, false]);
+  });
+});
+
+describe("a project whose only run was a live one that failed", () => {
+  it("opens with the area of results open on it", async () => {
+    const live = {
+      analysis: "transient",
+      run: "1",
+      time: 20,
+      state: "failed",
+      rows: 0,
+      endless: true,
+      signals: [],
+      readings: [],
+      notes: ["the simulator stopped"],
+      references: [],
+      elapsed: 1,
+      stale: false,
+      superseded: false,
+    };
+    const studio = new Studio({
+      call: (name) => Promise.resolve(new Json(name === "results" ? { results: [], live } : null)),
+      chooseFolder: undefined,
+      bytes: () => Promise.resolve(new Float64Array()),
+      guardClosing: () => () => undefined,
+    });
+    studio.store.set({
+      catalog: ModelBench.catalog(),
+      tabs: [States.tab("/p", ModelBench.sheet().design)],
+      active: "/p",
+    });
+    expect(studio.store.get().results.open).toBe(false);
+    await studio.results.refresh("/p");
+    expect([studio.store.get().results.open, studio.store.tab()?.results.instrument]).toEqual([true, true]);
   });
 });

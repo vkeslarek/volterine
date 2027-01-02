@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useInks, useSize } from "../../hooks/usePlot";
-import { useAutoSet, useKeeping, useScope, useScreen } from "../../hooks/useScope";
+import { useAutoSet, useKeeping, useReaches, useScope, useScreen } from "../../hooks/useScope";
 import { useStudio, useView } from "../../hooks/useStudio";
 import { Scope, type ChannelScale } from "../../model/Scope";
 import { States, type Drawn } from "../../model/State";
@@ -29,6 +29,7 @@ export function LiveScope(props: { tab: Drawn }) {
   const [width] = useSize(holder);
   const inks = useInks(holder);
   const picture = useScreen(view, tab.directory, width);
+  const reaches = useReaches(view, tab.directory);
   // The last rows come after Stop: until they are drawn the screen still moves, and one goes back from where it stands.
   const still = !running && summary?.state !== "running" && picture?.last === summary?.reach?.[1];
   const auto = useAutoSet(view, tab.directory, running, settled);
@@ -63,12 +64,12 @@ export function LiveScope(props: { tab: Drawn }) {
   const colour = (place: number) => inks?.colours[place % inks.colours.length] ?? "gray";
   const analog = channels.filter((each) => !each.digital);
   const source = analog.find((each) => each.key === settings.source) ?? analog[0];
-  const reaches = tab.results.reaches?.run === view.summary?.run ? tab.results.reaches?.byKey : undefined;
   const beyond = Scope.beyond(
     analog.flatMap((each) => {
       const trace = picture?.traces.get(each.key);
-      const reach = reaches?.[each.key];
-      return trace === undefined ? [] : [{ trace, scale: scaled(each.key), unit: each.signal.unit, reach }];
+      const reach = reaches.get(each.key);
+      const name = analog.length > 1 ? each.name : undefined;
+      return trace === undefined ? [] : [{ trace, scale: scaled(each.key), unit: each.signal.unit, name, reach }];
     }),
   );
   return (
