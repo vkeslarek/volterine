@@ -276,22 +276,22 @@ impl Manifest {
     }
 
     /// Says in the result of `folder` why the run that began at `began` failed, so that the project says it when it is
-    /// opened again. A result of an earlier run is left as it is: that run made none. The rows of a simulator that died
-    /// are cut to those that every column holds.
-    pub fn keep_failure(folder: &Path, began: SystemTime, sentences: &[&str]) -> Result<(), Refusal> {
+    /// opened again; answers whether that run made the result there. A result of an earlier run is left as it is. The
+    /// rows of a simulator that died are cut to those that every column holds.
+    pub fn keep_failure(folder: &Path, began: SystemTime, sentences: &[&str]) -> Result<bool, Refusal> {
         let Some(manifest) = Manifest::read(folder)? else {
-            return Ok(());
+            return Ok(false);
         };
         let began = began.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let ours = u128::from_str_radix(&manifest.run, 16).is_ok_and(|made| made >= began);
         if !ours || !matches!(manifest.state, ResultState::Running | ResultState::Failed) {
-            return Ok(());
+            return Ok(ours);
         }
         if manifest.state == ResultState::Running {
             ColumnWriter::settle(folder, manifest)?;
         }
         let Some(mut manifest) = Manifest::read(folder)? else {
-            return Ok(());
+            return Ok(false);
         };
         manifest.state = ResultState::Failed;
         for sentence in sentences {
@@ -299,7 +299,8 @@ impl Manifest {
                 manifest.notes.push((*sentence).to_string());
             }
         }
-        manifest.write(folder)
+        manifest.write(folder)?;
+        Ok(true)
     }
 
     /// Writes the manifest into `folder`, whole or not at all.

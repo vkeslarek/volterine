@@ -417,6 +417,8 @@ impl RunPlan {
     pub fn circuit(design: &Design, generator: &Generator<'_>) -> String {
         let mut unprobed = design.clone();
         unprobed.probes.clear();
+        // Live or not, it is one circuit.
+        unprobed.run.transient.live = false;
         generator.generate(&unprobed, "design").text
     }
 
@@ -446,10 +448,15 @@ impl RunPlan {
         } else {
             // A net that holds one of a few things is recorded whatever is asked: what it holds is told of.
             asked.extend(source.net_signals.iter().filter(|net| !net.states.is_empty()).cloned());
+            // A live run shows the level of the wires of one bit on the sheet, so it records them.
+            let bits = source.net_signals.iter().filter(|net| net.bits == Some(1)).count();
+            let followed = design.follows_levels(bits);
+            let levels = |net: &&PrintSignal| followed && net.bits == Some(1);
+            asked.extend(source.net_signals.iter().filter(levels).cloned());
             // A voltage probe records its net, so that a click on the net finds it; so does a part that shows it.
             let netlist = Netlist::of(design, catalog);
             let shown = netlist.shown_nets(design, catalog);
-            let probed = source.net_signals.iter().filter(|net| {
+            let probed = source.net_signals.iter().filter(|net| !levels(net)).filter(|net| {
                 let reads = |probe: &PrintSignal| probe.kind == SignalKind::Voltage && probe.signal == net.signal;
                 shown.contains(net.signal.as_str()) || asked.iter().any(reads)
             });

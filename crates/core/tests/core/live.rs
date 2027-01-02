@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use volterine_core::design::{Analysis, Design};
+use volterine_core::design::{Analysis, Design, RecordChoice};
 use volterine_core::piperine::{ColumnRole, OutputColumn, Piperine, RowSink, RunControl, RunOrder};
 use volterine_core::results::ResultFolder;
 use volterine_core::results::recording::ResultRecorder;
@@ -776,4 +776,32 @@ fn a_fast_run_watching_a_level_goes_on_past_the_second_second() {
     let directory = Bench::project(Bench::application(), folder.path(), "late", &design);
     let answer = Sheet::run(&directory, &design);
     assert_eq!(answer["state"], "done", "{answer}");
+}
+
+#[test]
+fn a_live_run_records_the_wires_of_one_bit_though_only_the_probes_are_asked() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let application = Bench::application();
+    let mut design = Sheet::fast();
+    design.run.record = Some(RecordChoice::Probes);
+    let directory = Bench::project(application, folder.path(), "levels", &design);
+    let asked = json!({ "directory": directory, "live": true });
+    let start = Bench::call(application, "start_run", asked);
+    let job = json!({ "job": start["job"] });
+    let ask = json!({ "directory": directory, "design": design });
+    let since = Instant::now();
+    let live = loop {
+        let found = Bench::call(application, "results", ask.clone())["live"].clone();
+        if found["rows"].as_u64() > Some(0) {
+            break found;
+        }
+        assert!(since.elapsed() < Duration::from_secs(120), "{found}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    Bench::call(application, "stop_job", job.clone());
+    Held::until(&job, |answer| answer["state"] == "cancelled");
+    let signals = live["signals"].as_array().expect("signals");
+    let mut levels: Vec<&str> = signals.iter().filter_map(|each| each["name"].as_str()).collect();
+    levels.sort_unstable();
+    assert_eq!((levels, &live["stale"]), (vec!["ck"], &json!(false)), "{live}");
 }

@@ -218,6 +218,12 @@ export class Results {
     this.view({ same: run }, directory);
   }
 
+  /** Keeps what auto-set found the channels of the live run `run` to reach. */
+  public reached(run: string, found: Readonly<Record<string, readonly [number, number]>>, directory: string): void {
+    const old = this.store.get().tabs.find((each) => each.directory === directory)?.results.reaches;
+    this.view({ reaches: { run, byKey: { ...(old?.run === run ? old.byKey : {}), ...found } } }, directory);
+  }
+
   /** Shows the scope of the live run of the project of `directory`, following the run. */
   public watch(directory = this.store.get().active): void {
     this.view({ instrument: true, held: undefined }, directory);
@@ -550,6 +556,12 @@ export class Results {
     return {
       spans: answer.field("spans").list((each) => (each.isEmpty() ? undefined : span(each))),
       period: answer.field("period").optional((period) => period.number()),
+      reaches: answer.field("reaches").list((span) =>
+        span.optional((ends) => {
+          const [least = 0, greatest = 0] = ends.list((each) => each.number());
+          return [least, greatest] as const;
+        }),
+      ),
       settled: answer.field("settled").boolean(),
     };
   }
@@ -732,7 +744,10 @@ export class Results {
       const answer = await this.backend.call("results", { directory, design: tab.design });
       const list = ResultAnswers.list(answer);
       this.take(directory, list, tab.results.operating);
-      this.view({ live: ResultAnswers.live(answer) }, directory);
+      const live = ResultAnswers.live(answer);
+      // A live run found failed when the project is opened, and newer than every result, is what is shown.
+      const told = tab.results.live === undefined && Results.failedLast(live, list);
+      this.view(told ? { live, instrument: true } : { live }, directory);
       const results = this.store.get().tabs.find((each) => each.directory === directory)?.results;
       if (results !== undefined) {
         const front = Fronts.of(results, "op");
@@ -795,6 +810,11 @@ export class Results {
         await this.backend.call(command, { directory, run: summary.run });
       });
     }
+  }
+
+  /** Whether the live run failed and no result is newer. */
+  public static failedLast(live: ResultSummary | undefined, list: readonly ResultSummary[]): boolean {
+    return live?.state === "failed" && list.every((each) => (each.time ?? 0) <= (live.time ?? 0));
   }
 
   /** The operating point of a tab, as its values are read from it. */

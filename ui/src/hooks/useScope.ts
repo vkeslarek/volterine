@@ -84,6 +84,11 @@ export function useAutoSet(
       const since = Scope.since(summary.reach, Math.max(stretch, 2 * per));
       const measured = await studio.results.auto(directory, summary, columns, since);
       const keys = ordered.map((each) => each.key);
+      const found = keys.flatMap((key, place) => {
+        const reach = measured.reaches[place];
+        return reach === undefined ? [] : [[key, reach] as const];
+      });
+      studio.results.reached(summary.run, Object.fromEntries(found), directory);
       studio.results.instrument.set((old) => {
         const from = { ...old, source: source.key };
         const made =
@@ -166,7 +171,7 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
       if (screen === undefined) {
         const find = (before: number, since: number) =>
           studio.results.trigger(directory, read, { column: column ?? 0, level, slope, before, since });
-        const fired = column === undefined ? undefined : await Scope.fired(per, last, slope, find);
+        const fired = column === undefined ? undefined : await Scope.fired(per, last, single, find);
         screen = Scope.screen(per, last, fired);
       }
       const wanted = now.channels.map((each) => each.signal.column);

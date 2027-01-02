@@ -13,6 +13,12 @@ const AT_REST: f64 = 0.05;
 /// The times a resting signal must leave its level one way for that to be the signal and no accident.
 const REPEATS: usize = 2;
 
+/// By how much of the usual gap between its returns a peak that comes at a period may be early or late.
+const REGULAR: f64 = 0.25;
+
+/// Departures closer than this share of the longest gap are one return, as the swings of one ringing are.
+const ONE_RETURN: f64 = 0.25;
+
 /// By how much of the frame the two halves of the time may differ in a signal that has settled.
 const SETTLED: f64 = 0.1;
 
@@ -28,6 +34,8 @@ pub(crate) struct Framing {
 /// One value and the time it was held.
 #[derive(Debug, Clone, Copy)]
 struct Held {
+    /// When.
+    at: f64,
     /// The value.
     value: f64,
     /// For how long.
@@ -77,22 +85,49 @@ impl Side {
         // A level just taken is no accident, however short yet.
         let stays = rows.last().is_some_and(beyond);
         let rests = core <= AT_REST * spent.whole;
-        if stays || (rests && Side::departures(rows, beyond) >= REPEATS) {
+        // What comes back at a period is the signal; only what does not repeat is a rare peak.
+        let departures = Side::departures(rows, beyond);
+        if stays || (rests && departures.len() >= REPEATS) || Side::periodic(&departures) {
             return self.turn * extreme;
         }
         self.turn * all.filter(|value| *value <= near).fold(edge, f64::max)
     }
 
-    /// The times the rows went beyond.
-    fn departures(rows: &[Held], beyond: impl Fn(&Held) -> bool) -> usize {
+    /// The instants at which the rows went beyond.
+    fn departures(rows: &[Held], beyond: impl Fn(&Held) -> bool) -> Vec<f64> {
         let mut out = false;
-        let mut count = 0;
+        let mut departures = Vec::new();
         for held in rows {
             let now = beyond(held);
-            count += usize::from(now && !out);
+            if now && !out {
+                departures.push(held.at);
+            }
             out = now;
         }
-        count
+        departures
+    }
+
+    /// Whether three returns or more came at a regular period.
+    fn periodic(departures: &[f64]) -> bool {
+        let gaps = departures
+            .windows(2)
+            .filter_map(|pair| Some(pair.get(1)? - pair.first()?));
+        let longest = gaps.fold(0.0_f64, f64::max);
+        let mut returns: Vec<f64> = Vec::new();
+        let mut before = f64::NEG_INFINITY;
+        for at in departures {
+            if at - before > ONE_RETURN * longest {
+                returns.push(*at);
+            }
+            before = *at;
+        }
+        let mut gaps: Vec<f64> = returns
+            .windows(2)
+            .filter_map(|pair| Some(pair.get(1)? - pair.first()?))
+            .collect();
+        gaps.sort_by(f64::total_cmp);
+        let usual = gaps.get(gaps.len() / 2).copied().unwrap_or_default();
+        gaps.len() >= 2 && gaps.iter().all(|gap| (gap - usual).abs() <= REGULAR * usual)
     }
 }
 
@@ -129,6 +164,7 @@ impl Framing {
             .zip(values)
             .filter(|(_, value)| value.is_finite())
             .map(|((row, at), value)| Held {
+                at: *at,
                 value: *value,
                 time: (places[(row + 1).min(last)] - places[row.saturating_sub(1)]) / 2.0,
                 late: half.is_some_and(|half| *at >= half),
@@ -198,13 +234,26 @@ mod tests {
             5.0,
             5.0,
         );
-        // A PWM of 12 V with a ring to 48 V at each rise: the levels, not the ring.
+        // A PWM of 12 V with a ring to 48 V at each rise: it comes back at every period, so it is the signal.
         let pwm = |row: u32| match (row % 1000, (row % 1000) < 400) {
             (0..3, _) => 48.0,
             (_, true) => 12.0,
             (_, false) => 0.0,
         };
-        Made::near(Made::framed(pwm), 0.0, 12.0);
+        Made::near(Made::framed(pwm), 0.0, 48.0);
+        // A pulse of one in a hundred on a ripple of noise, and two strays that keep no time.
+        let noise = |row: u32| f64::from(row.wrapping_mul(2_654_435_761) >> 16) / 32768.0 - 1.0;
+        let pulsed = |row: u32| 0.2 * noise(row) + if row % 2000 < 20 { 5.0 } else { 0.0 };
+        Made::near(Made::framed(pulsed), -0.2, 5.2);
+        let strays = |row: u32| {
+            0.2 * noise(row)
+                + if [100, 300, 8000].contains(&(row / 10 * 10)) {
+                    5.0
+                } else {
+                    0.0
+                }
+        };
+        Made::near(Made::framed(strays), -0.2, 0.2);
         // A pulse of one in a hundred, a burst in a long quiet, a square wave, a ramp, a sine and a flat line.
         Made::near(Made::framed(|row| if row % 1000 < 10 { 5.0 } else { 0.0 }), 0.0, 5.0);
         let burst = |row: u32| {

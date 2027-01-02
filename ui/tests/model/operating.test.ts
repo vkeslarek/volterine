@@ -3,6 +3,7 @@
 
 import type { BoardState } from "../../src/model/Board";
 import { Results } from "../../src/model/Results";
+import { RunWords } from "../../src/model/RunWords";
 import { Board } from "../../src/model/Board";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,6 +13,7 @@ import { DesignReader, type Component, type Design } from "../../src/model/Desig
 import type { Box, Point, Segment } from "../../src/model/Geometry";
 import { DeviceRows } from "../../src/model/DeviceRows";
 import { WireLevels } from "../../src/model/WireLevels";
+import { Placement } from "../../src/model/Placement";
 import { Operating, type OperatingResult } from "../../src/model/Operating";
 import { PartText, type Line } from "../../src/model/PartText";
 import type { DeviceReadout, Reading, ResultSummary } from "../../src/model/ResultAnswers";
@@ -271,7 +273,7 @@ class Bus {
     return { id, title: id, natures: [id], ...joined, ...drawn, probe };
   }
 
-  public static sheet(): Drawn {
+  public static sheet(bits = 32): Drawn {
     const { data } = ModelBench.catalog();
     const [two] = data.parts;
     if (two === undefined) {
@@ -281,7 +283,7 @@ class Bus {
     const port = { name: "q", nature: "Bit<UInt<W>>", gives: false };
     const catalog = new Catalog({
       ...data,
-      parts: [{ ...part, starts: { bits: "32" } }],
+      parts: [{ ...part, starts: { bits: String(bits) } }],
       symbols: { one: { pins: [[2, 0]], bounds: [-2, -1, 2, 1], draw: [], repeat: undefined } },
       modules: { Model: { name: "Model", ports: [port], params: [] } },
       wireTypes: new WireTypes("electrical", [Bus.type]),
@@ -292,6 +294,28 @@ class Bus {
 }
 
 describe("the value of a net is written by its type", () => {
+  it("has room of its kind kept while it changes in a live run, and a wire not followed is told of", () => {
+    const sheet = Bus.sheet();
+    const summary = Ladder.result(Ladder.of(1), { analysis: "transient", state: "running" }).summary;
+    const about = { probe: undefined, phase: undefined, unwrapped: undefined };
+    const named = { ...about, name: "n", label: "n", kind: "net", unit: "", column: 1 } as const;
+    const signal = { ...named, terminals: ["id-A.q", "id-B.q"] };
+    const moment = summary && { ...summary, readings: [{ signal, value: 5, coded: undefined }] };
+    const placed = vi.spyOn(Placement.prototype, "voltage");
+    const written = SheetValues.of(sheet, { summary: undefined, data: undefined, moment }, "voltages");
+    // Not the room of a voltage, which a narrow place has none of: that of the bus with every bit set.
+    expect([written.values.map((each) => each.text), placed.mock.calls.map(([, text]) => text)]).toEqual([
+      ["0x00000005"],
+      ["0xFFFFFFFF"],
+    ]);
+    expect(written.note).toBeUndefined();
+    vi.restoreAllMocks();
+    const unread = summary && { ...summary, readings: [] };
+    const one = Bus.sheet(1);
+    const told = SheetValues.of(one, { summary: undefined, data: undefined, moment: unread }, "voltages");
+    expect(told.note).toBe("0 of 1 digital wires are followed: record all nets to see the rest.");
+  });
+
   it("all of a whole number, in hexadecimal from 8 bits on, and a signal with no unit", () => {
     const logic = { type: Bus.row("digital", ""), width: 1 };
     const bus = { type: { ...logic.type, whole: true }, width: 32 };
@@ -518,5 +542,38 @@ describe("the values of the moment", () => {
       new Set(),
       new Set(),
     ]);
+  });
+
+  it("are placed a few at a time on a large drawing that runs", () => {
+    const design = Ladder.of(60);
+    const sheet = ModelBench.sheet(design);
+    const summary = Ladder.result(design, { analysis: "transient", state: "running" }).summary;
+    const look = (state: "running" | "done") => {
+      const moment = summary && { ...summary, state };
+      return SheetValues.of(sheet, { summary: undefined, data: undefined, moment }, "voltages").values;
+    };
+    const placed = () => look("running").filter((each) => each.at !== undefined).length;
+    const [first, second] = [placed(), placed()];
+    expect(first).toBe(60);
+    expect(second).toBeGreaterThan(first);
+    // A view of a corner draws the values it shows and no other.
+    const all = look("done");
+    const corner = SheetValues.framed(all, [-10, -10, 60, 20]);
+    expect(corner.length).toBeGreaterThan(0);
+    expect(corner.length).toBeLessThan(all.length / 4);
+  });
+});
+
+describe("a run that failed before its first row", () => {
+  it("says so, and is what is shown when a project is opened if no result is newer", () => {
+    const base = Ladder.result(Ladder.of(1), { analysis: "transient", state: "failed", rows: 0 }).summary;
+    const failed = base && { ...base, time: 20 };
+    expect(failed && RunWords.ending(failed)).toBe("The analysis failed before its first row: nothing came of it.");
+    const older: ResultSummary | undefined = failed && { ...failed, state: "done", time: 10 };
+    expect([
+      Results.failedLast(failed, older ? [older] : []),
+      Results.failedLast(older, []),
+      Results.failedLast(failed, failed ? [{ ...failed, time: 30 }] : []),
+    ]).toEqual([true, false, false]);
   });
 });
