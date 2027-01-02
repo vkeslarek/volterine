@@ -58,9 +58,9 @@ dependencies = [
 
 [[package]]
 name = "anyhow"
-version = "1.0.105"
+version = "1.0.106"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+checksum = "a5b13bfb3f64e9155c470b8d0b16e1dd2d18bb800d6733af3e0eb9815c32edc2"
 
 [[package]]
 name = "ar_archive_writer"
@@ -234,9 +234,9 @@ dependencies = [
 
 [[package]]
 name = "brotli-decompressor"
-version = "6.4.2"
+version = "6.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
+checksum = "0f5c13ab408e307771bbe8d2f0f038907e314ffc443a099f0226c664ce99dd79"
 dependencies = [
  "alloc-no-stdlib",
  "alloc-stdlib",
@@ -638,7 +638,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.12",
+ "syn 2.0.118",
 ]
 
 [[package]]
@@ -670,7 +670,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "strsim",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -681,7 +681,7 @@ checksum = "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
 dependencies = [
  "darling_core",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1149,7 +1149,7 @@ checksum = "ea5190182e6915eb873ddbc16e23b711b6eb1f9c00a0d0a3a91b5f6228475225"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1217,7 +1217,7 @@ checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1869,7 +1869,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.58.0",
 ]
 
 [[package]]
@@ -2121,12 +2121,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.1"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+checksum = "a0555a5f2ac759c253a55f129e234c771e6fc23d9c904f4ac86b58a6628f1318"
 dependencies = [
- "jiff-core 1.1.1",
- "jiff-static 1.1.1",
+ "jiff-core 1.1.2",
+ "jiff-static 1.2.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -2146,9 +2146,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.1.1"
+version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+checksum = "5696afae4d60b0c721d361e00360451209d2319fcf23867ad0563e6931f04726"
 dependencies = [
  "log",
 ]
@@ -2167,14 +2167,14 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.1"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+checksum = "d9a9558b2642928ea592329a003faa905f360fd458e4abf7d5e9b801c67d300b"
 dependencies = [
- "jiff-core 1.1.1",
+ "jiff-core 1.1.2",
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -2185,9 +2185,9 @@ checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jiff-tzdb"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+checksum = "888d6a9739e031c3a0e4ee8626f186744a8dde82dd0d4904fe8a7cf748ddf40f"
 
 [[package]]
 name = "jiff-tzdb-platform"
@@ -2204,7 +2204,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
 dependencies = [
- "jiff-tzdb 1.0.0",
+ "jiff-tzdb 1.0.1",
 ]
 
 [[package]]
@@ -2263,9 +2263,9 @@ dependencies = [
 
 [[package]]
 name = "js-sys"
-version = "0.3.108"
+version = "0.3.109"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33915f1f0a132c7128a9498205a2a52446ad796544e3e3b95dda059c48b7a849"
+checksum = "a1480b4ad6df5021934febb2496e2df2c0eaf8e9ae156d6abdf92aea7f95a111"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -2838,7 +2838,7 @@ dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 2.0.118",
 ]
 
 [[package]]
@@ -3239,13 +3239,13 @@ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "piperine-abi"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 
 [[package]]
 name = "piperine-analog-solver"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "bimap",
  "faer",
@@ -3260,8 +3260,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-api"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "corosensei",
  "piperine-abi",
@@ -3278,16 +3278,16 @@ dependencies = [
 
 [[package]]
 name = "piperine-digital-solver"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "piperine-abi",
 ]
 
 [[package]]
 name = "piperine-ir"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "serde",
  "stacker",
@@ -3295,8 +3295,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-language"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "chumsky",
  "logos",
@@ -3310,13 +3310,13 @@ dependencies = [
 
 [[package]]
 name = "piperine-numbers"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 
 [[package]]
 name = "piperine-plan"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "piperine-abi",
  "piperine-ir",
@@ -3326,8 +3326,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-project"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "git2",
  "piperine-language",
@@ -3337,8 +3337,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-solver"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "bimap",
  "bitflags 2.10.0",
@@ -3357,8 +3357,8 @@ dependencies = [
 
 [[package]]
 name = "piperine-transpile"
-version = "0.5.0"
-source = "git+https://github.com/vkeslarek/piperine.git?rev=f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f#f6d49b464ff7bd18c7d4c86efd72bad0d07d2d7f"
+version = "0.5.1"
+source = "git+https://github.com/vkeslarek/piperine.git?rev=bb6786ca567044c116b84547944c7c3fcd2fc2aa#bb6786ca567044c116b84547944c7c3fcd2fc2aa"
 dependencies = [
  "flate2",
  "libloading 0.8.9",
@@ -3758,7 +3758,7 @@ checksum = "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -4105,9 +4105,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.157"
+version = "1.0.158"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+checksum = "32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a"
 dependencies = [
  "foldhash 0.2.0",
  "indexmap 2.14.0",
@@ -4126,7 +4126,7 @@ checksum = "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -4160,7 +4160,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.14.0",
  "jiff 0.2.46",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",
@@ -4178,7 +4178,7 @@ dependencies = [
  "darling",
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -4461,9 +4461,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.12"
+version = "3.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
+checksum = "6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5355,9 +5355,9 @@ checksum = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be"
 
 [[package]]
 name = "uuid"
-version = "1.30.0"
+version = "1.30.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b"
+checksum = "d565c3f46bc4b62bdbff868a5e8625e36af4ec6e6f1d95e4a0a224166335fdb7"
 dependencies = [
  "getrandom 0.4.3",
  "js-sys",
@@ -5512,9 +5512,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18e5f814917065b8ddd19846d13f505774b4a5467eecb0bbe8d4b09212855868"
+checksum = "45cc1476b9a4c61ec1b19912bdf1ccd03c8a8e4484e12ee90bc00f2cff4c3cbb"
 dependencies = [
  "cfg-if",
  "rustversion",
@@ -5524,9 +5524,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-futures"
-version = "0.4.81"
+version = "0.4.82"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "251b574f4957d9436b8af2536b4a26570593b4d752187881b07d9e231d5e608c"
+checksum = "ea6b7d02f901da6ac4d265b1bbac82ff476baa0d71c44dc2d11b932ba7b40729"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -5534,9 +5534,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d872aa2e0562d356030319721e531a8ed7d9a5993665fdbec34164f39b91b1a8"
+checksum = "442b7d8178db108ec5dda5f8e685c98e3b424dd1117af8e63273b572d6e8234c"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -5544,22 +5544,22 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ee02243e690d838d8614750216a99a50c90d06273916bfe0fc863c708b95fe1"
+checksum = "5ba427587579bf98179c14059d8e1d2e5812770a37f20a65aeda29b9df624922"
 dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.12",
+ "syn 3.0.15",
  "wasm-bindgen-shared",
 ]
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.131"
+version = "0.2.132"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4"
+checksum = "c9813275f14911f6a1794500ec1287dae4bfc2943f50e85aa6b1e9db1af7ed60"
 dependencies = [
  "unicode-ident",
 ]
@@ -5639,9 +5639,9 @@ dependencies = [
 
 [[package]]
 name = "web-sys"
-version = "0.3.108"
+version = "0.3.109"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9c9d4be7b2cd23cc3846041f92aad9858065ac34a8c384770c82e5f6a5a2f937"
+checksum = "7d71417e47eca67f937e5f3998ffa2986ee334c34c799d05c0fbdfaa47f866ff"
 dependencies = [
  "js-sys",
  "wasm-bindgen",

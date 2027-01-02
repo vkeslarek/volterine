@@ -741,3 +741,39 @@ impl Folder {
             .sum()
     }
 }
+
+#[test]
+fn a_fast_run_watching_a_level_goes_on_past_the_second_second() {
+    // A sine that begins at 2 s, near the fast step, into a comparator that it never passes: Piperine 0.5.0 gave up
+    // here with "64 consecutive rejected attempts".
+    let mut design = Drawing::new()
+        .part("V1", "voltage-sine", [0, 0])
+        .part("R1", "resistor", [10, 0])
+        .part("C1", "capacitor", [20, 0])
+        .part("U1", "comparator", [30, 0])
+        .part("V2", "voltage-dc", [40, 0])
+        .set("R1", "r", "1k")
+        .set("C1", "c", "100p")
+        .set("V2", "dc", "100")
+        .net("src", &["V1.p", "R1.p"])
+        .net("a", &["R1.n", "C1.p", "U1.plus"])
+        .net("level", &["V2.p", "U1.minus"])
+        .net("gnd", &["V1.n", "C1.n", "V2.n"])
+        .design;
+    let waveform = design.components[0].waveform.as_mut().expect("a sine");
+    let sine = [("vo", "0"), ("va", "5"), ("freq", "430k"), ("td", "2")];
+    waveform.params = sine
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+    design.run.analysis = Analysis::Transient;
+    design.run.transient.stop = "2.0002".to_string();
+    // Nothing moves before the sine begins, and the program asks for a step that sees it the whole time.
+    design.run.transient.max_step = "10m".to_string();
+    design.run.transient.fast = true;
+    design.run.transient.fast_step = "930n".to_string();
+    let folder = tempfile::tempdir().expect("a folder");
+    let directory = Bench::project(Bench::application(), folder.path(), "late", &design);
+    let answer = Sheet::run(&directory, &design);
+    assert_eq!(answer["state"], "done", "{answer}");
+}
