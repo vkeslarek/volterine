@@ -2,9 +2,10 @@ name: other systems
 
 # Apart from the checks: GitHub ends a job that finds no runner in 15 minutes as cancelled, which `continue-on-error`
 # does not forgive, and the mark of the README is that of the whole workflow `checks`.
+# On `main` alone: a branch `package/**` builds and proves the packages of every system (`release.yml`).
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   workflow_dispatch:
 
 # A newer push to a branch stops the older run.
@@ -26,14 +27,13 @@ defaults:
 
 # Every action is pinned to a commit; the version of the pin is written beside it.
 jobs:
-  # Only that the window builds there. Allowed to fail until 0.1.1, where it becomes `check` on each system.
+  # That the window builds there.
   other-systems:
     strategy:
       fail-fast: false
       matrix:
         system: [windows-latest, macos-latest]
     runs-on: ${{ matrix.system }}
-    continue-on-error: true
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -198,6 +198,24 @@ jobs:
       - run: cd ui && npm ci && npm run build
       - run: cargo build --release -p volterine
       - run: cargo run --release -p volterine-package -- --window target/release/volterine --out out
+      # The README promises macOS 11: every program and library of the application says the oldest system it runs on,
+      # the compiler's among them.
+      - name: nothing shipped asks for a newer system than macOS 11
+        run: |
+          newest=0
+          read_one=0
+          while IFS= read -r -d '' file; do
+            file -b "$file" | grep -q '^Mach-O' || continue
+            oldest=$(otool -l "$file" | awk '$2=="LC_BUILD_VERSION"{b=1} $2=="LC_VERSION_MIN_MACOSX"{v=1}
+              b&&$1=="minos"{print $2; b=0} v&&$1=="version"{print $2; v=0}')
+            if [ -z "$oldest" ]; then echo "says no system: $file"; exit 1; fi
+            echo "$oldest ${file#out/}"
+            read_one=$((read_one + 1))
+            newest=$(printf '%s\n%s\n' "$newest" "$oldest" | sort -V | tail -1)
+          done < <(find out/volterine-*/Volterine.app -type f -print0)
+          echo "$read_one files, the newest system asked for is $newest"
+          [ "$read_one" -ge 3 ]
+          [ "$(printf '%s\n11.0\n' "$newest" | sort -V | tail -1)" = 11.0 ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.system }}
@@ -331,13 +349,17 @@ jobs:
             "$APP/Contents/MacOS/volterine" --self-test | tee said.txt
           grep -q "^self-test passed" said.txt
           grep -q "^linker: Apple's" said.txt
-      - name: its window starts and stays
+      # With no screen to look at: the page's first question to the core shows that the window loaded it.
+      - name: its window loads the page and stays
         run: |
-          env -i "HOME=$PWD/person" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$APP/Contents/MacOS/volterine" &
+          env -i "HOME=$PWD/person" PATH=/usr/bin:/bin:/usr/sbin:/sbin VOLTERINE_TELL_CALLS=1 \
+            "$APP/Contents/MacOS/volterine" 2> calls.txt &
           started=$!
           sleep 20
+          cat calls.txt
           kill -0 "$started"
           kill "$started"
+          grep -qx "call: catalog" calls.txt
       - name: without Apple's tools it says what to install
         run: |
           for tools in /Library/Developer/CommandLineTools /Applications/Xcode*.app; do
