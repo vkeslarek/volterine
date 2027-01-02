@@ -2,7 +2,8 @@
 //! answer is JSON, and `bytes`, whose answer is numbers.
 //!
 //! The same program started with the argument `simulation-worker` is the process that runs the simulator; with
-//! `--self-test` it opens no window and proves that it can run a circuit.
+//! `--self-test` it opens no window and proves that it can run a circuit. With `VOLTERINE_TELL_CALLS` set, the name of
+//! each command the window asks is printed, which is how a proof with no screen knows that the page is there.
 //!
 //! On Windows it is a program of no console: what it prints is seen where its output is taken, and what stops it from
 //! starting is said in a box.
@@ -41,6 +42,9 @@ impl Shell {
         std::thread::spawn(move || {
             let arguments = body["arguments"].take();
             let name = body["name"].as_str().unwrap_or_default();
+            if std::env::var_os("VOLTERINE_TELL_CALLS").is_some() {
+                eprintln!("call: {name}");
+            }
             // The end of a measure of speed: the figures are printed and the program ends.
             if name == "measured"
                 && let Some(report) = shell.application.measured(&arguments)
