@@ -65,4 +65,28 @@ describe("a scope", () => {
     expect(volts).toEqual(["3.572 V", "3.57 V", "3.568 V", "3.566 V"]);
     expect(Scope.labels([1, 0.5, 0], 0.5, "V")).toEqual(["1 V", "500 mV", "0 V"]);
   });
+
+  it("lets go of a trigger two screens old, and waits for a signal that is slower than that", async () => {
+    // A division of 1 s: a screen is 10 s, and its trigger is looked for 5 s back or more.
+    const fired = (crossings: readonly number[], last: number, slope: "rising" | "either" = "rising") =>
+      Scope.fired(1, last, slope, (before, since) =>
+        Promise.resolve([...crossings].reverse().find((at) => at <= before && at >= since)),
+      );
+    // A step, its ringing, and rest: held for two screens, then let go, and taken again when crossings come back.
+    const ringing = [40, 40.8, 41.6];
+    const after = await Promise.all([58, 62, 80].map((last) => fired(ringing, last)));
+    expect(after).toEqual([41.6, undefined, undefined]);
+    expect(await fired([...ringing, 90], 96)).toBe(90);
+    // Periods of 2.5 and 7 screens are never let go, whenever they are looked at.
+    for (const period of [25, 70]) {
+      const crossings = Array.from({ length: 12 }, (_, place) => 3 + place * period);
+      const looks = Array.from({ length: 200 }, (_, place) => 5 * period + place * (period / 47));
+      const lost = await Promise.all(looks.map((last) => fired(crossings, last)));
+      expect(lost.filter((each) => each === undefined)).toEqual([]);
+    }
+    // Either slope of a pulse gives two crossings close by each period: the period is what is waited for.
+    const pulses = [100, 101, 140, 141, 180, 181];
+    expect(await fired(pulses, 215, "either")).toBe(181);
+    expect(await fired(pulses, 250, "either")).toBeUndefined();
+  });
 });

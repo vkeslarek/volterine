@@ -146,8 +146,9 @@ export function useScreen(view: ScopeView, directory: string, width: number): Pi
     const look = async () => {
       let screen = held;
       if (screen === undefined) {
-        const search = { column: column ?? 0, level, slope, ...Scope.search(per, last) };
-        const fired = column === undefined ? undefined : await studio.results.trigger(directory, read, search);
+        const find = (before: number, since: number) =>
+          studio.results.trigger(directory, read, { column: column ?? 0, level, slope, before, since });
+        const fired = column === undefined ? undefined : await Scope.fired(per, last, slope, find);
         screen = Scope.screen(per, last, fired);
       }
       const wanted = now.channels.map((each) => each.signal.column);

@@ -2,6 +2,13 @@
 
 What changes for the person using Volterine, version by version, the newest first.
 
+## 0.1.1 — unreleased
+
+### Fixed
+
+- The scope lets go of an old trigger: when the signal stops crossing the level, the screen follows it again and says
+  "no trigger", after two screens or, for a slow signal, after one and a half of its periods.
+
 ## 0.1.0 — 2026-12-30
 
 The first version of Volterine to download, for Linux and Windows on x86-64. You draw a circuit with analog, logic,

@@ -121,6 +121,35 @@ export class Scope {
     return { before: last - (per * DIVISIONS.across) / 2, since: last - per * 100 };
   }
 
+  /**
+   * The instant the trigger fired for a run that reached `last`, `find` giving the latest crossing at or before a place;
+   * none when it lost the signal, which is when the screen follows the newest rows. As the automatic mode of a scope, a
+   * crossing more than two screens old is let go, unless the crossings before it show a signal slower than that, which is
+   * then waited for, so that the screen does not go to and fro between the two.
+   */
+  public static async fired(
+    per: number,
+    last: number,
+    slope: ScopeSettings["slope"],
+    find: (before: number, since: number) => Promise<number | undefined>,
+  ): Promise<number | undefined> {
+    const { before, since } = Scope.search(per, last);
+    const fired = await find(before, since);
+    if (fired === undefined || last - fired <= 2 * per * DIVISIONS.across) {
+      return fired;
+    }
+    // A period back: one crossing, or two of either slope. Those closer than half a division are one to the eye.
+    let earlier = fired;
+    for (let crossing = slope === "either" ? 2 : 1; crossing > 0; crossing -= 1) {
+      const found = await find(earlier - per / 2, earlier - per * 100);
+      if (found === undefined) {
+        return undefined;
+      }
+      earlier = found;
+    }
+    return last - fired <= 1.5 * (fired - earlier) ? fired : undefined;
+  }
+
   /** The screen around the trigger, or the last ten divisions when none fired. */
   public static screen(per: number, last: number, fired: number | undefined): Screen {
     const half = (per * DIVISIONS.across) / 2;
